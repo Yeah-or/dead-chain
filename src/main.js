@@ -3,11 +3,7 @@ import '@fontsource/barlow-condensed/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import './style.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG } from './materials.js';
 import { createWorld, skyMoon } from './world.js';
@@ -54,14 +50,7 @@ const pip = createPip();
 pip.root.scale.setScalar(PIP);
 scene.add(pip.root);
 
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
-composer.addPass(new RenderPass(scene, camera));
-const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.85);
-const bloomSize = bloom.setSize.bind(bloom);
-bloom.setSize = (w, h) => bloomSize(w / 2, h / 2); // soft glow doesn't need full resolution
-composer.addPass(bloom);
-composer.addPass(new OutputPass());
-composer.addPass(new SMAAPass()); // catches bright edges that MSAA misses
+const pipeline = createPipeline(renderer);
 
 // Render as sharp as the screen allows, within a sane pixel budget.
 const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(3.4e6 / (innerWidth * innerHeight)));
@@ -73,7 +62,7 @@ function resize() {
   camera.fov = camera.aspect < 1 ? 72 : 58;
   camera.updateProjectionMatrix();
   renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
-  composer.setPixelRatio(ratio); composer.setSize(innerWidth, innerHeight);
+  pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
 }
 addEventListener('resize', resize);
 resize();
@@ -311,7 +300,7 @@ function frame(now) {
     place(dt);
     world.update(uniforms.uTime.value, pos, camera.position);
   }
-  composer.render(dt);
+  pipeline.render(scene, camera);
 
   const d = Math.floor(state.distance);
   if (d !== shown) $('distance').textContent = shown = d;
@@ -334,8 +323,8 @@ function tune(raw) {
   if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
 }
 place(0);
-enemies.warm(() => composer.render(0));
+enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { enemies, chain, die, again, state, up, heading, view, world, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { enemies, chain, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

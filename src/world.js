@@ -19,8 +19,8 @@ const EPITAPHS = [
 ];
 
 // Chunks further round than this are below the horizon, tall props included.
-const HORIZON = Math.cos(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.22);
-const COLS = 5; // chunks per cube-face side
+const HORIZON = Math.cos(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.14);
+const COLS = 8; // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
   let f, u, v;
@@ -108,6 +108,7 @@ export function createWorld(scene) {
   for (const { geometry, center } of groundPatches()) {
     const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
     ground.receiveShadow = true;
+    ground.renderOrder = 1; // last, so its costly shader only runs where ground shows
     group.add(ground); scene.add(group);
     chunks.set(chunkOf(center), { group, center });
   }
@@ -315,7 +316,7 @@ export function createWorld(scene) {
 
   // Golden mushrooms: a few dozen rings, some around one nearly Pip's size.
   const gold = enamel({ glow: 0.2 });
-  const addBigShroom = batch(S.goldenMushroom(1), gold), addSmallShroom = batch(S.goldenMushroom(0.15), gold);
+  const addBigShroom = batch(S.goldenMushroom(0.45), gold), addSmallShroom = batch(S.goldenMushroom(0.15), gold);
   const sparkles = [];
   const ring = (c, withBig) => {
     if (withBig && free(c, 1)) {
