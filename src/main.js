@@ -17,7 +17,7 @@ import { createHeartbeat } from './heartbeat.js';
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
 const JUMP = 10.6;
-const BODY = 0.42;
+const BODY = 0.5;
 
 const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;

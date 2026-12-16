@@ -2,7 +2,7 @@
 
 > If it's dead, why are you running?
 
-An endless runner on a tiny graveyard planet. Pip came to bury a chain, headstone on his back. The chain has other plans.
+An endless runner on a tiny graveyard planet. Pip, a cheerful seedling, came to bury a chain, headstone on his back. The chain has other plans.
 
 ## Run it
 

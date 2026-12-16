@@ -306,12 +306,12 @@ function addBeams(scene, graves) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uPulse: { value: PULSE } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
-      void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); gl_Position=projectionMatrix*p; }`,
-    fragmentShader: `uniform float uTime,uBeat; uniform vec3 uPulse; varying vec2 vUv; varying vec3 vN,vV;
+    vertexShader: `varying vec2 vUv; varying vec3 vN, vV; varying float vNear;
+      void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); vNear=-p.z; gl_Position=projectionMatrix*p; }`,
+    fragmentShader: `uniform float uTime,uBeat; uniform vec3 uPulse; varying vec2 vUv; varying vec3 vN,vV; varying float vNear;
       void main(){ float edge=pow(clamp(abs(dot(normalize(vN),normalize(vV))),0.,1.),1.6); float fall=pow(clamp(1.-vUv.y,0.,1.),1.7);
       float streak=.75+.25*sin(vUv.x*44.+uTime*.8)*sin(vUv.y*17.-uTime*2.2);
-      gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat),1.); }`,
+      gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat)*smoothstep(2.,13.,vNear),1.); }`,
   });
   const pitMat = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uPulse: { value: PULSE } },
