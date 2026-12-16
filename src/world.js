@@ -1,7 +1,7 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, feathers } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { location } from './locations.js';
@@ -239,14 +239,25 @@ export function createWorld(scene) {
     if (rand() < 0.5) placeLantern(at(-hx - 0.9, -hz - 0.9), f.clone().negate());
   }
 
+  // Birds perch here and there on whatever the world grows.
+  const addBird = [false, true].map((halfDead) => batch(S.canary(halfDead), feathers(halfDead), { cast: false }));
+  const perch = (geometry, matrix, dir, halfDead) => {
+    const spots = geometry.userData.perches;
+    const at = spots[Math.floor(rand() * spots.length)].clone().applyMatrix4(matrix);
+    const up = at.clone().normalize(), m = standMatrix(up, turn(up, rand() * 6.28), 0.5 + rand() * 0.16);
+    addBird[halfDead ? 1 : 0](dir, m.setPosition(at));
+  };
   const treeDirs = [];
-  const trees = [0, 1, 2, 3].map(() => batch(S.deadTree(rand), wood));
+  const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
+  const trees = treeShapes.map((g) => batch(g, wood));
   for (let i = 0, t = 0; i < 190 * AREA && t < 9000; t++) {
     const dir = randomDir();
     if (!free(dir, 1.6)) continue;
     if (dir.angleTo(grove.dir) * R < grove.radius) continue;
     const s = 0.8 + rand() * 0.75;
-    trees[i % 4](dir, standMatrix(dir, turn(dir, rand() * 6.28), s));
+    const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
+    trees[i % 4](dir, m);
+    if (rand() < 0.15) for (let k = 1 + rand() * 2.5; k >= 1; k--) perch(treeShapes[i % 4], m, dir, rand() < 0.4);
     block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir); i++;
   }
 
@@ -254,10 +265,12 @@ export function createWorld(scene) {
   // them, and the grove near the start is nothing but sprouts.
   const maps = leafMaps();
   const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
-  const big = [0, 1, 2].map(() => batch(sproutGeometry(rand, 1), bigMat));
+  const bigShapes = [0, 1, 2].map(() => sproutGeometry(rand, 1));
+  const big = bigShapes.map((g) => batch(g, bigMat));
   const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat));
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3 };
-  const bigDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 1), leafy(dead, { sway: 0.02, ...dry })));
+  const deadShapes = [0, 1, 2].map(() => witheredGeometry(rand, 1));
+  const bigDead = deadShapes.map((g) => batch(g, leafy(dead, { sway: 0.02, ...dry })));
   const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry })));
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
@@ -265,7 +278,9 @@ export function createWorld(scene) {
   const plantBig = (dir, s, withered = false) => {
     if (!free(dir, 0.22 * s)) return false;
     const f = turn(dir, rand() * 6.28);
-    (withered ? bigDead : big)[bigs++ % 3](dir, standMatrix(dir, f, s));
+    const kind = bigs++ % 3, m = standMatrix(dir, f, s);
+    (withered ? bigDead : big)[kind](dir, m);
+    if (rand() < 0.22) perch((withered ? deadShapes : bigShapes)[kind], m, dir, rand() < (withered ? 0.85 : 0.2));
     addMound(dir, standMatrix(dir, f, s * 0.2));
     block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s);
     return true;

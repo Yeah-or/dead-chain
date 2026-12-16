@@ -86,6 +86,7 @@ export function rock(rand) {
 
 export function deadTree(rand) {
   const parts = [];
+  const perches = []; // spots on top of the flatter branches where a bird can sit
   const up = new THREE.Vector3(0, 1, 0);
   const grow = (from, dir, len, rad, depth) => {
     const segs = depth > 2 ? 3 : 2;
@@ -100,6 +101,7 @@ export function deadTree(rand) {
       g.applyQuaternion(q);
       const mid = p.clone().addScaledVector(d, l / 2);
       parts.push(paint(g, '#4a3f42', { x: mid.x, y: mid.y, z: mid.z }));
+      if (depth < 3 && depth > 0 && Math.abs(d.y) < 0.8) perches.push(mid.clone().addScaledVector(up, ((r0 + r1) / 2) * 1.05));
       p = p.clone().addScaledVector(d, l);
       d.add(new THREE.Vector3(rand() - 0.5, rand() * 0.25 - 0.05, rand() - 0.5).multiplyScalar(0.55)).normalize();
     }
@@ -117,7 +119,9 @@ export function deadTree(rand) {
     const a = (i / 5) * 6.28 + rand();
     parts.push(paint(cyl(0.05, 0.19, 1.1, 5), '#4a3f42', { x: Math.cos(a) * 0.45, y: 0.12, z: Math.sin(a) * 0.45, rz: -Math.cos(a) * 1.1, rx: Math.sin(a) * 1.1 }));
   }
-  return merge(parts);
+  const tree = merge(parts);
+  tree.userData.perches = perches;
+  return tree;
 }
 
 export function fence() {
@@ -278,4 +282,63 @@ export function goldenMushroom(detail = 1) {
     p.push(paint(g, i % 2 ? '#7be9f3' : '#37bfe6', { x: Math.cos(a) * r, y: 0.44 - len / 2, z: Math.sin(a) * r, rz: -Math.cos(a) * 0.07, rx: Math.sin(a) * 0.07 }));
   }
   return merge(p);
+}
+
+// A canary, feet at the origin, facing +Z, about 1 unit tall. The half-dead kind
+// is faded and scruffy, with hollow eyes and a broken wing.
+// aPart tells the shader what moves: 0 body, 1 head, 2 left wing, 3 right wing.
+export function canary(halfDead = false) {
+  const C = halfDead
+    ? { body: '#8f8048', belly: '#6f6442', head: '#a09257', edge: '#4d3b33', beak: '#8a6238', leg: '#3f302b' }
+    : { body: '#ffb800', belly: '#e08a0c', head: '#ffd02e', edge: '#b4703f', beak: '#f58a1c', leg: '#86532f' };
+  const parts = [];
+  const put = (part, geo, color, o) => {
+    const g = paint(geo, color, o);
+    g.setAttribute('aPart', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(part), 1));
+    parts.push(g);
+    return g;
+  };
+  const ball = (r = 1, w = 16, h = 12) => new THREE.SphereGeometry(r, w, h);
+
+  const body = put(0, ball(), C.body, { y: 0.47, rx: -0.62, s: [0.265, 0.285, 0.4] });
+  const c = new THREE.Color(), lo = new THREE.Color(C.belly), hi = new THREE.Color(C.body);
+  for (let i = 0; i < body.attributes.position.count; i++) {
+    c.lerpColors(lo, hi, THREE.MathUtils.smoothstep(body.attributes.position.getY(i), 0.2, 0.5));
+    body.attributes.color.setXYZ(i, c.r, c.g, c.b);
+  }
+  // Long tail, hanging down behind the perch
+  put(0, new RoundedBoxGeometry(0.15, 0.05, 0.56, 2, 0.02), C.belly, { y: 0.14, z: -0.48, rx: -0.72 });
+  put(0, new RoundedBoxGeometry(0.1, 0.05, 0.3, 2, 0.02), C.edge, { x: halfDead ? 0.07 : 0, y: -0.06, z: -0.67, rx: -0.78, ry: halfDead ? 0.3 : 0 });
+  for (const s of [-1, 1]) {
+    put(0, cyl(0.022, 0.022, 0.24, 6), C.leg, { x: s * 0.1, y: 0.11, z: 0.02 });
+    for (const a of [-0.5, 0, 0.5]) put(0, new THREE.CapsuleGeometry(0.018, 0.1, 2, 5), C.leg, { x: s * 0.1 + Math.sin(a) * 0.06, y: 0.015, z: 0.07, rx: 1.45, rz: -a });
+  }
+
+  // Head
+  const hy = 0.83, hz = 0.17;
+  put(1, ball(), C.head, { y: hy, z: hz, s: [0.215, 0.205, 0.21] });
+  put(1, ball(), C.edge, { y: hy + 0.075, z: hz - 0.06, s: [0.19, 0.15, 0.18] });
+  put(1, new THREE.ConeGeometry(0.062, 0.15, 8), C.beak, { y: hy - 0.015, z: hz + 0.25, rx: Math.PI / 2, s: [1.25, 1, 0.8] });
+  put(1, new THREE.ConeGeometry(0.05, 0.1, 8), C.belly, { y: hy - 0.06, z: hz + 0.21, rx: Math.PI / 2 + (halfDead ? 0.55 : 0.2), s: [1.2, 1, 0.7] });
+  for (const s of [-1, 1]) {
+    const e = { x: s * 0.125, y: hy + 0.03, z: hz + 0.155 };
+    if (halfDead) {
+      put(1, ball(0.062, 10, 8), '#1c1413', { ...e, z: e.z - 0.012 });
+      put(1, ball(0.032, 8, 6), s > 0 ? '#e9e2c4' : '#a7352c', { ...e, x: e.x + s * 0.014, z: e.z + 0.034 });
+    } else {
+      put(1, ball(0.046, 10, 8), '#0c0b0d', e);
+      put(1, ball(0.015, 6, 5), '#ffffff', { x: e.x + s * 0.012, y: e.y + 0.018, z: e.z + 0.038 });
+    }
+  }
+  // Scruffy tufts
+  if (halfDead) for (const [x, r] of [[-0.05, 0.5], [0.02, -0.1], [0.07, -0.6]]) put(1, new THREE.ConeGeometry(0.018, 0.15, 4), C.edge, { x, y: hy + 0.25, z: hz - 0.06, rz: r });
+
+  // Wings: yellow with a brown trailing edge
+  for (const s of [-1, 1]) {
+    const part = s < 0 ? 2 : 3, broken = halfDead && s > 0;
+    const o = { x: s * 0.245, y: broken ? 0.4 : 0.5, z: broken ? -0.02 : -0.05, rx: broken ? -1.25 : -0.6, rz: broken ? 0.3 : 0 };
+    put(part, ball(1, 12, 10), C.edge, { ...o, y: o.y - 0.035, z: o.z - 0.05, s: [0.045, 0.15, 0.335] });
+    put(part, ball(1, 12, 10), C.body, { ...o, x: o.x + s * 0.016, s: [0.048, 0.135, 0.27] });
+  }
+  return merge(parts);
 }

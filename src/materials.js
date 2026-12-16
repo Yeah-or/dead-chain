@@ -204,3 +204,58 @@ export function enamel({ glow = 0.2, ...opts } = {}) {
   mat.customProgramCacheKey = () => 'enamel';
   return mat;
 }
+
+// Canaries. Living ones look about, hop, and flutter up when Pip runs by.
+// Half-dead ones sway, twitch, and slowly turn their heads to follow him.
+export function feathers(halfDead) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, emissive: '#ffffff', emissiveIntensity: halfDead ? 0.08 : 0.2 });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip;
+    s.vertexShader = /* glsl */ `
+      uniform float uTime; uniform vec3 uPip; attribute float aPart;
+      mat2 rot(float a){ float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+      float seedOf(vec3 r){ return fract(sin(dot(r, vec3(12.98, 78.23, 37.71))) * 4375.5) * 60.; }
+      float flying(vec3 r){ return ${halfDead ? '0.' : 'smoothstep(8.5, 5., length(r - uPip))'}; }
+      float headYaw(vec3 r, float t){
+        ${halfDead
+          ? `vec3 to = (uPip - r) * mat3(instanceMatrix);
+             float stare = smoothstep(26., 16., length(uPip - r));
+             return clamp(atan(to.x, to.z), -2.4, 2.4) * stare + step(.93, sin(t * .9)) * sin(t * 47.) * .12;`
+          : `float k = t * .55; return (floor(fract(sin(floor(k) * 91.7) * 43.5) * 5.) - 2.) * .42 * smoothstep(0., .12, fract(k)) * smoothstep(1., .88, fract(k));`}
+      }
+      vec3 posed(vec3 p, vec3 r, float origin){
+        float t = uTime + seedOf(r), up = flying(r);
+        if (aPart > .5 && aPart < 1.5) {
+          vec3 neck = vec3(0., .72, .12) * origin;
+          p -= neck;
+          p.xz = rot(headYaw(r, t)) * p.xz;
+          p.xy = rot(${halfDead ? '.38 + sin(t * .7) * .08' : 'sin(t * .8) * .14'}) * p.xy;
+          p += neck;
+        } else if (aPart > 1.5) {
+          float side = aPart < 2.5 ? -1. : 1.;
+          vec3 joint = vec3(side * .2, .6, .05) * origin;
+          p -= joint;
+          p.xy = rot(-side * up * (1.25 + sin(uTime * 34. + t) * .85)) * p.xy;
+          p += joint;
+        }
+        return p;
+      }
+      ` + s.vertexShader
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n objectNormal = posed(objectNormal, instanceMatrix[3].xyz, 0.);')
+      .replace('#include <begin_vertex>', /* glsl */ `
+        #include <begin_vertex>
+        {
+          vec3 r = instanceMatrix[3].xyz;
+          float t = uTime + seedOf(r), up = flying(r);
+          transformed = posed(transformed, r, 1.);
+          ${halfDead
+            ? 'transformed.xy = rot(.1 + sin(t * .8) * .07) * transformed.xy;'
+            : 'transformed.y += pow(max(0., sin(t * 1.1)), 24.) * abs(sin(t * 9.)) * .16 * (1. - up);'}
+          transformed.y += up * (5. + sin(t * 5.) * .35);
+          transformed.xz += up * vec2(sin(t * 1.7), cos(t * 1.4)) * 1.6;
+        }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
+  };
+  mat.customProgramCacheKey = () => `feathers-${halfDead}`;
+  return mat;
+}

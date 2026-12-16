@@ -163,7 +163,9 @@ export function sproutGeometry(rand, detail = 1) {
     g.translate(top.x, top.y - 0.012, top.z);
     parts.push(g);
   }
-  return mergeGeometries(parts);
+  const sprout = mergeGeometries(parts);
+  sprout.userData.perches = [new THREE.Vector3(top.x, top.y + 0.02, top.z)];
+  return sprout;
 }
 
 // What is left of a sprout: crooked thorny stem, torn leaves hanging like claws.
@@ -211,5 +213,8 @@ export function witheredGeometry(rand, detail = 1) {
     g.computeVertexNormals();
     parts.push(g);
   }
-  return mergeGeometries(parts);
+  const husk = mergeGeometries(parts);
+  const crown = curve.getPointAt(0.8);
+  husk.userData.perches = [crown.setY(crown.y + 0.025)];
+  return husk;
 }
