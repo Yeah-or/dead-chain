@@ -298,8 +298,9 @@ function material() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.2 });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uBeat: uniforms.uBeat, uPulse: { value: PULSE } });
-    s.vertexShader = 'attribute float kind; varying float vKind; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;');
-    s.fragmentShader = 'varying float vKind; varying vec3 vRest; uniform float uBeat; uniform vec3 uPulse;\n' + NOISE + s.fragmentShader
+    s.vertexShader = 'attribute float kind; varying float vKind; varying vec3 vRest; varying float vAbove;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;')
+      .replace('#include <project_vertex>', 'vAbove = transformed.y;\n#include <project_vertex>');
+    s.fragmentShader = 'varying float vKind, vAbove; varying vec3 vRest; uniform float uBeat; uniform vec3 uPulse;\n' + NOISE + s.fragmentShader
       .replace('void main() {', BUMP + '\nvoid main() {')
       .replace('#include <color_fragment>', /* glsl */ `
         #include <color_fragment>
@@ -338,6 +339,8 @@ function material() {
         float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
         totalEmissiveRadiance += (diffuseColor.rgb * .7 + vec3(.04, .06, .13) * (1. - .75 * step(2.5, vKind))) * edge * .7;
         totalEmissiveRadiance += uPulse * vein * (.12 + uBeat * .55); // the chain is what keeps him moving
+        float daylight = mix(.04, 1., smoothstep(-1.15, .12, vAbove)); // little light gets down into his hole
+        diffuseColor.rgb *= daylight; totalEmissiveRadiance *= daylight;
         totalEmissiveRadiance += vColor.rgb * isGlow * (1.3 + uBeat * 1.6);`);
   };
   return mat;
@@ -421,7 +424,8 @@ export function createZombie(clothes) {
   const joints = bones.filter((b) => !['pout', 'scream', 'tie'].includes(b.name));
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
   return {
-    root, rig, mesh, height: HEIGHT,
+    root, rig, mesh, height: HEIGHT, bones: B,
+    mirror: false, // which hand comes out first
     lunge: 0, // 1 while he throws himself at Pip
     reset() { this.lunge = this.close = 0; run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
@@ -495,36 +499,39 @@ export function createZombie(clothes) {
         // Hands burst through, slap down on the edge, one hard push brings his
         // chest over it, a foot follows, and he comes up already grabbing.
         const work = smoothstep(k, 0.3, 0.38) * (1 - smoothstep(k, 0.8, 0.92)), strain = Math.sin(time * 33 + gait) * 0.01 * work;
-        const y = keys(k, [[0, -1.6], [0.12, -0.98], [0.23, -0.84], [0.31, -0.92], [0.49, -0.3], [0.55, -0.34], [0.72, 0.2], [0.78, 0.22], [1, 0.84]]);
+        const y = keys(k, [[0, -1.6], [0.12, -0.98], [0.23, -0.84], [0.31, -0.92], [0.4, -0.58], [0.45, -0.74], [0.55, -0.3], [0.6, -0.32], [0.72, 0.2], [0.78, 0.22], [1, 0.84]]);
         const z = keys(k, [[0, 0], [0.24, 0.1], [0.5, 0.1], [0.74, 0.28], [1, OUT]]);
         const pitch = keys(k, [[0, 0], [0.31, 0.12], [0.49, 0.36], [0.72, 1.02], [0.79, 1.0], [1, 0.2]]);
-        const sway = keys(k, [[0, -0.5], [0.14, -0.7], [0.25, 0.6], [0.36, 0], [0.5, 0.12], [0.7, -0.45], [0.84, 0.25], [1, 0]]);
+        const flip = this.mirror ? -1 : 1, slip = smoothstep(k, 0.39, 0.43) * (1 - smoothstep(k, 0.5, 0.55)); // one hand loses its hold
+        const sway = flip * keys(k, [[0, -0.5], [0.14, -0.7], [0.25, 0.6], [0.36, 0], [0.5, 0.12], [0.7, -0.45], [0.84, 0.25], [1, 0]]);
         B.hips.position.set(sway * 0.09, y + strain, z);
         B.hips.rotation.set(pitch, sway * 0.3, 0);
         B.chest.rotation.set(keys(k, [[0, 0.1], [0.5, 0.08], [0.75, 0.1], [1, 0.18]]), 0, -sway * 0.4);
         B.upper.rotation.set(keys(k, [[0, 0.12], [0.4, 0.2], [0.72, 0.05], [1, 0.36]]), 0, -sway * 0.45);
         // Eyes on Pip as soon as they are above the soil
         B.neck.rotation.set(keys(k, [[0, 0.5], [0.2, 0.4], [0.31, -0.2], [0.5, -0.4], [0.74, -0.7], [1, -0.42]]), 0, sway * 0.35);
-        B.skull.rotation.set(keys(k, [[0, 0.35], [0.2, 0.3], [0.31, -0.05], [0.5, -0.12], [0.74, -0.42], [1, 0]]), 0, sway * 0.5 + strain * 4);
+        const shake = smoothstep(k, 0.82, 0.87) * (1 - smoothstep(k, 0.95, 1)), toss = Math.sin(time * 34) * shake; // gets the soil out of his face
+        B.skull.rotation.set(keys(k, [[0, 0.35], [0.2, 0.3], [0.31, -0.05], [0.5, -0.12], [0.74, -0.42], [1, 0]]) + 0.2 * shake, toss * 0.4, sway * 0.5 + strain * 4 + toss * 0.22);
+        B.upper.rotation.y = -toss * 0.14;
         // [k, x, y, z] of each hand
         const path = [
-          [[0, 0.2, -0.75, 0.15], [0.13, 0.23, 0.2, 0.2], [0.21, 0.26, 0.44, 0.34], [0.28, 0.37, 0.14, 0.6], [0.5, 0.37, 0.13, 0.6], [0.56, 0.4, 0.32, 0.72], [0.62, 0.39, 0.13, 0.8], [0.84, 0.36, 0.13, 0.82], [1, 0.2, 1.5, 1.36]],
-          [[0, 0.2, -0.5, 0.15], [0.08, 0.22, 0.35, 0.2], [0.14, 0.25, 0.46, 0.34], [0.2, 0.37, 0.14, 0.6], [0.6, 0.37, 0.13, 0.62], [0.66, 0.4, 0.3, 0.76], [0.71, 0.38, 0.13, 0.82], [0.77, 0.36, 0.14, 0.82], [0.94, 0.2, 1.42, 1.36], [1, 0.18, 1.5, 1.38]],
+          [[0, 0.2, -0.75, 0.15], [0.13, 0.23, 0.2, 0.2], [0.21, 0.26, 0.44, 0.34], [0.28, 0.37, 0.14, 0.6], [0.38, 0.37, 0.13, 0.62], [0.44, 0.35, 0.09, 0.47], [0.5, 0.4, 0.34, 0.62], [0.56, 0.4, 0.16, 0.76], [0.62, 0.39, 0.13, 0.8], [0.84, 0.36, 0.13, 0.82], [1, 0.2, 1.5, 1.36]],
+          [[0, 0.2, -0.5, 0.15], [0.08, 0.22, 0.35, 0.2], [0.14, 0.25, 0.46, 0.34], [0.2, 0.4, 0.14, 0.64], [0.24, 0.36, 0.24, 0.58], [0.28, 0.37, 0.13, 0.62], [0.6, 0.37, 0.13, 0.62], [0.66, 0.4, 0.3, 0.76], [0.71, 0.38, 0.13, 0.82], [0.77, 0.36, 0.14, 0.82], [0.94, 0.2, 1.42, 1.36], [1, 0.18, 1.5, 1.38]],
         ];
-        arms.forEach((a, i) => {
-          const h = path[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), hy = at(2), let0 = i ? 0.77 : 0.84;
+        arms.forEach((a, n) => {
+          const i = this.mirror ? 1 - n : n, h = path[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), hy = at(2), let0 = i ? 0.77 : 0.84;
           const down = smoothstep(k, i ? 0.13 : 0.21, i ? 0.2 : 0.28) * (1 - smoothstep(k, let0, let0 + 0.08));
           if (down < 1) a.hand.rotation.set(k < 0.3 ? Math.sin(time * 19 + i * 2) * 0.4 : 0.1, 0, a.s * 0.2);
           reachFor(a.up, a.low, UPPER, FORE, a.s * at(1), hy, at(3), a.s * 0.95, lerp(0.35, -0.5, smoothstep(k, 0.85, 1)), -0.55, 1, false);
-          flat(a, down, 0.35 + 0.45 * smoothstep(hy, 0.14, 0.3));
+          flat(a, down * (1 - (i ? 0 : 0.6) * slip), 0.35 + 0.45 * smoothstep(hy, 0.14, 0.3));
         });
         // Right foot up on to the edge, push, and the left one swings through
         const tread = [
           [[0, 0.1, -2, 0], [0.74, 0.11, -0.45, 0.02], [0.85, 0.15, 0.36, 0.34], [1, 0.1, 0.16, 0.46]],
           [[0, 0.1, -2, 0], [0.5, 0.1, -0.9, 0.05], [0.6, 0.24, -0.1, 0.3], [0.67, 0.26, 0.32, 0.6], [0.74, 0.2, 0.15, 0.74], [1, 0.12, 0.1, 0.9]],
         ];
-        legs.forEach((l, i) => {
-          const h = tread[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), m = smoothstep(k, i ? 0.52 : 0.76, i ? 0.66 : 0.9), kick = Math.sin(k * 40 + i * Math.PI) * work;
+        legs.forEach((l, n) => {
+          const i = this.mirror ? 1 - n : n, h = tread[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), m = smoothstep(k, i ? 0.52 : 0.76, i ? 0.66 : 0.9), kick = Math.sin(k * 40 + i * Math.PI) * work;
           l.up.rotation.set(-0.3 - 0.35 * kick, 0, l.s * 0.08); l.low.rotation.set(0.5 + 0.4 * kick, 0, 0); l.foot.rotation.set(0.6, 0, 0);
           reachFor(l.up, l.low, THIGH, SHIN, l.s * at(1), at(2), at(3), l.s * 0.35 * (1 - smoothstep(k, 0.8, 1)), 0.15, 0.8, m, true);
           l.low.updateWorldMatrix(true, false);
@@ -566,7 +573,19 @@ export function createZombie(clothes) {
         arms.forEach((a) => { a.up.rotation.set(-0.95 * t, 0, a.s * 0.18); a.low.rotation.x = -0.2 * t; a.hand.rotation.x = 0; });
         legs.forEach((l) => { l.up.rotation.x = -0.4 * t; l.low.rotation.x = 0.7 * t; l.foot.rotation.x = -0.3 * t; });
         B.hips.position.y = HIP - 0.05 * t;
-        if (mode === 'sink') { rig.position.y = -2.6 * k * k * rig.scale.y; arms.forEach((a) => { a.up.rotation.x = lerp(-0.95, -2.9, smoothstep(k, 0.1, 0.5)); a.hand.rotation.x = Math.sin(time * 14) * 0.4; }); }
+        if (mode === 'sink') {
+          // Goes down in jerks, clawing at the edge, and his hands go last
+          const down = 2.75 * keys(k, [[0, 0], [0.16, 0.15], [0.26, 0.17], [0.42, 0.42], [0.56, 0.47], [0.72, 0.68], [1, 1]]), hold = smoothstep(k, 0.12, 0.3);
+          rig.position.y = -down * rig.scale.y;
+          B.hips.rotation.y = Math.sin(time * 9) * 0.16; B.chest.rotation.x *= 1 - hold; B.upper.rotation.x = 0.1; B.neck.rotation.x = -0.5 * hold; B.skull.rotation.set(-0.25 * hold, Math.sin(time * 11) * 0.2, 0);
+          legs.forEach((l, i) => { l.up.rotation.x = -0.3 + Math.sin(time * 17 + i * Math.PI) * 0.4; });
+          arms.forEach((a, i) => {
+            const claw = Math.sin(time * 12 + i * 2.4), slide = smoothstep(k, 0.3, 0.8);
+            a.hand.rotation.set(claw * 0.4, 0, 0);
+            reachFor(a.up, a.low, UPPER, FORE, a.s * (0.4 - 0.06 * slide), down + 0.16 + 0.1 * Math.max(0, claw) * (1 - slide), lerp(0.76, 0.56, slide) + 0.06 * claw, a.s, 0.5, -0.5, hold, false);
+            flat(a, hold * (1 - smoothstep(k, 0.78, 0.92)), 0.5 + 0.3 * claw);
+          });
+        }
       }
       // Nonja carries his head far out in front, cocked to one side
       const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;

@@ -2,7 +2,7 @@
 // orders have their own cast, see CAST. Small ones shuffle; the bigger the order, the bigger,
 // faster and more tireless he is.
 import * as THREE from 'three';
-import { R, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
+import { R, height, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
 import { createZombie, wardrobe, OUT, HEIGHT, NEAR, MIDDLE, FAR } from './zombie.js';
 import { benny } from './benny.js';
 import { nonja } from './nonja.js';
@@ -14,10 +14,11 @@ import { anonRed, anonDenim, anonBeanie, king } from './anons.js';
 import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { uniforms } from './materials.js';
+import { pitGeometry, pitMaterials } from './pit.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = 18;
-const CLIMB = 1.9, DESCENT = 1.9, TIRED = 1.5, SINK = 1.3;
+const CLIMB = 2.05, DESCENT = 1.9, TIRED = 1.5, SINK = 1.3;
 
 const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.88 + 0.2 * power(usd)));
@@ -38,7 +39,7 @@ export const whoFor = (order) => draw(order.side === 'sell' ? 'sell' : 'buy');
 const VOICE = { ninja: { groan: 'bark', strain: 'growl' }, kira: { groan: 'meow', strain: 'hiss' } }, PITCH = { nonja: 1.16, xiii: 0.9 };
 export const dollars = (usd) => (usd < 10 ? '$' + usd.toFixed(2) : '$' + Math.round(usd).toLocaleString('en-US'));
 
-// A low ring of torn-up soil with a dark hole in the middle
+// A low ring of splinters with a dark hole in the middle, for trees
 function holeGeometry() {
   const g = new THREE.TorusGeometry(0.66, 0.25, 10, 72).rotateX(-Math.PI / 2), p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -56,24 +57,31 @@ function holeGeometry() {
 export function createEnemies(scene, world, { onCatch, eye, sound }) {
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
+  const pits = [5, 23].map((seed) => [pitGeometry(seed, false), pitGeometry(seed)]); // two kinds, each from afar and up close
+  for (const g of pits.flat()) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.6, 0), 2.2);
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
   const clothes = wardrobe({ benny, nonja, xiii, anonRed, anonDenim, anonBeanie, king, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
   const props = createProps(scene);
-  const pool = Array.from({ length: POOL }, () => {
+  const pool = Array.from({ length: POOL }, (_, n) => {
     const zombie = createZombie(clothes), beast = createBeast(furs), hole = new THREE.Group();
     const rim = new THREE.Mesh(ring, soil), dark = new THREE.Mesh(disc, pitch);
     rim.receiveShadow = rim.castShadow = true; dark.position.y = 0.05;
     hole.add(rim, dark);
-    scene.add(zombie.root, beast.root, hole);
-    return { zombie, man: zombie, beast, hole, tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, bulk: 1, speed: 9, life: 0, grow: 0 };
+    const mats = pitMaterials(), pit = new THREE.Mesh(pits[n % 2][0], mats.soil);
+    pit.customDepthMaterial = mats.shadow; pit.castShadow = pit.receiveShadow = true; pit.matrixAutoUpdate = false;
+    scene.add(zombie.root, beast.root, hole, pit);
+    return { zombie, man: zombie, beast, hole, pit, open: mats.own, lie: new THREE.Matrix4(), tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, bulk: 1, speed: 9, life: 0, grow: 0 };
   });
-  const clear = (e) => { e.mode = 'off'; e.plan = e.tree = null; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.man.root.visible = e.beast.root.visible = e.hole.visible = false; };
+  const clear = (e) => { e.mode = 'off'; e.plan = e.tree = null; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.man.root.visible = e.beast.root.visible = e.hole.visible = e.pit.visible = false; };
   pool.forEach(clear);
 
   // Flying clods of earth
-  const CLODS = 220;
-  const clods = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.058, 0), soil, CLODS);
+  const CLODS = 320;
+  const lump = new THREE.IcosahedronGeometry(0.045, 1), lp = lump.attributes.position;
+  for (let i = 0; i < lp.count; i++) { const k = 0.8 + 0.35 * Math.sin(lp.getX(i) * 95 + 1) * Math.sin(lp.getY(i) * 80) * Math.cos(lp.getZ(i) * 90); lp.setXYZ(i, lp.getX(i) * k * 1.2, lp.getY(i) * k * 0.85, lp.getZ(i) * k); }
+  lump.computeVertexNormals();
+  const clods = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({ color: '#80654f', roughness: 1 }), CLODS);
   clods.frustumCulled = false; clods.castShadow = true;
   const bits = Array.from({ length: CLODS }, () => ({ life: 0, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 1 }));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(), axis = new THREE.Vector3(0.5, 0.7, 0.3).normalize();
@@ -86,8 +94,27 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
       flatten(out, dir);
       if (from) b.p.copy(from).addScaledVector(out, 0.15); else surfacePoint(dir, 0.15, b.p).addScaledVector(out, 0.3 + Math.random() * 0.3);
       b.v.copy(dir).multiplyScalar((2.5 + Math.random() * 4) * force).addScaledVector(out, (0.8 + Math.random() * 2) * force);
-      b.life = 1.1; b.s = 0.5 + Math.random() * 1.1;
+      b.life = 1.1; b.s = 0.3 + Math.random() ** 2 * 1.5;
     }
+  }
+
+  // Earth running off him as he comes up
+  const bone = new THREE.Vector3();
+  function shed(e, part, n, force = 0.25) {
+    const b = e.zombie.bones?.[part];
+    if (!b) return;
+    b.getWorldPosition(bone);
+    if (bone.length() > R + height(e.up) + 0.05) dig(e.up, n, force, bone);
+  }
+  // The ground under a hole is rarely level: lay the rim along the slope
+  function lay(e) {
+    const r = 0.8 * e.size, level = height(e.exit);
+    side.crossVectors(e.exit, e.face);
+    const slope = (d) => (height(walk(e.exit, d, r, next)) - height(walk(e.exit, tmp.copy(d).negate(), r, next))) / (2 * r);
+    const f = e.face.clone().addScaledVector(e.exit, slope(e.face)).normalize(), x = side.clone().addScaledVector(e.exit, slope(side)).normalize();
+    const y = new THREE.Vector3().crossVectors(f, x).normalize();
+    x.crossVectors(y, f);
+    e.lie.makeBasis(x, y, f).setPosition(e.exit.x * (R + level), e.exit.y * (R + level), e.exit.z * (R + level));
   }
 
   let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
@@ -172,12 +199,14 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     e.face.copy(e.heading);
     e.who = who; e.zombie.wear(who); e.zombie.reset(); e.zombie.rig.scale.setScalar(e.size);
     e.hole.matrixAutoUpdate = false;
-    e.zombie.root.visible = e.hole.visible = true;
+    e.zombie.root.visible = true; e.hole.visible = !!tree; e.pit.visible = !tree;
+    e.zombie.mirror = Math.random() < 0.5;
+    if (!tree) lay(e);
     if (tree) e.zombie.trunk = measure(e);
     e.life = 18 + 4 * power(order.usd); e.lunge = 0;
     // The ground lights up where the order landed
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
-    if (tree) { const [x, z, r] = e.zombie.trunk.on(e.zombie.trunk.top); e.knot = surfacePoint(exit, e.zombie.trunk.top).addScaledVector(right, x).addScaledVector(e.heading, z + r * 0.92); dig(exit, 12, 0.7, e.knot); } else dig(exit, 12, 1.1);
+    if (tree) { const [x, z, r] = e.zombie.trunk.on(e.zombie.trunk.top); e.knot = surfacePoint(exit, e.zombie.trunk.top).addScaledVector(right, x).addScaledVector(e.heading, z + r * 0.92); dig(exit, 12, 0.7, e.knot); } else dig(exit, 5, 0.5);
     noise('dig', e);
     e.moan = 0.4 + Math.random() * 2.5;
   }
@@ -324,6 +353,9 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
 
   return {
     pool,
+    dig,
+    // Light up the ground as if an order had landed there
+    mark(dir) { uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(dir.x, dir.y, dir.z, uniforms.uTime.value); },
     get nearest() { return nearest; }, // metres to the closest one on his feet
     // An order just landed on the chain
     offer(order) { if (hunting) rise(order, prey.up, prey.speed < 2 ? prey.view : prey.heading); },
@@ -331,11 +363,12 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     warm(draw) {
       const meshes = [];
       for (const e of pool) {
-        e.man.root.visible = e.beast.root.visible = e.hole.visible = true;
-        for (const part of [e.man.root, e.beast.root, e.hole]) part.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; meshes.push(o); } });
+        e.man.root.visible = e.beast.root.visible = e.hole.visible = e.pit.visible = true;
+        for (const part of [e.man.root, e.beast.root, e.hole, e.pit]) part.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; meshes.push(o); } });
       }
       const men = Object.keys(clothes), beasts = Object.keys(furs);
       props.warm(true);
+      pool.forEach((e, n) => { e.pit.geometry = pits[n % 2][1]; });
       men.forEach((who, i) => { for (const level of [NEAR, MIDDLE, FAR]) { pool.forEach((e) => { e.man.wear(who); e.man.detail(level); e.beast.wear(beasts[i % beasts.length]); e.beast.detail(level); }); draw(); } });
       props.warm(false);
       meshes.forEach((o) => { o.frustumCulled = true; });
@@ -371,7 +404,9 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
           k = Math.min(1, e.t / length);
           const hit = (at) => before < at && k >= at;
           if (Math.random() < dt * (k < 0.8 ? 16 : 4)) dig(e.exit, 1, lerp(0.6, 1, e.size - 0.88));
-          if (hit(0.05) || hit(0.11)) dig(e.exit, 9, 1.15);
+          if (hit(0.05)) { dig(e.exit, 16, 1.2); noise('burst', e); } if (hit(0.1)) dig(e.exit, 9, 1.15);
+          if (k > 0.24 && Math.random() < dt * 26 * (1 - k * 0.5)) shed(e, Math.random() < 0.5 ? 'skull' : Math.random() < 0.5 ? 'foreL' : 'foreR', 1);
+          if (hit(0.9)) shed(e, 'skull', 5, 0.45); // shakes it out of his hair
           if (hit(0.2) || hit(0.28)) { dig(walk(e.up, e.heading, 0.6 * e.size, tmp), 3, 0.5); noise('scrape', e); }
           if (hit(0.36)) { dig(e.exit, 6, 0.8); noise('strain', e); }
           if (hit(0.7)) { dig(walk(e.up, e.heading, 0.7 * e.size, tmp), 5, 0.7); noise('groan', e, 1.2); }
@@ -398,10 +433,12 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
           if (!playing || metres(e.up, pip.up) > 45) release(e); else act(e, dt, pip);
           k = e.t;
         } else if (e.mode === 'gloat') k = e.t;
-        else if (e.mode === 'tired') { k = e.t / TIRED; if (k >= 1) { e.mode = 'sink'; e.t = 0; e.tree = null; noise('dig', e, 0.7, 0.85); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; } }
+        else if (e.mode === 'tired') { k = e.t / TIRED; if (k >= 1) { e.mode = 'sink'; e.t = 0; e.tree = null; noise('dig', e, 0.7, 0.85); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; lay(e); e.hole.visible = false; e.pit.visible = true; } }
         else if (e.mode === 'sink') {
           k = e.t / SINK;
           if (Math.random() < dt * 22) dig(e.up, 1, 0.7);
+          if ((e.t - dt) / SINK < 0.45 && k >= 0.45) noise('scrape', e);
+          if ((e.t - dt) / SINK < 1 && k >= 1) { dig(e.up, 10, 0.6); noise('dig', e, 0.6, 0.8); }
           if (k >= 1.25) { clear(e); continue; }
           k = Math.min(1, k);
         }
@@ -417,15 +454,29 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         e.zombie.root.position.copy(pos);
         e.zombie.root.quaternion.setFromRotationMatrix(m.makeBasis(right, e.up, e.heading));
         e.grow = Math.min(1, e.grow + dt * 5);
-        const far = metres(e.exit, e.up) > 0.5 && e.mode !== 'sink';
-        const g = Math.max(0.01, e.grow * 0.98 * e.size * (e.mode === 'sink' ? 1 - smoothstep(k, 0.8, 1) * 0.9 : 1));
+        // How wide the mouth stands open: bursts when he climbs, gives way and
+        // falls shut again when he sinks
+        const sinking = e.mode === 'sink', shut = sinking ? smoothstep(e.t / SINK, 0.95, 1.22) : 0;
+        const g = Math.max(0.01, (sinking ? smoothstep(e.t / SINK, 0, 0.22) * (1 - 0.97 * shut) : 1) * 0.98 * e.size);
+        let cut = g;
         if (e.tree) { // a hollow in the trunk
           side.crossVectors(e.exit, e.face);
-          e.hole.matrix.makeBasis(side, e.face, tmp.copy(e.exit).negate()).scale(one.setScalar(g * 0.36 / e.size)).setPosition(e.knot);
-        } else if (!far || e.mode !== 'off') e.hole.matrix.copy(standMatrix(e.exit, e.face, new THREE.Vector3(g, g, g), 0.02));
-        e.hole.matrixWorldNeedsUpdate = true;
+          e.hole.matrix.makeBasis(side, e.face, tmp.copy(e.exit).negate()).scale(one.setScalar(Math.max(0.01, e.grow) * g * 0.36 / e.size)).setPosition(e.knot);
+          e.hole.matrixWorldNeedsUpdate = true;
+        } else {
+          const swell = e.mode === 'climb' ? smoothstep(k, 0, 0.045) : 1; // the turf lifts and shakes before it goes
+          e.open.uOpen.value = e.mode === 'climb' ? clamp((k - 0.04) / 0.2, 0, 1) : 1;
+          e.open.uTurf.value = sinking ? 0 : 1;
+          e.open.uGlow.value = e.mode === 'climb' ? 1.5 * (1 - smoothstep(k, 0.12, 0.6)) : sinking ? 0.5 * (1 - shut) : 0;
+          e.pit.matrix.copy(e.lie).scale(one.set(g, g * (0.25 + 0.75 * swell), g));
+          if (e.mode === 'climb' && k < 0.06) e.pit.matrix.multiply(m.makeRotationY(Math.sin(time * 70) * 0.02));
+          e.pit.matrixWorldNeedsUpdate = true;
+          const range = eye.distanceTo(surfacePoint(e.exit, 0, spot));
+          e.pit.geometry = pits[pool.indexOf(e) % 2][range < 15 ? 1 : 0]; e.pit.castShadow = range < 20;
+          cut = g * swell;
+        }
         surfacePoint(e.exit, 0, spot);
-        uniforms.uPits.value[pool.indexOf(e)].set(spot.x, spot.y, spot.z, e.mode === 'off' || e.tree ? 0 : (0.95 * g) ** 2);
+        uniforms.uPits.value[pool.indexOf(e)].set(spot.x, spot.y, spot.z, e.mode === 'off' || e.tree ? 0 : (0.95 * cut) ** 2);
       }
 
       props.update(dt, time);

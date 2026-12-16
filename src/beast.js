@@ -86,7 +86,7 @@ export function createBeast(clothes) {
   let phase = Math.random() * 6, run = 0;
 
   return {
-    root, rig, mesh, lunge: 0, close: 0, height: BEAST_HEIGHT,
+    root, rig, mesh, bones: B, lunge: 0, close: 0, height: BEAST_HEIGHT,
     trunk: null, // the tree he is in: height above the ground → [x, z, radius]
     reset() { this.lunge = this.close = run = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
     wear(name) { who = name; this.detail(level); },

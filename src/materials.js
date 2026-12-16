@@ -44,6 +44,7 @@ export const uniforms = {
   uWaveOrigin: { value: new THREE.Vector3(0, 1, 0) },
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
   uPits: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
+  uCut: { value: 1 }, // 1 while the camera is behind Pip, 0 when it comes close to watch him work
   uPip: { value: new THREE.Vector3() },
   uUp: { value: new THREE.Vector3(0, 1, 0) },
 };
@@ -84,9 +85,9 @@ vec3 bumpNormal(vec3 n, float h){
 
 // Fades anything that comes between the camera and Pip.
 const CUTOUT = /* glsl */ `
-          if (vViewPosition.z < 6.9) {
+          if (vViewPosition.z < mix(3.3, 6.9, uCut)) {
             float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
-            open = max(open, smoothstep(5.5, 6.9, vViewPosition.z));
+            open = max(open, smoothstep(mix(2.3, 5.5, uCut), mix(3.3, 6.9, uCut), vViewPosition.z));
             if (open < .02) discard;
             diffuseColor.a *= open; // resolved by MSAA coverage, so it fades without speckle
           }`;
@@ -96,10 +97,10 @@ const CUTOUT = /* glsl */ `
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = uniforms.uNoise;
+    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut;
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      VERT_HEAD + NOISE +
+      'uniform float uCut;\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
@@ -125,11 +126,13 @@ export function groundMaterial(textures) {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8];\n' + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[18];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
+          // Open where something has dug its way out; pit.js shows what is below
+          for (int i = 0; i < 18; i++) { vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
           vec3 lean = vec3(0.), pw = abs(normalize(vWP));
           pw = pow(pw, vec3(9.)); pw /= pw.x + pw.y + pw.z;
@@ -269,7 +272,8 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
         float near = smoothstep(1.5, .3, length(root - uPip)) * ${shy.toFixed(2)};
         transformed.y *= 1. - near * .5;
       }`);
-    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT);
+    s.uniforms.uCut = uniforms.uCut;
+    s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT);
   };
   mat.customProgramCacheKey = () => `leafy-${sway}-${shy}`;
   return mat;
@@ -279,7 +283,8 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
 export function enamel({ glow = 0.2, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, emissive: '#ffffff', emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.fragmentShader = s.fragmentShader
+    s.uniforms.uCut = uniforms.uCut;
+    s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
   };
@@ -290,7 +295,7 @@ export function enamel({ glow = 0.2, ...opts } = {}) {
 // White letters on a stone: fade together with it, and stay readable at night.
 export function lettering(map) {
   const mat = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.3 });
-  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT); };
+  mat.onBeforeCompile = (s) => { s.uniforms.uCut = uniforms.uCut; s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT); };
   mat.customProgramCacheKey = () => 'lettering';
   return mat;
 }

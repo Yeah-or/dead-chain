@@ -73,6 +73,24 @@ export function synthesize() {
       return f(n, 230 + 900 * Math.exp(-t * 12), 0.8).lo * Math.exp(-t * 7) * 1.7 + 0.4 * Math.sin(TAU * (52 * t + 0.8 * (1 - Math.exp(-t * 20)))) * Math.exp(-t * 11) + g(n, hz, 1.4).bd * burst * 0.55 * Math.exp(-t * 2.2);
     });
   });
+  // Turf torn open from below: a crack, then the clods come down again
+  const burst = set(3, () => {
+    const f = filter(), g = filter(), falls = Array.from({ length: 12 }, () => [0.28 + rand() * 0.55, 90 + rand() * 120, 0.3 + rand() * 0.6]);
+    return make(1.1, 0.9, (t) => {
+      let s = 0;
+      for (const [at, hz, k] of falls) { const h = t - at; if (h > 0 && h < 0.12) s += k * Math.sin(TAU * hz * h) * Math.exp(-h * 45); }
+      const n = noise();
+      return 1.5 * Math.tanh(2 * Math.sin(TAU * (46 * t + 1.4 * (1 - Math.exp(-t * 26)))) * Math.exp(-t * 10)) + f(n, 500 + 2600 * Math.exp(-t * 30), 0.9).lo * Math.exp(-t * 13) * 1.5 + g(n, 1900, 1.2).bd * Math.exp(-t * 6) * (rand() < 0.08 ? 1.5 : 0.1) + s * 0.8;
+    });
+  });
+  // The headstone coming down: deep, dead weight with a little ring of granite
+  const slab = set(2, (v) => { const f = filter(); return make(0.85, 0.95, (t) => Math.tanh(1.9 * Math.sin(TAU * ((48 + v * 5) * t + 1.7 * (1 - Math.exp(-t * 30)))) * Math.exp(-t * 8)) + f(noise(), 260 + 2400 * Math.exp(-t * 45), 0.8).lo * Math.exp(-t * 12) * 1.3 + 0.12 * Math.sin(TAU * 612 * t) * Math.exp(-t * 22) + 0.08 * Math.sin(TAU * 1471 * t) * Math.exp(-t * 34)); });
+  // Driven further in, one blow at a time
+  const tamp = set(3, (v) => { const f = filter(); return make(0.3, 0.7, (t) => Math.sin(TAU * ((84 + v * 9) * t + 0.8 * (1 - Math.exp(-t * 50)))) * Math.exp(-t * 19) + f(noise(), 700 + 900 * Math.exp(-t * 50), 0.9).lo * Math.exp(-t * 26) * 1.2); });
+  // Torn out and thrown: grit, then air
+  const heave = set(2, () => { const f = filter(), g = filter(); return make(0.5, 0.6, (t, u) => f(noise(), 420 + 800 * u, 0.9).lo * Math.exp(-t * 16) * 1.6 + g(noise(), mix(380, 1500, Math.sin(Math.PI * u)), 1.6).bd * Math.sin(Math.PI * u) ** 2); });
+  // Rope pulled tight
+  const rope = [(() => { const f = filter(); return make(0.3, 0.6, (t) => Math.sin(TAU * (190 * t + 1.2 * (1 - Math.exp(-t * 30)))) * Math.exp(-t * 17) * 0.8 + f(noise(), 1500, 2).bd * Math.exp(-t * 30) * 1.3); })()];
   // A hand clawing at soil
   const scrape = set(3, () => {
     const f = filter(), g = filter();
@@ -169,7 +187,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {
