@@ -219,3 +219,63 @@ export function mushroom() {
 
 export const sproutMound = () =>
   paint(new THREE.SphereGeometry(1, 16, 6, 0, 6.2832, 0, Math.PI / 2), '#4a3a36', { y: -0.05, s: [1, 0.3, 1] });
+
+// Golden mushroom, 1 unit tall: spotted gold cap, blue gills, dripping blue stem.
+export function goldenMushroom(detail = 1) {
+  const p = [];
+  const around = Math.round(14 + detail * 26);
+  const tint = (g, from, to, y0, y1) => { // vertical colour gradient
+    const a = new THREE.Color(from), b = new THREE.Color(to), c = new THREE.Color();
+    const pos = g.attributes.position, col = g.attributes.color;
+    for (let i = 0; i < pos.count; i++) {
+      c.lerpColors(a, b, THREE.MathUtils.smoothstep(pos.getY(i), y0, y1));
+      col.setXYZ(i, c.r, c.g, c.b);
+    }
+    return g;
+  };
+  const lathe = (pts) => new THREE.LatheGeometry(new THREE.SplineCurve(pts.map(([x, y]) => new THREE.Vector2(x, y))).getPoints(Math.round(8 + detail * 16)), around);
+
+  const RIM = 0.5, TOP = 1, EDGE = 0.6;
+  const capY = (r) => EDGE + 0.03 + (TOP - EDGE - 0.03) * Math.sqrt(Math.max(0, 1 - (r / RIM) ** 2.2));
+  const dome = [];
+  for (let i = 0; i <= 14; i++) { const r = RIM * Math.sin((i / 14) * Math.PI / 2); dome.push([Math.max(r, 0.0005), capY(r)]); }
+  p.push(tint(paint(lathe([[0.4, EDGE - 0.012], [0.475, EDGE - 0.022], [RIM, EDGE + 0.012], ...dome.reverse()]), '#fff'), '#c9780c', '#ffcf3a', EDGE - 0.02, 0.88));
+
+  // Spots, pressed into the cap. Uneven on purpose.
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
+  const spots = [[0.02, 0.4, 0.085]];
+  for (let i = 0; i < 6; i++) spots.push([0.27, i * 1.047 + 0.2, i % 2 ? 0.06 : 0.074]);
+  for (let i = 0; i < 9; i++) spots.push([0.425, i * 0.698 + 0.5, i % 3 ? 0.045 : 0.058]);
+  for (const [r, a, size] of spots) {
+    const slope = (capY(r + 0.01) - capY(Math.max(0, r - 0.01))) / 0.02;
+    n.set(-slope * Math.cos(a), 1, -slope * Math.sin(a)).normalize();
+    for (const [k, color, lift] of [[1.22, '#8f4f08', 0], [1, '#0b1740', 0.003]]) {
+      const g = new THREE.SphereGeometry(size * k, Math.round(8 + detail * 10), 6);
+      g.scale(1, 0.16, 1);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, n));
+      p.push(paint(g, color, { x: r * Math.cos(a) + n.x * lift, y: capY(r) + n.y * lift, z: r * Math.sin(a) + n.z * lift }));
+    }
+  }
+
+  // Gills: a pleated cone between the rim and the stem.
+  const folds = Math.round(22 + detail * 22) * 2, pos = [];
+  const at = (i, r) => { const a = (i / folds) * 6.28319, y = (r > 0.3 ? EDGE - 0.012 : EDGE - 0.1) + (i % 2 ? 0.035 : 0); return [Math.cos(a) * r, y, Math.sin(a) * r]; };
+  for (let i = 0; i < folds; i++) pos.push(...at(i, 0.46), ...at(i + 1, 0.46), ...at(i, 0.1), ...at(i + 1, 0.46), ...at(i + 1, 0.1), ...at(i, 0.1));
+  const gills = new THREE.BufferGeometry();
+  gills.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  gills.computeVertexNormals();
+  const painted = paint(gills, '#1d63c8');
+  for (let i = 0; i < painted.attributes.color.count; i++) if (Math.floor(i / 6) % 2) painted.attributes.color.setXYZ(i, 0.12, 0.62, 0.85);
+  p.push(painted);
+
+  // Stem with a melted skirt and drips running down it
+  p.push(tint(paint(lathe([[0.155, -0.06], [0.135, 0.05], [0.112, 0.25], [0.105, 0.45], [0.115, 0.6]]), '#fff'), '#123a9c', '#46d4ea', 0, 0.5));
+  p.push(tint(paint(lathe([[0.112, 0.44], [0.165, 0.425], [0.17, 0.455], [0.125, 0.54], [0.112, 0.58]]), '#fff'), '#2fb4e0', '#9bf2f5', 0.42, 0.56));
+  const drips = detail > 0.5 ? 9 : 6;
+  for (let i = 0; i < drips; i++) {
+    const a = (i / drips) * 6.2832 + 0.3, len = [0.2, 0.09, 0.15, 0.07, 0.24][i % 5], r = 0.118;
+    const g = new THREE.CapsuleGeometry(0.02, len, 3, 7);
+    p.push(paint(g, i % 2 ? '#7be9f3' : '#37bfe6', { x: Math.cos(a) * r, y: 0.44 - len / 2, z: Math.sin(a) * r, rz: -Math.cos(a) * 0.07, rx: Math.sin(a) * 0.07 }));
+  }
+  return merge(p);
+}

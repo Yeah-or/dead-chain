@@ -25,7 +25,8 @@ npm run dev
 
 - A real sphere to run on (radius 150 m, about 90 seconds to run around), with a horizon that hides what's ahead
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
-- Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start
+- Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
+- Golden spotted mushrooms in scattered rings, some nearly Pip's size
 - Open graves are marked by light beams visible over the horizon
 - Free movement, jumping, sliding around obstacles
 

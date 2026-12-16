@@ -1,18 +1,29 @@
 // Leaf shape and artwork, shared by Pip and the sprouts growing on the planet.
 import * as THREE from 'three';
+import { rng } from './sphere.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // Leaf artwork: u runs stem to tip, v runs edge to edge. Returns the colour map
 // and a matching height map so the veins catch the light.
-let maps;
-export function leafMaps() {
-  if (maps) return maps;
+const HEALTHY = {
+  halves: [['#0f9a48', '#1fc857', '#4be56a'], ['#17b24f', '#35e062', '#8bf77f']],
+  shade: 'rgba(6,110,52,.46)', side: '#b6ffa0', mid: '#cbffb0', rim: ['205,255,170', '190,255,160'],
+};
+const WITHERED = {
+  halves: [['#5a3f33', '#8a6040', '#b07c48'], ['#6b4c3a', '#a3744a', '#cf9a5a']],
+  shade: 'rgba(38,20,18,.6)', side: '#3a2320', mid: '#2c1a1a', rim: ['44,26,24', '70,42,32'],
+};
+const cache = new Map();
+export function leafMaps(withered = false) {
+  if (cache.has(withered)) return cache.get(withered);
+  const look = withered ? WITHERED : HEALTHY;
   const W = 1024, H = 512;
   const make = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
   const [colour, x] = make(), [relief, r] = make();
   const mid = H / 2;
   // Two-tone halves either side of the midrib, deepening towards the stem.
-  for (const [top, a, b, c] of [[true, '#0f9a48', '#1fc857', '#4be56a'], [false, '#17b24f', '#35e062', '#8bf77f']]) {
+  for (const [k, [a, b, c]] of look.halves.entries()) {
+    const top = k === 0;
     const g = x.createLinearGradient(0, 0, W, 0);
     g.addColorStop(0, a); g.addColorStop(0.45, b); g.addColorStop(1, c);
     x.fillStyle = g; x.fillRect(0, top ? 0 : mid, W, mid);
@@ -37,30 +48,64 @@ export function leafMaps() {
       const o = s > 0 ? 34 : 0, x1 = at + reach + o, y1 = mid + s * (206 - i * 4);
       // Soft shade behind each vein makes the panels between them look puffy.
       x.filter = r.filter = 'blur(13px)';
-      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 24, 9, 'rgba(6,110,52,.42)');
+      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 24, 9, look.shade);
       vein(r, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 26, 12, '#3c3c3c');
       x.filter = r.filter = 'blur(1px)';
-      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 7, 1.5, '#b6ffa0');
+      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 7, 1.5, look.side);
       vein(r, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 8, 3, '#a8a8a8');
     }
   }
   x.filter = r.filter = 'blur(12px)';
-  vein(x, -20, mid, W / 2, mid, W - 30, mid, 34, 10, 'rgba(6,110,52,.5)');
+  vein(x, -20, mid, W / 2, mid, W - 30, mid, 34, 10, look.shade);
   vein(r, -20, mid, W / 2, mid, W - 30, mid, 38, 14, '#303030');
   x.filter = r.filter = 'blur(1px)';
-  vein(x, -20, mid, W / 2, mid, W - 24, mid, 17, 3, '#cbffb0');
+  vein(x, -20, mid, W / 2, mid, W - 24, mid, 17, 3, look.mid);
   vein(r, -20, mid, W / 2, mid, W - 24, mid, 18, 5, '#d0d0d0');
   // Pale rim along both edges.
   x.filter = 'none';
   for (const [y0, y1] of [[0, 46], [H, H - 46]]) {
     const g = x.createLinearGradient(0, y0, 0, y1);
-    g.addColorStop(0, 'rgba(205,255,170,.95)'); g.addColorStop(0.4, 'rgba(190,255,160,.6)'); g.addColorStop(1, 'rgba(190,255,160,0)');
+    g.addColorStop(0, `rgba(${look.rim[0]},.95)`); g.addColorStop(0.4, `rgba(${look.rim[1]},.6)`); g.addColorStop(1, `rgba(${look.rim[1]},0)`);
     x.fillStyle = g; x.fillRect(0, Math.min(y0, y1), W, 46);
   }
+  if (withered) decay(x, W, H);
   const tex = (c) => { const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t; };
   const map = tex(colour);
   map.colorSpace = THREE.SRGBColorSpace;
-  return (maps = { map, bumpMap: tex(relief) });
+  cache.set(withered, { map, bumpMap: tex(relief) });
+  return cache.get(withered);
+}
+
+// Rot spots, then holes and ragged bites torn out of the edges.
+function decay(x, W, H) {
+  const rand = rng(31);
+  const blob = (cx, cy, r) => {
+    x.beginPath();
+    for (let i = 0; i <= 14; i++) {
+      const a = (i / 14) * 6.2832, k = i === 14 ? 0 : rand() * 0.5;
+      x.lineTo(cx + Math.cos(a) * r * (0.75 + k), cy + Math.sin(a) * r * (0.6 + k));
+    }
+    x.fill();
+  };
+  x.filter = 'blur(6px)';
+  for (let i = 0; i < 46; i++) {
+    x.fillStyle = rand() < 0.65 ? 'rgba(40,22,20,.55)' : 'rgba(214,168,100,.4)';
+    blob(rand() * W, rand() * H, 8 + rand() * 30);
+  }
+  x.filter = 'none';
+  for (let i = 0; i < 9; i++) {
+    const cx = 270 + rand() * 640, cy = H / 2 + (rand() < 0.5 ? -1 : 1) * (70 + rand() * 120), r = 12 + rand() * 24;
+    x.fillStyle = '#0d0708'; blob(cx, cy, r * 1.5);
+    x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000'; blob(cx, cy, r);
+    x.globalCompositeOperation = 'source-over';
+  }
+  x.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 15; i++) {
+    const at = 150 + rand() * 830, w = 14 + rand() * 34, deep = 36 + rand() * 80, top = rand() < 0.5;
+    x.beginPath(); x.moveTo(at - w, top ? -2 : H + 2); x.lineTo(at + w, top ? -2 : H + 2);
+    x.lineTo(at + (rand() - 0.5) * w, top ? deep : H - deep); x.fill();
+  }
+  x.globalCompositeOperation = 'source-over';
 }
 
 // A leaf growing along +X: full in the middle, crisp at the tip, folded along
@@ -116,6 +161,54 @@ export function sproutGeometry(rand, detail = 1) {
     g.rotateX(-0.55); // tip the faces up a little so they catch the moon
     g.rotateZ(lift); g.rotateY(yaw + (rand() - 0.5) * 0.5);
     g.translate(top.x, top.y - 0.012, top.z);
+    parts.push(g);
+  }
+  return mergeGeometries(parts);
+}
+
+// What is left of a sprout: crooked thorny stem, torn leaves hanging like claws.
+export function witheredGeometry(rand, detail = 1) {
+  const kink = (k) => (rand() - 0.5) * k;
+  const lean = rand() * 6.28, lx = Math.cos(lean), lz = Math.sin(lean);
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -0.08, 0), new THREE.Vector3(lx * 0.07 + kink(0.06), 0.15, lz * 0.07 + kink(0.06)),
+    new THREE.Vector3(-lx * 0.05, 0.34, -lz * 0.05), new THREE.Vector3(lx * 0.07, 0.52, lz * 0.07),
+    new THREE.Vector3(lx * 0.2, 0.6, lz * 0.2), new THREE.Vector3(lx * 0.29, 0.54, lz * 0.29)]);
+  const rings = Math.round(12 + detail * 20), around = Math.round(5 + detail * 4);
+  const stem = new THREE.TubeGeometry(curve, rings, 0.03, around);
+  const p = stem.attributes.position, c = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    const ring = Math.floor(i / (around + 1)), t = ring / rings;
+    curve.getPointAt(t, c);
+    const knot = 1 + 0.22 * Math.sin(ring * 1.9);
+    const k = (0.65 + 2 * (1 - t) ** 4 + (1 - t) * 0.4) * knot;
+    p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k);
+  }
+  stem.computeVertexNormals();
+  const parts = [stem];
+  const up = new THREE.Vector3(0, 1, 0);
+  for (let i = 0; i < 7; i++) { // thorns
+    const t = 0.14 + i * 0.1, a = i * 2.4;
+    const thorn = new THREE.ConeGeometry(0.013, 0.085, 5);
+    const out = new THREE.Vector3(Math.cos(a), 0.45, Math.sin(a)).normalize();
+    thorn.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(up, out));
+    curve.getPointAt(t, c).addScaledVector(out, 0.05);
+    thorn.translate(c.x, c.y, c.z);
+    parts.push(thorn);
+  }
+  for (const g of parts) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.2, 0.36 + (uv.getY(i) % 1) * 0.01); }
+  const U = Math.round(12 + detail * 22), V = Math.round(8 + detail * 12);
+  const tip = curve.getPointAt(1);
+  for (const [len, width, droop, yaw, at] of [[0.5, 0.13, -1.0, 0.35, tip], [0.42, 0.11, -0.75, 2.5, tip], [0.3, 0.085, -0.35, 4.3, curve.getPointAt(0.55)]]) {
+    const g = leafGeometry(len, width, U, V);
+    const q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) { // shrivel: curl the edges in and the tip under
+      const u = q.getX(i) / len, v = q.getY(i);
+      q.setXYZ(i, q.getX(i) * (1 - u * u * 0.18), v * (1 - 0.25 * u) - 0.13 * u ** 3 * len, q.getZ(i) + Math.sin(u * 13 + v * 22) * 0.014 + v * v * 2.2);
+    }
+    g.rotateX(-1.25 + kink(0.6)); g.rotateZ(droop + kink(0.25)); g.rotateY(yaw - lean + kink(0.5));
+    g.translate(at.x, at.y, at.z);
+    g.computeVertexNormals();
     parts.push(g);
   }
   return mergeGeometries(parts);

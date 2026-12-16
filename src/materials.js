@@ -170,9 +170,9 @@ export function grassMaterial() {
 }
 
 // Sprouts: painted leaves that sway, with a faint glow so they read at night.
-export function leafy(maps, { sway = 0.05, shy = 0 } = {}) {
+export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({
-    ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: 0.13, alphaToCoverage: true });
+    ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip;
     s.vertexShader = 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
@@ -190,5 +190,17 @@ export function leafy(maps, { sway = 0.05, shy = 0 } = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT);
   };
   mat.customProgramCacheKey = () => `leafy-${sway}-${shy}`;
+  return mat;
+}
+
+// Smooth painted props whose own colours glow a little.
+export function enamel({ glow = 0.2, ...opts } = {}) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, emissive: '#ffffff', emissiveIntensity: glow, alphaToCoverage: true, ...opts });
+  mat.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
+  };
+  mat.customProgramCacheKey = () => 'enamel';
   return mat;
 }

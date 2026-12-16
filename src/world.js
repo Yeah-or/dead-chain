@@ -1,9 +1,9 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel } from './materials.js';
 import * as S from './shapes.js';
-import { leafMaps, sproutGeometry } from './leaf.js';
+import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { location } from './locations.js';
 
 const EPITAPHS = [
@@ -256,32 +256,60 @@ export function createWorld(scene) {
   const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
   const big = [0, 1, 2].map(() => batch(sproutGeometry(rand, 1), bigMat));
   const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat));
+  const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3 };
+  const bigDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 1), leafy(dead, { sway: 0.02, ...dry })));
+  const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry })));
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
   let bigs = 0, smalls = 0;
-  const plantBig = (dir, s) => {
+  const plantBig = (dir, s, withered = false) => {
     if (!free(dir, 0.22 * s)) return false;
     const f = turn(dir, rand() * 6.28);
-    big[bigs++ % 3](dir, standMatrix(dir, f, s));
+    (withered ? bigDead : big)[bigs++ % 3](dir, standMatrix(dir, f, s));
     addMound(dir, standMatrix(dir, f, s * 0.2));
     block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s);
     return true;
   };
-  const plantSmall = (dir) => {
-    if (free(dir, 0.15)) small[smalls++ % 4](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.55 + rand() ** 2 * 1.1));
+  const plantSmall = (dir, withered = false) => {
+    const set = withered ? smallDead : small;
+    if (free(dir, 0.15)) set[smalls++ % set.length](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.55 + rand() ** 2 * 1.1));
   };
   for (let i = 0; i < treeDirs.length; i += 3) {
     const dir = near(treeDirs[i], 2.6, 4.2);
-    if (!plantBig(dir, 4.5 + rand() * 4)) continue;
-    for (let k = 3 + rand() * 6; k > 0; k--) plantSmall(near(dir, 1.2, 4.5));
+    const withered = rand() < 0.38; // the whole family lives or dies together
+    if (!plantBig(dir, 4.5 + rand() * 4, withered)) continue;
+    for (let k = 3 + rand() * 6; k > 0; k--) plantSmall(near(dir, 1.2, 4.5), withered);
   }
   for (let i = 0; i < 70 * AREA; i++) {
-    const dir = randomDir();
-    for (let k = 2 + rand() * 5; k > 0; k--) plantSmall(near(dir, 0.2, 2.6));
+    const dir = randomDir(), withered = rand() < 0.3;
+    for (let k = 2 + rand() * 5; k > 0; k--) plantSmall(near(dir, 0.2, 2.6), withered);
   }
   for (let i = 0; i < 60; i++) plantBig(near(grove.dir, 4, grove.radius), 3.5 + rand() ** 1.5 * 7);
   plantBig(grove.dir, 13);
-  for (let i = 0; i < 260; i++) plantSmall(near(grove.dir, 1, grove.radius + 4));
+  for (let i = 0; i < 260; i++) plantSmall(near(grove.dir, 1, grove.radius + 4), rand() < 0.05);
+
+  // Golden mushrooms: a few dozen rings, some around one nearly Pip's size.
+  const gold = enamel({ glow: 0.2 });
+  const addBigShroom = batch(S.goldenMushroom(1), gold), addSmallShroom = batch(S.goldenMushroom(0.15), gold);
+  const sparkles = [];
+  const ring = (c, withBig) => {
+    if (withBig && free(c, 1)) {
+      const s = 1.5 + rand() * 0.35;
+      addBigShroom(c, standMatrix(c, turn(c, rand() * 6.28), s));
+      block(c, 0.4 * s, s); claim(c, 0.6 * s);
+      for (let k = 0; k < 6; k++) sparkles.push(surfacePoint(near(c, 0.8, 1.5), 0.4 + rand() * 1.5));
+    }
+    for (let k = 5 + rand() * 6; k > 0; k--) {
+      const dir = near(c, withBig ? 1.2 : 0.2, 3.2);
+      if (!free(dir, 0.15)) continue;
+      const s = 0.28 + rand() ** 2 * 0.5;
+      addSmallShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), s));
+      if (rand() < 0.5) sparkles.push(surfacePoint(near(dir, 0.1, 0.4), s + 0.1 + rand() * 0.3));
+    }
+  };
+  const start = anyTangent(SPAWN);
+  ring(walk(SPAWN, start.clone().applyAxisAngle(SPAWN, -0.36), 17), true);
+  for (let i = 0; i < 36; i++) ring(randomDir(), i % 3 === 0);
 
   const rocks = [0, 1, 2].map(() => batch(S.rock(rand), stone));
   for (let i = 0; i < 420 * AREA; i++) {
@@ -316,6 +344,7 @@ export function createWorld(scene) {
   }
 
   addBeams(scene, graves);
+  addSparkles(scene, sparkles, rand);
   addMist(scene, rand, randomDir);
   addFireflies(scene, rand, randomDir);
   const sky = addSky(scene, rand, randomDir);
@@ -375,6 +404,26 @@ function addBeams(scene, graves) {
     p.applyMatrix4(standMatrix(g.dir, g.forward, 1, 0.14));
     scene.add(b, p);
   }
+}
+
+// Four-pointed gold stars that twinkle around the mushrooms.
+function addSparkles(scene, points, rand) {
+  const g = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
+  g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
+  g.setAttribute('aCenter', new THREE.InstancedBufferAttribute(new Float32Array(points.flatMap((p) => p.toArray())), 3));
+  g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(Float32Array.from(points, () => rand() * 50), 1));
+  g.instanceCount = points.length;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec3 aCenter; attribute float aSeed; uniform float uTime; varying vec2 vUv; varying float vA;
+      void main(){ vUv=uv*2.-1.; float tw=sin(uTime*1.9+aSeed)*.5+.5; vec3 up=normalize(aCenter);
+      vec4 v=viewMatrix*vec4(aCenter+up*sin(uTime*.8+aSeed*3.)*.08,1.); vA=smoothstep(.05,.6,tw)*smoothstep(42.,26.,-v.z)*smoothstep(1.5,4.,-v.z);
+      v.xy+=position.xy*(.2+.2*tw)*(.8+fract(aSeed)*.5); gl_Position=projectionMatrix*v; }`,
+    fragmentShader: `varying vec2 vUv; varying float vA; void main(){ vec2 p=abs(vUv); float d=pow(p.x+1e-4,.52)+pow(p.y+1e-4,.52);
+      float star=1.-smoothstep(.86,1.,d); gl_FragColor=vec4(mix(vec3(1.,.62,.08),vec3(1.,.93,.6),smoothstep(.8,.3,d))*star*vA*1.2,1.); }`,
+  }));
+  m.frustumCulled = false;
+  scene.add(m);
 }
 
 function addMist(scene, rand, randomDir) {

@@ -79,7 +79,7 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, jam: 0 };
 
 const heart = createHeartbeat(() => uniforms.uWaveOrigin.value.copy(up));
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused) });
@@ -153,7 +153,12 @@ function step(dt) {
       next.copy(c.dir).multiplyScalar(R).addScaledVector(push, min).normalize();
     }
     if (hit) state.speed = Math.max(3.5, state.speed * Math.exp(-dt * 9));
-    state.distance += up.angleTo(next) * R;
+    const moved = up.angleTo(next) * R;
+    state.distance += moved;
+
+    // Wedged between two obstacles with nobody steering: turn until he's free.
+    state.jam = moved < state.speed * dt * 0.4 ? state.jam + dt : Math.max(0, state.jam - dt * 2);
+    if (state.jam > 0.2 && !s.active) heading.applyAxisAngle(up, 5 * dt);
 
     // Keep feet continuous over terrain while airborne.
     const rise = height(next) - height(up);
