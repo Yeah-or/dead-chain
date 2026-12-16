@@ -10,6 +10,8 @@ import { xiii } from './xiii.js';
 import { createBeast, BONES as BEAST_BONES, LEAP } from './beast.js';
 import { ninja } from './ninja.js';
 import { kira } from './kira.js';
+import { anonRed, anonDenim, anonBeanie, king } from './anons.js';
+import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { uniforms } from './materials.js';
 
@@ -22,14 +24,15 @@ export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.
 // Getting out is hard work, a little less so for the big ones
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance) => Math.min(10.8, (2.1 + 2.3 * power(usd)) * lerp(0.7, 1, clamp(distance / 300, 0, 1)) + Math.min(2.6, distance / 500));
-const CAST = { sell: ['nonja', 'ninja', 'xiii'], buy: ['benny', 'kira'] }, BEASTS = { ninja, kira };
+const CAST = { sell: ['nonja', 'ninja', 'xiii', 'block'], buy: ['benny', 'kira', 'anon'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'] }, BEASTS = { ninja, kira };
 // Everybody gets a turn before anybody comes twice
 const bags = {};
-export function whoFor(order) {
-  const side = order.side === 'sell' ? 'sell' : 'buy';
-  if (!bags[side]?.length) bags[side] = [...CAST[side]].sort(() => Math.random() - 0.5);
-  return bags[side].pop();
-}
+const draw = (from) => {
+  if (!bags[from]?.length) bags[from] = [...CAST[from]].sort(() => Math.random() - 0.5);
+  const who = bags[from].pop();
+  return CAST[who] ? draw(who) : who;
+};
+export const whoFor = (order) => draw(order.side === 'sell' ? 'sell' : 'buy');
 // What each of them says when the others groan, and how high
 const VOICE = { ninja: { groan: 'bark', strain: 'growl' }, kira: { groan: 'meow', strain: 'hiss' } }, PITCH = { nonja: 1.16, xiii: 0.9 };
 export const dollars = (usd) => (usd < 10 ? '$' + usd.toFixed(2) : '$' + Math.round(usd).toLocaleString('en-US'));
@@ -54,7 +57,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
-  const clothes = wardrobe({ benny, nonja, xiii }), furs = wardrobe(BEASTS, BEAST_BONES);
+  const clothes = wardrobe({ benny, nonja, xiii, anonRed, anonDenim, anonBeanie, king, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
   const props = createProps(scene);
   const pool = Array.from({ length: POOL }, () => {
     const zombie = createZombie(clothes), beast = createBeast(furs), hole = new THREE.Group();

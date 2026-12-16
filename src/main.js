@@ -132,14 +132,14 @@ function haunt(dt) {
 
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
-const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII' };
+const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King' }, KIND = { anon: 'An Anon', block: 'A pixel ninja' };
 function die(order, who) {
   state.mode = 'dead'; state.dead = 0; state.speed = 0;
   dust(12, 1.6);
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
-  $('caught').textContent = `${NAMES[who]} got you`;
+  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} got you`;
   $('amount').textContent = dollars(order.whole || order.usd);
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
@@ -383,4 +383,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { ready: performance.now(), enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

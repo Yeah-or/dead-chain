@@ -163,6 +163,10 @@ function head(add) {
   add(oval(z, -0.1, -0.112, 0.024, 0.0155, 0.0055, C.mouth), 'skull');
   for (let i = 0; i < 4; i++) { const tx = -0.116 + i * 0.0108; for (const k of [-1, 1]) add(place(ball(6, 5), C.tooth, PLAIN, tx, -0.112 + k * 0.0065, z(tx, -0.112) + 0.006, 0.005, 0.0062, 0.004), 'skull'); }
   hair(add);
+  neck(add);
+}
+
+function neck(add) {
   // One neck, running from under the jaw into the shoulders beneath the collar
   const follow = (x, y) => { const low = 1 - smoothstep(y, -0.38, -0.27), high = smoothstep(y, -0.25, -0.14); return [['upper', low], ['neck', Math.max(0, 1 - low - high)], ['skull', high]]; };
   add(loft([[-0.46, 0.15, 0.092, -0.026], [-0.4, 0.108, 0.086, -0.022], [-0.34, 0.077, 0.077, -0.014], [-0.27, 0.067, 0.071, -0.01], [-0.2, 0.069, 0.076, -0.006], [-0.15, 0.084, 0.094, 0.002], [-0.1, 0.1, 0.108, 0.004]], (x, y, zz, c) => {
@@ -199,9 +203,9 @@ function mouth(add, open) {
 }
 
 // --- Suit -------------------------------------------------------------------
-const TORSO = [[-0.23, 0.232, 0.163, 0], [-0.08, 0.212, 0.15, 0], [0.1, 0.18, 0.126, 0.002], [0.28, 0.212, 0.146, 0.004], [0.4, 0.236, 0.146, 0], [0.465, 0.234, 0.13, -0.006], [0.505, 0.196, 0.114, -0.01], [0.55, 0.128, 0.1, -0.012], [0.59, 0.092, 0.088, -0.01]];
+export const TORSO = [[-0.23, 0.232, 0.163, 0], [-0.08, 0.212, 0.15, 0], [0.1, 0.18, 0.126, 0.002], [0.28, 0.212, 0.146, 0.004], [0.4, 0.236, 0.146, 0], [0.465, 0.234, 0.13, -0.006], [0.505, 0.196, 0.114, -0.01], [0.55, 0.128, 0.1, -0.012], [0.59, 0.092, 0.088, -0.01]];
 
-function torso(add) {
+function torso(add, { tie = true, lapels = true, buttons = true, open = null } = {}) {
   const z = surface(TORSO, 2.5), back = surface(TORSO, 2.5, -1), put = (g) => add(g, 'chest', spine);
   const jacket = (x, y, zz, c) => {
     c.copy(col.suit).lerp(col.suitDark, smoothstep(-zz, -0.05, 0.16) * 0.3);
@@ -219,10 +223,10 @@ function torso(add) {
     if (v.z > 0) v.y += 0.13 * Math.max(0, 1 - a / 0.12) ** 1.5 * smoothstep(-v.y, 0.1, 0.23);
   };
   put(loft(TORSO, jacket, CLOTH, { seg: 60, rows: 46, rag: 0.01, shape: drape }));
-  const edge = (y) => lerp(0.004, 0.092, smoothstep(y, 0.085, 0.52));
+  const edge = open || ((y) => lerp(0.004, 0.092, smoothstep(y, 0.085, 0.52)));
   // Shirt front, with its button band
-  put(cloth(z, 0.09, 0.56, (y) => -edge(y) - 0.004, (y) => edge(y) + 0.004, 0.005, (x, y, zz, c) => c.copy(col.shirt).lerp(col.shirtDark, 0.25 + 0.3 * smoothstep(Math.abs(x), 0.02, 0.09)).lerp(col.soil, 0.3 * smoothstep(-y, -0.22, -0.1)), FINE, { rows: 16 }));
-  put(cloth(z, 0.1, 0.52, () => -0.014, () => 0.014, 0.0085, C.shirt, FINE, { rows: 12, cols: 2 }));
+  put(cloth(z, open ? -0.1 : 0.09, 0.56, (y) => -edge(y) - 0.004, (y) => edge(y) + 0.004, 0.005, (x, y, zz, c) => c.copy(col.shirt).lerp(col.shirtDark, 0.25 + 0.3 * smoothstep(Math.abs(x), 0.02, 0.09)).lerp(col.soil, 0.3 * smoothstep(-y, -0.22, -0.1)), FINE, { rows: 16 }));
+  if (tie) put(cloth(z, 0.1, 0.52, () => -0.014, () => 0.014, 0.0085, C.shirt, FINE, { rows: 12, cols: 2 }));
   // Edge of a piece of cloth: a thin rolled seam, so it has a thickness
   const roll = (pts, r, color = C.lapel) => put(sweep(curve(pts, 16), () => r, { sides: 6, flat: 0.7, color, kind: CLOTH }));
   for (const s of [-1, 1]) {
@@ -230,18 +234,20 @@ function torso(add) {
     const lapel = (x, y, zz, c) => c.copy(col.lapel).lerp(col.suitDark, 0.35 * smoothstep(Math.abs(x) - edge(y), 0.02, 0));
     // Notched lapel: rolls out of the button, widest below the notch
     const wide = (y) => edge(y) + lerp(0.003, 0.092, smoothstep(y, 0.075, 0.4) ** 0.85), NOTCH = 0.405;
+    if (lapels) {
     put(cloth(z, 0.085, NOTCH, ...xs(edge, wide), 0.017, lapel, CLOTH, { rows: 18, cols: 7, dome: 0.006 }));
     roll([0.085, 0.15, 0.22, 0.3, 0.36, NOTCH].map((y) => P(wide(y), y, 0.012)), 0.0045);
     roll([P(wide(NOTCH), NOTCH, 0.012), P(lerp(edge(NOTCH), wide(NOTCH), 0.45), NOTCH + 0.008, 0.02)], 0.0042);
+    }
     // Collar above it, running round the neck
     const over = (y) => edge(y) + lerp(0.062, 0.036, smoothstep(y, 0.43, 0.56));
     put(cloth(z, 0.424, 0.572, ...xs((y) => edge(y) - 0.006, over), 0.02, lapel, CLOTH, { rows: 10, cols: 6, dome: 0.005 }));
     roll([P(edge(0.424), 0.424, 0.019), P(over(0.424), 0.424, 0.013), P(over(0.45), 0.452, 0.013), P(over(0.5), 0.5, 0.013), P(over(0.56), 0.56, 0.012)], 0.0042);
     // Shadow the lapel throws on the jacket
-    put(cloth(z, 0.1, NOTCH, ...xs((y) => wide(y) - 0.002, (y) => wide(y) + 0.008), 0.003, C.suitDark, CLOTH, { rows: 14, cols: 1 }));
+    if (lapels) put(cloth(z, 0.1, NOTCH, ...xs((y) => wide(y) - 0.002, (y) => wide(y) + 0.008), 0.003, C.suitDark, CLOTH, { rows: 14, cols: 1 }));
     // Shirt collar: two sharp points folded down over the tie
     const inner = (y) => 0.006 + (0.575 - y) * 0.3, tipY = 0.462;
-    put(cloth(z, tipY, 0.584, ...xs(inner, (y) => lerp(inner(tipY) + 0.004, 0.088, smoothstep(y, tipY - 0.02, 0.55))), 0.028, C.shirt, FINE, { rows: 8, cols: 5 }));
+    if (tie) put(cloth(z, tipY, 0.584, ...xs(inner, (y) => lerp(inner(tipY) + 0.004, 0.088, smoothstep(y, tipY - 0.02, 0.55))), 0.028, C.shirt, FINE, { rows: 8, cols: 5 }));
     // Pocket: welt, flap with a rolled edge
     const fx = [() => 0.098, (y) => 0.183];
     put(cloth(z, -0.052, 0.012, ...xs(...fx), 0.011, (x, y, zz, c) => c.copy(col.suit).lerp(col.lapel, 0.5), CLOTH, { rows: 3, cols: 6 }));
@@ -251,16 +257,16 @@ function torso(add) {
     put(sweep(curve([P(0.118, 0.25, 0), P(0.112, 0.13, 0), P(0.12, 0.02, 0)], 8), (t) => 0.0022 * Math.sin(Math.PI * clamp(t, 0.08, 0.92)), { sides: 4, color: C.suitDark }));
   }
   // Where the fronts overlap, and two buttons sewn on with thread
-  roll([V(0.004, 0.088), V(0.007, 0.02), V(0.012, -0.05), V(0.026, -0.11)].map((p) => p.setZ(z(p.x, p.y) + 0.003)), 0.0042, C.suitDark);
-  for (const y of [0.068, -0.02]) {
+  if (!open) roll([V(0.004, 0.088), V(0.007, 0.02), V(0.012, -0.05), V(0.026, -0.11)].map((p) => p.setZ(z(p.x, p.y) + 0.003)), 0.0042, C.suitDark);
+  if (buttons) for (const y of [0.068, -0.02]) {
     const bz = z(0.026, y);
     put(place(new THREE.CylinderGeometry(1, 1, 1, q(14, 7)), C.ink, PLAIN, 0.026, y, bz + 0.006, 0.0155, 0.007, 0.0155, Math.PI / 2));
     put(place(new THREE.TorusGeometry(1, 0.16, 5, q(14, 7)), C.shoe, PLAIN, 0.026, y, bz + 0.0095, 0.0125));
     for (const k of [-1, 1]) put(place(ball(5, 4), C.lapel, PLAIN, 0.026 + k * 0.0035, y, bz + 0.0105, 0.0022));
   }
   // Breast pocket with what was once a white handkerchief
-  put(cloth(z, 0.292, 0.312, () => 0.128, () => 0.192, 0.009, C.lapel, CLOTH, { rows: 2, cols: 5, dome: 0.003 }));
-  for (const [x, h, w] of [[0.145, 0.032, 0.014], [0.161, 0.042, 0.016], [0.177, 0.029, 0.013]]) put(cloth(z, 0.308, 0.308 + h, (y) => x - w * (1 - (y - 0.308) / h), (y) => x + w * (1 - (y - 0.308) / h), 0.008 + (x === 0.161 ? 0.003 : 0), (px, py, pz, c) => c.copy(col.shirt).lerp(col.soil, 0.25), FINE, { rows: 4, cols: 3 }));
+  if (tie) put(cloth(z, 0.292, 0.312, () => 0.128, () => 0.192, 0.009, C.lapel, CLOTH, { rows: 2, cols: 5, dome: 0.003 }));
+  if (tie) for (const [x, h, w] of [[0.145, 0.032, 0.014], [0.161, 0.042, 0.016], [0.177, 0.029, 0.013]]) put(cloth(z, 0.308, 0.308 + h, (y) => x - w * (1 - (y - 0.308) / h), (y) => x + w * (1 - (y - 0.308) / h), 0.008 + (x === 0.161 ? 0.003 : 0), (px, py, pz, c) => c.copy(col.shirt).lerp(col.soil, 0.25), FINE, { rows: 4, cols: 3 }));
   // Back: centre seam down to a vent, side seams, collar
   put(cloth(back, -0.21, 0.5, () => -0.0022, (y) => 0.0022 + 0.018 * smoothstep(-y, 0.05, 0.2), 0.004, C.suitDark, CLOTH, { rows: 18, cols: 1, side: -1 }));
   put(cloth(back, 0.5, 0.592, (y) => -lerp(0.15, 0.094, smoothstep(y, 0.5, 0.58)), (y) => lerp(0.15, 0.094, smoothstep(y, 0.5, 0.58)), 0.016, C.lapel, CLOTH, { rows: 6, cols: 12, side: -1, dome: 0.004 }));
@@ -271,11 +277,12 @@ function torso(add) {
     const y = 0.16 + i * 0.03, w = 0.036 * Math.sqrt(1 - ((y - 0.205) / 0.07) ** 2);
     put(sweep(curve([-1, 0, 1].map((k) => V(-0.165 + k * w, y + k * 0.008, z(-0.165 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0078, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
   }
-  add(loft([[0.5, 0.12, 0.104, -0.008], [0.56, 0.098, 0.099, -0.006], [0.604, 0.088, 0.094, -0.004]], C.shirt, FINE, { rows: 4, seg: 30, n: 2.1 }), 'chest', 'upper'); // collar stand
+  if (tie) add(loft([[0.5, 0.12, 0.104, -0.008], [0.56, 0.098, 0.099, -0.006], [0.604, 0.088, 0.094, -0.004]], C.shirt, FINE, { rows: 4, seg: 30, n: 2.1 }), 'chest', 'upper'); // collar stand
   // Seat of the trousers: runs into both legs, so the hips bend as one piece
   add(loft([[-0.2, 0.05, 0.05, -0.004], [-0.16, 0.115, 0.095, -0.006], [-0.08, 0.175, 0.126, -0.008], [0.02, 0.19, 0.13, -0.004], [0.1, 0.18, 0.12, 0]], worn(() => 0.12), CLOTH, { rows: 12, seg: 30 }), 'hips',
     (x, y) => { const l = 0.5 * (1 - smoothstep(y, -0.17, 0.0)) * smoothstep(Math.abs(x), 0.01, 0.12); return [['hips', 1 - l], [x < 0 ? 'thighL' : 'thighR', l]]; });
 
+  if (!tie) return;
   // Tie: a proper knot between the collar points, the blade lies on the shirt
   // and slips behind the button
   const silk = (x, y, c) => c.set(Math.sin((x * 0.8 + y) * 190) > 0.55 ? C.tieDark : C.tie);
@@ -340,6 +347,17 @@ function leg(add, s, n) {
     add(loft([[-0.088, 0.061, 0.133, 0.044], [-0.068, 0.061, 0.133, 0.044]], '#050908', PLAIN, { rows: 1, seg: 28, n: 2.3, shape: (v) => { v.x *= lerp(0.86, 1.04, smoothstep(v.z, -0.06, 0.08)); } }), foot);
     for (let i = 0; i < 3; i++) add(sweep([V(-0.028, -0.013 - i * 0.009, 0.066 + i * 0.02), V(0, -0.003 - i * 0.009, 0.072 + i * 0.02), V(0.028, -0.013 - i * 0.009, 0.066 + i * 0.02)], () => 0.0042, { sides: 4, color: C.shirtDark }), foot); // laces
   }
+}
+
+// The same cut of clothes for somebody else. colours: what differs from C.
+export function suited(add, colours, options) {
+  const before = { ...C };
+  const paint = (names) => { Object.assign(C, names); for (const k in names) col[k] = new THREE.Color(names[k]); };
+  paint(colours);
+  torso(add, options);
+  for (const [n, s] of [['L', -1], ['R', 1]]) { arm(add, s, n); leg(add, s, n); }
+  neck(add);
+  paint(before);
 }
 
 export function benny(add) {

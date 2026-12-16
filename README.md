@@ -39,7 +39,9 @@ npm run dev
 - **Ninja**, a shiba in a rotten ninja suit. He squeezes out of a hollow in a tree, scuttles down the trunk head first and leaps. Then he either goes straight for Pip, or marks a tree or a sprout first, or stops to sniff another Ninja
 - **Kira**, the blue kitten, some lives later. When she meets Ninja they may square up, vanish in a cloud of dust and stars, and chase each other around before they remember Pip
 - **XIII**, the bandit: stitched rabbit hood, painted grin, a cold flame between the ears. Small ones creep up on tiptoe, big ones sprint
-- Sell orders raise Nonja, Ninja or XIII; buy orders raise Benny or Kira
+- **Cult of Anons**: the one with the painted red face, the one in denim, the one in the beanie, and the king, gold to the skin, with a crown and a cape that streams out behind him
+- **Pixel ninjas**, four of them, built from as many blocks as their portraits have pixels: the pale one, the crowned one, the one with the cross and the burning skull
+- Sell orders raise Nonja, Ninja, XIII or a pixel ninja; buy orders raise Benny, Kira or an Anon. Everybody gets a turn before anybody comes twice
 - Orders of $1,000 or more arrive as a gang of three to seven that add up to the order. When nothing new lands for about two seconds, the latest order comes back in three or more small pieces. The death screen always shows the real order and says when it came in pieces
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
@@ -51,7 +53,7 @@ npm run dev
 
 ## Not built yet
 
-- More characters, planting the headstone
+- Planting the headstone
 - Tuning for phones
 
 ## The map
@@ -76,6 +78,8 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/benny.js` | Benny's model |
 | `src/nonja.js` | Nonja's model |
 | `src/xiii.js` | XIII's model |
+| `src/anons.js` | Four from Cult of Anons |
+| `src/blocks.js` | The pixel ninjas, in cubes |
 | `src/beast.js` | Four-legged zombies: skeleton, shared pieces, every movement |
 | `src/ninja.js`, `src/kira.js` | Ninja's and Kira's models |
 | `src/props.js` | Puddles and dust clouds |
@@ -90,4 +94,4 @@ All art is generated in code; there are no model, image or sound files.
 
 ## License
 
-The code is MIT licensed, see [LICENSE](LICENSE). Names and characters of other projects, such as Benny from QUNT, Nonja, Ninja, Kira and XIII, belong to their owners.
+The code is MIT licensed, see [LICENSE](LICENSE). Names and characters of other projects, such as Benny from QUNT, Nonja, Ninja, Kira, XIII, the Cult of Anons and the pixel ninjas, belong to their owners.

@@ -336,7 +336,9 @@ export let cloak = null; // one material for everybody
 export function wardrobe(models, list = BONES) {
   cloak ??= material();
   return Object.fromEntries(Object.entries(models).map(([who, model]) => {
-    const middle = geometry(model, 0.42, list), [detail, cell] = model.far || [0.42, 0.04];
+    const middle = geometry(model, 0.42, list);
+    if (model.blocks) return [who, [middle, middle, middle]]; // made of cubes, light enough as it is
+    const [detail, cell] = model.far || [0.42, 0.04];
     return [who, [coarsen(detail === 0.42 ? middle : geometry(model, detail, list), cell), middle, geometry(model, 1, list)]];
   }));
 }
@@ -579,7 +581,12 @@ export function createZombie(clothes) {
       const prone = smoothstep(B.hips.rotation.x, 0.5, 1.1), tilt = (B.hips.rotation.x + B.chest.rotation.x + B.upper.rotation.x) * (1 - prone) + 0.15 * prone, d = Math.min(dt, 0.04);
       swingV += (-swing * 60 - swingV * 5 + (running ? Math.sin(phase * 2) * 16 * (0.5 + fast) : 0)) * d;
       swing += swingV * d;
-      B.tie.rotation.set(-Math.max(0, tilt) - Math.abs(swing) * 0.6, 0, swing * 0.5 - B.chest.rotation.z);
+      B.tie.position.set(0, 0.5 - BEND, 0.112);
+      if (who === 'king') { // his cape hangs from the same bone and streams out behind
+        const fly = (0.12 + 0.75 * fast) * run, wave = Math.sin(time * 7 + gait) * (0.04 + 0.1 * run);
+        B.tie.position.set(0, 0.47 - BEND, -0.13);
+        B.tie.rotation.set(mode === 'climb' ? 0.06 : fly + wave - Math.min(0.1, tilt) , 0, swing * 0.3 + wave * 0.3);
+      } else B.tie.rotation.set(-Math.max(0, tilt) - Math.abs(swing) * 0.6, 0, swing * 0.5 - B.chest.rotation.z);
     },
   };
 }
