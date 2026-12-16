@@ -265,7 +265,7 @@ export function createWorld(scene, sound, renderer) {
       seats.push({ perch, halfDead: rand() < chance });
     }
   };
-  const treeDirs = [];
+  const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
   const trees = treeShapes.map((g) => batch(g, wood));
   for (let i = 0, t = 0; i < 190 * AREA && t < 9000; t++) {
@@ -277,7 +277,8 @@ export function createWorld(scene, sound, renderer) {
     trees[i % 4](dir, m);
     const lively = dir.angleTo(SPAWN) * R < 45 ? 0.55 : 0.16;
     roost(treeShapes[i % 4], m, rand() < lively ? 1 + Math.floor(rand() * 2.4) : 0, 0.4);
-    block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir); i++;
+    block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir);
+    treeSpots.push({ dir, r: 0.4 * s, m, trunk: treeShapes[i % 4].userData.trunk }); i++;
   }
 
   // Sprouts. Giants grow beside some of the trees, little ones gather around
@@ -301,12 +302,13 @@ export function createWorld(scene, sound, renderer) {
     (withered ? bigDead : big)[kind](dir, m);
     roost((withered ? deadShapes : bigShapes)[kind], m, rand() < 0.25 ? 1 : 0, withered ? 0.85 : 0.2, withered ? 0.02 : 0.045);
     addMound(dir, standMatrix(dir, f, s * 0.2));
-    block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s);
+    block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s); sproutSpots.push({ dir, r: 0.085 * s });
     return true;
   };
   const plantSmall = (dir, withered = false) => {
     const set = withered ? smallDead : small;
-    if (free(dir, 0.15)) set[smalls++ % set.length](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.55 + rand() ** 2 * 1.1));
+    if (!free(dir, 0.15)) return;
+    set[smalls++ % set.length](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.55 + rand() ** 2 * 1.1)); sproutSpots.push({ dir, r: 0.04 });
   };
   for (let i = 0; i < treeDirs.length; i += 3) {
     const dir = near(treeDirs[i], 2.6, 4.2);
@@ -410,6 +412,7 @@ export function createWorld(scene, sound, renderer) {
   const lamps = lanterns.map((p) => ({ p, d: 0 }));
 
   return {
+    trees: treeSpots, sprouts: sproutSpots,
     colliders, graves, tombs, flock, meadow,
     models,
     // Show the graphics card every part of the planet once while loading, a few

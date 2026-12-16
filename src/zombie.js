@@ -1,13 +1,14 @@
 // What every zombie is made of: the tools to model one in code, a skeleton, the
 // shader for rotten skin and grave cloth, and the rig that claws its way out of
-// the ground and runs. Who it looks like is in benny.js and nonja.js.
+// the ground and runs. Who it looks like is in benny.js, nonja.js and
+// xiii.js; the four-legged ones are in beast.js.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { coarsen } from './shapes.js';
 import { uniforms, PULSE, NOISE, BUMP } from './materials.js';
 
 // What a surface is made of; the shader adds the matching fine detail.
-export const PLAIN = 0, SKIN = 1, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, GLOW = 4;
+export const PLAIN = 0, SKIN = 1, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, FUR = 3.3, GLOW = 4;
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
 export const palette = (names) => Object.fromEntries(Object.entries(names).map(([k, c]) => [k, new THREE.Color(c)]));
@@ -28,7 +29,7 @@ export const at = (secs, y) => {
     return (2 * t3 - 3 * t2 + 1) * g(a) + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * g(b) + (t3 - t2) * m1;
   });
 };
-const tint = (g, color, kind = PLAIN) => { // color: css colour or (x, y, z, Color) => void
+export const tint = (g, color, kind = PLAIN) => { // color: css colour or (x, y, z, Color) => void
   const p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
     if (typeof color === 'function') color(p.getX(i), p.getY(i), p.getZ(i), c); else c.set(color);
@@ -158,16 +159,17 @@ const BONES = [ // name, parent, position, scale
   ['hips', null, [0, HIP, 0]], ['chest', 'hips', [0, 0, 0]], ['upper', 'chest', [0, BEND, 0]],
   ['tie', 'upper', [0, 0.5 - BEND, 0.112]],
   ['neck', 'upper', [0, 0.58 - BEND, -0.004], 1.18], ['skull', 'neck', [0, 0.28, 0]], ['pout', 'skull', [0, -0.12, 0.1]], ['scream', 'skull', [0, -0.12, 0.1]],
-  ['knot', 'skull', [0.075, 0.125, -0.165]], // Nonja's headband is tied here
+  ['knot', 'skull', [0.075, 0.125, -0.165]], // Nonja's headband is tied here, XIII's flame burns from it
+  ['earL', 'skull', [-0.092, 0.2, -0.01]], ['earR', 'skull', [0.092, 0.2, -0.01]],
   ...[['L', -1], ['R', 1]].flatMap(([n, s]) => [
     ['arm' + n, 'upper', [s * 0.232, 0.45 - BEND, -0.005]], ['fore' + n, 'arm' + n, [0, -UPPER, 0]], ['hand' + n, 'fore' + n, [0, -FORE, 0]],
     ['thigh' + n, 'hips', [s * 0.095, -0.015, 0]], ['shin' + n, 'thigh' + n, [0, -THIGH, 0]], ['foot' + n, 'shin' + n, [0, -SHIN, 0]],
   ]),
 ];
-const INDEX = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
-function skeleton() {
-  const bones = BONES.map(([name, parent, p, s], i) => { const b = new THREE.Bone(); b.name = name; b.position.set(...p); if (s) b.scale.setScalar(s); return b; });
-  BONES.forEach(([, parent], i) => parent && bones[INDEX[parent]].add(bones[i]));
+export const numbered = (list) => Object.fromEntries(list.map((b, i) => [b[0], i]));
+export function skeleton(list = BONES) {
+  const index = numbered(list), bones = list.map(([name, parent, p, s], i) => { const b = new THREE.Bone(); b.name = name; b.position.set(...p); if (s) b.scale.setScalar(s); return b; });
+  list.forEach(([, parent], i) => parent && bones[index[parent]].add(bones[i]));
   bones[0].updateMatrixWorld(true);
   return bones;
 }
@@ -258,10 +260,10 @@ export function shank(add, s, n, look, bare) {
 }
 
 // --- Assembly ---------------------------------------------------------------
-function geometry(model, detail) {
+function geometry(model, detail, list) {
   Q = detail;
-  const rest = skeleton(), parts = [];
-  // frame: the bone a piece is modelled around. follow: which bones move it, a
+  const rest = skeleton(list), INDEX = numbered(list), parts = [];
+  // frame: the bone a piece is modelled around, null for the ground he stands on. follow: which bones move it, a
   // name or (x, y, z) => [[bone, weight], …], defaulting to the frame itself.
   const add = (g, frame, follow = frame) => {
     const p = g.attributes.position, idx = new Uint16Array(p.count * 4), w = new Float32Array(p.count * 4);
@@ -272,7 +274,7 @@ function geometry(model, detail) {
     g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
     g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
     g.deleteAttribute('uv'); g.userData = {};
-    g.applyMatrix4(rest[INDEX[frame]].matrixWorld);
+    if (frame) g.applyMatrix4(rest[INDEX[frame]].matrixWorld);
     parts.push(g);
   };
   model(add);
@@ -310,6 +312,11 @@ function material() {
           float low = smoothstep(1.15, .25, vRest.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse));
           pore = folds * .01 * coarse + fine * .0014 * nearby;
+        } else if (vKind > 3.1 && vKind < 3.5) { // fur: strands lying back and down, mange between them
+          float strands = fbm2(vRest * vec3(95., 60., 22.)), clump = fbm2(vRest * vec3(24., 15., 8.));
+          diffuseColor.rgb *= .74 + strands * .34 * nearby + .17 * (1. - nearby) + clump * .12;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .065, .05), smoothstep(.6, .78, blotch) * mix(.2, .65, smoothstep(.55, .1, vRest.y)));
+          pore = (strands * .0032 + clump * .0012) * nearby;
         }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (pore != 0.) normal = bumpNormal(normal, pore);')
       .replace('#include <emissivemap_fragment>', /* glsl */ `
@@ -324,19 +331,19 @@ function material() {
 }
 
 export const NEAR = 2, MIDDLE = 1, FAR = 0;
-let cloak = null; // one material for everybody
+export let cloak = null; // one material for everybody
 // Everything that is shared by all the zombies of one kind
-export function wardrobe(models) {
+export function wardrobe(models, list = BONES) {
   cloak ??= material();
   return Object.fromEntries(Object.entries(models).map(([who, model]) => {
-    const middle = geometry(model, 0.42), [detail, cell] = model.far || [0.42, 0.04];
-    return [who, [coarsen(detail === 0.42 ? middle : geometry(model, detail), cell), middle, geometry(model, 1)]];
+    const middle = geometry(model, 0.42, list), [detail, cell] = model.far || [0.42, 0.04];
+    return [who, [coarsen(detail === 0.42 ? middle : geometry(model, detail, list), cell), middle, geometry(model, 1, list)]];
   }));
 }
 
 // --- Rig --------------------------------------------------------------------
 // Value at k along [[k, value], …], easing in and out of every pose.
-const keys = (k, list) => {
+export const keys = (k, list) => {
   let i = 1;
   while (i < list.length - 1 && k > list[i][0]) i++;
   const [a, x] = list[i - 1], [b, y] = list[i];
@@ -399,7 +406,7 @@ export function createZombie(clothes) {
   const joints = bones.filter((b) => !['pout', 'scream', 'tie'].includes(b.name));
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
   return {
-    root, rig, mesh,
+    root, rig, mesh, height: HEIGHT,
     lunge: 0, // 1 while he throws himself at Pip
     reset() { this.lunge = this.close = 0; run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
@@ -457,6 +464,18 @@ export function createZombie(clothes) {
         });
       }
 
+      if (who === 'xiii' && running) {
+        // Creeps up on tiptoe like a burglar, or sprints with his fists pumping
+        const free = (1 - this.close) * now.reach, creep = (1 - fast) * free;
+        B.chest.rotation.x += 0.16 * creep; B.neck.rotation.x -= 0.1 * creep; B.hips.position.y += 0.03 * creep;
+        legs.forEach((l, i) => { const f = Math.sin(phase + i * Math.PI); l.up.rotation.x = lerp(l.up.rotation.x, -0.5 - f * 0.62, creep); l.up.rotation.z = lerp(l.up.rotation.z, l.s * 0.08, creep); l.low.rotation.x = lerp(l.low.rotation.x, 0.75 + Math.max(0, Math.cos(phase + i * Math.PI)) * 0.8, creep); l.foot.rotation.x = lerp(l.foot.rotation.x, 0.45, creep); });
+        arms.forEach((a, i) => {
+          const f = Math.sin(phase + i * Math.PI);
+          a.up.rotation.x = lerp(a.up.rotation.x, lerp(-0.85 + f * 0.12, f * 0.95, fast), free); a.up.rotation.z = lerp(a.up.rotation.z, a.s * lerp(0.42, 0.36, fast), free);
+          a.low.rotation.x = lerp(a.low.rotation.x, lerp(-1.35, -1.45 + f * 0.2, fast), free); a.hand.rotation.x = lerp(a.hand.rotation.x, lerp(0.95 + Math.sin(time * 5 + i) * 0.2, 0, fast), free);
+        });
+      } else if (who === 'xiii') arms.forEach((a) => { a.up.rotation.z = a.s * 0.34; });
+
       if (mode === 'climb') {
         // Hands burst through, slap down on the edge, one hard push brings his
         // chest over it, a foot follows, and he comes up already grabbing.
@@ -506,6 +525,17 @@ export function createZombie(clothes) {
           reachFor(a.up, a.low, UPPER, FORE, a.s * 0.045, 1.2 - 0.1 * bow, 0.4 + 0.14 * bow, a.s, -0.35, -0.2, t, false);
           a.hand.rotation.set(-1.0 * t, 0, 0);
         });
+      } else if (mode === 'gloat' && who === 'xiii') {
+        // Wide stance, fists swinging across his chest: the bandit's victory dance
+        const t = smoothstep(k, 0, 0.45), beat = time * 6.2, sw2 = Math.sin(beat), hit = Math.sign(sw2) * Math.abs(sw2) ** 0.5;
+        B.hips.position.x = hit * 0.07 * t; B.hips.position.y = HIP - (0.1 + 0.04 * Math.cos(beat * 2)) * t; B.hips.rotation.set(0, hit * 0.22 * t, 0);
+        B.upper.rotation.set(0.1, hit * 0.2 * t, -hit * 0.1 * t); B.skull.rotation.z = hit * 0.12 * t;
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.09, 0.02, l.s * 0.6, 0.1, 0.8, t, true));
+        arms.forEach((a) => {
+          const inn = 0.5 + 0.5 * a.s * hit;
+          reachFor(a.up, a.low, UPPER, FORE, a.s * lerp(0.62, -0.06, inn), lerp(1.1, 1.22, inn), lerp(0.12, 0.44, inn), a.s, -0.1, -0.3, t, false);
+          a.hand.rotation.set(0, 0, -a.s * 0.5 * inn * t);
+        });
       } else if (mode === 'gloat') {
         // Straightens what is left of his tie over the fresh grave
         const t = smoothstep(k, 0, 0.5), fix = Math.sin(time * 5) * 0.05;
@@ -531,6 +561,13 @@ export function createZombie(clothes) {
         B.skull.rotation.z += 0.13 * Math.cos(gait * 3);
         const gust = Math.sin(time * 9 + gait) * 0.12 * (0.4 + run) + Math.sin(time * 2.3 + gait) * 0.1;
         B.knot.rotation.set(0.35 * fast * run - gust, gust * 1.4, gust * 0.7);
+      }
+      B.knot.position.set(0.075, 0.125, -0.165); B.knot.scale.setScalar(1);
+      if (who === 'xiii') {
+        const flop = Math.sin(phase * 2) * 0.16 * run + Math.sin(time * 1.9 + gait) * 0.05, flick = Math.sin(time * 17 + gait) * 0.5 + Math.sin(time * 29) * 0.3;
+        B.earL.rotation.set(-0.55 * fast * run + flop, 0, 0.06 + flop * 0.3); B.earR.rotation.set(-0.5 * fast * run + flop * 0.8, 0, -0.06 - flop * 0.4);
+        B.knot.position.set(0, 0.35, -0.01); B.knot.scale.set(1.25 - flick * 0.05, 1.25 + flick * 0.16, 1.25 - flick * 0.05);
+        B.knot.rotation.set(-B.hips.rotation.x * 0.6 - now.lean * 0.4 - 1.0 * fast * run, 0, Math.sin(time * 7 + gait) * 0.12);
       }
       if (from.t < 1) {
         from.t = Math.min(1, from.t + dt / 0.22);

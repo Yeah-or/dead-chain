@@ -132,7 +132,7 @@ function haunt(dt) {
 
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
-const NAMES = { benny: 'Benny', nonja: 'Nonja' };
+const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII' };
 function die(order, who) {
   state.mode = 'dead'; state.dead = 0; state.speed = 0;
   dust(12, 1.6);

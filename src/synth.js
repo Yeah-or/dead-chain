@@ -116,6 +116,22 @@ export function synthesize() {
   // Got him: a hoarse, satisfied roar
   const caught = [voice(1.9, [[0, 120], [0.18, 168], [0.5, 128], [1, 64]], [[0, U], [0.16, A], [0.6, A], [1, M]], { rough: 0.85, breath: 0.45, level: 0.9 })];
 
+  // Ninja and Kira: the same throat, smaller and livelier
+  const join = (...list) => { const a = new Float32Array(list.reduce((n, x) => n + x.length, 0)); let i = 0; for (const x of list) { a.set(x, i); i += x.length; } return a; };
+  const rest = (s) => new Float32Array(Math.round(s * RATE)), E = [520, 1850, 2700];
+  const yap = (hz, s = 0.17) => voice(s, [[0, hz * 0.8], [0.25, hz * 1.25], [1, hz * 0.6]], [[0, U], [0.25, A], [1, O]], { rough: 0.55, breath: 0.45 });
+  const bark = [join(yap(300), rest(0.07), yap(330)), yap(270, 0.22), join(yap(340, 0.14), rest(0.05), yap(350, 0.14), rest(0.06), yap(300, 0.2))];
+  const growl = [voice(1.1, [[0, 74], [0.5, 92], [1, 80]], [[0, M], [0.5, O], [1, M]], { rough: 1, breath: 0.5 }), voice(0.8, [[0, 86], [0.6, 104], [1, 96]], [[0, M], [0.6, E], [1, U]], { rough: 1, breath: 0.6 })];
+  const meow = [
+    voice(0.75, [[0, 430], [0.3, 640], [1, 400]], [[0, M], [0.25, E], [0.6, A], [1, U]], { rough: 0.3, breath: 0.2 }),
+    voice(1.0, [[0, 340], [0.35, 520], [0.7, 560], [1, 310]], [[0, M], [0.3, E], [0.7, A], [1, O]], { rough: 0.65, breath: 0.35 }),
+    voice(0.5, [[0, 520], [0.4, 700], [1, 560]], [[0, M], [0.4, A], [1, U]], { rough: 0.45, breath: 0.25 }),
+  ];
+  const hiss = set(2, (v) => { const f = filter(), g = filter(); return make(0.7 + v * 0.2, 0.5, (t, u) => (f(noise(), 4300 - 900 * u, 1.2).bd + 0.4 * g(noise(), 2100, 2).bd) * ease(u * 12) * (1 - u) ** 0.7 * (0.8 + 0.2 * Math.sin(TAU * 31 * t))); });
+  const sniff = set(2, (v) => { const f = filter(); return make(0.85, 0.5, (t, u) => { const n = 5 + v, x = (u * n) % 1; return f(noise(), 1500 + 900 * x, 1.6).bd * Math.sin(Math.PI * Math.min(1, x * 1.5)) ** 2; }); });
+  // A thin stream on dry leaves
+  const trickle = [(() => { const f = filter(), g = filter(); let drop = 0, hz = 3000; return make(1.5, 0.4, (t, u) => { if (rand() < 0.012) { drop = 1; hz = 2300 + rand() * 2600; } drop *= 0.993; return (f(noise(), hz, 4).bd * drop + g(noise(), 5200, 0.8).bd * 0.22) * Math.min(1, u * 8, (1 - u) * 5); }); })()];
+
   const jump = [make(0.26, 0.5, (t, u) => Math.sin(TAU * (300 * t + 620 * t * t)) * Math.sin(Math.PI * u ** 0.5) ** 1.5 * 0.8)];
   const thudN = filter();
   const land = [make(0.22, 0.6, (t) => thudN(noise(), 300, 0.8).lo * Math.exp(-t * 26) * 1.6 + Math.sin(TAU * (70 * t + 0.5 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 22))];
@@ -153,7 +169,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, scrape, groan, strain, caught, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

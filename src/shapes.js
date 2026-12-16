@@ -86,6 +86,7 @@ export function rock(rand) {
 
 export function deadTree(rand) {
   const parts = [];
+  const trunk = []; // its centre line, with the radius there
   const perches = []; // level twigs where a bird can sit: { at, along }
   const up = new THREE.Vector3(0, 1, 0);
   const grow = (from, dir, len, rad, depth) => {
@@ -96,6 +97,7 @@ export function deadTree(rand) {
       const r0 = rad * (1 - (i / segs) * 0.38);
       const r1 = rad * (1 - ((i + 1) / segs) * 0.38);
       const l = len / segs;
+      if (depth === 3) { if (!i) trunk.push({ p: p.clone(), r: r0 }); trunk.push({ p: p.clone().addScaledVector(d, l), r: r1 }); }
       const g = new THREE.CylinderGeometry(r1, r0, l * 1.08, depth > 2 ? 8 : 5, 1);
       const q = new THREE.Quaternion().setFromUnitVectors(up, d);
       g.applyQuaternion(q);
@@ -126,7 +128,7 @@ export function deadTree(rand) {
     parts.push(paint(cyl(0.05, 0.19, 1.1, 5), '#4a3f42', { x: Math.cos(a) * 0.45, y: 0.12, z: Math.sin(a) * 0.45, rz: -Math.cos(a) * 1.1, rx: Math.sin(a) * 1.1 }));
   }
   const tree = merge(parts);
-  tree.userData.perches = perches;
+  tree.userData.perches = perches; tree.userData.trunk = trunk;
   return tree;
 }
 
