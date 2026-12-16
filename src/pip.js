@@ -98,17 +98,16 @@ const oval = (a, b, tilt = 0) => (t) => {
   return [x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
 };
 function tombTexture() {
-  const c = document.createElement('canvas');
-  c.width = c.height = 256;
-  const x = c.getContext('2d');
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = c.height = 512;
   x.textAlign = 'center';
-  for (const [o, col] of [[2, 'rgba(235,242,250,.6)'], [0, '#1a2029']]) {
-    x.fillStyle = col;
-    x.font = '700 104px "Grenze Gotisch", Georgia, serif'; x.fillText('R.I.P.', 128 + o, 112 + o);
-    x.font = '700 60px "Grenze Gotisch", Georgia, serif'; x.fillText('the chain', 128 + o, 184 + o);
+  for (const [o, color] of [[4, 'rgba(240,246,252,.75)'], [0, '#0c1118']]) {
+    x.fillStyle = color;
+    x.font = '700 218px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('R.I.P.', 256, 236 + o, 440);
+    x.font = '700 112px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('THE CHAIN', 256, 374 + o, 440);
   }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
   return t;
 }
 

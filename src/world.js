@@ -9,17 +9,18 @@ import { location } from './locations.js';
 
 const EPITAPHS = [
   ['HERE LIES', 'FUD', '2021 - 2026'],
-  ['DEAD CHAIN', '???', 'still typing'],
-  ['SOLD THE', 'BOTTOM', 'rest in pain'],
-  ['PAPER', 'HANDS', 'gone too soon'],
-  ['R.I.P.', 'MY SHORTS', 'liquidated'],
-  ['LAST WORDS', "IT'S OVER", 'it was not'],
-  ['NO ONE', 'USES IT', 'except everyone'],
+  ['DEAD CHAIN', '???', 'STILL TYPING'],
+  ['SOLD THE', 'BOTTOM', 'REST IN PAIN'],
+  ['PAPER', 'HANDS', 'GONE TOO SOON'],
+  ['R.I.P.', 'MY SHORTS', 'LIQUIDATED'],
+  ['LAST WORDS', "IT'S OVER", 'IT WAS NOT'],
+  ['NO ONE', 'USES IT', 'EXCEPT YOU'],
   ['BRB', 'TOUCHING', 'GRASS'],
 ];
 
 // Chunks further round than this are below the horizon, tall props included.
 const HORIZON = Math.cos(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.14);
+const FINE = Math.cos(44 / R); // chunks nearer than this use the detailed models
 const COLS = 8; // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
@@ -73,25 +74,36 @@ function groundPatches() {
   return patches;
 }
 
+// Inscriptions: dark engraved capitals on a polished plate, so they read from
+// the path and in the dark. The letters need contrast more than they need age.
 function epitaphTexture() {
-  const c = document.createElement('canvas');
-  c.width = 1024; c.height = 512;
+  const c = document.createElement('canvas'), T = 512;
+  c.width = T * 4; c.height = T * 2;
   const x = c.getContext('2d');
-  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
   EPITAPHS.forEach((lines, i) => {
-    const cx = (i % 4) * 256 + 128, cy = Math.floor(i / 4) * 256 + 128;
+    const ox = (i % 4) * T, oy = Math.floor(i / 4) * T, m = 16;
+    const plate = (inset) => { x.beginPath(); x.roundRect(ox + m + inset, oy + m + inset, T - 2 * (m + inset), T - 2 * (m + inset), 34 - inset * 0.8); };
+    const g = x.createLinearGradient(0, oy, 0, oy + T);
+    g.addColorStop(0, '#dfe5ea'); g.addColorStop(1, '#b3bec8');
+    plate(0); x.fillStyle = '#39434f'; x.fill();
+    plate(8); x.fillStyle = g; x.fill();
+    plate(22); x.strokeStyle = '#6d7a87'; x.lineWidth = 4; x.stroke();
+    const sizes = [100, 168, 78], font = (k, size) => `700 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    // Fit the width first, then stack the lines to fill the plate
+    const fit = lines.map((t, k) => { x.font = font(k, 100); return Math.min(sizes[k], (T - 112) / x.measureText(t).width * 100); });
+    const cap = 0.7, gap = (T - 130 - fit.reduce((a, b) => a + b * cap, 0)) / 2, space = Math.min(gap, 62);
+    let y = oy + T / 2 - (fit.reduce((a, b) => a + b * cap, 0) + space * 2) / 2;
     lines.forEach((t, k) => {
-      let size = [34, 50, 25][k];
-      const font = () => (x.font = `700 ${size}px "Grenze Gotisch", Georgia, serif`);
-      font();
-      while (x.measureText(t).width > 226) { size--; font(); }
-      const y = cy + [-58, 0, 56][k];
-      x.fillStyle = 'rgba(215,230,245,.5)'; x.fillText(t, cx + 1.5, y + 2);
-      x.fillStyle = '#12161d'; x.fillText(t, cx, y);
+      y += fit[k] * cap;
+      x.font = font(k, fit[k]);
+      x.fillStyle = '#ffffff'; x.fillText(t, ox + T / 2, y + 3);
+      x.fillStyle = '#0a0f16'; x.fillText(t, ox + T / 2, y);
+      y += space;
     });
   });
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
   return t;
 }
 
@@ -187,9 +199,10 @@ export function createWorld(scene) {
   const stones = [
     [S.roundStone(), 1.55, 0.14], [S.gothicStone(), 1.95, 0.14], [S.brokenStone(), 0.95, 0], [S.crossStone(), 2.05, 0], [S.obelisk(), 3.6, 0],
   ].map(([g, h, text]) => ({ add: batch(g, stone), h, text }));
-  const epiMat = new THREE.MeshStandardMaterial({ map: epitaphTexture(), transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const epiMap = epitaphTexture();
+  const epiMat = new THREE.MeshStandardMaterial({ map: epiMap, alphaTest: 0.5, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: epiMap, emissiveIntensity: 0.2 });
   const addText = EPITAPHS.map((_, i) => {
-    const g = new THREE.PlaneGeometry(0.9, 0.9).translate(0, 0.86, 0.158);
+    const g = new THREE.PlaneGeometry(0.88, 0.88).translate(0, 0.83, 0.158);
     const uv = g.attributes.uv;
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) + (i % 4)) / 4, (uv.getY(k) + 1 - Math.floor(i / 4)) / 2);
     return batch(g, epiMat, { cast: false });
@@ -358,7 +371,16 @@ export function createWorld(scene) {
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
 
+  const models = []; // { mesh, near, far, center }: swapped by distance
   for (const b of batches) {
+    const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+    let far = null;
+    if (triangles(b.geometry) > 250) {
+      let size = 0;
+      for (const list of b.cells.values()) for (const m of list) size = Math.max(size, m.getMaxScaleOnAxis());
+      far = S.coarsen(b.geometry, 0.035 / size); // about a pixel where it takes over
+      if (triangles(far) > triangles(b.geometry) * 0.8) far = null;
+    }
     for (const [k, list] of b.cells) {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, list.length);
       list.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -366,6 +388,7 @@ export function createWorld(scene) {
       mesh.matrixAutoUpdate = false;
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);
+      if (far) models.push({ mesh, near: b.geometry, far, center: chunks.get(k).center });
     }
   }
 
@@ -386,6 +409,7 @@ export function createWorld(scene) {
 
   return {
     colliders, graves, tombs, flock,
+    models,
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
@@ -396,6 +420,7 @@ export function createWorld(scene) {
       });
       const cd = camPos.clone().normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
+      for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
       flock.update(time, pipPos);
       sky.position.copy(camPos);
     },

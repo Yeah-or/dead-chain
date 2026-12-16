@@ -17,7 +17,9 @@ npm run dev
 
 | | Desktop | Touch |
 |---|---|---|
-| Steer in any direction | WASD or arrow keys | Drag |
+| Run in any direction | Hold WASD or arrow keys | Drag and hold |
+| Stop | Let go | Let go |
+| Look around | Drag with the mouse | Drag a second finger |
 | Jump | Space | Tap |
 | Pause | P or Esc | |
 
@@ -29,11 +31,14 @@ npm run dev
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
 - Feathered canaries on twigs, sprout leaves and withered stems (`src/birds.js`). They take off when Pip runs close, fly to another free perch and land there; half-dead ones stare at him and leave late
 - **Live Injective feed** (`src/chain.js`): every block is a heartbeat, read straight from public nodes with no wallet or key. If the connection drops, the corner says so, the last real orders seen are replayed and the game reconnects
-- **Benny from QUNT**, as a zombie, climbs out of the ground the moment an order lands on Injective: about two a second. Small orders shuffle, big ones are larger, faster and slower to tire. Up to 18 at once; after that the one left furthest behind makes room. Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
+- **Benny from QUNT**, as a zombie: one skinned body that claws its way out of the ground the moment an order lands on Injective, drags itself along, then stands up and gives chase. Bigger orders make a bigger, faster and more tireless Benny. Up to 18 at once; after that the one left furthest behind makes room
+- Orders of $1,000 or more arrive as a gang of three to seven that add up to the order. When nothing new lands for about two seconds, the latest order comes back in three or more small pieces. The death screen always shows the real order and says when it came in pieces
+- Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
 - Open graves are marked by light beams visible over the horizon
-- Free movement, jumping, sliding around obstacles
+- Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
+- Distant models are swapped for lighter ones, and sharpness drops a little on slower machines
 
 ## Not built yet
 
@@ -59,6 +64,7 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/chain.js` | Live blocks and orders from Injective |
 | `src/enemies.js` | Which orders rise, where, and how they chase |
 | `src/benny.js` | Benny's model and animation |
+| `src/render.js` | Frame pipeline: antialiasing, bloom, tone mapping |
 | `src/heartbeat.js` | Block pulse, with a timer when offline |
 | `src/input.js` | Keyboard and touch |
 

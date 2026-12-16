@@ -1,4 +1,5 @@
-// Keyboard and touch, reduced to one steering vector plus a jump request.
+// Keyboard, mouse and touch, reduced to where to run, where to look and a jump.
+// Pip runs only while a key is held or a finger is dragged.
 const KEYS = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
@@ -6,7 +7,7 @@ const KEYS = {
 
 export function createInput(surface, { onPause }) {
   const down = new Set();
-  let drag = null, jump = false;
+  let drag = null, look = null, jump = false, turn = 0;
   const out = { x: 0, y: 0, active: false };
 
   addEventListener('keydown', (e) => {
@@ -16,13 +17,16 @@ export function createInput(surface, { onPause }) {
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  addEventListener('blur', () => { down.clear(); drag = null; });
+  addEventListener('blur', () => { down.clear(); drag = look = null; });
 
   surface.addEventListener('pointerdown', (e) => {
-    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false };
     surface.setPointerCapture(e.pointerId);
+    // The mouse looks around, and so does a second finger
+    if (e.pointerType === 'mouse' || drag) { look = { id: e.pointerId, x: e.clientX }; return; }
+    drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false };
   });
   surface.addEventListener('pointermove', (e) => {
+    if (look?.id === e.pointerId) { turn += (e.clientX - look.x) / Math.min(innerWidth, 900) * 3.4; look.x = e.clientX; return; }
     if (!drag || drag.id !== e.pointerId) return;
     drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
     const l = Math.hypot(drag.dx, drag.dy);
@@ -31,12 +35,13 @@ export function createInput(surface, { onPause }) {
     if (l > 60) { const k = (l - 60) / l; drag.x += drag.dx * k; drag.y += drag.dy * k; }
   });
   const end = (e) => {
+    if (look?.id === e.pointerId) { look = null; return; }
     if (!drag || drag.id !== e.pointerId) return;
     if (!drag.moved && performance.now() - drag.t < 260) jump = true;
     drag = null;
   };
   surface.addEventListener('pointerup', end);
-  surface.addEventListener('pointercancel', () => (drag = null));
+  surface.addEventListener('pointercancel', () => { drag = look = null; });
 
   return {
     steer() {
@@ -48,6 +53,9 @@ export function createInput(surface, { onPause }) {
       out.x = out.active ? x / l : 0; out.y = out.active ? y / l : 0;
       return out;
     },
+    // Radians to swing the camera by since last asked
+    takeLook() { const t = turn; turn = 0; return t; },
+    get looking() { return !!look; },
     takeJump() { const j = jump; jump = false; return j; },
   };
 }

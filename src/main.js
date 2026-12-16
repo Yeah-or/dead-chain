@@ -1,6 +1,7 @@
 import '@fontsource/grenze-gotisch/700.css';
 import '@fontsource/barlow-condensed/400.css';
 import '@fontsource/barlow-condensed/500.css';
+import '@fontsource/barlow-condensed/700.css';
 import './style.css';
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
@@ -23,7 +24,7 @@ const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
 // Headstones are drawn with the title font, so it has to be ready first.
-await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
+await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -53,7 +54,7 @@ scene.add(pip.root);
 const pipeline = createPipeline(renderer);
 
 // Render as sharp as the screen allows, within a sane pixel budget.
-const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(3.4e6 / (innerWidth * innerHeight)));
+const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (innerWidth * innerHeight)));
 const softest = () => Math.min(sharpest(), 1.25);
 let quality = 1; // 1 = sharpest, 0 = softest
 function resize() {
@@ -72,17 +73,42 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, jam: 0, dead: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0 };
 
 const heart = createHeartbeat(() => uniforms.uWaveOrigin.value.copy(up));
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused) });
 
 // --- The chain --------------------------------------------------------------
 const enemies = createEnemies(scene, world, { eye: camera.position, onCatch: (e) => die(e.order) });
-let replay = 0;
+let replay = 0, quiet = 0, reused = null;
+
+// Orders waiting to rise: { order, in: seconds }
+const waiting = [];
+// One order as several smaller ones. Each remembers the whole it came from.
+function split(order, n, gap) {
+  const share = Array.from({ length: n }, () => 0.6 + Math.random() * 0.8), sum = share.reduce((a, b) => a + b);
+  share.forEach((w, i) => waiting.push({ order: { ...order, usd: (order.usd * w) / sum, whole: order.usd, parts: n }, in: i * gap }));
+}
+// Big money comes as a gang: $1,000 → 3, $10,000 → 5, never more than 7
+const BIG = 1000;
+function arrive(order) {
+  if (state.mode !== 'run') return;
+  if (order.usd >= BIG) split(order, Math.min(7, Math.round(3 + 2 * Math.log10(order.usd / BIG))), 0.16);
+  else enemies.offer(order);
+}
+// When nothing has landed for a while, the latest order comes back in pieces.
+function fill(dt) {
+  if (state.mode !== 'run') { waiting.length = quiet = 0; return; }
+  for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].in -= dt) <= 0) enemies.offer(waiting.splice(i, 1)[0].order);
+  quiet += dt;
+  if (!chain.live || quiet < 2.2 || waiting.length || !chain.last.length) return;
+  const pick = chain.last.findLast((o) => o !== reused) || chain.last.at(-1);
+  reused = pick; quiet = 0;
+  split(pick, pick.usd >= BIG ? 5 : 3, 0.6);
+}
 const chain = connectChain({
   onBlock(height) { heart.beat(); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
-  onOrder: (order) => enemies.offer(order),
+  onOrder: (order) => { quiet = 0; arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -94,7 +120,7 @@ function haunt(dt) {
   if (chain.live || !chain.last.length || (replay -= dt) > 0) return;
   replay = 0.55;
   const order = chain.last[Math.floor(Math.random() * chain.last.length)];
-  enemies.offer({ ...order, at: Date.now(), again: true });
+  arrive({ ...order, at: Date.now(), again: true });
 }
 
 let best = 0;
@@ -104,8 +130,11 @@ function die(order) {
   dust(12, 1.6);
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
-  $('killer').textContent = `Buried by a ${dollars(order.usd)} order`;
-  $('details').textContent = `Someone placed a ${order.side} order on ${order.ticker} in block ${order.height.toLocaleString('en-US')}.`;
+  $('amount').textContent = dollars(order.whole || order.usd);
+  $('side').textContent = `${order.side} order`;
+  $('side').className = order.side;
+  $('ticker').textContent = order.ticker;
+  $('details').textContent = `${order.whole ? `It came for Pip in ${order.parts} pieces. This one was worth ${dollars(order.usd)}. ` : ''}Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
@@ -114,7 +143,7 @@ function die(order) {
 function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, jam: 0, dead: 0 });
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, dead: 0 });
   enemies.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -125,7 +154,7 @@ $('again').addEventListener('click', again);
 function start() {
   if (state.mode === 'run') return;
   state.mode = 'run';
-  input.takeJump();
+  input.takeJump(); input.takeLook();
   document.body.classList.add('running');
   $('start').blur();
 }
@@ -171,7 +200,8 @@ function step(dt) {
       heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
     }
     if (input.takeJump() && state.grounded) { state.vy = JUMP; state.grounded = false; dust(4); }
-    state.speed = damp(state.speed, RUN_SPEED, 3.2, dt);
+    // He runs while told to, and stops to look around when not
+    state.speed = s.active ? damp(state.speed, RUN_SPEED, 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -190,13 +220,9 @@ function step(dt) {
       }
       next.copy(c.dir).multiplyScalar(R).addScaledVector(push, min).normalize();
     }
-    if (hit) state.speed = Math.max(3.5, state.speed * Math.exp(-dt * 9));
+    if (hit) state.speed = Math.min(state.speed, Math.max(3.5, state.speed * Math.exp(-dt * 9)));
     const moved = up.angleTo(next) * R;
     state.distance += moved;
-
-    // Wedged between two obstacles with nobody steering: turn until he's free.
-    state.jam = moved < state.speed * dt * 0.4 ? state.jam + dt : Math.max(0, state.jam - dt * 2);
-    if (state.jam > 0.2 && !s.active) heading.applyAxisAngle(up, 5 * dt);
 
     // Keep feet continuous over terrain while airborne.
     const rise = height(next) - height(up);
@@ -209,15 +235,15 @@ function step(dt) {
     }
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
 
-    // The camera swings in behind him. While he runs at the camera, it holds.
-    const a = signedAngle(view, heading, up);
-    const rate = s.active && s.y < -0.5 ? 0 : s.active ? 1.5 : 3;
-    view.applyAxisAngle(up, a * (1 - Math.exp(-rate * dt)));
+    // The camera swings in behind him as he runs. While he runs at the camera,
+    // stands still or the player is looking around, it stays where it was put.
+    view.applyAxisAngle(up, -input.takeLook());
+    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
   }
 
   if (state.mode === 'dead') state.dead += dt;
-  haunt(dt);
-  enemies.update(dt, uniforms.uTime.value, { up, heading, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
+  haunt(dt); fill(dt);
+  enemies.update(dt, uniforms.uTime.value, { up, heading, view, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
 
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value });
@@ -327,4 +353,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { enemies, chain, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { enemies, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

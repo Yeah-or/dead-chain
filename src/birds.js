@@ -1,5 +1,6 @@
 // Canaries: how they look, where they sit, and how they fly off when Pip runs by.
 import * as THREE from 'three';
+import { coarsen } from './shapes.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // --- Model ------------------------------------------------------------------
@@ -240,7 +241,11 @@ function settle(p, t) {
 const NEAR = 75; // birds further than this from Pip are over the horizon
 
 export function createBirds(scene, perches, seats, rand) {
-  const sets = [false, true].map((halfDead) => flockMesh(canaryGeometry(halfDead, rand), 64, halfDead));
+  // Every feather up close, lighter models further away
+  const sets = [false, true].flatMap((halfDead) => {
+    const full = canaryGeometry(halfDead, rand);
+    return [full, coarsen(full, 0.026), coarsen(full, 0.06)].map((g) => flockMesh(g, 64, halfDead));
+  });
   for (const s of sets) scene.add(s.mesh);
 
   const birds = seats.map(({ perch, halfDead }) => {
@@ -310,7 +315,7 @@ export function createBirds(scene, perches, seats, rand) {
       const dt = Math.min(0.05, Math.max(0, time - clock));
       clock = time;
       const { damp, clamp, smoothstep } = THREE.MathUtils;
-      const used = [0, 0];
+      const used = sets.map(() => 0);
       for (const b of birds) {
         const far = b.pos.distanceToSquared(pip) > NEAR * NEAR;
         if (far && b.mode !== 'fly') continue;
@@ -373,10 +378,11 @@ export function createBirds(scene, perches, seats, rand) {
         }
 
         b.hop = Math.max(0, b.hop - dt * 4.5);
-        if (b.pos.distanceToSquared(pip) > NEAR * NEAR) continue;
-        const set = sets[b.halfDead ? 1 : 0], i = used[b.halfDead ? 1 : 0];
+        const away = b.pos.distanceTo(pip);
+        if (away > NEAR) continue;
+        const kind = (b.halfDead ? 3 : 0) + (away < 10 ? 0 : away < 24 ? 1 : 2), set = sets[kind], i = used[kind];
         if (i >= set.max) continue;
-        used[b.halfDead ? 1 : 0]++;
+        used[kind]++;
         const breath = Math.sin(time * (b.halfDead ? 1.3 : 4) + b.seed) * 0.012, crouch = b.mode === 'startle' ? 0.14 : 0;
         scale.set(1 + breath + crouch * 0.4, 1 - breath - crouch, 1 + breath + crouch * 0.4).multiplyScalar(b.size);
         a.copy(b.pos).addScaledVector(up.copy(b.pos).normalize(), Math.sin(b.hop * Math.PI) * 0.07);

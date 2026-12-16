@@ -289,3 +289,34 @@ export function goldenMushroom(detail = 1) {
   }
   return merge(p);
 }
+
+// A lighter copy for looking at from afar: vertices closer together than `cell`
+// become one, unless they face different ways or sit elsewhere on the texture.
+export function coarsen(g, cell) {
+  const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, index = g.index;
+  const part = g.attributes.aPart;
+  const first = new Map(), to = new Uint32Array(p.count), keep = [];
+  const q = (v, s) => Math.round(v / s);
+  for (let i = 0; i < p.count; i++) {
+    let key = `${q(p.getX(i), cell)},${q(p.getY(i), cell)},${q(p.getZ(i), cell)}`;
+    if (n) key += `,${n.getX(i) > 0 ? 1 : 0}${n.getY(i) > 0 ? 1 : 0}${n.getZ(i) > 0 ? 1 : 0}`;
+    if (uv) key += `,${q(uv.getX(i), 0.12)},${q(uv.getY(i), 0.12)}`;
+    if (part) key += `,${part.getX(i)}`;
+    let k = first.get(key);
+    if (k === undefined) { k = keep.length; first.set(key, k); keep.push(i); }
+    to[i] = k;
+  }
+  const idx = [], count = index ? index.count : p.count;
+  for (let i = 0; i < count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((j) => to[index ? index.getX(i + j) : i + j]);
+    if (a !== b && b !== c && a !== c) idx.push(a, b, c);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, at] of Object.entries(g.attributes)) {
+    const s = at.itemSize, data = new at.array.constructor(keep.length * s);
+    keep.forEach((from, i) => { for (let j = 0; j < s; j++) data[i * s + j] = at.array[from * s + j]; });
+    out.setAttribute(name, new THREE.BufferAttribute(data, s, at.normalized));
+  }
+  out.setIndex(idx);
+  return out;
+}
