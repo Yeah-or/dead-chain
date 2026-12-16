@@ -161,6 +161,14 @@ export function synthesize() {
   const jump = [make(0.26, 0.5, (t, u) => Math.sin(TAU * (300 * t + 620 * t * t)) * Math.sin(Math.PI * u ** 0.5) ** 1.5 * 0.8)];
   const thudN = filter();
   const land = [make(0.22, 0.6, (t) => thudN(noise(), 300, 0.8).lo * Math.exp(-t * 26) * 1.6 + Math.sin(TAU * (70 * t + 0.5 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 22))];
+  // Into water: a slap, then the spray and a few bubbles
+  const splash = set(3, (v) => { const f = filter(), g = filter(), o = filter(); return make(0.85, 0.8, (t) => {
+    const slap = f(noise(), 700 + v * 120, 0.8).lo * Math.exp(-t * 17) * 1.5, spray = g(noise(), 2300 - 1300 * Math.min(1, t * 2), 0.7).bd * Math.min(1, t * 26) * Math.exp(-t * 5.4) * 0.9;
+    let drops = 0; for (let i = 0; i < 4; i++) { const s = t - 0.16 - i * 0.115 - v * 0.02; if (s > 0) drops += Math.sin(TAU * (430 + i * 170 + v * 60 + s * 2600) * s) * Math.exp(-s * 34) * 0.2; }
+    return slap + spray + drops + o(noise(), 180, 0.8).lo * Math.exp(-t * 9) * 0.5;
+  }); });
+  // Through a red gate: a struck bowl and a rush of wind at his back
+  const gate = [(() => { const f = filter(); return make(1.5, 0.7, (t, u) => [[587, 1, 3], [880, 0.6, 3.6], [1174.7, 0.5, 4.4], [1765, 0.22, 6]].reduce((s, [hz, a, d]) => s + Math.sin(TAU * hz * t) * a * Math.exp(-t * d), 0) * 0.34 * Math.min(1, t * 160) + f(noise(), path(u, [[0, 350], [0.22, 2400], [1, 500]]), 1.3).bd * Math.sin(Math.PI * Math.min(1, u * 1.5) ** 0.6) ** 2 * 0.85); })()];
   // Pip going under: a fall in pitch and a heavy lid
   const bury = [(() => { const f = filter(); return make(1.5, 0.95, (t) => {
     const fall = t < 0.5 ? Math.sin(TAU * (560 * t - 420 * t * t)) * 0.35 * Math.sin((Math.PI * t) / 0.5) : 0, h = t - 0.42;
@@ -195,7 +203,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

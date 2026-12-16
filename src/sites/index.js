@@ -21,6 +21,10 @@ export function createSites(scene, locations, api) {
       const d = b.site.at(w.x, w.z), q = new THREE.Quaternion().setFromUnitVectors(b.site.dir, d), x = b.site.right.clone().applyQuaternion(q), z = b.site.forward.clone().applyQuaternion(q);
       uniforms.uWells.value[i].makeBasis(x.multiplyScalar(w.hw), d.clone().multiplyScalar(3), z.multiplyScalar(w.hd)).setPosition(d.clone().multiplyScalar(R)).invert();
     });
+    for (const p of b.site.pools) { // and a round one above the water
+      const d = b.site.at(p.x, p.z), q = new THREE.Quaternion().setFromUnitVectors(b.site.dir, d), w = p.r + 0.3;
+      uniforms.uPool.value.makeBasis(b.site.right.clone().applyQuaternion(q).multiplyScalar(w), d.clone().multiplyScalar(4), b.site.forward.clone().applyQuaternion(q).multiplyScalar(w)).setPosition(d.clone().multiplyScalar(R)).invert();
+    }
     const f = b.finish(scene, live); built.push(f); sites.push(f.site);
   }
   // Small things out among the graves, on whatever ground there is
@@ -63,7 +67,7 @@ export function createSites(scene, locations, api) {
   });
   let last = 0;
   return {
-    sites, live,
+    sites, live, gates: built.flatMap((b) => b.gates),
     warm(draw) { // one frame with everything in it, so no shader is left to compile on the way
       for (const b of built) b.group.visible = true;
       const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });

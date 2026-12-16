@@ -15,12 +15,14 @@ import { connectChain, explorerLink } from './chain.js';
 import { createEnemies, dollars } from './enemies.js';
 import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
+import { createPool } from './pool.js';
 
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
 const JUMP = 10.6;
 const PIP = 0.74; // how big Pip is next to the model he was drawn as
-const BODY = 0.4;
+const BODY = 0.4, GRIP = 0.3; // how far over an edge his feet still hold
+const SWIFT = 1.3, SWIFTLY = 8; // how much a red gate speeds him up, and for how many seconds
 
 const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -76,13 +78,14 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, dead: 0, orbit: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, boost: 0, dead: 0, orbit: 0 };
 
 const burial = createBurial(scene, world, {
   pip, scale: PIP, sound, say,
   dust: (n, power) => dust(n, power),
   dig: (...a) => enemies.dig(...a), mark: (dir) => enemies.mark(dir),
 });
+const water = createPool(scene, world, { sound, splash: (n) => dust(n, 1.2, '#bfeaf2') });
 // One line about what the stone is up to, and a smaller one below it
 let said = '';
 function say(text, more = '', tone = '') {
@@ -99,10 +102,16 @@ function say(text, more = '', tone = '') {
 // The heart beats louder the closer the nearest zombie is
 const heart = createHeartbeat(() => {
   uniforms.uWaveOrigin.value.copy(up);
-  const fear = state.mode === 'run' ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
+  const fear = state.mode === 'run' && !water.safe(up) ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
   sound.play('heart', { gain: state.mode === 'dead' ? 0.35 : lerp(0.4, 1.3, fear), rate: lerp(0.95, 1.12, fear) });
 });
-const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted) });
+const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+  onTap(x, y, go) { // a click on a ring in the pool
+    if (state.mode !== 'run' || state.paused || burial.busy) return false;
+    ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
+    return water.pick(ray.ray, up, state, go);
+  } });
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
 const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
@@ -179,8 +188,8 @@ function die(order, who, from = null, how = '') {
 function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0 });
-  visited = null;
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
+  water.reset(); visited = null;
   enemies.reset(); burial.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -227,8 +236,8 @@ if (tour) {
     if (state.mode !== 'run' || state.paused) return;
     const all = world.sites.sites, s = all[at = (at + 1) % all.length], z = -s.radius + 2;
     up.copy(s.at(0, z)); heading.copy(flatten(s.facing(0, z, 0).clone(), up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-    Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
-    burial.reset(); hint = 0; say(null);
+    Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, boost: 0 });
+    water.reset(); burial.reset(); hint = 0; say(null);
   };
   document.body.classList.add('tour'); next.hidden = false;
   next.addEventListener('click', () => { go(); next.blur(); });
@@ -243,10 +252,10 @@ const puffs = Array.from({ length: 22 }, () => {
   return m;
 });
 let puffAt = 0;
-function dust(n, power = 1) {
+function dust(n, power = 1, color = '#75727c') {
   for (let i = 0; i < n; i++) {
     const p = puffs[puffAt++ % puffs.length];
-    surfacePoint(up, 0.12 + state.alt, p.position);
+    surfacePoint(up, 0.12 + Math.max(state.alt, -0.05), p.position); p.material.color.set(color);
     p.userData.v.copy(heading).multiplyScalar(-1.4 * power).addScaledVector(up, 1 + Math.random())
       .add(new THREE.Vector3().randomDirection().multiplyScalar(1.1 * power));
     p.userData.life = 1; p.visible = true;
@@ -260,12 +269,20 @@ const back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.V
 function step(dt) {
   const running = state.mode === 'run';
   let asked = input.takeAct(), away = false, leap = false;
-  if (running && asked) { if (burial.busy) burial.grab(); else burial.begin(state); }
+  if (running && asked) act();
   const stuck = running && burial.busy;
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
   burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
   if (stuck) flatten(moonDir, up);
-  else if (running) {
+  else if (running && water.takes(up, state, dt)) { // the water has him
+    const old = heading.clone(), s = input.steer();
+    water.move(dt, { up, heading, view, state, s, jump: input.takeJump() });
+    flatten(moonDir, up); flatten(old, up); state.stuck = 0;
+    state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
+    world.places.update(dt, water.shore(up), water.rim); visit();
+    view.applyAxisAngle(up, -input.takeLook());
+    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
+  } else if (running) {
     const s = input.steer();
     const old = heading.clone();
     if (s.active) {
@@ -276,8 +293,8 @@ function step(dt) {
     }
     if (input.takeJump() && state.grounded) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     // He runs while told to, and stops to look around when not
-    state.stuck = Math.max(0, state.stuck - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (state.stuck > 0 ? 0.62 : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -297,7 +314,7 @@ function step(dt) {
       next.copy(c.dir).multiplyScalar(R).addScaledVector(push, min).normalize();
     }
     // Walls in the themed places. In the air he can still pull himself on to an edge
-    if (world.places.push(next, state.alt, BODY, state.grounded ? STEP : 0.4, TALL, push)) {
+    if (world.places.push(next, state.alt, BODY, state.grounded ? STEP : 0.4, TALL, push, true)) {
       flatten(push, next);
       const head = heading.dot(push);
       if (head < 0) { heading.addScaledVector(push, -head * 0.5); if (head < -0.97) heading.addScaledVector(side.crossVectors(push, next), 0.2); flatten(heading, next); if (head < -0.5) hit = true; }
@@ -308,9 +325,10 @@ function step(dt) {
 
     // Keep feet continuous over terrain while airborne.
     const rise = height(next) - height(up);
+    gates(up, next);
     up.copy(next);
     for (const v of [heading, view, moonDir, old]) flatten(v, up);
-    const floor = world.places.floor(up, state.alt, state.grounded ? STEP + 0.05 : 0.42);
+    const floor = world.places.floor(up, state.alt, state.grounded ? STEP + 0.05 : 0.42, GRIP);
     if (state.grounded) {
       if (floor < state.alt - 0.5) { state.grounded = false; state.vy = 0; } // ran off an edge
       else state.alt = floor > state.alt ? Math.min(floor, state.alt + 7 * dt) : floor;
@@ -335,10 +353,15 @@ function step(dt) {
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); fill(dt);
-  enemies.update(dt, uniforms.uTime.value, { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded }, { playing: running, alt: state.alt, distance: state.distance });
+  const safe = running && water.safe(up), prey = safe
+    ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
+    : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded };
+  enemies.update(dt, uniforms.uTime.value, prey, { playing: running, alt: state.alt, distance: state.distance });
 
+  water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose });
+  if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { dust(1, 0.6); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
     if (!p.visible) continue;
@@ -348,6 +371,20 @@ function step(dt) {
     p.scale.setScalar(1 + (1 - p.userData.life) * 2.2);
     p.material.opacity = Math.max(0, p.userData.life) * 0.3;
     if (p.userData.life <= 0) p.visible = false;
+  }
+}
+
+// Running right through a red gate, from either side, gives him wings for a while
+let chime = 0;
+function gates(a, b) {
+  for (const g of world.sites.gates) {
+    if (g.p.dot(b) < 0.9985) continue;
+    const from = a.dot(g.n), to = b.dot(g.n);
+    if (from * to > 0 || from === to || Math.abs(b.dot(g.side)) * R > g.w / 2 || state.alt > g.h * 0.85) continue;
+    const t = uniforms.uTime.value, streak = t - chime < 1.4; chime = t;
+    sound.play('gate', { gain: streak ? 0.45 : 1, rate: streak ? 1.12 : 1 });
+    if (state.boost <= 0) { dust(10, 1.6, '#ff7a4a'); blessed = 2.4; }
+    state.boost = SWIFTLY;
   }
 }
 
@@ -365,7 +402,7 @@ function visit() {
 const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3();
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
 const earSide = new THREE.Vector3();
-let camAlt = 0, reach = 7.3, rise = 3.85;
+let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
 
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
@@ -410,6 +447,12 @@ function place(dt) {
     camB.lerp(camA, d); lookB.lerp(lookA, d);
   }
 
+  // Everything rushes past a little wider while a gate's wind is behind him
+  const open = (camera.aspect < 1 ? 72 : 58) + 9 * swift;
+  swift = damp(swift, state.boost > 0 && state.mode === 'run' ? clamp(state.boost, 0, 1) * clamp(state.speed / RUN_SPEED, 0, 1) : 0, 3, dt);
+  if (Math.abs(camera.fov - open) > 0.02) { camera.fov = open; camera.updateProjectionMatrix(); }
+  water.draw(up);
+
   camera.position.lerpVectors(camA, camB, k);
   camUp.copy(up);
   camera.up.copy(camUp);
@@ -452,7 +495,11 @@ function frame(now) {
   tune(raw);
 }
 
-let prompt = '', filled = -1;
+// The button: whatever can be done right here
+function act() {
+  if (burial.busy) burial.grab(); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
+}
+let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false;
 function hud(dt) {
   const running = state.mode === 'run';
   if (hint > 0 && running && !state.paused) {
@@ -460,13 +507,23 @@ function hud(dt) {
     if (burial.phase) hint = 0;
     else say(hint > 0 ? 'Follow the light' : null, 'Every beam stands over an open grave. Plant the stone at its head', 'low');
   }
-  const now = !running ? '' : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
+  // A word about gates and about the pool
+  const swims = running && water.busy;
+  if (swims && !bathed) { bathing = 5; hint = blessed = 0; } bathed = swims; if (!swims) bathing = 0;
+  if (blessed > 0) { blessed -= dt; hint = 0; }
+  bathing -= dt;
+  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : null;
+  if (word) say(...word, 'low'); else if (told) say(null);
+  told = !!word;
+  const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
+  const offer = running && !burial.busy ? water.offer(up, state) : '';
+  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const f = burial.phase === 'work' ? Math.round(burial.depth * 200) / 2 : -1;
   if (f !== filled) { filled = f; $('depth').hidden = f < 0; $('fill').style.transform = `scaleX(${Math.max(0, f) / 100})`; $('percent').textContent = `${Math.max(0, Math.floor(f))}%`; }
 }
-$('act').addEventListener('pointerdown', (e) => { e.preventDefault(); if (burial.busy) burial.grab(); else burial.begin(state); });
-$('act').addEventListener('click', (e) => { if (e.detail === 0) { if (burial.busy) burial.grab(); else burial.begin(state); } }); // from the keyboard
+$('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
+$('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
 // frames faster (a throttled window, say), undo it and leave quality alone.
@@ -490,4 +547,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { ready: performance.now(), burial, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { ready: performance.now(), burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

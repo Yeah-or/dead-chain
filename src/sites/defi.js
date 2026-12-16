@@ -2,7 +2,9 @@
 // somebody who trades on all of them. Each mark stands there for real, scratched
 // and leaning, where it fell.
 import * as THREE from 'three';
-import { Build, V, SANS, SLIM, SERIF, GOTHIC, fit, chart, pipe, turned, slabOf, candle } from './kit.js';
+import { Build, V, SANS, SLIM, SERIF, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
+import { nft, nameOf, PIP } from './nft.js';
+import { wallOf } from './prices.js';
 import { CHOICE, HELIX, HYDRO, TALIS } from './logos.js';
 import * as L from './logos.js';
 
@@ -23,7 +25,7 @@ const epitaph = (b, name, lines) => b.art(name, 240, 220, (x, w, h) => { x.fillS
 
 export function helix(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 1024] }), BLUE = '#4f93f3', TEAL = '#62d9d4';
-  for (const [n, t, d] of [['c1', 'INJ / USDT PERP', 0.12], ['c2', 'MY PORTFOLIO', -0.15], ['c3', 'TRUMP / SLEEP', 0.0]].map((a, i) => (i === 2 ? ['c3', 'COFFEE / SLEEP', 0.02] : a))) b.art(n, 560, 340, (x, w, h) => { x.fillStyle = '#0a1120'; x.fillRect(0, 0, w, h); L.helix(x, 36, 34, 50); fit(x, 'Helix', 70, 47, 120, 40, `700 %px ${SANS}`, '#fff'); fit(x, t, w - 18, 45, 260, 32, `700 %px ${SLIM}`, '#9fd6ff', 'right'); chart(x, 0, 70, w, h - 70, b.rand, { n: 34, drift: d, start: d > 0.05 ? 0.15 : d < -0.05 ? 0.92 : 0.5, back: '#0a1120' }); });
+  for (const [n, t, d] of [['c1', 'INJ / USDT PERP', 0.12], ['c2', 'MY PORTFOLIO', 0.16], ['c3', 'TRUMP / SLEEP', 0.0]].map((a, i) => (i === 2 ? ['c3', 'COFFEE / SLEEP', 0.02] : a))) b.art(n, 560, 340, (x, w, h) => { x.fillStyle = '#0a1120'; x.fillRect(0, 0, w, h); L.helix(x, 36, 34, 50); fit(x, 'Helix', 70, 47, 120, 40, `700 %px ${SANS}`, '#fff'); fit(x, t, w - 18, 45, 260, 32, `700 %px ${SLIM}`, '#9fd6ff', 'right'); chart(x, 0, 70, w, h - 70, b.rand, { n: 34, start: 0.1 + d, back: '#0a1120' }); });
   b.art('book', 360, 480, (x, w, h) => { x.fillStyle = '#0a1120'; x.fillRect(0, 0, w, h); fit(x, 'Order book', 16, 38, 200, 34, `700 %px ${SANS}`, '#fff'); for (let i = 0; i < 14; i++) { const ask = i < 7, y = 58 + i * 28 + (ask ? 0 : 30), k = ask ? (7 - i) / 7 : (i - 6) / 7, W = w * (0.2 + 0.7 * k * (0.6 + b.rand() * 0.4)); x.fillStyle = ask ? 'rgba(255,71,87,.28)' : 'rgba(25,214,139,.28)'; x.fillRect(w - W, y, W, 25); fit(x, (4.2 + (7 - i) * 0.01 + (ask ? 0.01 : 0)).toFixed(2), 14, y + 21, 90, 24, `700 %px ${SLIM}`, ask ? '#ff5a68' : '#2ee08f'); fit(x, Math.round(40 + b.rand() * 900) + '', w - 12, y + 21, 90, 24, `500 %px ${SLIM}`, '#dfe8f5', 'right'); } fit(x, 'spread 0.01', w / 2, 279, 200, 24, `700 %px ${SLIM}`, '#fff', 'center'); });
   sign(b, 'spread', 640, 150, ['MIND THE SPREAD', 'bids this way, asks that way'], { accent: '#9fd6ff' });
   sign(b, 'lev', 400, 300, ['LEVERAGE', '100x', 'do not touch'], { back: '#c8281e', accent: '#fff', ink: '#ffe26a' });
@@ -62,8 +64,42 @@ export function helix(loc, api) {
   return b;
 }
 
+const POOL = { x: -18, z: 8.5, r: 5.4, rim: 0.3, water: 0.08, deep: -1.95 };
+// Bevelled edge stones, small tiles down the walls and over the bottom, and
+// the water on top
+function basin(b, { x, z, r, rim, water, deep }) {
+  const N = 40, TAU = Math.PI * 2, quads = (mat, list) => { // [four corners, colour]
+    const pos = [], col = [], c = new THREE.Color();
+    for (const [q, color] of list) { c.set(color).multiplyScalar(0.88 + 0.24 * b.rand()); for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(...q[i]); col.push(c.r, c.g, c.b); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals(); (b.parts[mat] ||= []).push(g);
+  };
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU, e = TAU / N - 0.006, s = new THREE.Shape(), o = r + 0.91, n = r + 0.04;
+    s.absarc(0, 0, o, a, a + e, false); s.absarc(0, 0, n, a + e, a, true); s.closePath();
+    b.at('plaster', slabOf(s, 0.3, { bevel: 0.035, curve: 4 }).rotateX(-Math.PI / 2), i % 5 === 0 ? '#e9b52c' : ['#d9d2c2', '#cfc7b5', '#e2dccd'][i % 3], { x, y: rim - 0.185, z });
+  }
+  const side = [], floor = [], U = 112, rows = 9, H = rim - 0.06 - deep, at = (a, y, k = r) => [x + Math.sin(a) * k, y, z + Math.cos(a) * k];
+  for (let j = 0; j < rows; j++) for (let i = 0; i < U; i++) {
+    const g = 0.0016, a = (i / U) * TAU + g, c = ((i + 1) / U) * TAU - g, y = deep + (j / rows) * H + 0.012, t = deep + ((j + 1) / rows) * H - 0.012;
+    const color = j === rows - 2 ? (i % 4 < 2 ? '#e9b52c' : '#0d4f78') : j === rows - 1 ? '#0d4f78' : ['#2b9fb4', '#34adbf', '#2493ac', '#49bccb'][Math.floor(b.rand() * 4)];
+    side.push([[at(c, y), at(a, y), at(a, t), at(c, t)], color]);
+  }
+  // The mark of the chain laid in gold on the bottom
+  const S = 0.24, n = Math.ceil(r / S), px = document.createElement('canvas'); px.width = px.height = n * 2; const g = px.getContext('2d', { willReadFrequently: true });
+  L.injective(g, n, n, n * 1.36, '#fff'); const ink = g.getImageData(0, 0, n * 2, n * 2).data;
+  for (let j = -n; j < n; j++) for (let i = -n; i < n; i++) {
+    const cx = (i + 0.5) * S, cz = (j + 0.5) * S; if (Math.hypot(cx, cz) > r + 0.1) continue;
+    const k = S / 2 - 0.012, gold = ink[((n - 1 - j) * n * 2 + (n - 1 - i)) * 4 + 3] / 255, q = [[-k, k], [k, k], [k, -k], [-k, -k]].map(([u, v]) => [x + cx + u, deep + 0.02, z + cz + v]);
+    floor.push([q, gold > 0.5 ? '#ffc93a' : ['#1c7f9c', '#2189a5', '#17738f', '#2a94ad'][Math.floor(b.rand() * 4)]]);
+  }
+  quads('lume', side); quads('lume', floor);
+  b.at('plain', new THREE.CylinderGeometry(r + 0.03, r + 0.03, H + 0.1, 64, 4, true).scale(-1, 1, 1), '#0a3346', { x, y: deep + H / 2, z }); b.at('plain', new THREE.CircleGeometry(r + 0.05, 64).rotateX(-Math.PI / 2), '#0a3346', { x, y: deep, z });
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * TAU + 0.2; b.at('glow', new THREE.CircleGeometry(0.17, 20), '#bff4ff', { x: x + Math.sin(a) * (r - 0.03), y: -0.75, z: z + Math.cos(a) * (r - 0.03), ry: a + Math.PI }, 1.6); b.at('iron', new THREE.TorusGeometry(0.19, 0.03, 8, 24), '#dfe6ec', { x: x + Math.sin(a) * (r - 0.03), y: -0.75, z: z + Math.cos(a) * (r - 0.03), ry: a + Math.PI }); }
+  b.put('water', new THREE.RingGeometry(0.001, r + 0.06, 64, 10).rotateX(-Math.PI / 2).translate(x, water, z), (X, Y, Z, c) => c.setRGB(Math.hypot(X - x, Z - z) / r, 0, 0));
+  b.lamp(x, -0.5, z, '#62dcff', 46); b.lamp(x + 2, 2.2, z - 3, '#ffd27a', 16);
+}
 export function choice(loc, api) {
-  const b = new Build(loc, api, { sheet: [2048, 1024] }), GOLD = '#fbbf12';
+  const b = new Build(loc, api, { sheet: [2048, 1024] }), GOLD = '#fbbf12'; b.site.pools.push(POOL);
   sign(b, 'pool', 620, 170, ['LIQUIDITY POOL', 'no lifeguard on duty'], { back: '#103a5c', accent: '#ffe26a' });
   sign(b, 'slip', 520, 120, ['SLIPPAGE 99%'], { back: '#e8b21a', accent: '#1c1608' });
   sign(b, 'long', 340, 130, ['LONG'], { back: '#0f5a3e', accent: '#fff' }); sign(b, 'short', 340, 130, ['SHORT'], { back: '#7a1d28', accent: '#fff' });
@@ -74,7 +110,7 @@ export function choice(loc, api) {
     const g = x.createLinearGradient(24, 0, w - 24, 0); g.addColorStop(0, '#ffe92e'); g.addColorStop(0.5, '#fbbf12'); g.addColorStop(1, '#ee7038'); x.fillStyle = g; x.beginPath(); x.roundRect(24, 440, w - 48, 92, 24); x.fill(); fit(x, 'Swap', w / 2, 504, 200, 54, `700 %px ${SANS}`, '#1c1608', 'center');
   });
   b.art('route', 480, 330, (x, w, h) => { x.fillStyle = '#16130d'; x.fillRect(0, 0, w, h); fit(x, 'Best route found', 22, 52, 300, 42, `700 %px ${SANS}`, GOLD); ['1. Run', '2. Run faster', '3. Do not look back'].forEach((t, i) => fit(x, t, 22, 122 + i * 72, w - 44, 48, `500 %px ${SANS}`, '#fff')); });
-  b.art('ch', 560, 330, (x, w, h) => { chart(x, 0, 0, w, h, b.rand, { n: 32, drift: 0.14, start: 0.12, back: '#14110a' }); L.choice(x, 40, 40, 46); });
+  b.art('ch', 560, 330, (x, w, h) => { chart(x, 0, 0, w, h, b.rand, { n: 32, start: 0.12, back: '#14110a' }); L.choice(x, 40, 40, 46); });
   epitaph(b, 'e1', ['MADE A', 'CHOICE', 'WRONG ONE']);
   b.pave(0, 0, 54, 54, { tile: 1.8, round: true, color: ['#4a4234', '#544a38', '#40392e'], miss: 0.08 });
   // The mark: parts of one slab, a corner in the ground
@@ -89,17 +125,17 @@ export function choice(loc, api) {
   // The funnel out of the mark, for real: wide one way, and a step in its throat
   for (const k of [-1, 1]) { for (let i = 0; i < 6; i++) { const a = i / 5, x = k * (2 + 8.5 * a ** 2 * 0.95 + a * 0.6), z = 3.4 + a * 7.6, n = k * (0.25 + a * 0.85); b.box(x, z, 0.9, 2.1, 2.9 - a * 0.8, { ry: n, mat: 'paint', color: i % 2 ? '#e9a818' : '#f0bb24' }); } b.box(k * 2.1, 1.6, 0.9, 2.6, 2.9, { mat: 'paint', color: '#e98a2a' }); }
   b.box(0, 2, 3.3, 0.7, 1.4, { mat: 'paint', color: '#e8b21a' }); b.hang('slip', 0, 0.8, 2.37, 2.7, 0.62, { lit: 0.7 }); b.hang('slip', 0, 0.8, 1.63, 2.7, 0.62, { ry: Math.PI, lit: 0.7 });
-  // The pool, gold and ankle deep
-  const px = -14.5, pz = 8; b.drum(px, pz, 5.2, 0.34, { mat: 'plain', color: '#27556f', sides: 48 }); b.at('paint', new THREE.TorusGeometry(5.1, 0.24, 10, 56).rotateX(Math.PI / 2), '#e6edf0', { x: px, y: 0.36, z: pz });
-  b.at('glow', new THREE.CircleGeometry(4.95, 48).rotateX(-Math.PI / 2), (x, y, z, c) => c.set('#ffb01c').lerp(new THREE.Color('#fff0a0'), 0.5 + 0.5 * Math.sin(x * 2.1 + Math.sin(z * 1.7) * 2)), { x: px, y: 0.37, z: pz }, 0.75); b.lamp(px, 1.4, pz, '#ffc43a', 60);
-  stand(b, 'pool', px - 1, pz + 6.4, 4.2, 1.15, 0.15, 1.2, 1); for (const k of [-1, 1]) b.put('iron', pipe([[px + 5.3, 0, pz + k * 0.35], [px + 5.3, 1.1, pz + k * 0.35], [px + 4.6, 1.2, pz + k * 0.35], [px + 4.5, 0.3, pz + k * 0.35]], 0.045, 20, 8), '#c9d2da');
-  const ring = (x, z, s, col) => b.at('paint', new THREE.TorusGeometry(0.62 * s, 0.2 * s, 10, 24).rotateX(Math.PI / 2 - 0.1), (X, Y, Z, c) => c.set(Math.floor((Math.atan2(Z - z, X - x) + 3.2) / 0.785) % 2 ? col : '#f3f3ee'), { x, y: 0.5, z }); ring(px - 1.8, pz - 1.4, 1, '#e8462e'); ring(px + 1.6, pz + 1.6, 0.8, '#2e8be8');
+  // The pool: two metres deep, and the only place nobody follows him into
+  const { x: px, z: pz, r: pr } = POOL; basin(b, POOL);
+  stand(b, 'pool', px + 0.4, pz + 8.2, 4.2, 1.15, 0.05, 1.2, 1);
+  for (const k of [-1, 1]) b.put('iron', pipe([[px + pr + 0.75, 0.25, pz + k * 0.34], [px + pr + 0.7, 1.15, pz + k * 0.34], [px + pr + 0.1, 1.2, pz + k * 0.34], [px + pr - 0.14, 0.7, pz + k * 0.34], [px + pr - 0.16, -1.3, pz + k * 0.34]], 0.045, 34, 10), '#dfe6ec');
+  for (let i = 0; i < 4; i++) b.at('iron', new THREE.BoxGeometry(0.14, 0.05, 0.68), '#dfe6ec', { x: px + pr - 0.16, y: -0.1 - i * 0.34, z: pz });
   // Pick one
   for (const [k, n, c] of [[-1, 'long', '#19d68b'], [1, 'short', '#ff4757']]) { const x = 14.5 + k * 1.9, z = 10; for (const e of [-1, 1]) b.box(x + e * 1.55, z, 0.45, 0.8, 3.4, { mat: 'wood', color: '#4a3526' }); b.box(x, z, 3.6, 0.9, 0.5, { y: 3.4, mat: 'wood', color: '#4a3526' }); for (const q of [0, Math.PI]) b.hang(n, x, 3.66, z + (q ? -0.48 : 0.48), 1.5, 0.56, { ry: q, lit: 1.2 }); b.at('glow', new THREE.BoxGeometry(2.6, 0.05, 0.1), c, { x, y: 3.36, z }, 2); b.lamp(x, 2.6, z - 1, c, 26); }
   b.box(16.4, 10, 2.6, 0.5, 1.4, { mat: 'wood', color: '#5a4230' }); b.box(9.2, 13.5, 4, 0.6, 1.3, { ry: 0.6, mat: 'plain', color: '#3a3324' });
   stand(b, 'swap', 11, 1.5, 2.6, 3.0, -0.6, 0.7); stand(b, 'route', -7, -15, 3.6, 2.5, 0.2); stand(b, 'ch', 6.5, -16.5, 4.6, 2.7, -0.25);
   // Coins that fell over, big as tables
-  for (const [x, z, y, rx] of [[-3.4, -14.6, 0.25, 0.1], [-2.4, -13.4, 0.75, -0.14], [19.5, 4.4, 0.25, 0.06], [-21.5, -2, 0.25, -0.1]]) { b.at('iron', new THREE.CylinderGeometry(1.15, 1.15, 0.34, 36), '#e0a628', { x, y, z, rx }); b.at('iron', new THREE.TorusGeometry(0.95, 0.06, 6, 36).rotateX(Math.PI / 2), '#f4cf5e', { x, y: y + 0.18, z, rx }); b.site.drum(x, z, 1.1, y + 0.2); }
+  for (const [x, z, y, rx] of [[-3.4, -14.6, 0.2, 0.04], [-0.3, -13.2, 0.2, 0.03], [19.5, 4.4, 0.2, 0.03], [-21.5, -2, 0.2, -0.04]]) { b.at('iron', new THREE.CylinderGeometry(1.15, 1.15, 0.34, 36), '#e0a628', { x, y, z, rx }); b.at('iron', new THREE.TorusGeometry(0.95, 0.06, 6, 36).rotateX(Math.PI / 2), '#f4cf5e', { x, y: y + 0.18, z, rx }); b.site.drum(x, z, 1.1, y + 0.2); }
   barrier(b, -12, -18, 5, 1.3, { ry: 0.4, color: '#4b3d22' }); barrier(b, 12.5, -13, 5, 1.3, { ry: -0.5, color: '#4b3d22' }); barrier(b, -5.5, 14, 4.4, 1.3, { ry: -0.5, color: '#4b3d22' }); grave(b, 2.2, -20.5, 'e1', 3);
   return b;
 }
@@ -134,14 +170,12 @@ export function hydro(loc, api) {
 }
 
 // A picture of somebody, sixteen dots across
-const GHOULS = [['#8a5cf6', '#f4c9a0', '#2b1a3f'], ['#1fa37a', '#9be07a', '#17332a'], ['#e0563a', '#f0d9b8', '#1b1b1f'], ['#2b6cc4', '#c9d4e6', '#101a33'], ['#e8b62e', '#8a5a3c', '#3a2112'], ['#d94f8c', '#f2b8a0', '#5a1030'], ['#22252c', '#63e06d', '#0c120c'], ['#c9b48a', '#e8e2d2', '#7a1d1d']];
-const pixels = (x, w, h, r, [back, skin, dark]) => { const s = w / 16, dot = (a, b, c, e = 1, f = 1) => { x.fillStyle = c; x.fillRect(Math.floor(a * s), Math.floor(b * s), Math.ceil(e * s), Math.ceil(f * s)); }; x.fillStyle = back; x.fillRect(0, 0, w, h); dot(4, 4, dark, 8, 1); dot(3, 5, dark, 1, 7); dot(12, 5, dark, 1, 7); dot(4, 5, skin, 8, 7); dot(6, 12, skin, 4, 2); dot(3, 14, dark, 10, 2); dot(5, 12, dark, 6, 1); const kind = Math.floor(r() * 5); if (kind === 0) { dot(3, 2, '#c22a17', 10, 3); dot(2, 4, '#c22a17', 12, 1); } if (kind === 1) { for (let i = 0; i < 5; i++) dot(4 + i * 2, 1 + (i % 2), dark, 1, 3); } if (kind === 2) { dot(4, 2, '#ffd23a', 8, 2); dot(4, 1, '#ffd23a'); dot(7, 1, '#ffd23a', 2); dot(11, 1, '#ffd23a'); } if (kind === 3) { dot(3, 3, dark, 10, 3); } if (kind === 4) { dot(7, 0, '#4fd08a', 2, 4); dot(5, 0, '#4fd08a', 2, 2); dot(9, 0, '#4fd08a', 2, 2); } if (r() < 0.4) { dot(3, 7, '#0c0c10', 10, 2); dot(5, 7, '#5ab4ee', 2); dot(9, 7, '#5ab4ee', 2); } else { dot(5, 7, '#fff', 2, 2); dot(9, 7, '#fff', 2, 2); dot(6, 7, '#0c0c10', 1, 2); dot(10, 7, '#0c0c10', 1, 2); } dot(7, 10, '#0c0c10', 3); if (r() < 0.5) { dot(10, 10, '#eee', 3); dot(13, 10, '#ff6a2a'); } };
 export function talis(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 1024] }), WHITE = '#e9e6de';
-  GHOULS.forEach((g, i) => b.art('n' + i, 240, 240, (x, w, h) => pixels(x, w, h, b.rand, g)));
+  // Four Anons, three Ninjas, six Quants, and one Pip. No two alike next to each other
+  const SHOW = [0, 8, 4, 9, 1, 5, 10, 2, 11, 6, 12, 3, 13]; for (const i of [...SHOW, PIP]) b.art('n' + i, 360, 360, (x, w) => nft(x, i, 0, 0, w));
+  for (const i of [0, 4, 8, PIP]) b.art(nameOf(i), 400, 64, (x, w, h) => { x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w, h, (g) => fit(g, nameOf(i), w / 2, 46, w * 0.9, 42, `700 %px ${SLIM}`, '#16161a', 'center')); });
   b.art('name', 900, 130, (x, w, h) => { x.fillStyle = '#0d0d10'; x.fillRect(0, 0, w, h); x.letterSpacing = '14px'; fit(x, 'TALIS PROTOCOL', w / 2 + 7, 92, w * 0.82, 76, `300 %px ${SANS}`, '#fff', 'center'); x.letterSpacing = '0px'; });
-  b.art('sold', 200, 70, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); x.fillStyle = '#d32a20'; x.beginPath(); x.arc(32, 35, 16, 0, 7); x.fill(); fit(x, 'SOLD', 62, 54, 120, 54, `700 %px ${SLIM}`, '#16161a'); });
-  b.art('save', 300, 70, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h); fit(x, 'Right click to save', w / 2, 48, w * 0.9, 42, `500 %px ${SLIM}`, '#16161a', 'center'); });
   b.art('floorp', 420, 120, (x, w, h) => { x.fillStyle = '#16161a'; x.fillRect(0, 0, w, h); fit(x, 'FLOOR PRICE: THIS FLOOR', w / 2, 80, w * 0.9, 60, `700 %px ${SLIM}`, '#fdf04a', 'center'); });
   b.pave(0, 0, 46, 46, { tile: 2.2, round: true, color: ['#8f8c86', '#9b9891', '#817e79'], miss: 0.06, gap: 0.02 });
   // The mark, out of tube
@@ -152,8 +186,8 @@ export function talis(loc, api) {
   b.site.solid(0, 18.5, 11.5, 1.4, 10); b.lamp(0, 4.5, 14, '#f4f0ff', 110); b.lamp(-4, 1.6, 15, '#63e06d', 30); b.box(0, 18.7, 6, 1.8, 0.6, { color: '#8a867f', ry: 0.05 });
   b.hang('name', 0, 0.95, 14.5, 5.6, 0.8, { ry: Math.PI, rx: -0.2, lit: 1, back: {}, depth: 0.3 }); b.box(0, 14.8, 5.8, 0.5, 0.95, { mat: 'plain', color: '#131317' });
   // Gallery walls, some of them down to a height that can be jumped
-  let n = 0; const art = (x, y, z, s, ry, rz = 0) => { const k = n++ % 8; b.box(x - Math.sin(ry) * 0.05, z - Math.cos(ry) * 0.05, s + 0.3, 0.12, s + 0.3, { y: y - s / 2 - 0.15, ry, rz, mat: 'wood', color: b.pick(['#8a6a2e', '#1c1a1a', '#e8e4d8']), solid: false }); b.hang('n' + k, x + Math.sin(ry) * 0.04, y, z + Math.cos(ry) * 0.04, s, s, { ry, rz, lit: 0.75 }); if (b.r() < 0.6) b.hang(b.r() < 0.6 ? 'sold' : 'save', x + Math.sin(ry) * 0.03, y - s / 2 - 0.38, z + Math.cos(ry) * 0.03, 0.6, 0.21, { ry, lit: 0.6 }); };
-  const wall = (x, z, w, ry, h = 3.4, hung = true) => { b.box(x, z, w, 0.5, h, { ry, mat: 'plaster', color: '#d9d5cb' }); b.box(x, z, w + 0.06, 0.56, 0.22, { ry, mat: 'plaster', color: '#5d5a55', solid: false }); for (let i = 0; i < w; i += 1.1) if (b.r() < 0.5) b.box(x + Math.cos(ry) * (i - w / 2 + 0.5), z - Math.sin(ry) * (i - w / 2 + 0.5), 0.5 + b.r(0.5), 0.5, 0.2 + b.r(0.35), { y: h - 0.02, ry, mat: 'plaster', color: '#c9c5ba', solid: false, soft: 0.03 }); if (hung && h > 2.4) for (const k of [0, Math.PI]) { const m = Math.max(1, Math.floor(w / 2.7)); for (let i = 0; i < m; i++) { const o = (i - (m - 1) / 2) * 2.6; art(x + Math.cos(ry) * o + Math.sin(ry + k) * 0.31, 1.95 + b.r(0.15), z - Math.sin(ry) * o + Math.cos(ry + k) * 0.31, 1.5, ry + k, b.r() < 0.25 ? b.r(0.4, -0.4) : 0); } } };
+  let n = 0; const art = (x, y, z, s, ry, rz = 0) => { const k = n === 2 ? PIP : SHOW[(n > 2 ? n - 1 : n) % SHOW.length]; n++; b.box(x - Math.sin(ry) * 0.05, z - Math.cos(ry) * 0.05, s + 0.3, 0.12, s + 0.3, { y: y - s / 2 - 0.15, ry, rz, mat: 'wood', color: b.pick(['#8a6a2e', '#1c1a1a', '#e8e4d8']), solid: false }); b.hang('n' + k, x + Math.sin(ry) * 0.04, y, z + Math.cos(ry) * 0.04, s, s, { ry, rz, lit: 0.82 }); b.hang(nameOf(k), x + Math.sin(ry) * 0.03, y - s / 2 - 0.36, z + Math.cos(ry) * 0.03, 1.12, 0.18, { ry, lit: 0.7 }); };
+  const wall = (x, z, w, ry, h = 3.4, hung = true) => { b.box(x, z, w, 0.5, h, { ry, mat: 'plaster', color: '#d9d5cb' }); b.box(x, z, w + 0.06, 0.56, 0.22, { ry, mat: 'plaster', color: '#5d5a55', solid: false }); for (let i = 0; i < w; i += 1.1) if (b.r() < 0.5) b.box(x + Math.cos(ry) * (i - w / 2 + 0.5), z - Math.sin(ry) * (i - w / 2 + 0.5), 0.5 + b.r(0.5), 0.5, 0.2 + b.r(0.35), { y: h - 0.02, ry, mat: 'plaster', color: '#c9c5ba', solid: false, soft: 0.03 }); if (hung && h > 2.4) for (const k of [0, Math.PI]) { const m = Math.max(1, Math.floor(w / 2.7)); for (let i = 0; i < m; i++) { const o = (i - (m - 1) / 2) * 2.6; art(x + Math.cos(ry) * o + Math.sin(ry + k) * 0.31, 1.95 + b.r(0.15), z - Math.sin(ry) * o + Math.cos(ry + k) * 0.31, 1.5, ry + k, b.r() < 0.16 ? b.r(0.2, -0.2) : 0); } } };
   wall(-8, -6, 8, 0); wall(-12, -1.8, 8, Math.PI / 2); wall(-4, -2.2, 7, Math.PI / 2); wall(-8, 6, 5.4, 0); wall(7.5, -8, 8, 0); wall(11.6, -3, 9, Math.PI / 2); wall(5, 2, 8, 0); wall(1, -9, 6, Math.PI / 2); wall(11, 8.5, 6, 0.5);
   wall(-7.9, 2, 7.6, 0, 1.35, false); wall(7.5, -3, 7.2, 0, 1.3, false); wall(-2, -13.2, 6, 0, 1.35, false); wall(1.6, 7, 5.8, 0.1, 1.3, false); wall(-13.6, 8.5, 5, -0.7, 1.35, false); wall(14.5, -11, 5, 0.8, 1.35, false); wall(-11.5, -12.5, 6, 0.5, 1.4, false);
   // A pencil the size of a tree trunk, leaning on the wall: a way up
@@ -164,20 +198,54 @@ export function talis(loc, api) {
   const bust = (x, z, c, hat, ry) => { b.box(x, z, 1.3, 1.3, 1.5, { mat: 'plaster', color: '#efece4' }); const cube = (w, h, d, X, Y, Z, col) => b.at('plain', turned(new THREE.BoxGeometry(w, h, d), { x: X, y: Y, z: Z }), col, { x, y: 1.5, z, ry }); cube(0.9, 0.35, 0.5, 0, 0.18, 0, '#24262c'); cube(0.34, 0.2, 0.34, 0, 0.44, 0, c); cube(0.8, 0.8, 0.72, 0, 0.92, 0, c); for (const k of [-1, 1]) cube(0.16, 0.16, 0.05, k * 0.2, 0.98, 0.36, '#0c0c10'); cube(0.36, 0.08, 0.05, 0.03, 0.7, 0.36, '#0c0c10'); cube(0.9, 0.24, 0.82, 0, 1.4, 0, hat); cube(0.9, 0.08, 0.4, 0, 1.3, 0.5, hat); b.site.solid(x, z, 0.9, 0.8, 3, { ry }); b.lamp(x, 3.4, z - 1.2, '#fff0d8', 18); };
   bust(-8, -2.6, '#9be07a', '#c22a17', Math.PI); bust(7, -12.5, '#f4c9a0', '#8a5cf6', Math.PI); bust(-2, 10, '#c9d4e6', '#f0b91e', Math.PI); bust(15.5, 5, '#b9855a', '#1fa37a', -1.6);
   for (let i = 0; i < 22; i++) { const x = b.r(17, -17), z = b.r(12, -17), s = b.r(1.1, 0.3); b.at('floor', new THREE.CircleGeometry(s, 14).scale(1, b.r(1, 0.5), 1).rotateX(-Math.PI / 2), b.pick(['#63e06d', '#fdf04a', '#e0563a', '#2b6cc4', '#d94f8c']), { x, y: 0.07 + i * 0.0006, z, ry: b.r(6) }); }
-  stand(b, 'floorp', -14, -6.6, 3.4, 1, 0.9, 1.1, 0.9); for (const [x, z, c] of [[-8, 0, '#fff0d8'], [7, -5.5, '#fff0d8'], [5, 4.5, '#ffe9c8'], [-8, -9, '#e9e4ff']]) b.lamp(x, 3.2, z, c, 46);
+  stand(b, 'floorp', -14, -6.6, 3.4, 1, 0.9, 1.1, 0.9); for (const [x, z, c] of [[-8, 0, '#fff0d8'], [7, -5.5, '#fff0d8'], [5, 4.5, '#ffe9c8'], [-8, -9, '#e9e4ff']]) b.lamp(x, 3.2, z, c, 24);
   return b;
 }
 
 export function room(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 1024] }), K = 3.4; // everything this much too big
-  for (const [n, t, d, s] of [['m1', 'INJ / USDT   1m', 0.14, 0.15], ['m2', 'MY BAGS', -0.2, 0.95], ['m3', 'INJ / USDT   1Y', 0.03, 0.4]]) b.art(n, 620, 370, (x, w, h) => { chart(x, 0, 44, w, h - 44, b.rand, { n: 40, drift: d, start: s }); x.fillStyle = '#151a26'; x.fillRect(0, 0, w, 44); fit(x, t, 14, 33, 400, 30, `700 %px ${SLIM}`, '#e6edf5'); x.fillStyle = d > 0 ? '#19d68b' : '#ff4757'; fit(x, n === 'm2' ? '-94.2%' : '+4.20%', w - 12, 33, 160, 30, `700 %px ${SLIM}`, x.fillStyle, 'right'); if (n === 'm2') { x.strokeStyle = '#ffe26a'; x.lineWidth = 5; x.beginPath(); x.arc(w * 0.16, 110, 40, 0, 7); x.stroke(); fit(x, 'bought here', w * 0.24, 120, 200, 34, `700 %px ${SLIM}`, '#ffe26a'); } });
+  // The screen in the middle: where this is going
+  b.art('m1', 1000, 595, (x, w, h) => {
+    x.fillStyle = '#080b1c'; x.fillRect(0, 0, w, h); const X = 34, Y = 196, W = w - 190, H = h - 236, f = (t) => 0.05 + 0.89 * (0.12 * t + 0.88 * t ** 3.1), at = (k) => Y + H * (1 - k);
+    for (let i = 0; i <= 4; i++) { x.fillStyle = 'rgba(150,165,230,.14)'; x.fillRect(X, at(0.05 + i * 0.2225), W, 2); if (i < 4) fit(x, '$' + [4, 50, 100, 150][i], X + W + 16, at(0.05 + i * 0.2225) + 10, 120, 30, `500 %px ${SLIM}`, '#8f9ac8'); }
+    const under = x.createLinearGradient(0, Y, 0, Y + H); under.addColorStop(0, 'rgba(47,229,150,.4)'); under.addColorStop(1, 'rgba(47,229,150,0)'); x.fillStyle = under; x.beginPath(); x.moveTo(X, Y + H); for (let i = 0; i <= 60; i++) x.lineTo(X + (W * i) / 60, at(f(i / 60))); x.lineTo(X + W, Y + H); x.fill();
+    const n = 34, s = W / n; let o = f(0); for (let i = 0; i < n; i++) { const v = i === n - 1 ? f(1) : f((i + 1) / n) + (b.rand() - 0.62) * 0.035, hi = Math.min(0.99, Math.max(o, v) + b.rand() * 0.03), lo = Math.max(0, Math.min(o, v) - b.rand() * 0.03); x.fillStyle = v >= o ? '#2fe596' : '#12875a'; x.fillRect(X + (i + 0.44) * s, at(hi), s * 0.12, (hi - lo) * H); x.fillRect(X + (i + 0.16) * s, at(Math.max(o, v)), s * 0.68, Math.max(3, Math.abs(v - o) * H)); o = v; }
+    x.strokeStyle = '#ffd24a'; x.lineWidth = 3; x.setLineDash([12, 9]); x.beginPath(); x.moveTo(X, at(f(1))); x.lineTo(X + W, at(f(1))); x.stroke(); x.setLineDash([]); x.fillStyle = '#ffd24a'; x.beginPath(); x.roundRect(X + W + 6, at(f(1)) - 25, 138, 50, 8); x.fill(); fit(x, '$217', X + W + 75, at(f(1)) + 15, 120, 44, `700 %px ${SLIM}`, '#15110a', 'center');
+    x.fillStyle = '#111634'; x.fillRect(0, 0, w, 146); L.injective(x, 82, 73, 100); fit(x, '1 INJ = $217', 154, 106, 480, 112, `700 %px ${SLIM}`, '#fff'); fit(x, 'INJ / USDT', w - 34, 64, 260, 46, `500 %px ${SLIM}`, '#b9c2ee', 'right'); fit(x, '+4,507%', w - 34, 120, 260, 54, `700 %px ${SLIM}`, '#2fe596', 'right');
+    x.fillStyle = '#4d3dff'; x.beginPath(); x.roundRect(X + 22, Y + 42, 330, 92, 12); x.fill(); middle(x, X + 187, Y + 88, 400, 120, (g) => fit(g, 'THE FUTURE', 200, 84, 290, 72, `700 %px ${SLIM}`, '#fff', 'center'));
+  });
+  b.art('m2', 780, 464, (x, w, h) => { x.fillStyle = '#080b14'; x.fillRect(0, 0, w, h); const f = (t) => 0.08 + 0.8 * t ** 2.2; const n = 44; x.fillStyle = 'rgba(47,229,150,.22)'; x.strokeStyle = '#2fe596'; x.lineWidth = 7; x.lineJoin = 'round'; const pt = []; for (let i = 0; i <= n; i++) pt.push([40 + ((w - 80) * i) / n, h - 24 - (h - 160) * (f(i / n) + (i && i < n ? (b.rand() - 0.5) * 0.05 : 0))]); x.beginPath(); pt.forEach((q, i) => x[i ? 'lineTo' : 'moveTo'](...q)); x.stroke(); x.lineTo(w - 40, h); x.lineTo(40, h); x.fill(); fit(x, 'MY BAGS', 32, 76, 330, 68, `700 %px ${SLIM}`, '#fff'); fit(x, '+9,999%', w - 32, 76, 330, 68, `700 %px ${SLIM}`, '#2fe596', 'right'); x.strokeStyle = '#ffe26a'; x.lineWidth = 6; x.beginPath(); x.arc(pt[3][0], pt[3][1], 26, 0, 7); x.stroke(); fit(x, 'bought here', pt[3][0] + 8, pt[3][1] - 48, 260, 46, `700 %px ${SLIM}`, '#ffe26a'); });
+  b.art('m3', 780, 464, (x, w, h) => wallOf(x, w, h, 0, 7, 2));
   b.art('time', 300, 120, (x, w, h) => { x.fillStyle = '#0a0505'; x.fillRect(0, 0, w, h); fit(x, '3:23', w / 2, 100, w * 0.8, 110, `700 %px ${SLIM}`, '#ff3a2c', 'center'); });
-  b.art('phone', 230, 460, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#191a4a'); g.addColorStop(1, '#5d2a8a'); x.fillStyle = g; x.fillRect(0, 0, w, h); fit(x, '3:23', w / 2, 92, 150, 70, `300 %px ${SANS}`, '#fff', 'center'); [['Exchange', 'Margin call'], ['Exchange', 'Margin call, again'], ['Mom', 'Are you eating?'], ['Injective', 'Block produced']].forEach(([a, c], i) => { const y = 130 + i * 78; x.fillStyle = 'rgba(255,255,255,.88)'; x.beginPath(); x.roundRect(12, y, w - 24, 68, 14); x.fill(); fit(x, a, 26, y + 26, 180, 20, `700 %px ${SANS}`, '#222'); fit(x, c, 26, y + 53, 180, 22, `400 %px ${SANS}`, '#222'); }); });
+  b.art('phone', 460, 920, (x, w, h) => { x.scale(2, 2); w /= 2; h /= 2; const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#191a4a'); g.addColorStop(1, '#5d2a8a'); x.fillStyle = g; x.fillRect(0, 0, w, h); fit(x, '3:23', w / 2, 92, 150, 70, `300 %px ${SANS}`, '#fff', 'center'); [['INJ', 'Up again'], ['INJ', 'Still up'], ['Mom', 'Are you eating?'], ['Injective', 'Block produced']].forEach(([a, c], i) => { const y = 130 + i * 78; x.fillStyle = 'rgba(255,255,255,.88)'; x.beginPath(); x.roundRect(12, y, w - 24, 68, 14); x.fill(); fit(x, a, 26, y + 26, 180, 20, `700 %px ${SANS}`, '#222'); fit(x, c, 26, y + 53, 180, 22, `400 %px ${SANS}`, '#222'); }); });
   b.art('neon', 460, 150, (x, w, h) => { x.fillStyle = '#0c0a14'; x.fillRect(0, 0, w, h); x.shadowColor = '#ff3fa0'; x.shadowBlur = 24; fit(x, 'one more trade', w / 2, 98, w * 0.88, 92, `700 %px ${GOTHIC}`, '#ff9fd2', 'center'); x.shadowBlur = 0; });
-  const poster = (n, back, ink, lines, mark) => b.art(n, 260, 360, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); mark?.(x, w / 2, h * 0.3, w * 0.5); lines.forEach((t, i) => fit(x, t, w / 2, h * 0.66 + i * 50, w * 0.86, 48, `700 %px ${SLIM}`, ink, 'center')); });
-  poster('p1', '#2b1fae', '#fff', ['INJECTIVE', 'OR BUST'], L.injective); poster('p2', '#f0e9d8', '#1b1b1d', ['HANG IN', 'THERE'], (x, cx, cy, s) => { x.strokeStyle = '#19a86b'; x.lineWidth = 8; x.beginPath(); x.moveTo(cx - s / 2, cy - 30); x.lineTo(cx - 20, cy + 40); x.lineTo(cx, cy + 10); x.lineTo(cx + s / 2, cy + 60); x.stroke(); }); poster('p3', '#16161a', '#fdf04a', ['SLEEP IS', 'A SHORT POSITION']);
+  const poster = (n, [top, low], ink, accent, mark, big, small) => b.art(n, 660, 910, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(1, low); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const glow = x.createRadialGradient(w / 2, h * 0.36, 20, w / 2, h * 0.36, w * 0.62); glow.addColorStop(0, 'rgba(255,255,255,.17)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = glow; x.fillRect(0, 0, w, h);
+    x.strokeStyle = accent; x.lineWidth = 5; x.strokeRect(30, 30, w - 60, h - 60); x.save(); mark(x, w / 2, h * 0.36, w * 0.52); x.restore();
+    big.forEach((t, i) => middle(x, w / 2, h * (big.length > 1 ? 0.69 + i * 0.115 : 0.74), w, 170, (c) => fit(c, t, w / 2, 130, w * 0.8, 112, `700 %px ${SLIM}`, ink, 'center')));
+    middle(x, w / 2, h * 0.9, w, 90, (c) => fit(c, small, w / 2, 60, w * 0.74, 38, `500 %px ${SLIM}`, accent, 'center'));
+  });
+  poster('p1', ['#5a4bff', '#1b1280'], '#fff', '#cdc8ff', (x, cx, cy, s) => L.injective(x, cx, cy, s * 1.12, '#fff'), ['1 INJ = 1 INJ'], 'ALWAYS HAS BEEN');
+  poster('p2', ['#f7f1e2', '#e2d7ba'], '#1b1b1d', '#148055', (x, cx, cy, s) => { x.strokeStyle = '#19a86b'; x.lineWidth = 26; x.lineCap = x.lineJoin = 'round'; x.beginPath(); for (const [i, [a, c]] of [[-0.5, 0.28], [-0.24, 0.02], [-0.06, 0.2], [0.5, -0.36]].entries()) x[i ? 'lineTo' : 'moveTo'](cx + a * s, cy + c * s); x.moveTo(cx + 0.2 * s, cy - 0.36 * s); x.lineTo(cx + 0.5 * s, cy - 0.36 * s); x.lineTo(cx + 0.5 * s, cy - 0.06 * s); x.stroke(); }, ['HANG IN', 'THERE'], 'IT ONLY GOES UP');
+  poster('p3', ['#23233a', '#0d0d14'], '#fdf04a', '#a9a4d8', (x, cx, cy, s) => { middle(x, cx, cy, s * 2, s * 2, (c) => { c.fillStyle = '#fdf04a'; c.beginPath(); c.arc(s, s, s * 0.44, 0.45, 5.0); c.arc(s * 1.2, s * 0.86, s * 0.36, 4.62, 0.82, true); c.fill(); }); }, ['SLEEP IS', 'A SHORT POSITION'], 'CLOSE IT');
   b.art('note', 130, 130, (x, w, h) => { x.fillStyle = '#fbe66a'; x.fillRect(0, 0, w, h); ['DO NOT', 'PANIC', 'SELL'].forEach((t, i) => fit(x, t, w / 2, 42 + i * 36, w * 0.86, 36, `700 %px ${SLIM}`, '#3a3010', 'center')); });
-  b.art('can', 200, 170, (x, w, h) => { x.fillStyle = '#1240c8'; x.fillRect(0, 0, w, h); x.fillStyle = '#d8dee8'; x.beginPath(); x.moveTo(0, 0); x.lineTo(w, 0); x.lineTo(0, h); x.fill(); fit(x, 'NO SLEEP', w / 2, h * 0.6, w * 0.9, 56, `700 %px ${SLIM}`, '#d32a20', 'center'); });
+  // NO SLEEP: an eye that will not shut, with the moon stuck in it. Goes right round the can
+  b.art('can', 904, 520, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#ff8a3c'); g.addColorStop(0.5, '#ff5a52'); g.addColorStop(1, '#d92f7c'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    for (const cx of [w / 4, (w * 3) / 4]) {
+      x.strokeStyle = 'rgba(255,240,214,.3)'; x.lineWidth = 7; for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2; x.beginPath(); x.moveTo(cx + Math.cos(a) * 128, 168 + Math.sin(a) * 96); x.lineTo(cx + Math.cos(a) * 176, 168 + Math.sin(a) * 134); x.stroke(); }
+      x.fillStyle = '#1d0f2b'; x.beginPath(); x.moveTo(cx - 132, 168); x.quadraticCurveTo(cx, 40, cx + 132, 168); x.quadraticCurveTo(cx, 296, cx - 132, 168); x.fill();
+      x.fillStyle = '#fff3da'; x.beginPath(); x.moveTo(cx - 110, 168); x.quadraticCurveTo(cx, 62, cx + 110, 168); x.quadraticCurveTo(cx, 274, cx - 110, 168); x.fill();
+      x.fillStyle = '#1d0f2b'; x.beginPath(); x.arc(cx, 168, 49, 0, 7); x.fill(); x.fillStyle = '#ffd24a'; x.beginPath(); x.arc(cx, 168, 31, 0.45, 5.0); x.arc(cx + 14, 158, 25, 4.62, 0.82, true); x.fill();
+      x.fillStyle = '#1d0f2b'; x.beginPath(); x.roundRect(cx - 172, 296, 344, 116, 16); x.fill(); middle(x, cx, 354, 420, 160, (c) => fit(c, 'NO SLEEP', 210, 118, 308, 100, `700 %px ${SLIM}`, '#fff3da', 'center'));
+      middle(x, cx, 452, 420, 80, (c) => fit(c, 'ENERGY DRINK', 210, 54, 300, 46, `700 %px ${SLIM}`, '#fff3da', 'center'));
+    }
+    x.fillStyle = '#ffd24a'; x.fillRect(0, h - 22, w, 8); x.fillRect(0, 14, w, 8);
+  });
+  // Toilet paper: quilted, with a dotted line to tear along at every sheet
+  b.art('sheet', 512, 170, (x, w, h) => { x.fillStyle = '#fbf8f1'; x.fillRect(0, 0, w, h); for (let j = 0; j < 8; j++) for (let i = 0; i < 24; i++) { const X = (i + (j % 2) / 2 + 0.25) * (w / 24), Y = (j + 0.5) * (h / 8); x.fillStyle = '#ddd6c7'; x.beginPath(); x.arc(X, Y, 3.6, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(X - 1.3, Y - 1.3, 2.4, 0, 7); x.fill(); } x.strokeStyle = '#b5ab97'; x.lineWidth = 3; x.setLineDash([8, 7]); for (let i = 0; i < 4; i++) { x.beginPath(); x.moveTo((i + 0.5) * (w / 4), 0); x.lineTo((i + 0.5) * (w / 4), h); x.stroke(); } x.setLineDash([]); });
+  b.art('band', 420, 120, (x, w, h) => { x.fillStyle = '#4d3dff'; x.fillRect(0, 0, w, h); middle(x, w / 2, 42, w, 90, (c) => fit(c, 'SOFT LANDING', w / 2, 62, w * 0.86, 56, `700 %px ${SLIM}`, '#fff', 'center')); middle(x, w / 2, 92, w, 60, (c) => fit(c, 'TOILET PAPER, 3 PLY', w / 2, 42, w * 0.8, 32, `500 %px ${SLIM}`, '#dcd8ff', 'center')); });
   b.art('pizza', 300, 300, (x, w, h) => { x.fillStyle = '#d9c7a0'; x.fillRect(0, 0, w, h); x.strokeStyle = '#b3261c'; x.lineWidth = 10; x.strokeRect(14, 14, w - 28, h - 28); fit(x, 'PIZZA', w / 2, 150, 220, 96, `700 %px ${SLIM}`, '#b3261c', 'center'); fit(x, '10,000 BTC', w / 2, 212, 220, 48, `700 %px ${SLIM}`, '#3a2a18', 'center'); });
   b.art('spines', 260, 60, (x, w, h) => { x.fillStyle = '#1d3a6b'; x.fillRect(0, 0, w, h); fit(x, 'HOW TO TRADE, VOL 1 OF 1', w / 2, 43, w * 0.9, 40, `700 %px ${SLIM}`, '#f2ead6', 'center'); });
   b.art('trip', 420, 140, (x, w, h) => { x.fillStyle = '#e9e4d6'; x.fillRect(0, 0, w, h); fit(x, 'GET RICH SLOWLY', w / 2, 92, w * 0.9, 70, `700 %px ${SLIM}`, '#7a1d28', 'center'); });
@@ -186,23 +254,38 @@ export function room(loc, api) {
   b.mark(-2, -3, 11, 8, '#4a2a6b', { lift: 0.066, ry: 0.08 }); b.mark(-2, -3, 10, 7, '#6a46a0', { lift: 0.071, ry: 0.08 });
   const wallBlock = (x, z, w, ry, h) => { b.box(x, z, w, 0.6, h, { ry, mat: 'plaster', color: '#47506b', soft: 0 }); b.box(x, z, w, 0.8, 0.5, { ry, mat: 'wood', color: '#d9d3c4', solid: false, soft: 0 }); };
   wallBlock(-13.5, 15.5, 8, 0, 9.2); wallBlock(-6, 15.5, 7, 0, 10); wallBlock(1, 15.5, 7, 0, 9.6); wallBlock(7.5, 15.5, 6, 0, 7.2); wallBlock(12, 15.5, 3, 0, 4.2); wallBlock(-17.5, 11.5, 8, Math.PI / 2, 8.4); wallBlock(-17.5, 4.6, 5.8, Math.PI / 2, 6.1); wallBlock(-17.5, 0, 3.4, Math.PI / 2, 3);
-  b.hang('neon', -2, 8.2, 15.1, 5.4, 1.75, { ry: Math.PI, lit: 1.7, back: {} }); b.lamp(-2, 7.4, 13.4, '#ff4fa8', 70); b.hang('p1', -12.8, 5.4, 15.1, 2.9, 4, { ry: Math.PI, lit: 0.5 }); b.hang('p3', 7.4, 4.6, 15.1, 2.7, 3.7, { ry: Math.PI, rz: 0.12, lit: 0.5 }); b.hang('p2', -17.1, 5, 11, 2.8, 3.8, { ry: Math.PI / 2, lit: 0.5 }); b.hang('time', -17.05, 4.3, 5, 2.5, 1, { ry: Math.PI / 2, lit: 1.8, back: {} }); b.lamp(-15.5, 4, 5, '#ff4a3a', 24);
+  b.hang('neon', -2, 8.2, 15.1, 5.4, 1.75, { ry: Math.PI, lit: 1.7, back: {} }); b.lamp(-2, 7.4, 13.4, '#ff4fa8', 70); for (const [n, x, y, z, ry] of [['p1', -12.8, 5.4, 15.06, Math.PI], ['p3', 7.4, 4.6, 15.06, Math.PI], ['p2', -17.06, 5, 11, Math.PI / 2]]) b.hang(n, x, y, z, 2.9, 4, { ry, lit: 0.7, back: { mat: 'wood', color: '#15110f' }, depth: 0.12 }); b.hang('time', -17.05, 4.3, 5, 2.5, 1, { ry: Math.PI / 2, lit: 1.8, back: {} }); b.lamp(-15.5, 4, 5, '#ff4a3a', 24);
   // The desk. High enough to run under, and the best place to be
   const D = 12.2, top = 0.78 * K; b.box(-3, D, 13, 3.4, 0.24, { y: top - 0.24, mat: 'wood', color: '#33251d', soft: 0.06 }); for (const [x, z] of [[-9.2, 10.9], [3.2, 10.9], [-9.2, 13.6], [3.2, 13.6]]) b.box(x, z, 0.34, 0.34, top - 0.2, { mat: 'iron', color: '#22252b' }); b.box(1.7, 12.4, 2.6, 2.6, top - 0.26, { mat: 'wood', color: '#2c201a' }); for (let i = 0; i < 3; i++) b.at('iron', new THREE.BoxGeometry(0.9, 0.08, 0.1), '#b9bec6', { x: 1.7, y: 0.6 + i * 0.75, z: 11.05 });
   for (const [n, x, ry, z] of [['m2', -7.4, -0.35, 13], ['m1', -3.2, 0, 13.3], ['m3', 1, 0.35, 13]]) { b.hang(n, x, top + 1.65, z, 3.9, 2.32, { ry: Math.PI + ry, lit: 1.3, back: { mat: 'plain', color: '#101216' }, depth: 0.22 }); b.box(x, z + 0.25, 0.35, 0.3, 0.8, { y: top, mat: 'iron', color: '#1b1d22', solid: false }); b.box(x, z + 0.1, 1.5, 0.9, 0.08, { y: top, mat: 'iron', color: '#1b1d22', solid: false }); b.site.solid(x, z + 0.1, 3.9, 0.5, top + 2.85, { ry, y0: top }); }
   b.lamp(-3, top + 1.6, 10.6, '#7ab8ff', 80); b.lamp(-7.5, top + 1.4, 10.8, '#ff6a6a', 30);
   b.box(-3.4, 11.35, 3.4, 1.15, 0.14, { y: top, mat: 'plain', color: '#15171b' }); for (let r = 0; r < 4; r++) for (let i = 0; i < 13; i++) b.at('glow', new THREE.BoxGeometry(0.2, 0.05, 0.2), new THREE.Color().setHSL((i / 13 + r * 0.06) % 1, 0.8, 0.5).getStyle(), { x: -4.95 + i * 0.255, y: top + 0.17, z: 10.95 + r * 0.26 }, 0.55); b.at('plain', new THREE.SphereGeometry(0.34, 16, 10).scale(0.8, 0.5, 1.25), '#1b1d22', { x: -0.9, y: top + 0.1, z: 11.4 });
-  const can = (x, z, y = 0, fall = false) => { const r = 0.36, h = 1.45; const g = new THREE.CylinderGeometry(r, r, h, 20); b.at('plain', g, (px, py, pz, c) => c.set(Math.sin(Math.atan2(pz - z, px - x) * 2) > 0 ? '#1240c8' : '#cfd6e2'), fall ? { x, y: y + r, z, rz: Math.PI / 2, ry: b.r(3) } : { x, y: y + h / 2, z }); if (!fall) { b.drum(x, z, r * 0.9, 0.05, { y: y + h, mat: 'iron', color: '#c9ced6', solid: false }); for (const k of [0, 3.14]) b.hang('can', x + Math.sin(k) * (r + 0.01), y + h * 0.52, z + Math.cos(k) * (r + 0.01), 0.62, 0.5, { ry: k, lit: 0.4, curve: r }); b.site.drum(x, z, r, y + h + 0.05, y > 0.6 ? y : -0.5); } else b.site.drum(x, z, 0.6, y + 0.7, y > 0.6 ? y : -0.5); };
-  can(-8.9, 11.2, top); can(-8.1, 10.9, top); can(2.6, 11, top); can(5.6, 9.2); can(6.5, 8.6); can(-10.8, 7.6, 0, true); can(9.4, -2, 0, true); can(4.2, -8.8);
-  b.drum(0.7, 11.2, 0.42, 1.0, { y: top, mat: 'plain', color: '#e9e6de' }); b.at('plain', new THREE.TorusGeometry(0.28, 0.07, 8, 18), '#e9e6de', { x: 1.2, y: top + 0.5, z: 11.2 }); b.drum(0.7, 11.2, 0.36, 0.02, { y: top + 0.99, mat: 'plain', color: '#2a160c', solid: false });
-  for (const [x, y, rz] of [[-5.3, top + 2.4, 0.1], [-1.2, top + 2.1, -0.12], [-5.2, top + 1.2, -0.06]]) b.hang('note', x, y, 12.95, 0.62, 0.62, { ry: Math.PI, rz, lit: 0.55 });
+  const tin = new THREE.LatheGeometry([[0, 0.05], [0.25, 0.05], [0.28, 0], [0.31, 0.02], [0.36, 0.1], [0.36, 1.3], [0.3, 1.41], [0.315, 1.43], [0.315, 1.455], [0.285, 1.455], [0.275, 1.415], [0, 1.415]].map(([x, y]) => new THREE.Vector2(x, y - 0.7275)), 32);
+  const can = (x, z, y = 0, fall = false, ry = b.r(0.5, -0.5)) => { const r = 0.364, h = 1.455, rz = fall ? Math.PI / 2 : 0, Y = y + (fall ? 0.4 : h / 2), o = { x, y: Y, z, ry, rz };
+    b.at('iron', tin.clone(), '#d3d8e0', o); b.at('iron', new THREE.CylinderGeometry(0.075, 0.075, 0.02, 14).scale(1, 1, 1.5).translate(0, 0.7, 0.05), '#f2c94c', o); const q = ry + Math.PI / 2; if (fall) b.hang('can', x + Math.sin(ry) * r, Y, z + Math.cos(ry) * r, Math.PI * 2 * r, 1.18, { ry, rz, lit: 0.55, curve: r }); else b.hang('can', x + Math.sin(q) * r, Y, z + Math.cos(q) * r, Math.PI * 2 * r, 1.18, { ry: q, lit: 0.55, curve: r });
+    if (!fall) b.site.drum(x, z, r, y + h, y > 0.6 ? y : -0.5); else b.site.drum(x, z, 0.6, y + 0.74, y > 0.6 ? y : -0.5); };
+  can(-9.1, 11.3, top); can(-8.2, 10.95, top); can(3, 11.95, top); can(5.6, 9.2); can(6.5, 8.6); can(-10.8, 7.6, 0, true); can(8.5, -2.6, 0, true); can(4.2, -8.8);
+  // Toilet paper, for the days that went the other way
+  const paper = (x, z, { y = 0, r = 0.62, h = 1.06, lie = false, ry = 0, band = true, solid = true } = {}) => { const rz = lie ? Math.PI / 2 : 0, Y = y + (lie ? r : h / 2), core = r * 0.36, o = { x, y: Y, z, ry, rz };
+    const ends = []; for (let i = 0; i <= 12; i++) ends.push(new THREE.Vector2(core + ((r - 0.012 - core) * i) / 12, h / 2 - (i === 12 ? 0.03 : i % 2 ? 0.012 : 0)));
+    for (const k of [1, -1]) { const g = new THREE.LatheGeometry(ends.map((p) => new THREE.Vector2(p.x, p.y)).reverse(), 36); if (k < 0) g.rotateX(Math.PI); b.at('plaster', g, '#f4efe4', o); }
+    b.at('plaster', new THREE.CylinderGeometry(core, core, h - 0.01, 28, 1, true).scale(-1, 1, 1), '#a9814f', o); b.at('plaster', new THREE.TorusGeometry(core, 0.022, 6, 28).rotateX(Math.PI / 2).translate(0, h / 2, 0), '#c79c66', o); b.at('plaster', new THREE.TorusGeometry(core, 0.022, 6, 28).rotateX(Math.PI / 2).translate(0, -h / 2, 0), '#c79c66', o);
+    b.hang('sheet', x + Math.sin(ry) * r, Y, z + Math.cos(ry) * r, Math.PI * 2 * r, h - 0.04, { ry, rz, lit: 0.3, curve: r }); if (band) b.hang('band', x + Math.sin(ry) * (r + 0.012), Y, z + Math.cos(ry) * (r + 0.012), 1.5, 0.43, { ry, rz, lit: 0.5, curve: r + 0.012 });
+    if (solid) b.site.drum(x, z, lie ? Math.max(r, h / 2) : r, Y + (lie ? r : h / 2), y > 0.6 ? y : -0.5); };
+  // One on the edge of the desk, running over it; three stacked up; one that got away
+  paper(2.7, 10.98, { y: top, r: 0.5, h: 0.92, lie: true, ry: Math.PI, band: false }); b.hang('sheet', 2.7, top + 0.5 - 0.95, 10.472, 1.9, 0.88, { ry: Math.PI, rz: Math.PI / 2, lit: 0.3 });
+  paper(3.2, 6.1, { ry: Math.PI }); paper(4.5, 6.2, { ry: Math.PI + 0.2 }); paper(3.85, 6.15, { y: 1.06, ry: Math.PI - 0.15 });
+  paper(-3.6, -8.6, { lie: true, ry: 0.5 }); for (let i = 0; i < 2; i++) { const d = 0.85 + i * 1.7; b.hang('sheet', -3.6 - Math.sin(0.5) * d, 0.085, -8.6 - Math.cos(0.5) * d, 1.7, 1.02, { rx: -Math.PI / 2, ry: 0.5 + Math.PI / 2, lit: 0.3 }); }
+  // Coffee, long cold
+  b.at('paint', new THREE.LatheGeometry([[0, 0], [0.27, 0], [0.3, 0.04], [0.31, 0.62], [0.27, 0.62], [0.26, 0.5], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 28), (px, py, pz, c) => c.set(Math.hypot(px + 0.35, pz - 11.7) < 0.262 && py > top + 0.3 ? '#2a160c' : '#4d3dff'), { x: -0.35, y: top, z: 11.7 }); b.at('paint', new THREE.TorusGeometry(0.17, 0.045, 8, 20), '#4d3dff', { x: 0, y: top + 0.32, z: 11.7 });
+  for (const [x, y, rz] of [[-10.2, top + 2.4, 0.1], [-10.6, top + 1.55, -0.1], [-9.9, top + 1.35, 0.05]]) b.hang('note', x, y, 15.17, 0.62, 0.62, { ry: Math.PI, rz, lit: 0.55 });
   // The chair: how to get up there
   const cx = -4.6, cz = 7.2; for (let i = 0; i < 5; i++) { const a = i * 1.2566; b.put('plain', pipe([[cx, 0.4, cz], [cx + Math.sin(a) * 1.25, 0.22, cz + Math.cos(a) * 1.25]], 0.12, 2, 8, false), '#1b1c20'); b.at('plain', new THREE.SphereGeometry(0.2, 10, 8), '#111', { x: cx + Math.sin(a) * 1.25, y: 0.18, z: cz + Math.cos(a) * 1.25 }); } b.drum(cx, cz, 0.16, 1.1, { y: 0.2, mat: 'iron', color: '#777', solid: false }); b.box(cx, cz, 2.2, 2.1, 0.4, { y: 1.15, mat: 'plain', color: '#22242b', soft: 0.16, solid: false }); b.site.solid(cx, cz, 2.2, 2.1, 1.5); b.box(cx, cz - 1.15, 2.1, 0.34, 3, { y: 1.7, rx: -0.12, mat: 'plain', color: '#22242b', soft: 0.14, solid: false }); b.at('plain', new THREE.BoxGeometry(0.4, 2.8, 0.06), '#c22a17', { x: cx, y: 3.2, z: cz - 1.34, rx: -0.12 }); b.site.solid(cx, cz - 1.15, 2.1, 0.4, 4.6);
   // Books in stairs up to the bed, the bed itself, and the way over it
   const book = (x, z, w, d, h, y, c, ry = 0) => { b.box(x, z, w, d, h, { y, ry, mat: 'paint', color: c, soft: 0.04 }); b.box(x + Math.cos(ry) * 0.06, z - Math.sin(ry) * 0.06, w - 0.06, d - 0.14, h - 0.12, { y: y + 0.06, ry, mat: 'plaster', color: '#e8e1cc', solid: false, soft: 0 }); };
   book(6.6, 12.8, 2.6, 2, 0.5, 0, '#1d3a6b'); book(6.5, 12.7, 2.4, 1.9, 0.45, 0.5, '#7a1d28', 0.12); book(6.6, 12.8, 2.3, 1.8, 0.45, 0.95, '#1f6a4a', -0.1); b.hang('spines', 6.6, 0.25, 11.79, 2, 0.36, { ry: Math.PI, lit: 0.4 }); b.hang('trip', 6.6, 1.17, 11.88, 1.6, 0.34, { ry: Math.PI - 0.1, lit: 0.4 });
   const bx = 12.5, bz = 3.5; b.box(bx, bz, 5.4, 9, 0.9, { mat: 'wood', color: '#5a3d29' }); b.box(bx, bz, 5.2, 8.8, 0.65, { y: 0.9, mat: 'plain', color: '#d8dbe6', soft: 0.24 }); b.box(bx + 0.1, bz - 1.4, 5.6, 5.8, 0.34, { y: 1.42, mat: 'plain', color: '#4436a8', soft: 0.16, rz: 0.02 }); b.box(bx, bz + 4.4, 5.6, 0.4, 3.4, { mat: 'wood', color: '#4a3121' }); b.box(bx - 1.2, bz + 3.2, 2.1, 1.3, 0.5, { y: 1.5, ry: 0.15, mat: 'plain', color: '#eef0f6', soft: 0.22 }); b.box(bx + 1.3, bz + 3.2, 2.1, 1.3, 0.5, { y: 1.5, ry: -0.1, mat: 'plain', color: '#eef0f6', soft: 0.22 });
-  b.box(bx, bz - 6, 2.4, 1.6, 1.25, { mat: 'wood', color: '#5a3d29' }); b.hang('phone', bx - 3.6, 0.1, bz - 4.6, 1.3, 2.6, { rx: -Math.PI / 2 + 0.06, ry: 0.5, lit: 1.2, back: { mat: 'plain', color: '#0c0d10' }, depth: 0.14 }); b.lamp(bx - 3.6, 0.9, bz - 4.6, '#a88aff', 26);
+  b.box(bx, bz - 6, 2.4, 1.6, 1.25, { mat: 'wood', color: '#5a3d29' }); b.box(7.9, 0.9, 1.72, 3.32, 0.16, { ry: 0.35, mat: 'plain', color: '#0c0d10', soft: 0.06 }); b.hang('phone', 7.9, 0.175, 0.9, 1.56, 3.12, { rx: -Math.PI / 2, ry: 0.35, lit: 0.85 }); b.lamp(7.9, 1.5, 0.9, '#a88aff', 7);
   // Night lamp
   b.drum(8.6, 14, 0.7, 0.2, { mat: 'iron', color: '#2b2d33' }); b.put('iron', pipe([[8.6, 0.1, 14], [8.6, 6, 14], [7.4, 7.2, 13]], 0.1, 24, 8), '#2b2d33'); b.at('paint', new THREE.CylinderGeometry(0.4, 1, 1.1, 24, 1, true), '#c9862a', { x: 7.2, y: 6.9, z: 12.8, rx: -0.3 }); b.at('glow', new THREE.SphereGeometry(0.36, 14, 10), '#ffe0a0', { x: 7.2, y: 6.6, z: 12.7 }, 2.6); b.lamp(7, 5.6, 12, '#ffc878', 90);
   // Things on the floor, to hop between

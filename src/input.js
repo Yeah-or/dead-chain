@@ -5,7 +5,7 @@ const KEYS = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createInput(surface, { onPause, onMute }) {
+export function createInput(surface, { onPause, onMute, onTap = () => false }) {
   const down = new Set();
   let drag = null, look = null, jump = false, act = false, turn = 0;
   const out = { x: 0, y: 0, active: false };
@@ -24,11 +24,12 @@ export function createInput(surface, { onPause, onMute }) {
   surface.addEventListener('pointerdown', (e) => {
     surface.setPointerCapture(e.pointerId);
     // The mouse looks around, and so does a second finger
-    if (e.pointerType === 'mouse' || drag) { look = { id: e.pointerId, x: e.clientX }; return; }
+    if (e.pointerType === 'mouse' || drag) { look = { id: e.pointerId, x: e.clientX, from: e.clientX, y: e.clientY }; return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false };
   });
   surface.addEventListener('pointermove', (e) => {
     if (look?.id === e.pointerId) { turn += (e.clientX - look.x) / Math.min(innerWidth, 900) * 3.4; look.x = e.clientX; return; }
+    if (!drag && e.pointerType === 'mouse') surface.style.cursor = onTap(e.clientX, e.clientY, false) ? 'pointer' : '';
     if (!drag || drag.id !== e.pointerId) return;
     drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
     const l = Math.hypot(drag.dx, drag.dy);
@@ -37,9 +38,9 @@ export function createInput(surface, { onPause, onMute }) {
     if (l > 60) { const k = (l - 60) / l; drag.x += drag.dx * k; drag.y += drag.dy * k; }
   });
   const end = (e) => {
-    if (look?.id === e.pointerId) { look = null; return; }
+    if (look?.id === e.pointerId) { if (Math.abs(e.clientX - look.from) < 6 && Math.abs(e.clientY - look.y) < 6) onTap(e.clientX, e.clientY, true); look = null; return; }
     if (!drag || drag.id !== e.pointerId) return;
-    if (!drag.moved && performance.now() - drag.t < 260) jump = true;
+    if (!drag.moved && performance.now() - drag.t < 260 && !onTap(e.clientX, e.clientY, true)) jump = true;
     drag = null;
   };
   surface.addEventListener('pointerup', end);

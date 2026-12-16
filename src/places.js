@@ -28,7 +28,7 @@ const NOWHERE = -60;
 
 export class Site {
   constructor({ id, name, dir, radius }, turn = 0) {
-    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [] });
+    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [], pools: [], gates: [] });
     this.forward = anyTangent(dir).applyAxisAngle(dir, turn);
     this.right = new THREE.Vector3().crossVectors(dir, this.forward);
     this.fields = [0, 1, 2].map(() => ({ at: -1, dist: null }));
@@ -55,13 +55,15 @@ export class Site {
   solid(x, z, w, d, top, { ry = 0, y0 = -0.5, slope = 0 } = {}) { const s = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(ry), s: Math.sin(ry), y0, y1: top, slope, r: 0 }; this.solids.push(s); return s; }
   drum(x, z, r, top, y0 = -0.5) { this.solids.push({ x, z, hw: r, hd: r, c: 1, s: 0, y0, y1: top, slope: 0, r }); }
 
-  bare(x, z, pad = 0) { return this.paves.some((p) => inside(p, x, z, pad)) || this.solids.some((p) => inside(p, x, z, pad)) || this.wells.some((p) => inside(p, x, z, pad + 0.6)); }
+  bare(x, z, pad = 0) { return this.paves.some((p) => inside(p, x, z, pad)) || this.solids.some((p) => inside(p, x, z, pad)) || this.wells.some((p) => inside(p, x, z, pad + 0.6)) || this.pools.some((p) => Math.hypot(x - p.x, z - p.z) < p.r + RIM + pad); }
   under(x, z, alt) { return alt < -0.7 && this.halls.some((h) => inside(h, x, z, 0.4)); }
-  // The highest thing here that he can stand on, coming from `alt`
-  floor(x, z, alt, step) {
+  // The highest thing here that he can stand on, coming from `alt`. pad: how
+  // far over an edge his feet still hold
+  floor(x, z, alt, step, pad = 0.1) {
+    for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r) return p.deep; if (l < p.r + RIM) return p.rim; }
     let best = this.wells.some((w) => inside(w, x, z, 0)) || this.under(x, z, alt) ? NOWHERE : 0;
     for (const s of this.solids) {
-      if (Math.abs(x - s.x) > s.hw + s.hd + 1 || Math.abs(z - s.z) > s.hw + s.hd + 1 || !inside(s, x, z, 0.1)) continue;
+      if (Math.abs(x - s.x) > s.hw + s.hd + 1 || Math.abs(z - s.z) > s.hw + s.hd + 1 || !inside(s, x, z, pad)) continue;
       const y = topOf(s, x, z);
       if (y > best && y <= alt + step) best = y;
     }
@@ -76,8 +78,14 @@ export class Site {
   }
   // Push a round body out of everything it can't step on to. Returns the way
   // it was pushed, on the map, or null.
-  clear(p, alt, body, step, tall) {
+  // Nobody but Pip goes near water: to the rest a pool is a wall. He only has
+  // its side to get over.
+  clear(p, alt, body, step, tall, swims = false) {
     let hit = null;
+    for (const o of this.pools) {
+      const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz) || 1e-4, at = swims ? (alt + step < o.rim && l > o.r - body && l < o.r + RIM ? o.r - body : 0) : l < o.r + 0.85 ? o.r + 0.85 : 0;
+      if (at) { p.x = o.x + (dx / l) * at; p.z = o.z + (dz / l) * at; const k = swims ? -1 : 1; hit = { x: (dx / l) * k, z: (dz / l) * k }; }
+    }
     for (let pass = 0; pass < 2; pass++) for (const s of this.solids) {
       const dx = p.x - s.x, dz = p.z - s.z, reach = s.hw + s.hd + body;
       if (Math.abs(dx) > reach || Math.abs(dz) > reach || s.y0 > alt + tall) continue;
@@ -120,6 +128,7 @@ export class Site {
         if (top > -0.6 || well) { if (s.y0 < 1.9) y = Math.max(y, top); }
         if (s.y1 < -0.2 && s.y0 < -3.4 && !Number.isNaN(deep) && !s.slope) deep = top > -1.5 ? NaN : Math.max(deep, top); // walls and trains
       }
+      for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r + 0.5) y = NaN; else if (l < p.r + RIM) y = p.rim; }
       h[j * n + i] = y; h[n * n + j * n + i] = deep;
     }
     this.map = { half, n, h };
@@ -217,6 +226,7 @@ export class Site {
   }
 }
 
+const RIM = 0.95; // how wide the edge of a pool is
 const inside = (s, x, z, pad) => {
   const dx = x - s.x, dz = z - s.z;
   if (s.r) return dx * dx + dz * dz < (s.r + pad) ** 2;
@@ -233,7 +243,7 @@ export function createPlaces(sites) {
     sites,
     // The site around a point, if any
     find(dir) { for (const s of sites) if (s.dir.dot(dir) > s.near) return s; return null; },
-    floor(dir, alt, step) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step); },
+    floor(dir, alt, step, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step, pad); },
     ceiling(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ceiling(p.x, p.z, alt); },
     // How far back from a point `lift` above someone a camera can stand
     room(dir, view, alt, most, lift) {
@@ -249,17 +259,17 @@ export function createPlaces(sites) {
       return most;
     },
     // Moves dir; returns the way out as a tangent
-    push(dir, alt, body, step, tall, out) {
+    push(dir, alt, body, step, tall, out, swims) {
       const s = this.find(dir);
       if (!s) return null;
       s.local(dir, p);
-      const hit = s.clear(p, alt, body, step, tall);
+      const hit = s.clear(p, alt, body, step, tall, swims);
       if (!hit) return null;
       s.at(p.x, p.z, dir);
       return out.copy(s.right).multiplyScalar(hit.x).addScaledVector(s.forward, hit.z);
     },
     // Nothing built within r metres, and not over a stairwell
-    open(dir, r) { const s = this.find(dir); if (!s) return true; s.local(dir, p); return !s.solids.some((o) => o.y0 < 2 && inside(o, p.x, p.z, r)) && !s.wells.some((o) => inside(o, p.x, p.z, r)) && !s.halls.some((o) => inside(o, p.x, p.z, r)); },
+    open(dir, r) { const s = this.find(dir); if (!s) return true; s.local(dir, p); return !s.solids.some((o) => o.y0 < 2 && inside(o, p.x, p.z, r)) && !s.wells.some((o) => inside(o, p.x, p.z, r)) && !s.halls.some((o) => inside(o, p.x, p.z, r)) && !s.pools.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + RIM + r); },
     ledge(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ledge(p.x, p.z, alt); },
     get clock() { return clock; },
     bare(dir, pad = 0) { const s = this.find(dir); if (!s) return false; s.local(dir, p); return s.bare(p.x, p.z, pad); },

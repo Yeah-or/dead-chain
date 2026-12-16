@@ -475,13 +475,16 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     return pace;
   }
   function chase(e, dt, pip, alt) {
-    const gap = metres(e.up, pip.up);
+    const gap = metres(e.up, pip.up); e.still = false;
     if ((e.think -= dt) <= 0) ponder(e, gap);
     if (e.fly > 0) { // a cat in the air
       e.fly -= dt; e.zombie.lunge = 1;
       settle(e, walk(e.up, e.heading, e.leap * dt, next), dt); feet(e, dt);
       if (e.ground || e.fly < -1) { e.fly = 0; e.rest = 0.45; }
       e.how = 'pounce';
+    } else if (pip.safe && gap < 0.8 + (pool.indexOf(e) % 6) * 0.6) { // none of them can swim: they line up along the edge and stare
+      e.still = true; e.slash = e.fire = e.lunge = e.stall = 0; e.act2 = Math.max(e.act2, 0.6); e.zombie.lunge = 0; e.zombie.close = 0.6; e.now = 0;
+      face(e, pip.at, 3, dt); settle(e, next.copy(e.up), dt); feet(e, dt);
     } else {
       steer(e, pip, gap, alt, dt);
       const off = Math.abs(signedAngle(e.heading, aim, e.up)), dog = e.who === 'ninja';
@@ -489,7 +492,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       const wild = dog && off > 0.8 && gap < 11;
       const turn = e.path && !e.sees ? 8 : (dog ? (wild ? 2.6 : gap < 5 ? 0.4 : 0.95) : e.speed < 5.5 ? 1.5 : lerp(2.3, 1.5, clamp((e.size / e.bulk - 0.88) / 1.1, 0, 1)) * (gap < 4 ? 0.7 : 1)) * (e.fire > 0 ? 2.5 : 1);
       if (e.scaling === null) e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -turn * dt, turn * dt));
-      const trick = tricks(e, dt, pip, gap, alt);
+      const trick = pip.safe ? 1 : tricks(e, dt, pip, gap, alt);
       if (trick < 0) return true;
       if (e.fly > 0) return false;
       // Close in he throws himself forward
@@ -506,6 +509,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     }
     // Four legs reach further ahead, but are easier to jump over. Nobody grabs him through a floor
     const up = alt - e.alt;
+    if (pip.safe) return false;
     if (e.slash > 0 && e.slash < 0.42) return false; // the sword does it
     return metres(e.up, pip.up) < 0.26 + (e.zombie === e.beast ? 0.33 : 0.26) * e.size && up < Math.min(e.size * e.zombie.height * 0.74, pip.grounded ? 0.95 : 9) && up > -1;
   }
@@ -551,7 +555,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       pool.forEach(clear);
     },
     reset() { pool.forEach(clear); props.reset(); weapons.reset(); },
-    // pip: { up, heading, view, speed, alt, floor, grounded }, playing: is anyone there to hunt
+    // pip: { up, heading, view, speed, alt, floor, grounded }; with safe, up is as
+    // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
     update(dt, time, pip, { playing, alt, distance }) {
       prey = pip; hunting = playing;
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
@@ -592,7 +597,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
             e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -rate * dt, rate * dt));
           }
           // Running into his hands is as bad as being run down
-          if (playing && k > 0.3 && alt < 0.5 * e.size && alt > -0.9 && metres(walk(e.up, e.heading, 0.75 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
+          if (playing && !pip.safe && k > 0.3 && alt < 0.5 * e.size && alt > -0.9 && metres(walk(e.up, e.heading, 0.75 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
           else if (k >= 1) {
             e.t = 0; e.mode = 'run';
             e.speed = speedOf(e.order.usd, distance, e.who);
@@ -631,7 +636,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
         if (e.mode !== 'cling') e.tilt = clamp(e.tilt + (up ? 8 : -9) * dt, 0, 1);
         e.zombie.slash = e.mode === 'run' || e.mode === 'gloat' ? e.slash : 0; e.zombie.aim = e.mode === 'run' && e.fire > 0 ? 1 : 0;
         if (e.mode === 'gloat' && e.slash > 0) { e.slash += dt / STRIKE; if (e.slash < 0.66) weapons.streak(e, e.zombie.sword); if (e.slash >= 1) e.slash = 0; }
-        e.zombie.update(dt, up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.speed, time);
+        e.zombie.update(dt, up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
           surfacePoint(e.up, e.alt, pos).addScaledVector(right, x).addScaledVector(e.heading, z - r + 0.2 * e.size);
@@ -670,7 +675,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       }
 
       props.update(dt, time);
-      weapons.update(dt, time, playing ? surfacePoint(pip.up, alt + 0.6, body3) : null, (at) => { sound.play('slap', { at }); onPaid?.(); });
+      weapons.update(dt, time, playing && !pip.safe ? surfacePoint(pip.up, alt + 0.6, body3) : null, (at) => { sound.play('slap', { at }); onPaid?.(); });
       let moving = false;
       bits.forEach((b, i) => {
         if (b.life <= 0) return;

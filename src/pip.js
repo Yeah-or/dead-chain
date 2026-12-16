@@ -282,7 +282,7 @@ export function createPip() {
   };
   const arms = [arm(1), arm(-1)], legs = [leg(1), leg(-1)];
 
-  let phase = 0, run = 0, lean = 0, blink = 2, air = 0, wasAir = false;
+  let phase = 0, run = 0, lean = 0, blink = 2, air = 0, wasAir = false, stroke = 0, wasIn = false;
   // Springs: `sq` squashes the body on landing, `flop` drags the leaves behind.
   const sq = { x: 0, v: 0 }, flop = { x: 0, v: 0 }, sway = { x: 0, v: 0 };
   const spring = (s, target, k, d, dt) => { s.v += ((target - s.x) * k - s.v * d) * dt; s.x += s.v * dt; };
@@ -361,12 +361,13 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null }) {
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null }) {
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
       const before = Math.floor(phase / Math.PI);
       phase += dt * 16.5 * run * (1 - air * 0.75);
-      const stepped = !airborne && run > 0.3 && Math.floor(phase / Math.PI) !== before;
+      const swim = water?.swim || 0, sit = water?.sit || 0;
+      const stepped = !airborne && swim + sit < 0.3 && run > 0.3 && Math.floor(phase / Math.PI) !== before;
       if (airborne && !wasAir) sq.v += 3.2;
       if (!airborne && wasAir) sq.v -= 5;
       wasAir = airborne;
@@ -397,6 +398,24 @@ export function createPip() {
       for (const { pivot, s: side } of leaves) pivot.rotation.set(flop.x * 0.35, side * run * 0.28, side * (flop.x * 0.45 + Math.sin(time * 1.9 + side) * 0.04));
       if (stone) work(stone, dt, time);
       else tomb.rotation.set(0.04 + Math.sin(phase * 2 + 0.8) * 0.05 * run, 0, swing * 0.07 * run);
+
+      if (swim + sit > 0.01) {
+        // Breaststroke: a wide sweep of the arms, then a kick like a frog's.
+        // In a ring he leans back with his arms over the side.
+        stroke += dt * lerp(2.2, 5.2, run);
+        const go = clamp(run * 2.2, 0, 1), pull = 0.5 - 0.5 * Math.cos(stroke), kick = Math.max(0, Math.sin(stroke - 0.9)) ** 2, rock = Math.sin(time * 1.3);
+        const b = body.rotation;
+        b.x = lerp(b.x, lerp(0.03, 0.15 + 0.08 * Math.sin(stroke - 0.6), go), swim); b.y = lerp(b.y, 0, swim); b.z = lerp(b.z, lean * 0.8 + rock * 0.04, swim);
+        body.position.y += swim * (0.04 + go * (0.14 + 0.08 * pull));
+        arms.forEach(({ shoulder, swing: g, k }, i) => {
+          g.rotation.x = lerp(g.rotation.x, lerp(-1.15 + 0.35 * Math.sin(stroke * 1.4 + i * 2), -2.1 + 1.5 * pull, go), swim); shoulder.rotation.z = lerp(shoulder.rotation.z, k * lerp(0.75 + 0.35 * Math.cos(stroke * 1.4 + i * 2), 0.25 + 1.15 * Math.sin(Math.PI * pull), go), swim);
+        });
+        legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, lerp(0.45 * Math.sin(stroke * 1.6 + i * Math.PI), 1.25 - 0.9 * kick, go), swim); hip.rotation.z = lerp(hip.rotation.z, (i ? -1 : 1) * 0.55 * kick * go, swim); });
+        b.x = lerp(b.x, -0.2 + rock * 0.03, sit); b.y = lerp(b.y, Math.sin(time * 0.5) * 0.25, sit); b.z = lerp(b.z, rock * 0.04, sit);
+        arms.forEach(({ shoulder, swing: g, k }, i) => { g.rotation.x = lerp(g.rotation.x, -0.3 + 0.12 * Math.sin(time * 1.6 + i * 2), sit); shoulder.rotation.z = lerp(shoulder.rotation.z, k * 1.3, sit); });
+        legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, -1.35 + 0.25 * Math.sin(time * 2.6 + i * Math.PI), sit); hip.rotation.z = lerp(hip.rotation.z, (i ? -1 : 1) * 0.22, sit); });
+        wasIn = true;
+      } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;

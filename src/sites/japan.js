@@ -2,6 +2,7 @@
 // shrine behind a row of red gates and a pagoda that is coming down.
 import * as THREE from 'three';
 import { Build, V, SLIM, GOTHIC, fit, pipe, turned, torii, paperLantern, stoneLantern, slabOf } from './kit.js';
+import { nft, PORTRAIT } from './nft.js';
 
 const TILE = '#3f4a52', BEAM = '#4a3020', RED = '#a82617', CREAM = '#c7b48c';
 
@@ -86,6 +87,8 @@ export function shrine(loc, api) {
   const b = new Build(loc, api, { sheet: [1024, 512] });
   b.art('ema', 180, 130, (x, w, h) => { x.fillStyle = '#c99f66'; x.fillRect(0, 0, w, h); ['Please,', 'one green', 'candle'].forEach((t, i) => fit(x, t, w / 2, 40 + i * 36, w * 0.85, 38, `700 %px ${GOTHIC}`, '#2a1a0c', 'center')); });
   b.art('ema2', 180, 130, (x, w, h) => { x.fillStyle = '#d4ab72'; x.fillRect(0, 0, w, h); ['Let it be', 'not dead'].forEach((t, i) => fit(x, t, w / 2, 56 + i * 42, w * 0.85, 42, `700 %px ${GOTHIC}`, '#2a1a0c', 'center')); });
+  b.art('portrait', 480, 480, (x, w) => nft(x, PORTRAIT, 0, 0, w));
+  b.art('plate', 420, 84, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f0cd73'); g.addColorStop(0.5, '#c8922e'); g.addColorStop(1, '#e2b653'); x.fillStyle = g; x.fillRect(0, 0, w, h); fit(x, 'PREMIER NINJA', w / 2, 60, w * 0.86, 56, `700 %px ${SLIM}`, '#2a1608', 'center'); });
   b.art('offer', 360, 120, (x, w, h) => { x.fillStyle = '#3a2416'; x.fillRect(0, 0, w, h); fit(x, 'Offerings in INJ only', w / 2, 78, w * 0.9, 56, `700 %px ${GOTHIC}`, '#e8c46a', 'center'); });
   for (const [n, t] of [['post1', ['H', 'O', 'L', 'D']], ['post2', ['S', 'T', 'A', 'K', 'E']]]) b.art(n, 70, 400, (x, w, h) => { x.fillStyle = '#c22a17'; x.fillRect(0, 0, w, h); t.forEach((c, i) => fit(x, c, w / 2, 70 + i * 74, 60, 70, `700 %px ${GOTHIC}`, '#140c0a', 'center')); });
   b.pave(0, -4, 5, 40, { tile: 1.3, color: ['#70757a', '#7c8186', '#656a6f'], miss: 0.1 }); b.pave(0, 13, 20, 14, { tile: 1.6, color: ['#63686c', '#6f7478', '#585d61'], miss: 0.08 });
@@ -98,7 +101,12 @@ export function shrine(loc, api) {
   // The shrine: steps, deck, red posts, a roof too big for it
   const y = 1.3; b.box(0, 15.5, 13, 9, y, { color: '#6f757a', soft: 0 }); for (let i = 0; i < 4; i++) b.box(0, 10.8 - i * 0.45 + 0.1, 5.2, 0.5, y - 0.28 * (i + 1) + 0.06, { color: '#7c8287' }); b.box(0, 16, 11.4, 7.4, 0.14, { y, mat: 'wood', color: '#6a4429', solid: false, soft: 0 }); b.site.solid(0, 16, 11.4, 7.4, y + 0.14);
   for (const x of [-5.2, -1.9, 1.9, 5.2]) for (const z of [12.8, 19.2]) { b.drum(x, z, 0.22, 3.6, { y, mat: 'paint', color: RED, sides: 14 }); b.drum(x, z, 0.32, 0.2, { y: y + 0.14, mat: 'iron', color: '#b08a3a', solid: false }); } b.box(0, 12.8, 11.4, 0.3, 0.4, { y: 4.4, mat: 'paint', color: RED, solid: false, soft: 0 });
-  for (const [x, w] of [[-3.6, 3.1], [3.6, 3.1]]) { shoji(b, x, 15.4, w, 2.9, 0, y + 0.14); b.site.solid(x, 15.4, w, 0.3, 4.6); } b.box(0, 19, 11, 0.25, 3.4, { y, mat: 'wood', color: '#4a2c1c', soft: 0 }); b.box(0, 17.8, 2.4, 1.2, 1.1, { y: y + 0.14, mat: 'wood', color: '#2b1a12' }); b.at('iron', new THREE.SphereGeometry(0.42, 20, 14), '#e0b040', { x: 0, y: y + 1.75, z: 17.8 }); b.lamp(0, 3.4, 16.6, '#ffb858', 80);
+  for (const [x, w] of [[-3.6, 3.1], [3.6, 3.1]]) { shoji(b, x, 15.4, w, 2.9, 0, y + 0.14); b.site.solid(x, 15.4, w, 0.3, 4.6); } b.box(0, 19, 11, 0.25, 3.4, { y, mat: 'wood', color: '#4a2c1c', soft: 0 }); b.box(0, 17.8, 3, 1.2, 0.86, { y: y + 0.14, mat: 'wood', color: '#2b1a12' }); for (const k of [-1, 1]) { b.drum(k * 1.3, 17.8, 0.09, 0.5, { y: y + 1.0, top: 0.07, mat: 'iron', color: '#b08a3a', solid: false, sides: 12 }); b.at('plaster', new THREE.CylinderGeometry(0.07, 0.07, 0.34, 12), '#f3ead2', { x: k * 1.3, y: y + 1.67, z: 17.8 }); b.at('glow', new THREE.SphereGeometry(0.05, 10, 8).scale(1, 1.9, 1), '#ffd27a', { x: k * 1.3, y: y + 1.92, z: 17.8 }, 2.2); }
+  // The one they pray to, in a heavy gold frame over the altar
+  { const Y = 3.92, S = 2.3, Z = 18.8; b.box(0, Z, S + 0.5, 0.1, S + 0.5, { y: Y - S / 2 - 0.25, mat: 'wood', color: '#1c120c', solid: false, soft: 0.03 });
+    for (const k of [-1, 1]) { b.at('iron', new THREE.BoxGeometry(S + 0.46, 0.17, 0.16), '#a87722', { y: Y + k * (S / 2 + 0.12), z: Z - 0.1 }); b.at('iron', new THREE.BoxGeometry(0.17, S + 0.46, 0.16), '#a87722', { x: k * (S / 2 + 0.12), y: Y, z: Z - 0.1 }); b.at('iron', new THREE.BoxGeometry(S + 0.06, 0.04, 0.2), '#c9963a', { y: Y + k * (S / 2 + 0.02), z: Z - 0.1 }); b.at('iron', new THREE.BoxGeometry(0.04, S + 0.06, 0.2), '#c9963a', { x: k * (S / 2 + 0.02), y: Y, z: Z - 0.1 }); for (const q of [-1, 1]) b.at('iron', new THREE.SphereGeometry(0.12, 14, 10), '#c9963a', { x: k * (S / 2 + 0.12), y: Y + q * (S / 2 + 0.12), z: Z - 0.16 }); }
+    b.hang('portrait', 0, Y, Z - 0.085, S, S, { ry: Math.PI, lit: 0.6 }); b.hang('plate', 0, Y - S / 2 - 0.125, Z - 0.19, 1.2, 0.24, { ry: Math.PI, lit: 0.45 }); }
+  b.lamp(0, 3.6, 15.4, '#ffcf8a', 34);
   roof(b, 0, 15.9, 17, 12.4, 4.85, 4, { ridge: 0.42, lift: 1.1, gone: 0.04, color: '#3c4a4c' }); for (const k of [-1, 1]) b.at('iron', pipe([[k * 3.6, 9, 15.9], [k * 4.2, 10, 15.9]], 0.08, 4, 6, false), '#b08a3a');
   b.box(0, 11.6, 2, 0.9, 0.8, { y, mat: 'wood', color: '#4a2c1c' }); b.hang('offer', 0, y + 0.42, 11.13, 1.7, 0.56, { ry: Math.PI, lit: 0.35 }); b.put('wood', pipe([[0, 4.5, 12.4], [0.05, 3.6, 12.1], [0, 2.9, 11.9]], 0.09, 16, 8), '#d8c79a'); b.at('iron', new THREE.SphereGeometry(0.26, 14, 10), '#d9a63a', { x: 0, y: 4.5, z: 12.3 });
   // Rope across the front with paper zigzags

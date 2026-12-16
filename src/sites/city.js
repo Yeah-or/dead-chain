@@ -1,9 +1,10 @@
 // New York, after hours: the subway you can run through, Times Square, the
 // trading floor and the studio with the blue wall.
 import * as THREE from 'three';
-import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned } from './kit.js';
+import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle } from './kit.js';
 import { area } from '../places.js';
 import * as L from './logos.js';
+import { wallOf } from './prices.js';
 
 const GREEN = '#1e5a3e', VIOLET = '#5b3fd6';
 
@@ -37,6 +38,8 @@ const papers = (b, x, z, r, n) => { for (let i = 0; i < n; i++) { const a = b.r(
 // Office block: lit and dark windows
 const windows = (x, w, h, rand) => { x.fillStyle = '#151a22'; x.fillRect(0, 0, w, h); const nx = 8, ny = 14, a = w / nx, c = h / ny; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const on = rand(); x.fillStyle = on < 0.16 ? '#f7cf86' : on < 0.24 ? '#a9c6ff' : on < 0.5 ? '#28323f' : '#1d2530'; x.fillRect(i * a + a * 0.16, j * c + c * 0.2, a * 0.68, c * 0.6); x.fillStyle = 'rgba(0,0,0,.25)'; x.fillRect(i * a + a * 0.16, j * c + c * 0.2, a * 0.68, c * 0.12 + c * 0.4 * rand() * (on < 0.24)); } };
 
+// Canary Capital: the mark and both words, set as one
+const lockup = (x, size, ink) => { L.canary(x, size * 0.8, size * 1.2, size * 1.02, ink); fit(x, 'canary', size * 1.58, size * 1.12, size * 6, size * 0.86, `700 %px ${SANS}`, ink); fit(x, 'capital', size * 1.58, size * 1.9, size * 6, size * 0.86, `300 %px ${SANS}`, ink); };
 const bullet = (x, cx, cy, r, color, t, ink = '#fff') => { x.fillStyle = color; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); fit(x, t, cx, cy + r * 0.52, r * 1.6, r * 1.45, `700 %px ${SANS}`, ink, 'center'); };
 // The billboard and the station sign, word for word
 function cityNeverSleeps(x, w, h) {
@@ -66,12 +69,13 @@ export function metro(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 2048] }), { site } = b, W = 3.4, D = 9, DEEP = -4.2;
   for (const k of [-1, 1]) site.wells.push(area(0, k * 16, W, D));
   site.halls.push({ ...area(1, 0, 14, 23.2), roof: -0.62 });
-  b.art('city', 1024, 560, cityNeverSleeps).art('station', 1000, 340, stationSign);
+  b.art('city', 1400, 766, cityNeverSleeps).art('station', 1000, 340, stationSign);
   b.art('weekend', 900, 400, (x, w, h) => { x.fillStyle = '#0b0f2c'; x.fillRect(0, 0, w, h); L.injective(x, w * 0.5, h * 0.22, h * 0.26, '#8f84ff'); fit(x, 'Wall Street still takes', w / 2, h * 0.54, w * 0.86, 66, `400 %px ${SERIF}`, '#fff', 'center'); fit(x, 'weekends off.', w / 2, h * 0.7, w * 0.86, 66, `400 %px ${SERIF}`, '#fff', 'center'); fit(x, "Injective doesn't.", w / 2, h * 0.89, w * 0.86, 66, `400 %px ${SERIF}`, '#a79fff', 'center'); });
-  b.art('tiles', 512, 400, (x, w, h) => {
+  b.art('tiles', 1024, 800, (x, w, h) => {
+    x.scale(2, 2); w /= 2; h /= 2;
     x.fillStyle = '#8f938f'; x.fillRect(0, 0, w, h); const tw = 32, th = 16;
     for (let j = 0; j * th < h; j++) for (let i = -1; i * tw < w; i++) { const t = 205 + b.rand() * 34 - (b.rand() < 0.05 ? 90 : 0), band = j > 3 && j < 12; x.fillStyle = band ? (j === 4 || j === 11 ? '#e8b83a' : `rgb(${60 + b.rand() * 22},${46 + b.rand() * 18},${200 + b.rand() * 40})`) : `rgb(${t},${t},${t - 8})`; x.fillRect(i * tw + (j % 2) * 16 + 1, j * th + 1, tw - 2, th - 2); }
-    L.injective(x, w * 0.5, 128, 92); const g = x.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(20,20,14,0)'); g.addColorStop(1, 'rgba(26,24,16,.7)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
+    L.injective(x, w * 0.5, 128, 94, '#f6f7ff'); const g = x.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(20,20,14,0)'); g.addColorStop(1, 'rgba(26,24,16,.7)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 6; i++) { const X = b.rand() * w; const d = x.createLinearGradient(0, 0, 0, h); d.addColorStop(0, 'rgba(60,44,24,.0)'); d.addColorStop(0.4, 'rgba(60,44,24,.4)'); d.addColorStop(1, 'rgba(60,44,24,0)'); x.fillStyle = d; x.fillRect(X, 0, 4 + b.rand() * 12, h); }
   });
   b.art('train', 640, 360, (x, w, h) => {
@@ -120,7 +124,7 @@ export function metro(loc, api) {
   b.at('iron', new THREE.BoxGeometry(3.4, 3.1, 23, 1, 1, 5), '#6f7680', { x: 5.95, y: -2.65 }); site.solid(5.95, 0, 3.6, 23, -0.9, { y0: -5 });
   b.mark(3.6, 0, 0.55, 23, '#e0b21e', { lift: DEEP + 0.03 });
   for (const x of [-2.6, 2.4]) for (const z of [-8.6, 0.6, 5.2, 9.6]) { b.box(x, z, 0.34, 0.34, 3.6, { y: DEEP, mat: 'paint', color: '#4436c9' }); b.box(x, z, 0.5, 0.5, 0.25, { y: DEEP, mat: 'paint', color: '#2e2596', solid: false }); }
-  for (const x of [-3.9, 0, 3]) { b.at('glow', new THREE.BoxGeometry(0.16, 0.05, 21, 1, 1, 5), x ? '#dfe6ff' : '#6c5cff', { x, y: -0.66 }, x ? 1.5 : 2); }
+  for (const x of [-3.9, 3]) { b.at('glow', new THREE.BoxGeometry(0.16, 0.05, 21, 1, 1, 5), '#dfe6ff', { x, y: -0.66 }, 1.5); }
   for (const [x, z, c] of [[-2, -7, '#c9d4ff'], [1, 0, '#8a7cff'], [-2, 7.5, '#c9d4ff']]) b.lamp(x, -2.1, z, c, 17);
   // Turnstiles right across: Pip hops over, most of the others turn back
   site.solid(-1, -4, 10.2, 0.55, DEEP + 1.05, { y0: -5 });
@@ -151,15 +155,15 @@ export function timesSquare(loc, api) {
     for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const X = 20 + i * 262 + (j % 2) * 120, Y = [20, 172, 345, 372, 540, 560, 715, 735][j]; if (j > 6 && i > 2) continue; x.fillStyle = '#1b1530'; x.fillRect(X, Y, 58, 84); x.fillStyle = b.rand() < 0.35 ? '#a08a60' : b.rand() < 0.5 ? '#20242e' : '#39405a'; x.fillRect(X + 6, Y + 6, 46, 72); }
     x.shadowColor = '#2a1a80'; x.shadowBlur = 18; x.translate(w / 2, 0); x.scale(0.74, 1); x.translate(-w / 2, 0);
     const line = (t, y, s, c, f = 700, X = w / 2) => fit(x, t, X, y, w * 0.9, s, `${f} %px ${SANS}`, c, 'center');
-    line('Nasdaq Congratulates', 130, 84, '#fff'); L.canary(x, 165, 278, 130, '#ffd21f'); x.textAlign = 'left'; fit(x, 'canary', 255, 310, 330, 112, `700 %px ${SANS}`, '#fff'); fit(x, 'capital', 625, 310, 320, 112, `300 %px ${SANS}`, '#fff');
+    line('Nasdaq Congratulates', 130, 84, '#fff'); middle(x, w / 2, 282, 1400, 260, (g) => { L.canary(g, 110, 140, 130, '#ffd21f'); fit(g, 'canary', 205, 172, 500, 112, `700 %px ${SANS}`, '#fff'); fit(g, 'capital', 205 + g.measureText('canary').width + 34, 172, 500, 112, `300 %px ${SANS}`, '#fff'); });
     line('on the launch of the', 480, 84, '#fff'); line('Canary Staked INJ ETF', 670, 84, '#ffb52b'); line('INJC', 1010, 350, '#ffd21f', 900);
     fit(x, 'INJC', 250, 1160, 200, 66, `700 %px ${SANS}`, '#fff'); fit(x, 'NasdaqListed', 440, 1160, 420, 66, `400 %px ${SANS}`, '#fff');
   });
   b.art('nasdaq', 1000, 190, (x, w, h) => { x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, w, h); L.exchange(x, w * 0.24, h / 2, 130); fit(x, 'Nasdaq', w * 0.34, h * 0.69, w * 0.5, 130, `400 %px ${SANS}`, '#fff'); });
-  b.art('city', 1000, 540, cityNeverSleeps); b.art('win', 512, 640, (x, w, h) => windows(x, w, h, b.rand));
-  b.art('etf', 500, 620, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12105a'); g.addColorStop(1, '#5d41ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); L.injective(x, w / 2, h * 0.33, w * 0.62); fit(x, 'Injective', w / 2, h * 0.75, w * 0.8, 120, `400 %px ${SERIF}`, '#fff', 'center'); fit(x, 'Still not dead', w / 2, h * 0.88, w * 0.8, 56, `500 %px ${SLIM}`, '#cfc8ff', 'center'); });
+  b.art('city', 1400, 756, cityNeverSleeps); b.art('win', 512, 640, (x, w, h) => windows(x, w, h, b.rand));
+  b.art('etf', 800, 992, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12105a'); g.addColorStop(1, '#5d41ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); L.injective(x, w / 2, h * 0.34, w * 0.56); middle(x, w / 2, h * 0.715, w, h * 0.3, (g, W, H) => fit(g, 'Injective', W / 2, H * 0.7, w * 0.8, h * 0.19, `400 %px ${SERIF}`, '#fff', 'center')); middle(x, w / 2, h * 0.875, w, h * 0.2, (g, W, H) => fit(g, 'Still not dead', W / 2, H * 0.7, w * 0.8, h * 0.09, `500 %px ${SLIM}`, '#cfc8ff', 'center')); });
   b.art('dead', 480, 300, (x, w, h) => { x.fillStyle = '#050810'; x.fillRect(0, 0, w, h); fit(x, 'Dead Chain', w / 2, h * 0.5, w * 0.86, 110, `700 %px ${GOTHIC}`, '#e6edf5', 'center'); x.strokeStyle = '#7a6dff'; x.lineWidth = 5; x.beginPath(); x.moveTo(30, 200); x.lineTo(200, 200); x.lineTo(215, 170); x.lineTo(235, 235); x.lineTo(255, 190); x.lineTo(270, 200); x.lineTo(450, 200); x.stroke(); fit(x, 'A musical', w / 2, h * 0.9, 200, 40, `500 %px ${SLIM}`, '#a79fff', 'center'); });
-  b.art('canary', 480, 300, (x, w, h) => { x.fillStyle = '#ffce1f'; x.fillRect(0, 0, w, h); L.canary(x, w * 0.2, h * 0.5, 120, '#231b52'); fit(x, 'canary', w * 0.38, h * 0.48, w * 0.55, 90, `700 %px ${SANS}`, '#231b52'); fit(x, 'capital', w * 0.38, h * 0.78, w * 0.55, 90, `300 %px ${SANS}`, '#231b52'); });
+  b.art('canary', 960, 600, (x, w, h) => { x.fillStyle = '#ffce1f'; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w * 1.2, h, (g) => lockup(g, 200, '#231b52')); });
   b.art('police', 400, 100, (x, w, h) => { x.fillStyle = '#e9edf2'; x.fillRect(0, 0, w, h); fit(x, 'NIGHT WATCH', w / 2, 72, w * 0.9, 66, `700 %px ${SLIM}`, '#1b3d8f', 'center'); });
   b.art('dogs', 400, 120, (x, w, h) => { x.fillStyle = '#c8281e'; x.fillRect(0, 0, w, h); fit(x, 'HOT WALLETS', w / 2, 84, w * 0.9, 80, `700 %px ${SLIM}`, '#ffe26a', 'center'); });
   // Streets
@@ -197,11 +201,10 @@ export function timesSquare(loc, api) {
   return b;
 }
 
-const heat = (x, w, h, rand) => { x.fillStyle = '#08090d'; x.fillRect(0, 0, w, h); const names = ['FUD', 'GAS', 'INJ', 'HOPE', 'APE', 'GM', 'WAG', 'DEX', 'BAG', 'REKT', 'NINJ', 'SAT', 'HEX', 'MEME']; const R = 12, C = 3; for (let c = 0; c < C; c++) for (let r = 0; r < R; r++) { const up = rand() < 0.52, X = (c * w) / C, Y = (r * h) / R; x.fillStyle = up ? `rgb(0,${90 + rand() * 110},40)` : `rgb(${130 + rand() * 110},16,24)`; x.fillRect(X + w / C * 0.48, Y + 2, w / C * 0.5, h / R - 4); fit(x, names[Math.floor(rand() * names.length)], X + 6, Y + h / R * 0.78, w / C * 0.42, h / R * 0.8, `700 %px ${SLIM}`, '#ffb02e'); fit(x, (rand() * 900).toFixed(2), X + w / C * 0.95, Y + h / R * 0.78, w / C * 0.45, h / R * 0.8, `700 %px ${SLIM}`, '#fff', 'right'); } };
 export function wallStreet(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 1024] });
-  b.art('heat1', 480, 360, (x, w, h) => heat(x, w, h, b.rand)).art('heat2', 480, 360, (x, w, h) => heat(x, w, h, b.rand));
-  for (const n of [1, 2, 3]) b.art(`chart${n}`, 440, 300, (x, w, h) => { chart(x, 0, 0, w, h, b.rand, { drift: [0, 0.16, -0.14, 0.02][n], start: [0, 0.2, 0.85, 0.5][n], n: 30 }); fit(x, ['', 'INJ / USDT', 'HOPE / USD', 'SLEEP / COFFEE'][n], 14, 34, 260, 30, `700 %px ${SLIM}`, '#e6edf5'); });
+  b.art('heat1', 640, 480, (x, w, h) => wallOf(x, w, h, 0)).art('heat2', 640, 480, (x, w, h) => wallOf(x, w, h, 11));
+  for (const n of [1, 2, 3]) b.art(`chart${n}`, 600, 408, (x, w, h) => { chart(x, 0, 0, w, h, b.rand, { start: [0, 0.1, 0.2, 0.06][n], n: 30 }); fit(x, ['', 'INJ', 'NINJA', 'QUNT'][n], 20, 52, 260, 48, `700 %px ${SLIM}`, '#ffb938'); fit(x, ['', '$217.00', '$0.69', '$4.20'][n], 20, 96, 260, 40, `700 %px ${SLIM}`, '#fff'); fit(x, ['', '▲ 4,507%', '▲ 1,337%', '▲ 690%'][n], 20, 134, 260, 32, `700 %px ${SLIM}`, '#2fe596'); });
   b.art('nyse', 520, 230, (x, w, h) => { x.fillStyle = '#0c2a52'; x.fillRect(0, 0, w, h); fit(x, 'NYSE', w / 2, h * 0.78, w * 0.9, 190, `700 %px ${SERIF}`, '#fff', 'center'); });
   b.art('frieze', 900, 100, (x, w, h) => { x.fillStyle = '#a9a496'; x.fillRect(0, 0, w, h); fit(x, 'DEAD STOCK EXCHANGE', w / 2, 74, w * 0.94, 78, `700 %px ${SERIF}`, '#3a362e', 'center'); });
   b.art('clock', 300, 100, (x, w, h) => { x.fillStyle = '#060606'; x.fillRect(0, 0, w, h); fit(x, '9:52:38', w / 2, 78, w * 0.9, 86, `700 %px ${SLIM}`, '#ff3a2c', 'center'); });
@@ -212,7 +215,7 @@ export function wallStreet(loc, api) {
   // Trading posts: round desks under a crown of screens. A desk, a post, the next desk
   const post = (x, z, r = 2.3) => {
     b.drum(x, z, r + 0.95, 1.1, { mat: 'wood', color: '#5a3a26', sides: 28 }); b.drum(x, z, r, 2.75, { mat: 'plain', color: '#2a2d34', sides: 28 }); b.drum(x, z, r + 1.0, 0.07, { y: 1.09, mat: 'plain', color: '#16181d', solid: false, sides: 28 });
-    b.tape(x, 2.45, z, Math.PI * 2 * (r + 0.06), 0.45, { curve: r + 0.06 }); const n = 10;
+    b.tape(x, 2.45, z, Math.PI * 2 * (r + 0.06), 0.45, { curve: r + 0.06 }); b.box(x, z - r - 0.1, 0.9, 0.16, 0.62, { y: 2.14, mat: 'plain', color: '#15171c', solid: false, soft: 0.04 }); const n = 10;
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283; if (b.r() < 0.1) continue; b.hang(b.pick(screens), x + Math.sin(a) * (r + 0.22), 1.75, z + Math.cos(a) * (r + 0.22), 1.25, 0.82, { ry: a, rx: -0.08 + b.r(0.1, -0.05), rz: b.r(0.1, -0.1), back: {}, lit: b.r() < 0.12 ? 0.1 : 1.15 }); if (i % 2) b.hang(b.pick(screens), x + Math.sin(a) * (r - 0.4), 4.1, z + Math.cos(a) * (r - 0.4), 1.9, 1.2, { ry: a, rx: 0.2, rz: b.r(0.12, -0.12), back: {}, lit: 1.2 }); }
     b.drum(x, z, 0.16, 5, { mat: 'iron', color: '#23272e', sides: 10, solid: false }); b.site.drum(x, z, 0.3, 6); b.lamp(x, 3.4, z + r + 1.6, '#9fc4ff', 46);
   };
@@ -247,13 +250,13 @@ export function canary(loc, api) {
   b.art('wall', 1560, 640, (x, w, h) => {
     const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#0b3ce0'); g.addColorStop(0.4, '#1247f2'); g.addColorStop(1, '#0a27a8'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     const q = x.createRadialGradient(w * 0.3, h * 0.8, 0, w * 0.3, h * 0.8, w * 0.4); q.addColorStop(0, 'rgba(90,170,255,.5)'); q.addColorStop(1, 'rgba(90,170,255,0)'); x.fillStyle = q; x.fillRect(0, 0, w, h);
-    L.canary(x, w * 0.31, h * 0.58, 150, '#bfe6ff'); fit(x, 'canary', w * 0.375, h * 0.625, w * 0.21, 140, `700 %px ${SANS}`, '#bfe6ff'); fit(x, 'capital', w * 0.585, h * 0.625, w * 0.2, 140, `300 %px ${SANS}`, '#bfe6ff');
+    middle(x, w / 2, h * 0.63, w, 300, (g) => { L.canary(g, 130, 150, 160, '#bfe6ff'); fit(g, 'canary', 245, 196, 700, 150, `700 %px ${SANS}`, '#bfe6ff'); fit(g, 'capital', 245 + g.measureText('canary').width + 40, 196, 700, 150, `300 %px ${SANS}`, '#bfe6ff'); });
     x.fillStyle = 'rgba(4,18,90,.45)'; x.fillRect(0, 0, w, h * 0.27);
-    [['Nasdaq', '1.17%', '-1.25   $105.58', 0], ['Nasdaq Composite', '5.50%', '-1,421.51   24,315.00', 0], ['INJC', '6.1%', '+1.61   $27.77', 1], ['FUD', '99.9%', 'delisted', 0], ['Sleep', '0.00%', 'not found', 0]].forEach(([n, p, d, up], i) => { const X = w * (0.04 + i * 0.195); L.exchange(x, X + 14, h * 0.07, 34, '#fff'); fit(x, n, X + 40, h * 0.085, w * 0.13, 34, `700 %px ${SANS}`, '#fff'); fit(x, (up ? '▲ ' : '▼ ') + p, X, h * 0.175, w * 0.16, 54, `700 %px ${SANS}`, up ? '#38e07f' : '#ff4d55'); fit(x, d, X, h * 0.235, w * 0.16, 26, `400 %px ${SANS}`, '#dfeaff'); });
+    [['INJ', '4,507%', 'all time high   $217.00', 1], ['INJC', '61.0%', '+16.10   $42.50', 1], ['BTC', '212%', 'new high   $250,000', 1], ['Gold', '64%', 'shiny   $6,900', 1], ['PIP', '9,999%', 'still running   $1.00', 1]].forEach(([n, p, d, up], i) => { const X = w * (0.04 + i * 0.195); L.exchange(x, X + 14, h * 0.07, 34, '#fff'); fit(x, n, X + 40, h * 0.085, w * 0.13, 34, `700 %px ${SANS}`, '#fff'); fit(x, (up ? '▲ ' : '▼ ') + p, X, h * 0.175, w * 0.16, 54, `700 %px ${SANS}`, up ? '#38e07f' : '#ff4d55'); fit(x, d, X, h * 0.235, w * 0.16, 26, `400 %px ${SANS}`, '#dfeaff'); });
     for (let i = 0; i < 9; i++) { L.exchange(x, 30 + i * 176, h * 0.305, 22, '#9fc2ff'); fit(x, 'Nasdaq MarketSite', 48 + i * 176, h * 0.317, 130, 19, `700 %px ${SANS}`, '#9fc2ff'); }
   });
   b.art('logo', 400, 140, (x, w, h) => { x.fillStyle = '#e9edf2'; x.fillRect(0, 0, w, h); L.exchange(x, 58, 70, 90, '#17a9c4'); fit(x, 'Nasdaq', 112, 100, 270, 86, `700 %px ${SANS}`, '#1c1e2a'); });
-  b.art('panel', 200, 260, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b7df2'); g.addColorStop(1, '#56c7ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); L.canary(x, 48, 130, 52); fit(x, 'canary', 84, 146, 104, 44, `700 %px ${SANS}`, '#fff'); });
+  b.art('panel', 200, 260, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#1b7df2'); g.addColorStop(1, '#56c7ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w * 1.5, 120, (g) => { L.canary(g, 40, 60, 46); fit(g, 'canary', 72, 74, 108, 42, `700 %px ${SANS}`, '#fff'); }); });
   b.art('mic', 420, 150, (x, w, h) => { x.fillStyle = '#12141c'; x.fillRect(0, 0, w, h); fit(x, 'ON AIR', w / 2, 112, w * 0.8, 110, `700 %px ${SLIM}`, '#ff3a34', 'center'); });
   b.art('reserved', 300, 160, (x, w, h) => { x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h); fit(x, 'RESERVED', w / 2, 70, w * 0.88, 64, `700 %px ${SLIM}`, '#1d2a6b', 'center'); fit(x, 'for the living', w / 2, 124, w * 0.8, 44, `500 %px ${SLIM}`, '#1d2a6b', 'center'); });
   b.pave(0, -4, 34, 32, { tile: 1.8, color: ['#24262c', '#2a2c33', '#1f2127'], gap: 0.015, miss: 0.03, round: true });

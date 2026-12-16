@@ -24,6 +24,7 @@ npm run dev
 | Look around | Drag with the mouse | Drag a second finger |
 | Jump | Space | Tap |
 | Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
+| Climb into a ring in the pool | Click it, or E | Tap it |
 | Pause | P or Esc | |
 | Sound on or off | M, or the button in the corner | The button |
 
@@ -52,6 +53,8 @@ Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-cha
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
 - **Planting the stone** (`src/burial.js`). Open graves stand under beams of light, visible over the horizon. At the head of each, Pip can swing the headstone off his back and drive it into the ground. It takes six seconds of silence. Every real order pushes it back up, and even if it goes all the way in, the next block throws it out. He can tear it out and run at any moment: the stone flips back over his head while he is already on the move. Replayed orders never count against him, and with no connection nothing moves at all
+- **The liquidity pool** by Choice, the one safe place on the planet. It is deep enough to swim in, with two rings to climb into and float about. Zombies line up along the edge and stare. Metres don't count while Pip is in the water
+- **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth, and go back down clawing at the edge
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
 - Sound made entirely in code: a heartbeat on every block that grows louder as a Benny closes in, Benny's voice, soil, steps, birds and wind. Each comes from where it happens
@@ -68,16 +71,16 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 
 | Place | What is there |
 |---|---|
-| Talis Protocol | An abandoned gallery of NFTs |
-| Wall Street | A trading floor full of screens |
+| Talis Protocol | An abandoned gallery of real NFTs: Cult of Anons, Premier Ninjas, Injective Quants, and one of Pip |
+| Wall Street | A trading floor full of screens. Every price on the planet's screens is made up, and only ever goes up |
 | The canary lectern | A lectern in front of the big Nasdaq screen |
 | Subway | A real station under the ground: down one side, over the turnstiles, up the other |
 | Times Square | A street corner and the INJC tower |
 | Helix | Its logo, scratched and sunk into the ground, and steps to climb |
-| Choice | Its logo, and a staircase of trading candles. Premier Ninjas and Benny come here most |
+| Choice | Its logo, the liquidity pool, and a staircase of trading candles. Premier Ninjas and Benny come here most |
 | Hydro | A DeFi place with tiles to climb |
-| A trader's room | Desk, screens and bookcase |
-| Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere |
+| A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |
+| Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere. The shrine keeps a portrait of a Premier Ninja |
 
 Logos and names belong to their projects. Dead Chain is a fan game and is not affiliated with any of them.
 

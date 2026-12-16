@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { R, rng } from '../sphere.js';
-import { uniforms, weathered, CUTOUT, VERT_HEAD, VERT_WP } from '../materials.js';
+import { uniforms, weathered, water, CUTOUT, VERT_HEAD, VERT_WP } from '../materials.js';
 import { Site, area } from '../places.js';
 
 export const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
@@ -26,6 +26,7 @@ const MATERIALS = {
   floor: () => floorOf({ bump: 0.03, scale: 1.6, moss: 0.22 }),
   sand: () => floorOf({ bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }),
   glow: () => signal(null),
+  water,
 };
 // Things that shine by themselves: lamps, and the pictures on screens
 export function signal(map, { scroll = 0 } = {}) {
@@ -34,12 +35,9 @@ export function signal(map, { scroll = 0 } = {}) {
     s.uniforms.uCut = uniforms.uCut; s.uniforms.uTime = uniforms.uTime;
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     if (scroll) s.vertexShader = 'uniform float uTime;\n' + s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>\n vMapUv.x += fract(uTime * ${scroll.toFixed(4)});`);
-    s.fragmentShader = `uniform float uCut${map ? ', uTime' : ''};\n` + VERT_HEAD + 'vec3 vViewPosition;\n' + s.fragmentShader
+    s.fragmentShader = 'uniform float uCut;\n' + VERT_HEAD + 'vec3 vViewPosition;\n' + s.fragmentShader
       .replace('void main() {', 'varying vec3 vVP;\nvoid main() { vViewPosition = vVP;')
-      .replace('#include <color_fragment>', `#include <color_fragment>\n${CUTOUT}
-        ${map ? `// Rows of lamps up close, and a picture that is never quite steady
-          float h = length(vWP); float row = smoothstep(14., 5., vVP.z); diffuseColor.rgb *= 1. - .22 * row * (.5 + .5 * sin(h * 130.));
-          diffuseColor.rgb *= .95 + .05 * sin(uTime * 7. + h * 1.7);` : ''}`);
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${CUTOUT}`);
     s.vertexShader = 'varying vec3 vVP;\n' + s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vVP = -mvPosition.xyz;');
   };
   mat.customProgramCacheKey = () => `signal-${!!map}-${scroll}`;
@@ -141,7 +139,7 @@ export class Build {
       const cx = (i + 0.5 - nx / 2) * tx, cz = (j + 0.5 - nz / 2) * tz, edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
       const roll = this.rand(), roll2 = this.rand(), tint = this.rand();
       if (round && Math.hypot(cx / (w / 2), cz / (d / 2)) > 1 - 0.1 * roll) continue;
-      if (roll < miss || (edge && roll2 < ragged) || (lift > 0 && this.site.wells.some((o) => Math.abs(x + cx - o.x) < o.hw + tx / 2 - 0.05 && Math.abs(z + cz - o.z) < o.hd + tz / 2 - 0.05))) continue;
+      if (roll < miss || (edge && roll2 < ragged) || (lift > 0 && (this.site.wells.some((o) => Math.abs(x + cx - o.x) < o.hw + tx / 2 - 0.05 && Math.abs(z + cz - o.z) < o.hd + tz / 2 - 0.05) || this.site.pools.some((o) => Math.hypot(x + cx - o.x, z + cz - o.z) < o.r + 0.5 + tx / 2)))) continue;
       k.set(this.pick(color)).multiplyScalar(0.86 + 0.28 * tint);
       const a = tx / 2 - gap, b = tz / 2 - gap, lean = gap ? (this.rand() - 0.5) * 0.02 : 0, up = lift + (gap ? this.rand() * 0.015 : 0);
       const p = [[-a, -b], [-a, b], [a, b], [a, -b]].map(([px, pz]) => { const X = cx + px, Z = cz + pz; return [x + X * c + Z * s, up + lean * Math.sign(px), z - X * s + Z * c]; });
@@ -173,10 +171,10 @@ export class Build {
     this.site.paves.push(area(x, z, w, d, ry));
     return this.at('rug', g.rotateX(-Math.PI / 2).rotateY(Math.PI), '#fff', { x, y: lift, z, ry });
   }
-  // Live strips and boards, see live.js. metres of tape per repeat: 18
+  // Live strips and boards, see live.js. The tape is 64 times as long as it is high
   tape(x, y, z, w, h, { ry = 0, rx = 0, curve = 0, bright = 1.5 } = {}) {
     const g = new THREE.PlaneGeometry(w, h, Math.max(1, Math.ceil(w / (curve ? 0.6 : 4))), 1), uv = g.attributes.uv;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * w) / (h * 32));
+    for (let i = 0; i < uv.count; i++) uv.setX(i, (uv.getX(i) * w) / (h * 64));
     if (curve) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i) / curve; p.setXYZ(i, Math.sin(a) * curve, p.getY(i), Math.cos(a) * curve); } g.computeVertexNormals(); }
     return this.at('tape', g, '#fff', { x, y, z, ry, rx }, bright);
   }
@@ -203,7 +201,7 @@ export class Build {
         w.copy(site.right).multiplyScalar(n.x).addScaledVector(site.dir, n.y).addScaledVector(site.forward, n.z).applyQuaternion(q);
         N.setXYZ(i, w.x, w.y, w.z);
       }
-      const shines = ['lit', 'glow', 'tape', 'board'].includes(name);
+      const shines = ['lit', 'glow', 'tape', 'board', 'water'].includes(name);
       const mesh = new THREE.Mesh(g, this.mats?.[name] || live[name] || material(name));
       mesh.castShadow = !shines && !FLAT.includes(name); mesh.receiveShadow = !shines;
       if (FLAT.includes(name)) mesh.renderOrder = 0.5;
@@ -213,7 +211,8 @@ export class Build {
     for (const l of site.lamps) this.api.lanterns.push({ p: site.at(l.x, l.z).multiplyScalar(R + l.y + (this.base || 0)), color: l.color, power: l.power, still: true });
     this.parts = null; this.sheet = null;
     scene.add(group);
-    return { site, group, center: site.dir, reach: Math.cos((118 + site.radius) / R) };
+    const gates = site.gates.map((g) => { const n = site.facing(g.x, g.z, g.ry), p = site.at(g.x, g.z); return { p, n, side: new THREE.Vector3().crossVectors(p, n), w: g.w, h: g.h }; });
+    return { site, gates, group, center: site.dir, reach: Math.cos((118 + site.radius) / R) };
   }
 }
 
@@ -236,6 +235,7 @@ export function torii(b, x, z, { w = 4.4, h = 5, ry = 0, tilt = 0, broken = fals
   beam(w + 2.5 * k, h * 1.0, 0.3 * k, 0.44 * k, 0.42 * k, RED);
   beam(w + 3.1 * k, h * 1.0 + 0.27 * k, 0.26 * k, 0.6 * k, 0.5 * k, SOOT);
   beam(w + 1.5 * k, h * 0.76, 0.34 * k, 0.26 * k, 0, RED);
+  b.site.gates.push({ x, z, ry, w, h });
   if (solid) b.site.solid(x, z, w + 2 * k, 0.75, h + 0.4 * k, { ry, y0: h * 0.9 }); // wide enough to run along
   side(0, h * 0.88, new THREE.BoxGeometry(0.46 * k, h * 0.2, 0.2 * k), RED);
   return b;
@@ -246,7 +246,9 @@ export function candle(b, x, z, { h = 1, y = 0, w = 1.5, up = true, wick = 0.5, 
   b.box(x, z, w, w, h, { y, ry, mat: 'lume', color: up ? '#128a5c' : '#a52834', solid });
   for (const e of [[y + 0.05, 0.05], [y + h - 0.05, 0.05]]) b.at('glow', new THREE.BoxGeometry(w + 0.03, e[1], w + 0.03), color, { x, y: e[0], z, ry }, glow * 1.5);
   for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const ox = a * w / 2 * 0.985, oz = c * w / 2 * 0.985; b.at('glow', new THREE.BoxGeometry(0.06, h, 0.06), color, { x: x + ox * Math.cos(ry) + oz * Math.sin(ry), y: y + h / 2, z: z - ox * Math.sin(ry) + oz * Math.cos(ry) }, glow); }
-  if (wick > 0) b.at('glow', new THREE.CylinderGeometry(0.035, 0.035, wick, 6), color, { x: x + w * 0.36, y: y + h + wick / 2, z: z + w * 0.36 }, glow);
+  // The wicks stand exactly on its middle, above and below
+  const line = (from, to) => b.at('glow', new THREE.CylinderGeometry(0.045, 0.045, to - from, 10), color, { x, y: (from + to) / 2, z }, glow);
+  if (wick > 0) { line(y + h, y + h + wick); if (y > 0.3) line(y - Math.min(wick, y), y); }
   return b;
 }
 // A round paper lantern
@@ -271,11 +273,21 @@ export function fit(x, text, px, py, max, size, font, color, align = 'left') {
   x.font = font.replace('%', size); const w = x.measureText(text).width; if (w > max) { size *= max / w; x.font = font.replace('%', size); }
   x.textAlign = align; if (color) x.fillStyle = color; x.fillText(text, px, py); return size;
 }
+// Draws something and puts the middle of what came out exactly at cx, cy, however
+// the letters and marks in it are shaped. draw gets a canvas w by h to fill.
+export function middle(x, cx, cy, w, h, draw) {
+  const c = document.createElement('canvas'); c.width = Math.ceil(w); c.height = Math.ceil(h);
+  const g = c.getContext('2d', { willReadFrequently: true }); g.textBaseline = 'alphabetic'; draw(g, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data; let l = c.width, r = 0, t = c.height, b = 0;
+  for (let j = 0, i = 3; j < c.height; j++) for (let k = 0; k < c.width; k++, i += 4) if (d[i] > 40) { if (k < l) l = k; if (k > r) r = k; if (j < t) t = j; if (j > b) b = j; }
+  if (r >= l) x.drawImage(c, Math.round(cx - (l + r + 1) / 2), Math.round(cy - (t + b + 1) / 2));
+}
 // A candle chart
-export function chart(x, X, Y, W, H, rand, { n = 26, drift = 0.1, grid = true, back = '#0b0e14', start = 0.5 } = {}) {
+export function chart(x, X, Y, W, H, rand, { n = 26, grid = true, back = '#0b0e14', start = 0.5 } = {}) {
   x.fillStyle = back; x.fillRect(X, Y, W, H);
   if (grid) { x.strokeStyle = 'rgba(140,160,200,.13)'; x.lineWidth = 1; for (let i = 1; i < 5; i++) { x.beginPath(); x.moveTo(X, Y + (H * i) / 5); x.lineTo(X + W, Y + (H * i) / 5); x.stroke(); } }
-  let v = start; const pts = [], s = W / n;
-  for (let i = 0; i < n; i++) { const o = v; v = Math.min(0.95, Math.max(0.05, v + (rand() - 0.5 + drift) * 0.16)); const hi = Math.min(1, Math.max(o, v) + rand() * 0.06), lo = Math.max(0, Math.min(o, v) - rand() * 0.06); pts.push(v); x.fillStyle = v >= o ? '#19d68b' : '#ff4757'; const y = (k) => Y + H * (1 - k); x.fillRect(X + (i + 0.45) * s, y(hi), Math.max(1, s * 0.1), y(lo) - y(hi)); x.fillRect(X + (i + 0.15) * s, y(Math.max(o, v)), s * 0.7, Math.max(2, Math.abs(y(o) - y(v)))); }
+  // Up, with a breather now and then: nothing on this planet's screens goes down for long
+  const from = Math.min(start, 0.3), path = (t) => from + (0.9 - from) * t ** 1.5; let v = from; const pts = [], s = W / n;
+  for (let i = 0; i < n; i++) { const o = v; v = Math.min(0.95, Math.max(0.05, path((i + 1) / n) + (rand() - 0.5) * 0.09)); const hi = Math.min(1, Math.max(o, v) + rand() * 0.04), lo = Math.max(0, Math.min(o, v) - rand() * 0.04); pts.push(v); x.fillStyle = v >= o ? '#2fe596' : '#148a5c'; const y = (k) => Y + H * (1 - k); x.fillRect(X + (i + 0.45) * s, y(hi), Math.max(1, s * 0.1), y(lo) - y(hi)); x.fillRect(X + (i + 0.15) * s, y(Math.max(o, v)), s * 0.7, Math.max(2, Math.abs(y(o) - y(v)))); }
   return pts;
 }

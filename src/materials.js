@@ -45,6 +45,8 @@ export const uniforms = {
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
   uPits: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
   uWells: { value: [0, 1].map(() => new THREE.Matrix4().makeTranslation(9, 9, 9)) }, // where stairs go down: world → a box from -1 to 1
+  uPool: { value: new THREE.Matrix4().makeTranslation(9, 9, 9) }, // the same for a round hole with water in it
+  uWet: { value: 0 }, // how much Pip stirs the water
   uCut: { value: 1 }, // 1 while the camera is behind Pip, 0 when it comes close to watch him work
   uPip: { value: new THREE.Vector3() },
   uUp: { value: new THREE.Vector3(0, 1, 0) },
@@ -137,13 +139,14 @@ export function groundMaterial(textures) {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[18]; uniform mat4 uWells[2];\n' + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[18]; uniform mat4 uWells[2], uPool;\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
           // Stairwells
           for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
+          { vec3 w = (uPool * vec4(vWP, 1.)).xyz; if (dot(w.xz, w.xz) < 1. && abs(w.y) < 1.) discard; }
           // Open where something has dug its way out; pit.js shows what is below
           for (int i = 0; i < 18; i++) { vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
@@ -311,4 +314,48 @@ export function lettering(map) {
   mat.onBeforeCompile = (s) => { s.uniforms.uCut = uniforms.uCut; s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT); };
   mat.customProgramCacheKey = () => 'lettering';
   return mat;
+}
+
+// Water to swim in, lit from below. Its colour attribute holds how far from
+// the middle each point is.
+export function water() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uNoise: uniforms.uNoise, uTime: uniforms.uTime, uPip: uniforms.uPip, uWet: uniforms.uWet, uFog: { value: FOG } },
+    vertexShader: 'attribute vec3 color; varying vec3 vWP; varying float vEdge;\nvoid main(){ vWP = (modelMatrix * vec4(position, 1.)).xyz; vEdge = color.r; gl_Position = projectionMatrix * viewMatrix * vec4(vWP, 1.); }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vWP; varying float vEdge; uniform float uTime, uWet; uniform vec3 uPip, uFog;
+      ${NOISE}
+      vec3 up;
+      float swell(vec3 p){
+        float d = length((p - uPip) - up * dot(p - uPip, up));
+        return vnoise(p * 1.5 + vec3(uTime * .5, 0., uTime * .33)) * .1 + vnoise(p * 3.7 - vec3(uTime * .6, uTime * .2, 0.)) * .045
+          + sin(d * 8.5 - uTime * 8.) * exp(-d * .95) * smoothstep(.1, .7, d) * .085 * uWet;
+      }
+      void main(){
+        up = normalize(vWP);
+        vec3 a = normalize(cross(up, vec3(.31, .87, .39))), b = cross(up, a), eye = normalize(cameraPosition - vWP);
+        float h = swell(vWP), e = .06;
+        vec3 n = normalize(up - a * (swell(vWP + a * e) - h) / e - b * (swell(vWP + b * e) - h) / e);
+        float face = clamp(dot(n, eye), 0., 1.), fres = .03 + .97 * pow(1. - face, 5.);
+        // Light gathered by the waves: a net of bright threads
+        vec3 p = vWP * 1.15 + n * .35;
+        float net = 1. - abs(vnoise(p + vec3(uTime * .22, 0., -uTime * .13)) - vnoise(p * 1.07 + vec3(7., uTime * .19, 3.)));
+        net = smoothstep(.93, 1., net);
+        vec3 c = mix(vec3(.004, .1, .16), vec3(.015, .25, .32), smoothstep(.2, 1., vEdge));
+        c += vec3(.16, .62, .62) * net * .42;
+        vec3 r = reflect(-eye, n); float sky = dot(r, up);
+        c = mix(c, mix(vec3(.05, .12, .2), vec3(.16, .3, .48), smoothstep(0., .8, sky)), min(.8, fres * 1.4));
+        c += vec3(1., .8, .36) * pow(max(0., dot(n, normalize(eye + a * .8 + up * .7))), 170.) * .9; // gold off the sign
+        float foam = smoothstep(.955, .995, vEdge + (vnoise(vWP * 5. + uTime * .3) - .5) * .05);
+        float d = length((vWP - uPip) - up * dot(vWP - uPip, up));
+        float wake = smoothstep(.16, .03, abs(d - .5 - (vnoise(vWP * 4. + uTime) - .5) * .22)) * min(1., uWet * 1.6); // where he breaks the surface
+        foam = max(foam, wake);
+        c = mix(c, vec3(.5, .72, .74), foam * .55);
+        float alpha = clamp(.63 + fres * .4 + net * .1 + foam * .3, 0., .95), far = length(cameraPosition - vWP) * .017;
+        gl_FragColor = vec4(mix(uFog, c, exp(-far * far)), alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
 }
