@@ -101,6 +101,7 @@ export function createWorld(scene) {
   const taken = []; // { dir, r } keeps props apart
   const lanterns = [];
   const graves = [];
+  const tombs = []; // the soil in front of each headstone, where things climb out
   const chunks = new Map();
 
   const soil = groundMaterial();
@@ -219,6 +220,7 @@ export function createWorld(scene) {
       type.add(dir, m);
       if (type.text) addText[Math.floor(rand() * EPITAPHS.length)](dir, m);
       block(dir, 0.62 * size, type.h * size); claim(dir, 1.3);
+      tombs.push({ dir: walk(dir, face, 1.7) });
     }
     const hx = (nx * gx) / 2 + 0.9, hz = (nz * gz) / 2 + 0.9;
     const side = (len, put) => {
@@ -382,7 +384,7 @@ export function createWorld(scene) {
   const lamps = lanterns.map((p) => ({ p, d: 0 }));
 
   return {
-    colliders, graves, flock,
+    colliders, graves, tombs, flock,
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);

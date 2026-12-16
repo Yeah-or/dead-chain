@@ -28,13 +28,16 @@ npm run dev
 - Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
 - Feathered canaries on twigs, sprout leaves and withered stems (`src/birds.js`). They take off when Pip runs close, fly to another free perch and land there; half-dead ones stare at him and leave late
+- **Live Injective feed** (`src/chain.js`): every block is a heartbeat, read straight from public nodes with no wallet or key. If the connection drops, the corner says so, the last real orders seen are replayed and the game reconnects
+- **Benny from QUNT** climbs out of the ground for a real order on Injective and chases Pip. A bigger order makes him bigger, faster and slower to tire. Only markets priced in dollars count. Orders are what people placed, not necessarily trades that were filled
+- Getting caught buries Pip and links to the transaction that did it
 - Open graves are marked by light beams visible over the horizon
 - Free movement, jumping, sliding around obstacles
 
 ## Not built yet
 
-- **The live Injective feed.** The ground pulses on a fixed 0.59 s timer. See `src/heartbeat.js`.
-- Characters climbing out of graves, planting the headstone, scoring, death screen, sound
+- Characters other than Benny, planting the headstone, sound
+- Tuning for phones
 
 ## The map
 
@@ -52,7 +55,10 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/shapes.js` | Prop geometry |
 | `src/materials.js` | Shaders: ground, stone, grass |
 | `src/pip.js` | Pip's model and animation |
-| `src/heartbeat.js` | Block pulse (placeholder timer) |
+| `src/chain.js` | Live blocks and orders from Injective |
+| `src/enemies.js` | Which orders rise, where, and how they chase |
+| `src/benny.js` | Benny's model and animation |
+| `src/heartbeat.js` | Block pulse, with a timer when offline |
 | `src/input.js` | Keyboard and touch |
 
 All art is generated in code; there are no model or image files.

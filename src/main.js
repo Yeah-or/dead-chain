@@ -14,6 +14,8 @@ import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
 import { createInput } from './input.js';
 import { createHeartbeat } from './heartbeat.js';
+import { connectChain, explorerLink } from './chain.js';
+import { createEnemies, dollars } from './enemies.js';
 
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
@@ -24,7 +26,7 @@ const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
 // Headstones are drawn with the title font, so it has to be ready first.
-await document.fonts.load('700 40px "Grenze Gotisch"').catch(() => {});
+await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
@@ -79,10 +81,55 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, jam: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, jam: 0, dead: 0 };
 
 const heart = createHeartbeat(() => uniforms.uWaveOrigin.value.copy(up));
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused) });
+
+// --- The chain --------------------------------------------------------------
+const enemies = createEnemies(scene, world, { onCatch: (e) => die(e.order) });
+let replay = 0;
+const chain = connectChain({
+  onBlock(height) { heart.beat(); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
+  onOrder: (order) => enemies.offer(order),
+  onStatus(live) {
+    heart.setLive(live);
+    $('chain').classList.toggle('live', live);
+    if (!live) $('block').textContent = chain?.last.length ? 'Chain out of reach. Replaying the last orders' : 'Looking for the chain';
+  },
+});
+// With no connection, the last real orders seen rise again.
+function haunt(dt) {
+  if (chain.live || !chain.last.length || (replay -= dt) > 0) return;
+  replay = 3;
+  const order = chain.last[Math.floor(Math.random() * chain.last.length)];
+  enemies.offer({ ...order, at: Date.now(), again: true });
+}
+
+let best = 0;
+try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
+function die(order) {
+  state.mode = 'dead'; state.dead = 0; state.speed = 0;
+  dust(12, 1.6);
+  const run = Math.floor(state.distance), record = run > best;
+  if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
+  $('killer').textContent = `Buried by a ${dollars(order.usd)} order`;
+  $('details').textContent = `Someone placed a ${order.side} order on ${order.ticker} in block ${order.height.toLocaleString('en-US')}.`;
+  $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
+  $('proof').href = explorerLink(order.hash);
+  document.body.classList.add('dead');
+  setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
+}
+function again() {
+  if (state.mode !== 'dead') return;
+  up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, jam: 0, dead: 0 });
+  enemies.reset();
+  $('dead').hidden = true;
+  document.body.classList.remove('dead');
+  start();
+}
+$('again').addEventListener('click', again);
 
 function start() {
   if (state.mode === 'run') return;
@@ -177,6 +224,10 @@ function step(dt) {
     view.applyAxisAngle(up, a * (1 - Math.exp(-rate * dt)));
   }
 
+  if (state.mode === 'dead') state.dead += dt;
+  haunt(dt);
+  enemies.update(dt, uniforms.uTime.value, { up, heading, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
+
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value });
   if (foot) dust(1, 0.6);
@@ -197,12 +248,15 @@ const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.
 let camAlt = 0;
 
 function place(dt) {
-  surfacePoint(up, state.alt, pos);
+  // Caught: he is pulled down until only his eyes and his own headstone show.
+  const buried = smoothstep(state.dead, 0.1, 0.9) * 0.93;
+  if (buried) state.alt = damp(state.alt, 0, 14, dt);
+  surfacePoint(up, state.alt - buried, pos);
   right.crossVectors(up, heading);
   pip.root.position.copy(pos);
   pip.root.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, heading));
 
-  state.blend = damp(state.blend, state.mode === 'run' ? 1 : 0, 3.4, dt);
+  state.blend = damp(state.blend, state.mode === 'title' ? 0 : 1, 3.4, dt);
   const k = smoothstep(state.blend, 0, 1);
   const wide = camera.aspect > 1.3;
 
@@ -218,6 +272,12 @@ function place(dt) {
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.35);
   camB.addScaledVector(view, -8.2).addScaledVector(up, 4.7);
+  if (state.dead) { // drift round the grave, close and low
+    const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, Math.PI - 0.5 - state.dead * 0.05);
+    surfacePoint(up, 0, camA).addScaledVector(orbit, 6.4).addScaledVector(up, 2.5);
+    surfacePoint(up, 0, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
+    camB.lerp(camA, d); lookB.lerp(lookA, d);
+  }
 
   camera.position.lerpVectors(camA, camB, k);
   camUp.copy(up);
@@ -271,6 +331,9 @@ function tune(raw) {
   tuner.before = 0;
   if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
 }
+place(0);
+enemies.warm(() => composer.render(0));
+last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { state, up, heading, view, world, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { enemies, chain, die, again, state, up, heading, view, world, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
