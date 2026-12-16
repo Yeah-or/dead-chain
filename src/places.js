@@ -1,0 +1,280 @@
+// Where things stand and what can be stood on. A site is a themed place with
+// its own flat map: x to the right and z ahead, in metres from its middle.
+// Everything solid in it is a box or a drum with a top Pip can land on.
+// Below that map there can be a cellar, reached by stairs.
+import * as THREE from 'three';
+import { R, walk, anyTangent, surfacePoint } from './sphere.js';
+
+// Finds what is close to a point on the planet without looking at everything
+export class Hash {
+  constructor(cell, pad) { this.cell = cell; this.pad = pad; this.map = new Map(); }
+  key(x, y, z) { return (x + 512) * 1048576 + (y + 512) * 1024 + z + 512; }
+  add(o) {
+    const c = this.cell, e = o.r + this.pad, n = (v) => Math.floor(v / c), p = o.dir;
+    for (let x = n(p.x * R - e); x <= n(p.x * R + e); x++) for (let y = n(p.y * R - e); y <= n(p.y * R + e); y++) for (let z = n(p.z * R - e); z <= n(p.z * R + e); z++) {
+      const k = this.key(x, y, z), l = this.map.get(k);
+      if (l) l.push(o); else this.map.set(k, [o]);
+    }
+  }
+  // Everything whose edge is within `pad` metres, and a little more
+  near(d) { const c = this.cell; return this.map.get(this.key(Math.floor((d.x * R) / c), Math.floor((d.y * R) / c), Math.floor((d.z * R) / c))) || NONE; }
+}
+const NONE = [];
+
+const v = new THREE.Vector3(), t = new THREE.Vector3();
+export const WALK = 0, JUMP = 1, CLIMB = 2; // ways to get about
+const UP = [0.5, 1.95, 40]; // how high a step each of them manages
+const NOWHERE = -60;
+
+export class Site {
+  constructor({ id, name, dir, radius }, turn = 0) {
+    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [] });
+    this.forward = anyTangent(dir).applyAxisAngle(dir, turn);
+    this.right = new THREE.Vector3().crossVectors(dir, this.forward);
+    this.fields = [0, 1, 2].map(() => ({ at: -1, dist: null }));
+    this.near = Math.cos((radius + 6) / R);
+  }
+  // Map to planet and back
+  at(x, z, out = new THREE.Vector3()) {
+    const l = Math.hypot(x, z);
+    if (l < 1e-5) return out.copy(this.dir);
+    t.copy(this.right).multiplyScalar(x / l).addScaledVector(this.forward, z / l);
+    return walk(this.dir, t, l, out);
+  }
+  local(dir, out = { x: 0, z: 0 }) {
+    const c = dir.dot(this.dir);
+    v.copy(dir).addScaledVector(this.dir, -c);
+    const s = v.length(), k = s < 1e-7 ? R : (Math.atan2(s, c) * R) / s;
+    out.x = v.dot(this.right) * k; out.z = v.dot(this.forward) * k;
+    return out;
+  }
+  // A direction on the map as a tangent at that spot
+  facing(x, z, angle) { const d = this.at(x, z), q = new THREE.Quaternion().setFromUnitVectors(this.dir, d); return new THREE.Vector3().copy(this.right).multiplyScalar(Math.sin(angle)).addScaledVector(this.forward, Math.cos(angle)).applyQuaternion(q); }
+
+  // w, d: size on the map; top: height of its upper side in the middle; slope: rise per metre along its own z
+  solid(x, z, w, d, top, { ry = 0, y0 = -0.5, slope = 0 } = {}) { const s = { x, z, hw: w / 2, hd: d / 2, c: Math.cos(ry), s: Math.sin(ry), y0, y1: top, slope, r: 0 }; this.solids.push(s); return s; }
+  drum(x, z, r, top, y0 = -0.5) { this.solids.push({ x, z, hw: r, hd: r, c: 1, s: 0, y0, y1: top, slope: 0, r }); }
+
+  bare(x, z, pad = 0) { return this.paves.some((p) => inside(p, x, z, pad)) || this.solids.some((p) => inside(p, x, z, pad)) || this.wells.some((p) => inside(p, x, z, pad + 0.6)); }
+  under(x, z, alt) { return alt < -0.7 && this.halls.some((h) => inside(h, x, z, 0.4)); }
+  // The highest thing here that he can stand on, coming from `alt`
+  floor(x, z, alt, step) {
+    let best = this.wells.some((w) => inside(w, x, z, 0)) || this.under(x, z, alt) ? NOWHERE : 0;
+    for (const s of this.solids) {
+      if (Math.abs(x - s.x) > s.hw + s.hd + 1 || Math.abs(z - s.z) > s.hw + s.hd + 1 || !inside(s, x, z, 0.1)) continue;
+      const y = topOf(s, x, z);
+      if (y > best && y <= alt + step) best = y;
+    }
+    return best === NOWHERE ? -4.2 : best;
+  }
+  // The lowest thing over his head
+  ceiling(x, z, alt) {
+    let low = 99;
+    for (const s of this.solids) if (s.y0 > alt + 0.4 && s.y0 < low && inside(s, x, z, 0)) low = s.y0;
+    if (this.under(x, z, alt)) for (const h of this.halls) if (inside(h, x, z, 0)) low = Math.min(low, h.roof);
+    return low;
+  }
+  // Push a round body out of everything it can't step on to. Returns the way
+  // it was pushed, on the map, or null.
+  clear(p, alt, body, step, tall) {
+    let hit = null;
+    for (let pass = 0; pass < 2; pass++) for (const s of this.solids) {
+      const dx = p.x - s.x, dz = p.z - s.z, reach = s.hw + s.hd + body;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach || s.y0 > alt + tall) continue;
+      if (s.r) {
+        const l = Math.hypot(dx, dz), min = s.r + body;
+        if (l >= min || s.y1 <= alt + step) continue;
+        const k = l > 1e-4 ? 1 / l : 0; hit = { x: dx * k, z: dz * k };
+        p.x = s.x + dx * k * min; p.z = s.z + dz * k * min; continue;
+      }
+      const lx = dx * s.c - dz * s.s, lz = dx * s.s + dz * s.c;
+      const cx = Math.max(-s.hw, Math.min(s.hw, lx)), cz = Math.max(-s.hd, Math.min(s.hd, lz));
+      if (s.y1 + s.slope * cz <= alt + step) continue;
+      let nx = lx - cx, nz = lz - cz; const l = Math.hypot(nx, nz);
+      let out;
+      if (l > 1e-5) { if (l >= body) continue; nx /= l; nz /= l; out = body - l; }
+      else { // right inside: leave by the nearest side
+        const ex = s.hw - Math.abs(lx), ez = s.hd - Math.abs(lz);
+        if (ex < ez) { nx = Math.sign(lx) || 1; nz = 0; out = ex + body; } else { nx = 0; nz = Math.sign(lz) || 1; out = ez + body; }
+      }
+      const wx = nx * s.c + nz * s.s, wz = -nx * s.s + nz * s.c;
+      p.x += wx * out; p.z += wz * out; hit = { x: wx, z: wz };
+    }
+    return hit;
+  }
+
+  // The top of what stands in his way here
+  ledge(x, z, alt) { let low = 99; for (const s of this.solids) if (s.y0 < alt + 1.85 && inside(s, x, z, 0.05)) { const y = topOf(s, x, z); if (y > alt + 0.45 && y < low) low = y; } return low; }
+
+  // --- Finding the way ---------------------------------------------------
+  // One square per metre, in two layers: the ground with everything on it, and
+  // the cellar. A field says how many squares it is from each of them to Pip.
+  chart() {
+    const half = Math.ceil(this.radius + 3), n = half * 2, h = new Float32Array(n * n * 2).fill(NaN);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i + 0.5 - half, z = j + 0.5 - half, well = this.wells.some((w) => inside(w, x, z, 0));
+      let y = well ? NOWHERE : 0, deep = this.halls.some((q) => inside(q, x, z, 0.35)) ? -4.2 : NaN;
+      for (const s of this.solids) {
+        if (!inside(s, x, z, s.slope ? 0.1 : 0.34)) continue;
+        const top = topOf(s, x, z);
+        if (top > -0.6 || well) { if (s.y0 < 1.9) y = Math.max(y, top); }
+        if (s.y1 < -0.2 && s.y0 < -3.4 && !Number.isNaN(deep) && !s.slope) deep = top > -1.5 ? NaN : Math.max(deep, top); // walls and trains
+      }
+      h[j * n + i] = y; h[n * n + j * n + i] = deep;
+    }
+    this.map = { half, n, h };
+  }
+  square(x, z, alt) {
+    const { half, n, h } = this.map, i = Math.floor(x + half), j = Math.floor(z + half);
+    if (i < 0 || j < 0 || i >= n || j >= n) return -1;
+    const k = j * n + i;
+    return alt < -0.7 && !Number.isNaN(h[k + n * n]) && Math.abs(h[k + n * n] - alt) < Math.abs(h[k] - alt) ? k + n * n : k;
+  }
+  // Work out the field for one way of getting about, with Pip at x, z
+  seek(way, x, z, alt) {
+    if (!this.map) this.chart();
+    const f = this.fields[way], from = this.square(x, z, alt);
+    if (from < 0 || from === f.at) return;
+    const { n, h } = this.map, m = n * n, up = UP[way];
+    const dist = (f.dist ||= new Int16Array(m * 2)), line = (this.line ||= new Int32Array(m * 2));
+    dist.fill(-1); f.at = from; dist[from] = 0; line[0] = from;
+    let head = 0, tail = 1;
+    while (head < tail) {
+      const k = line[head++], low = k >= m, b = k % m, i = b % n, j = (b - i) / n, hk = low || k !== from ? h[k] : Math.min(h[k], alt + 0.3);
+      for (let s = 0; s < 4; s++) {
+        const a = i + (s === 0) - (s === 1), c = j + (s === 2) - (s === 3);
+        if (a < 0 || c < 0 || a >= n || c >= n) continue;
+        for (let layer = 0; layer < 2; layer++) {
+          const q = c * n + a + layer * m;
+          if (dist[q] >= 0 || Number.isNaN(h[q])) continue;
+          const rise = hk - h[q]; // from there up to here
+          if (rise > up || (layer !== +low && Math.abs(rise) > 0.75) || (way === WALK && rise < -3)) continue;
+          dist[q] = dist[k] + 1; line[tail++] = q;
+        }
+      }
+    }
+  }
+  // Can he simply run there in a straight line?
+  straight(way, ax, az, alt, bx, bz, end) {
+    if (!this.map) this.chart();
+    const { h } = this.map, l = Math.hypot(bx - ax, bz - az), steps = Math.ceil(l / 0.6), nx = ((bz - az) / (l || 1)) * 0.4, nz = (-(bx - ax) / (l || 1)) * 0.4;
+    for (const side of [-1, 1]) {
+      let y = alt;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps, k = this.square(ax + (bx - ax) * t + nx * side, az + (bz - az) * t + nz * side, y);
+        if (k < 0) { y = 0; continue; }
+        const to = h[k];
+        if (Number.isNaN(to) || to - y > UP[way] || y - to > 3) return false;
+        y = to;
+      }
+      if (Math.abs(y - end) > 1.2) return false;
+    }
+    return true;
+  }
+  // Which way to go from here: a point a few squares on, and how high it is
+  guide(way, x, z, alt, out) {
+    const f = this.fields[way];
+    if (!f.dist) return null;
+    const { half, n, h } = this.map, m = n * n;
+    let k = this.square(x, z, alt);
+    if (k < 0) return null;
+    if (f.dist[k] < 0 || Math.abs(h[k] - alt) > 0.8) { // brushing along a wall: the nearest square he could be on
+      const l = k >= m ? m : 0, b = k - l, i = b % n, j = (b - i) / n; let near = 9; k = -1;
+      for (let c = Math.max(0, j - 2); c <= Math.min(n - 1, j + 2); c++) for (let a = Math.max(0, i - 2); a <= Math.min(n - 1, i + 2); a++) {
+        const q = c * n + a + l; if (f.dist[q] < 0 || Math.abs(h[q] - alt) > 0.55) continue;
+        const d = Math.hypot(a + 0.5 - half - x, c + 0.5 - half - z); if (d < near) { near = d; k = q; }
+      }
+      if (k < 0) return null;
+      if (near > 0.75) { const s = k % m; out.x = (s % n) + 0.5 - half; out.z = Math.floor(s / n) + 0.5 - half; out.left = f.dist[k]; out.climb = null; return out; }
+    }
+    out.left = f.dist[k]; out.climb = null;
+    let here = h[k];
+    for (let go = 0; go < 3 && f.dist[k] > 0; go++) {
+      const layer = k >= m ? 1 : 0, b = k % m, i = b % n, j = (b - i) / n;
+      let best = k;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, c = j + dj;
+        if (a < 0 || c < 0 || a >= n || c >= n || (!di && !dj)) continue;
+        for (let l = 0; l < 2; l++) {
+          const q = c * n + a + l * m;
+          if (f.dist[q] < 0 || f.dist[q] >= f.dist[best]) continue;
+          const rise = h[q] - here;
+          if (rise > UP[way] || (l !== layer && Math.abs(rise) > 0.75)) continue;
+          if (di && dj) { // no cutting corners
+            const p = j * n + a + layer * m, r = c * n + i + layer * m;
+            if (!(Math.abs(h[p] - here) < 0.5) || !(Math.abs(h[r] - here) < 0.5) || Math.abs(rise) > 0.5) continue;
+          }
+          best = q;
+        }
+      }
+      if (best === k) break;
+      const rise = h[best] - here, bb = best % m;
+      out.x = (bb % n) + 0.5 - half; out.z = Math.floor(bb / n) + 0.5 - half;
+      if (Math.abs(rise) > 0.5) { out.climb = h[best]; break; }
+      k = best; here = h[best];
+    }
+    return out;
+  }
+}
+
+const inside = (s, x, z, pad) => {
+  const dx = x - s.x, dz = z - s.z;
+  if (s.r) return dx * dx + dz * dz < (s.r + pad) ** 2;
+  return Math.abs(dx * s.c - dz * s.s) < s.hw + pad && Math.abs(dx * s.s + dz * s.c) < s.hd + pad;
+};
+const topOf = (s, x, z) => (s.slope ? s.y1 + s.slope * Math.max(-s.hd, Math.min(s.hd, (x - s.x) * s.s + (z - s.z) * s.c)) : s.y1);
+export const area = (x, z, w, d, ry = 0, r = 0) => ({ x, z, hw: w / 2, hd: d / 2, c: Math.cos(ry), s: Math.sin(ry), r });
+
+const back = new THREE.Vector3(), t2 = new THREE.Vector3(), p0 = { x: 0, z: 0 }, lerpTo = (a, b, k) => a + (b - a) * k;
+export function createPlaces(sites) {
+  const p = { x: 0, z: 0 };
+  let turn = 0, wait = 0, clock = 0;
+  return {
+    sites,
+    // The site around a point, if any
+    find(dir) { for (const s of sites) if (s.dir.dot(dir) > s.near) return s; return null; },
+    floor(dir, alt, step) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step); },
+    ceiling(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ceiling(p.x, p.z, alt); },
+    // How far back from a point `lift` above someone a camera can stand
+    room(dir, view, alt, most, lift) {
+      const s = this.find(dir);
+      if (!s) return most;
+      const y = alt + lift;
+      for (let d = 1.2; d < most; d += 0.45) {
+        s.local(walk(dir, back.copy(view).negate(), d, t2), p);
+        if (s.under(p.x, p.z, alt) !== s.under(s.local(dir, p0).x, p0.z, alt) && !s.wells.some((w) => inside(w, p.x, p.z, 0.1)) && alt < -1) return Math.max(2.2, d - 0.6);
+        const h = lerpTo(1, lift, d / most) + alt;
+        if (s.solids.some((o) => o.y1 - o.y0 > 1 && o.y0 < h && o.y1 + (o.slope ? o.hd * Math.abs(o.slope) : 0) > h + (o.slope ? 9 : 0) && inside(o, p.x, p.z, 0.22))) return Math.max(2.2, d - 0.5);
+      }
+      return most;
+    },
+    // Moves dir; returns the way out as a tangent
+    push(dir, alt, body, step, tall, out) {
+      const s = this.find(dir);
+      if (!s) return null;
+      s.local(dir, p);
+      const hit = s.clear(p, alt, body, step, tall);
+      if (!hit) return null;
+      s.at(p.x, p.z, dir);
+      return out.copy(s.right).multiplyScalar(hit.x).addScaledVector(s.forward, hit.z);
+    },
+    // Nothing built within r metres, and not over a stairwell
+    open(dir, r) { const s = this.find(dir); if (!s) return true; s.local(dir, p); return !s.solids.some((o) => o.y0 < 2 && inside(o, p.x, p.z, r)) && !s.wells.some((o) => inside(o, p.x, p.z, r)) && !s.halls.some((o) => inside(o, p.x, p.z, r)); },
+    ledge(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ledge(p.x, p.z, alt); },
+    get clock() { return clock; },
+    bare(dir, pad = 0) { const s = this.find(dir); if (!s) return false; s.local(dir, p); return s.bare(p.x, p.z, pad); },
+    // Keep the ways to Pip up to date, one at a time
+    update(dt, up, alt) {
+      clock += dt;
+      if ((wait -= dt) > 0) return;
+      wait = 0.07;
+      let s = this.find(up), far = Infinity;
+      if (!s) for (const o of sites) { const d = o.dir.angleTo(up) * R - o.radius; if (d < 45 && d < far) { far = d; s = o; } } // he has just left it: to the edge, then
+      if (!s) return;
+      s.local(up, p);
+      const l = Math.hypot(p.x, p.z), k = l > s.radius + 1.5 ? (s.radius + 1.5) / l : 1;
+      s.seek(turn = (turn + 1) % 3, p.x * k, p.z * k, k < 1 ? 0 : alt); s.heard = clock;
+    },
+  };
+}
+export const spotOn = (site, x, z, y, out = new THREE.Vector3()) => { site.at(x, z, out); return surfacePoint(out, y, out); };

@@ -44,6 +44,7 @@ export const uniforms = {
   uWaveOrigin: { value: new THREE.Vector3(0, 1, 0) },
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
   uPits: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
+  uWells: { value: [0, 1].map(() => new THREE.Matrix4().makeTranslation(9, 9, 9)) }, // where stairs go down: world → a box from -1 to 1
   uCut: { value: 1 }, // 1 while the camera is behind Pip, 0 when it comes close to watch him work
   uPip: { value: new THREE.Vector3() },
   uUp: { value: new THREE.Vector3(0, 1, 0) },
@@ -59,8 +60,8 @@ float fbm2(vec3 p){ return vnoise(p)*.66 + vnoise(p*2.03+7.1)*.34; }
 float fbm(vec3 p){ return vnoise(p)*.53 + vnoise(p*2.03+7.1)*.27 + vnoise(p*4.1+3.7)*.13 + vnoise(p*8.3+1.3)*.07; }
 `;
 
-const VERT_HEAD = 'varying vec3 vWP;\n';
-const VERT_WP = /* glsl */ `
+export const VERT_HEAD = 'varying vec3 vWP;\n';
+export const VERT_WP = /* glsl */ `
 #include <begin_vertex>
 {
   vec4 q = vec4(transformed, 1.);
@@ -84,7 +85,7 @@ vec3 bumpNormal(vec3 n, float h){
 }`;
 
 // Fades anything that comes between the camera and Pip.
-const CUTOUT = /* glsl */ `
+export const CUTOUT = /* glsl */ `
           if (vViewPosition.z < mix(3.3, 6.9, uCut)) {
             float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
             open = max(open, smoothstep(mix(2.3, 5.5, uCut), mix(3.3, 6.9, uCut), vViewPosition.z));
@@ -94,27 +95,37 @@ const CUTOUT = /* glsl */ `
 
 // Stone, wood, iron: grime, moss near the ground, bumps, and a soft cut-out
 // so nothing ever blocks the view between the camera and Pip.
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}) {
+// floor: zombies can break through it. worn: paint scratched down to the
+// primer. glow: how much of its own colour it gives off.
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, floor = false, worn = 0, glow = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut;
+    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits;
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      'uniform float uCut;\n' + VERT_HEAD + NOISE +
+      'uniform float uCut; uniform vec4 uPits[18];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          ${CUTOUT}
+          ${floor ? 'for (int i = 0; i < 18; i++) { vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }' : CUTOUT}
+          ${worn ? /* glsl */ `
+          vec3 own = diffuseColor.rgb;
+          float bare = smoothstep(.6, .66, fbm(vWP * 1.7 + 9.)) * ${worn.toFixed(2)};
+          float nick = abs(vnoise(vec3(vWP.x * .8 + vWP.y * 5., vWP.y * 1.3 - vWP.z * 4., vWP.z * .7)) - .5), nick2 = abs(vnoise(vec3(vWP.z * 6. - vWP.y * 3., vWP.x * .6, vWP.y * .9) + 31.) - .5);
+          bare = max(bare, (smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.)) + smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.))) * ${worn.toFixed(2)});
+          bare = clamp(bare, 0., 1.);
+          diffuseColor.rgb = mix(own, vec3(.055, .05, .052), bare);` : ''}
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
           float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)});`);
+          normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)};` : ''}`);
   };
-  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}`;
+  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}`;
   return mat;
 }
 
@@ -126,11 +137,13 @@ export function groundMaterial(textures) {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[18];\n' + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[18]; uniform mat4 uWells[2];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
+          // Stairwells
+          for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
           // Open where something has dug its way out; pit.js shows what is below
           for (int i = 0; i < 18; i++) { vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
@@ -173,7 +186,7 @@ export function groundMaterial(textures) {
           float gap = uWaveR - wd + ragged; // metres behind the front
           float reach = smoothstep(46., 6., uWaveR);
           float front = exp(-gap * gap * 5.) * reach;
-          float wake = step(0., gap) * exp(-gap * .34) * reach;
+          float wake = step(0., gap) * exp(-max(gap, 0.) * .34) * reach;
           float ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
           // Where an order landed: two quick rings and cracks racing outwards
           float ring = 0., scorch = 0.;

@@ -150,6 +150,14 @@ export function synthesize() {
   // A thin stream on dry leaves
   const trickle = [(() => { const f = filter(), g = filter(); let drop = 0, hz = 3000; return make(1.5, 0.4, (t, u) => { if (rand() < 0.012) { drop = 1; hz = 2300 + rand() * 2600; } drop *= 0.993; return (f(noise(), hz, 4).bd * drop + g(noise(), 5200, 0.8).bd * 0.22) * Math.min(1, u * 8, (1 - u) * 5); }); })()];
 
+  // Steel leaving a sheath: a scrape that rings on
+  const draw = set(2, (v) => { const f = filter(); return make(0.9, 0.5, (t) => f(noise(), 2400 + 5200 * Math.min(1, t * 7), 3).bd * (t < 0.14 ? ease(t * 12) : Math.exp(-(t - 0.14) * 22)) * 1.4 + (t > 0.1 ? [2310, 3640, 5170].reduce((s, hz, i) => s + Math.sin(TAU * hz * (1 + v * 0.05) * t) * 0.2 / (i + 1), 0) * Math.exp(-(t - 0.1) * 6) : 0)); });
+  // and cutting the air
+  const slash = set(3, (v) => { const f = filter(), g = filter(); return make(0.34, 0.8, (t, u) => f(noise(), path(u, [[0, 500], [0.35, 3600 - v * 400], [1, 700]]), 2.2).bd * Math.sin(Math.PI * u ** 0.7) ** 3 * 2 + g(noise(), 6200, 2).bd * Math.exp(-(((u - 0.36) / 0.1) ** 2)) * 0.6); });
+  // One note after another off the top of the stack
+  const notes = set(3, (v) => { const f = filter(); return make(0.09, 0.5, (t) => f(noise(), 2600 + v * 500, 1.4).bd * Math.exp(-t * 60) + 0.5 * Math.sin(TAU * (240 + v * 30) * t) * Math.exp(-t * 80)); });
+  const slap = set(2, () => { const f = filter(); return make(0.2, 0.7, (t) => f(noise(), 1300, 0.9).bd * Math.exp(-t * 34) * 1.4 + Math.sin(TAU * 150 * t) * Math.exp(-t * 30) * 0.5); });
+
   const jump = [make(0.26, 0.5, (t, u) => Math.sin(TAU * (300 * t + 620 * t * t)) * Math.sin(Math.PI * u ** 0.5) ** 1.5 * 0.8)];
   const thudN = filter();
   const land = [make(0.22, 0.6, (t) => thudN(noise(), 300, 0.8).lo * Math.exp(-t * 26) * 1.6 + Math.sin(TAU * (70 * t + 0.5 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 22))];
@@ -187,7 +195,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

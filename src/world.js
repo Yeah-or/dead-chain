@@ -5,7 +5,9 @@ import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, 
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
-import { location } from './locations.js';
+import { location, LOCATIONS } from './locations.js';
+import { Hash, createPlaces } from './places.js';
+import { createSites } from './sites/index.js';
 import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
 const EPITAPHS = [
@@ -20,9 +22,10 @@ const EPITAPHS = [
 ];
 
 // Chunks further round than this are below the horizon, tall props included.
-const HORIZON = Math.cos(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.14);
+// So are those lost in the fog.
+const HORIZON = Math.cos(Math.min(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.14, 134 / R));
 const FINE = Math.cos(44 / R); // chunks nearer than this use the detailed models
-const COLS = 8; // chunks per cube-face side
+const COLS = Math.round(R / 20); // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
   let f, u, v;
@@ -36,7 +39,7 @@ function chunkOf(d) {
 // The ground, cut into the same chunks as everything else so the far side of
 // the planet costs nothing.
 function groundPatches() {
-  const Q = Math.round((R * 1.45) / COLS); // about one quad per metre
+  const Q = Math.round((R * 1.2) / COLS); // a quad is a little over a metre
   const axes = [
     [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
     [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
@@ -51,7 +54,7 @@ function groundPatches() {
   const on = (n, u, v, x, y, out) => out.copy(n)
     .addScaledVector(u, Math.tan((x * 2 - 1) * (Math.PI / 4)))
     .addScaledVector(v, Math.tan((y * 2 - 1) * (Math.PI / 4))).normalize();
-  const patches = [], d = new THREE.Vector3();
+  const patches = [], d = new THREE.Vector3(), t = new THREE.Vector3(), X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
   for (const [n, u, v] of axes) for (let cy = 0; cy < COLS; cy++) for (let cx = 0; cx < COLS; cx++) {
     const pos = new Float32Array((Q + 1) ** 2 * 3), nor = new Float32Array(pos.length);
     let o = 0;
@@ -59,7 +62,7 @@ function groundPatches() {
       on(n, u, v, (cx + i / Q) / COLS, (cy + j / Q) / COLS, d);
       surfacePoint(d, 0, p).toArray(pos, o);
       // Normal from the height field, so seams between patches are invisible.
-      const t = anyTangent(d);
+      flatten(t.copy(Math.abs(d.y) < 0.9 ? Y : X), d);
       s.crossVectors(d, t);
       surfacePoint(walk(d, t, 0.3, a), 0, a).sub(p);
       surfacePoint(walk(d, s, 0.3, b), 0, b).sub(p);
@@ -104,8 +107,8 @@ function epitaphTexture() {
 
 export function createWorld(scene, sound, renderer) {
   const rand = rng(2024);
-  const colliders = []; // { dir, r, h }
-  const taken = []; // { dir, r } keeps props apart
+  const colliders = [], solids = new Hash(4, 1.3); // { dir, r, h }
+  const taken = [], crowd = new Hash(5, 1.7); // { dir, r } keeps props apart
   const lanterns = [];
   const graves = [];
   const tombs = []; // the soil in front of each headstone, where things climb out
@@ -127,14 +130,14 @@ export function createWorld(scene, sound, renderer) {
   };
   const free = (dir, r) => {
     if (dir.angleTo(SPAWN) * R < r + 5) return false;
-    for (const t of taken) {
+    for (const t of r <= 1.7 ? crowd.near(dir) : taken) {
       const d = t.r + r;
       if (2 - 2 * t.dir.dot(dir) < (d * d) / (R * R)) return false;
     }
     return true;
   };
-  const claim = (dir, r) => taken.push({ dir, r });
-  const block = (dir, r, h) => colliders.push({ dir, r, h });
+  const claim = (dir, r) => { const t = { dir, r }; taken.push(t); crowd.add(t); };
+  const block = (dir, r, h) => { const c = { dir, r, h }; colliders.push(c); solids.add(c); };
   const turn = (dir, a) => anyTangent(dir).applyAxisAngle(dir, a);
 
   // Collect placements, then emit one instanced mesh per chunk so everything
@@ -157,6 +160,8 @@ export function createWorld(scene, sound, renderer) {
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
 
   const grove = location('sprout');
+  // The themed places keep the graveyard out
+  for (const l of LOCATIONS) if (l.built && l !== grove) claim(l.dir, l.radius + 1);
 
   // Open graves: the places Pip wants to reach. Spread evenly over the planet.
   const addGrave = batch(S.openGrave(rand), stone);
@@ -174,7 +179,7 @@ export function createWorld(scene, sound, renderer) {
   }
 
   const addCrypt = batch(S.crypt(), stone), addDoor = batch(S.cryptDoor(), glow, { cast: false, receive: false });
-  for (let i = 0, tries = 0; i < 16 * AREA && tries < 3000; tries++) {
+  for (let i = 0, tries = 0; i < 16 * AREA && tries < 900 * AREA; tries++) {
     const dir = randomDir();
     if (!free(dir, 9)) continue;
     const m = standMatrix(dir, turn(dir, rand() * 6.28));
@@ -188,7 +193,7 @@ export function createWorld(scene, sound, renderer) {
     const m = standMatrix(dir, f);
     addLantern(dir, m); addGlass(dir, m);
     block(dir, 0.22, 4); claim(dir, 0.7);
-    lanterns.push(new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m));
+    lanterns.push({ p: new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m) });
   };
 
   // Burial plots: rows of stones facing the same way, partly fenced.
@@ -204,9 +209,10 @@ export function createWorld(scene, sound, renderer) {
   });
   const addFence = batch(S.fence(), iron);
   const plots = [];
-  for (let tries = 0; plots.length < 62 * AREA && tries < 12000; tries++) {
+  for (let tries = 0; plots.length < 62 * AREA && tries < 3600 * AREA; tries++) {
     const c = randomDir();
     if (c.angleTo(grove.dir) * R < grove.radius + 8 || plots.some((p) => p.angleTo(c) * R < 23)) continue;
+    if (LOCATIONS.some((l) => l.built && l !== grove && c.angleTo(l.dir) * R < l.radius + 7)) continue;
     plots.push(c);
     const f = turn(c, rand() * 6.28), right = new THREE.Vector3().crossVectors(c, f);
     const at = (x, z) => {
@@ -268,7 +274,12 @@ export function createWorld(scene, sound, renderer) {
   const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
   const trees = treeShapes.map((g) => batch(g, wood));
-  for (let i = 0, t = 0; i < 190 * AREA && t < 9000; t++) {
+  const growTree = (dir, s = 1, i = treeSpots.length) => {
+    const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
+    trees[i % 4](dir, m); roost(treeShapes[i % 4], m, 0, 0.4);
+    block(dir, 0.42 * s, 7); treeSpots.push({ dir, r: 0.4 * s, m, trunk: treeShapes[i % 4].userData.trunk });
+  };
+  for (let i = 0, t = 0; i < 190 * AREA && t < 3000 * AREA; t++) {
     const dir = randomDir();
     if (!free(dir, 1.6)) continue;
     if (dir.angleTo(grove.dir) * R < grove.radius) continue;
@@ -361,6 +372,12 @@ export function createWorld(scene, sound, renderer) {
     const dir = randomDir();
     if (free(dir, 0.2)) addShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.8 + rand() * 1.1));
   }
+  const sites = LOCATIONS.filter((l) => l.built && l !== grove);
+  const built = createSites(scene, sites, { rand, free, claim, block, lanterns, sparkles, growTree, lantern: (dir, f) => { const m = standMatrix(dir, f); addLantern(dir, m); addGlass(dir, m); block(dir, 0.22, 4); lanterns.push({ p: new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m) }); }, rock: (dir, s) => { rocks[Math.floor(rand() * 3)](dir, standMatrix(dir, turn(dir, rand() * 6.28), s)); } });
+  const places = createPlaces(built.sites);
+  const pitfalls = new Hash(6, 3);
+  for (const g of graves) pitfalls.add({ dir: g.dir, r: 0.3 });
+
   // Taller tussocks all the way to the horizon; the meadow fills in around Pip
   const blades = grassMaterial({ tall: 1.5 });
   const grass = [0, 1, 2].map(() => batch(tuft(rand, { blades: 15, segments: 3, spread: 0.24, height: 0.62, width: 0.017, arch: 0.7 }), blades, {
@@ -369,7 +386,7 @@ export function createWorld(scene, sound, renderer) {
   const tip = new THREE.Vector3();
   for (let i = 0; i < 52000 * AREA; i++) {
     const dir = randomDir();
-    if (graves.some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R))) continue;
+    if (pitfalls.near(dir).some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R)) || places.bare(dir, 0.35)) continue;
     if (growth(surfacePoint(dir, 0, tip)) * 0.85 + 0.12 < rand()) continue;
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
@@ -395,9 +412,9 @@ export function createWorld(scene, sound, renderer) {
     }
   }
 
-  const meadow = createMeadow(scene, grassMaterial({ fade: [17, 24] }), { colliders, graves });
+  const meadow = createMeadow(scene, grassMaterial({ fade: [17, 24] }), { solids, pits: pitfalls, bare: (dir) => places.bare(dir, 0.1) });
   const flock = createBirds(scene, perches, seats, rand, sound);
-  addBeams(scene, graves);
+  const beams = addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
   addMist(scene, rand, randomDir);
   addFireflies(scene, rand, randomDir);
@@ -409,11 +426,12 @@ export function createWorld(scene, sound, renderer) {
     scene.add(l);
     return l;
   });
-  const lamps = lanterns.map((p) => ({ p, d: 0 }));
+  // { p, color, power }: where they hang, see sites/kit.js for the coloured ones
+  const lamps = lanterns.map((l) => ({ color: new THREE.Color('#ff9a45'), power: 46, still: false, ...l, d: 0 }));
 
   return {
     trees: treeSpots, sprouts: sproutSpots,
-    colliders, graves, tombs, flock, meadow,
+    colliders, solids, places, sites: built, graves, tombs, flock, meadow,
     models,
     // Show the graphics card every part of the planet once while loading, a few
     // at a time, so nothing is met for the first time in the middle of a run
@@ -427,6 +445,7 @@ export function createWorld(scene, sound, renderer) {
         }
       }
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
+      built.warm(draw);
     },
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
@@ -434,11 +453,14 @@ export function createWorld(scene, sound, renderer) {
       lights.forEach((l, i) => {
         const d = Math.sqrt(lamps[i].d);
         l.position.copy(lamps[i].p);
-        l.intensity = 46 * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
+        l.color.copy(lamps[i].color);
+        l.intensity = lamps[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (lamps[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
       });
       const cd = camPos.clone().normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
       for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
+      for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
+      built.update(time, cd);
       flock.update(time, pipPos);
       sky.position.copy(camPos);
     },
@@ -479,13 +501,15 @@ function addBeams(scene, graves) {
       #include <colorspace_fragment>
       }`,
   });
-  const pit = new THREE.PlaneGeometry(2.1, 3.5, 4, 6).rotateX(-Math.PI / 2);
+  const pit = new THREE.PlaneGeometry(2.1, 3.5, 4, 6).rotateX(-Math.PI / 2), all = [], far = Math.cos(200 / R), close = Math.cos(80 / R);
   for (const g of graves) {
     const b = new THREE.Mesh(beam, mat), p = new THREE.Mesh(pit, pitMat);
     b.applyMatrix4(standMatrix(g.dir, g.forward));
     p.applyMatrix4(standMatrix(g.dir, g.forward, 1, 0.14));
     scene.add(b, p);
+    all.push({ mesh: b, dir: g.dir, reach: far }, { mesh: p, dir: g.dir, reach: close });
   }
+  return all;
 }
 
 // Four-pointed gold stars that twinkle around the mushrooms.

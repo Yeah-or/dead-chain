@@ -1,0 +1,78 @@
+// Builds the themed places, the red gates and signposts out among the graves,
+// and the lights that show from far away where there is something to find.
+import * as THREE from 'three';
+import { R, SPAWN, height, walk, anyTangent, flatten, signedAngle } from '../sphere.js';
+import { uniforms, FOG } from '../materials.js';
+import { Build, torii, label, SLIM, pipe } from './kit.js';
+import { createLive } from './live.js';
+import { metro, timesSquare, wallStreet, canary } from './city.js';
+import { helix, choice, hydro, talis, room } from './defi.js';
+import { zen, shrine, pagoda } from './japan.js';
+
+const BUILDERS = { metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
+const BEACONS = { metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#2f6bff', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
+
+export function createSites(scene, locations, api) {
+  const live = createLive();
+  const built = [], sites = [];
+  for (const l of locations) {
+    const b = BUILDERS[l.id](l, api);
+    if (b.wells) b.wells.forEach((w, i) => { // open the ground above the stairs
+      const d = b.site.at(w.x, w.z), q = new THREE.Quaternion().setFromUnitVectors(b.site.dir, d), x = b.site.right.clone().applyQuaternion(q), z = b.site.forward.clone().applyQuaternion(q);
+      uniforms.uWells.value[i].makeBasis(x.multiplyScalar(w.hw), d.clone().multiplyScalar(3), z.multiplyScalar(w.hd)).setPosition(d.clone().multiplyScalar(R)).invert();
+    });
+    const f = b.finish(scene, live); built.push(f); sites.push(f.site);
+  }
+  // Small things out among the graves, on whatever ground there is
+  const small = (id, dir, forward, sheet, fn) => {
+    const b = new Build({ id, name: '', dir, radius: 5 }, api, { sheet });
+    b.site.forward = forward.clone(); b.site.right = new THREE.Vector3().crossVectors(dir, forward); b.base = height(dir) - 0.12;
+    fn(b); for (const s of b.site.solids) if (s.y0 < 1) api.block(b.site.at(s.x, s.z), s.hw, s.y1);
+    built.push(b.finish(scene, live)); api.claim(dir, 2.5);
+  };
+  const spot = (from, min, max, r) => { for (let i = 0; i < 60; i++) { const a = api.rand() * 6.283, d = walk(from, anyTangent(from).applyAxisAngle(from, a), min + api.rand() * (max - min)); if (api.free(d, r)) return d; } return null; };
+  locations.forEach((l, i) => { // a gate on the way to every other place or so
+    const d = i % 3 === 2 ? null : spot(l.dir, l.radius + 12, l.radius + 34, 3.4);
+    if (d) small('gate' + i, d, flatten(l.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4 + b.r(1.4), h: 4.6 + b.r(1.6), tilt: b.r(0.12, -0.12), broken: b.r() < 0.4 }); });
+  });
+  // Signposts: near the start, and on the edge of each place
+  const post = (id, dir, to) => small(id, dir, anyTangent(dir), [512, 512], (b) => {
+    b.drum(0, 0, 0.09, 1.2 + to.length * 0.44, { mat: 'wood', color: '#5d4029', sides: 8 });
+    to.forEach((l, i) => {
+      b.art('s' + i, 500, 76, (x, w, h) => label(`${l.name}  ${Math.round(dir.angleTo(l.dir) * R)} m`)(x, w, h));
+      const a = -signedAngle(b.site.forward, flatten(l.dir.clone().sub(dir), dir), dir), y = 1.35 + i * 0.44, c = -a; // along the arm
+      const ax = Math.sin(c), az = Math.cos(c);
+      for (const k of [1, -1]) b.hang('s' + i, ax * 0.95 + az * 0.06 * k, y, az * 0.95 - ax * 0.06 * k, 1.9, 0.29, { ry: Math.atan2(az * k, -ax * k), lit: 0, back: k > 0 ? { mat: 'wood', color: '#4a3122' } : null, depth: 0.09 });
+    });
+  });
+  const nearest = (d, n, skip) => locations.filter((l) => l !== skip).sort((p, q) => p.dir.angleTo(d) - q.dir.angleTo(d)).slice(0, n);
+  const first = walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 0.5), 9); post('post', first, nearest(SPAWN, 5));
+  for (const l of locations) { const d = spot(l.dir, l.radius + 3, l.radius + 6, 1); if (d) post('post-' + l.id, d, nearest(l.dir, 3, l)); }
+
+  // One thin light over each place
+  const beams = locations.map((l) => {
+    const g = new THREE.CylinderGeometry(1.5, 0.35, 90, 14, 1, true).translate(0, 45, 0);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uTime: uniforms.uTime, uColor: { value: new THREE.Color(BEACONS[l.id]) }, uSeen: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying float vY, vF; void main(){ vY = position.y / 90.; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }',
+      fragmentShader: 'uniform vec3 uColor; uniform float uTime, uSeen; varying float vY, vF; void main(){ float a = pow(vF, 2.) * pow(1. - vY, 1.6) * (.85 + .15 * sin(uTime * 1.3 + vY * 9.)) * uSeen; gl_FragColor = vec4(uColor * a * .5, 1.); }',
+    }));
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), l.dir); m.position.copy(l.dir).multiplyScalar(R + 9);
+    m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
+    return { m, dir: l.dir };
+  });
+  let last = 0;
+  return {
+    sites, live,
+    warm(draw) { // one frame with everything in it, so no shader is left to compile on the way
+      for (const b of built) b.group.visible = true;
+      const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });
+      draw(); for (const o of all) o.frustumCulled = true;
+    },
+    update(time, dir) {
+      for (const b of built) b.group.visible = dir.dot(b.center) > b.reach;
+      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250; b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * (1 - THREE.MathUtils.smoothstep(d, 170, 250)); }
+      live.update(Math.min(0.1, time - last), sites.some((s) => dir.dot(s.dir) > Math.cos(70 / R))); last = time;
+    },
+  };
+}

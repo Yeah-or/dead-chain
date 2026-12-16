@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
-// Sized to fit the 15 sites in locations.js with open graveyard between them.
-export const R = 150;
+// Sized to fit the sites in locations.js with a good run of graveyard between them.
+export const R = 240;
 export const AREA = (R / 90) ** 2; // prop counts were tuned at R = 90
 export const SPAWN = new THREE.Vector3(0.12, 0.35, 1).normalize();
 
@@ -20,10 +20,22 @@ export function rng(seed) {
 
 const simplex = new SimplexNoise({ random: rng(7) });
 
+// Themed places stand on level ground
+const level = [];
+export function flattenGround(dir, radius, edge = 16) { level.push({ dir, radius, edge, reach: Math.cos((radius + edge) / R) }); }
+
 // Height of the ground above R, for a unit direction.
 export function height(d) {
+  let much = 1;
+  for (const p of level) {
+    const c = d.dot(p.dir);
+    if (c <= p.reach) continue;
+    const t = (Math.acos(Math.min(1, c)) * R - p.radius) / p.edge;
+    if (t <= 0) return 0;
+    much *= t * t * (3 - 2 * t);
+  }
   const a = R / 22, b = R / 9; // hills keep their size whatever the radius
-  return (
+  return much * (
     simplex.noise3d(d.x * a, d.y * a, d.z * a) * 1.15 +
     simplex.noise3d(d.x * b + 9, d.y * b, d.z * b) * 0.32
   );

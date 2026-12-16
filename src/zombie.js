@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { coarsen } from './shapes.js';
 import { uniforms, PULSE, NOISE, BUMP } from './materials.js';
+import { arm } from './weapons.js';
 
 // What a surface is made of; the shader adds the matching fine detail.
 export const PLAIN = 0, SKIN = 1, RAW = 1.3 /* skin that keeps its colour: less rot */, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, FUR = 3.3, GLOW = 4;
@@ -367,6 +368,7 @@ export const keys = (k, list) => {
   const [a, x] = list[i - 1], [b, y] = list[i];
   return lerp(x, y, smoothstep(k, a, b));
 };
+export const swordsman = (who) => who === 'nonja' || who.startsWith('block');
 // How far in front of the hole he lands, in body units
 export const OUT = 0.72;
 
@@ -384,7 +386,8 @@ export function createZombie(clothes) {
   const arms = [['L', -1], ['R', 1]].map(([n, s]) => ({ s, up: B['arm' + n], low: B['fore' + n], hand: B['hand' + n] }));
   const legs = [['L', -1], ['R', 1]].map(([n, s]) => ({ s, up: B['thigh' + n], low: B['shin' + n], foot: B['foot' + n] }));
 
-  let phase = Math.random() * 6, run = 0, swing = 0, swingV = 0;
+  const held = arm(B.handR);
+  let phase = Math.random() * 6, run = 0, swing = 0, swingV = 0, drawn = 0, gun = 0;
   const gait = Math.random() * 6; // no two stagger alike
   const now = { lean: 0, reach: 0 };
 
@@ -420,6 +423,17 @@ export function createZombie(clothes) {
     qa.setFromAxisAngle(E.set(0, 0, 1), -a.s * curl);
     a.hand.quaternion.slerp(qc.multiply(qa), w);
   };
+  // Point whatever is in his fist along a direction given in the rig's space
+  const grip = (a, x, y, z, w) => {
+    if (w <= 0) return;
+    a.low.updateWorldMatrix(true, false);
+    a.low.matrixWorld.decompose(T, qa, X); rig.matrixWorld.decompose(T, qb, X);
+    Z.set(x, y, z).normalize();
+    U.set(0, 1, 0).applyQuaternion(qa).applyQuaternion(qc.copy(qb).invert());
+    U.addScaledVector(Z, -U.dot(Z)).normalize(); X.crossVectors(U, Z);
+    qc.setFromRotationMatrix(M.makeBasis(X, U, Z)).premultiply(qb).premultiply(qa.invert());
+    a.hand.quaternion.slerp(qc, w);
+  };
   // Poses melt into each other whenever he starts doing something else
   const joints = bones.filter((b) => !['pout', 'scream', 'tie'].includes(b.name));
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
@@ -427,9 +441,12 @@ export function createZombie(clothes) {
     root, rig, mesh, height: HEIGHT, bones: B,
     mirror: false, // which hand comes out first
     lunge: 0, // 1 while he throws himself at Pip
-    reset() { this.lunge = this.close = 0; run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
+    slash: 0, // how far through a stroke of the sword, 0 to 1
+    aim: 0, // 1 while he points the money gun
+    get sword() { return held.sword; }, get pistol() { return held.pistol; },
+    reset() { this.lunge = this.close = this.slash = this.aim = 0; run = drawn = gun = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
-    wear(name) { who = name; this.detail(level); },
+    wear(name) { who = name; held.wear(who); this.detail(level); },
     detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
     // mode: 'climb' (k 0..1), 'run', 'gloat', 'tired', 'sink' (k 0..1)
     update(dt, mode, k, speed, time) {
@@ -586,6 +603,32 @@ export function createZombie(clothes) {
             flat(a, hold * (1 - smoothstep(k, 0.78, 0.92)), 0.5 + 0.3 * claw);
           });
         }
+      }
+      // Swords: dragged behind, trailed at a sprint, raised when it matters
+      const out = swordsman(who) && (running || (mode === 'gloat' && (this.slash > 0 || who !== 'nonja')));
+      drawn = damp(drawn, out ? 1 : 0, 10, dt); gun = damp(gun, running ? this.aim : 0, 13, dt);
+      held.sword.visible = drawn > 0.03; held.sword.scale.setScalar(Math.max(0.01, smoothstep(drawn, 0, 0.7)));
+      held.pistol.visible = gun > 0.06; held.pistol.scale.setScalar(Math.max(0.01, smoothstep(gun, 0, 0.6)));
+      if (out) {
+        const a = arms[1], near = this.close * (1 - fast * 0.3), s = this.slash;
+        reachFor(a.up, a.low, UPPER, FORE, 0.34, 1.12, 0.34, 0.8, -0.6, -0.3, near * now.reach, false);
+        grip(a, lerp(0.22, -0.12, near), lerp(lerp(-0.5, 0.22, fast), 0.9, near), lerp(-0.85, 0.42, near), 0.95 * drawn);
+        if (s > 0) {
+          // Over the right shoulder, across, and down past the left hip
+          const on = smoothstep(s, 0, 0.2) * (1 - smoothstep(s, 0.82, 1)), at = (l) => keys(s, l), cut = at([[0, 0], [0.36, 0], [0.56, 1], [1, 1]]);
+          B.upper.rotation.y = lerp(B.upper.rotation.y, lerp(-0.6, 0.65, cut), on); B.chest.rotation.y = lerp(B.chest.rotation.y, lerp(-0.25, 0.3, cut), on);
+          B.upper.rotation.x += lerp(-0.22, 0.34, cut) * on; B.neck.rotation.y = lerp(0.5, -0.5, cut) * on;
+          const hx = at([[0, 0.34], [0.34, 0.4], [0.46, 0.26], [0.58, -0.34], [1, -0.3]]), hy = at([[0, 1.1], [0.34, 1.86], [0.46, 1.5], [0.58, 0.86], [1, 0.95]]), hz = at([[0, 0.3], [0.34, -0.06], [0.46, 0.56], [0.58, 0.4], [1, 0.3]]);
+          const bx = at([[0, -0.1], [0.34, 0.25], [0.46, 0.45], [0.58, -0.8], [1, -0.7]]), by = at([[0, 0.9], [0.34, 0.45], [0.46, 0.35], [0.58, -0.4], [1, -0.5]]), bz = at([[0, 0.4], [0.34, -0.85], [0.46, 0.85], [0.58, 0.4], [1, -0.2]]);
+          reachFor(a.up, a.low, UPPER, FORE, hx, hy, hz, 0.8, -0.3, -0.4, on, false); grip(a, bx, by, bz, on);
+          reachFor(arms[0].up, arms[0].low, UPPER, FORE, hx - bx * 0.13, hy - by * 0.13, hz - bz * 0.13, -0.8, -0.4, -0.2, on * 0.85, false);
+        }
+      }
+      if (gun > 0.02) { // Benny takes aim, other hand on his hip
+        const a = arms[1], kick = Math.max(0, Math.sin(time * 44)) * 0.06 * smoothstep(this.aim, 0.9, 1);
+        B.upper.rotation.y = lerp(B.upper.rotation.y, 0.25, gun); B.neck.rotation.y = lerp(B.neck.rotation.y, -0.2, gun); B.skull.rotation.z = lerp(B.skull.rotation.z, 0.2, gun);
+        reachFor(a.up, a.low, UPPER, FORE, 0.2, 1.3 + kick, 0.62 - kick, 0.6, -0.8, 0, gun, false); grip(a, 0, 1, 0.08 - kick * 3, gun);
+        reachFor(arms[0].up, arms[0].low, UPPER, FORE, -0.26, 0.93, 0.02, -1, 0, -0.5, gun, false);
       }
       // Nonja carries his head far out in front, cocked to one side
       const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;

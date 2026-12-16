@@ -142,8 +142,9 @@ export function growth(p) {
 
 // Grass thick enough to run through, only where it can be seen: square patches
 // are planted ahead of Pip as he moves and reused behind him.
-const SIDE = 32, PATCH = (R * Math.PI) / 2 / SIDE, REACH = 18.5, SHOWN = 42, POOL = SHOWN + 14, TUFTS = 250;
-export function createMeadow(scene, material, { colliders, graves }) {
+const SIDE = Math.round(R / 4.7), PATCH = (R * Math.PI) / 2 / SIDE, REACH = 18.5, SHOWN = 42, POOL = SHOWN + 14, TUFTS = 250;
+// solids, pits: see Hash in places.js. bare(dir): is this spot paved
+export function createMeadow(scene, material, { solids, pits, bare }) {
   const rand = rng(41);
   const near = [0, 1].map(() => tuft(rand, { blades: 13, segments: 2, spread: 0.38, height: 0.31, width: 0.0165, arch: 0.75 }));
   const far = [0, 1].map(() => tuft(rand, { blades: 8, segments: 1, spread: 0.4, height: 0.29, width: 0.032, arch: 0.6 }));
@@ -166,8 +167,6 @@ export function createMeadow(scene, material, { colliders, graves }) {
 
   function plant(e, k) {
     const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = rng(k * 7919 + 13), c = centers[k];
-    const close = (list, pad) => list.filter((o) => o.dir.distanceTo(c) * R < PATCH + pad);
-    const solid = close(colliders, 3.5), pits = close(graves, 4);
     let n = 0;
     for (let t = 0; t < TUFTS; t++) {
       spot(f, (i + r()) / SIDE, (j + r()) / SIDE, dir);
@@ -175,7 +174,7 @@ export function createMeadow(scene, material, { colliders, graves }) {
       surfacePoint(dir, 0, p);
       const g = growth(p);
       if (luck > g * 0.95 + 0.035) continue; // the odd tuft even on bare soil
-      if (solid.some((o) => o.dir.distanceTo(dir) * R < o.r * 0.85) || pits.some((o) => o.dir.distanceTo(dir) * R < 2.7)) continue;
+      if (solids.near(dir).some((o) => o.dir.distanceTo(dir) * R < o.r * 0.85) || pits.near(dir).some((o) => o.dir.distanceTo(dir) * R < 2.7) || bare(dir)) continue;
       const s = (0.62 + size * 0.6) * (0.6 + 0.5 * g);
       m.copy(standMatrix(dir, anyTangent(dir).applyAxisAngle(dir, turn), s));
       e.mesh.setMatrixAt(n++, m);

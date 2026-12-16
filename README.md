@@ -29,7 +29,7 @@ npm run dev
 
 ## What works
 
-- A real sphere to run on (radius 150 m, about 90 seconds to run around), with a horizon that hides what's ahead
+- A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
 - Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
@@ -42,6 +42,7 @@ npm run dev
 - **XIII**, the bandit: stitched rabbit hood, painted grin, a cold flame between the ears. Small ones creep up on tiptoe, big ones sprint
 - **Cult of Anons**: the one who is bald and red from the collar up, the one in denim, the one in the beanie, and the king, gold to the skin, with a crown and a cape that streams out behind him
 - **Premier Ninjas**, four of them. Heads, crown and flames keep the pixels of their portraits, the rest is cut from cubes a third of that size: the pale one, the crowned one, the one with the cross and the burning skull
+- **They think.** Zombies find their way round walls, cut corners, come from the side and change their minds. Kira climbs anything, waits in trees and drops on Pip from above. Nonja and the Premier Ninjas cut with swords. Ninja is faster than Pip but only in bursts, and can't turn. Benny sometimes pulls a money gun, and the notes slow Pip down. XIII feints. The Anons dig in when left behind and come up again ahead
 - Everyone on two legs towers over Pip; the cat and the dog are his size
 - Sell orders raise Nonja, Ninja, XIII or a Premier Ninja; buy orders raise Benny, Kira or an Anon. Everybody gets a turn before anybody comes twice
 - Orders of $1,000 or more arrive as a gang of three to seven that add up to the order. When nothing new lands for about two seconds, the latest order comes back in three or more small pieces. The death screen always shows the real order and says when it came in pieces
@@ -61,7 +62,22 @@ npm run dev
 
 ## The map
 
-The planet is sized for 15 themed places with at least 69 m of open graveyard between neighbours. They are listed, with sizes and positions, in `src/locations.js`. Only Sprout Grove is built. Planned: Wall Street and the NYSE, RWA tokenization, Helix, Premier Ninja, Quants, Cult of Anons, Nonja, Kira, Ninja meme, quantum security, and four free sites.
+Twelve places stand around the planet, with at least 97 m of open graveyard between neighbours. Signposts point the way and a thin light rises over each. Every one has something to run round, jump over or climb: most zombies have to go the long way, and only Kira and Nonja can follow Pip over the top.
+
+| Place | What is there |
+|---|---|
+| Talis Protocol | An abandoned gallery of NFTs |
+| Wall Street | A trading floor full of screens |
+| The canary lectern | The stage where the INJC bell was rung |
+| Subway | A real station under the ground: down one side, over the turnstiles, up the other |
+| Times Square | A street corner and the INJC tower |
+| Helix | Its logo, scratched and sunk into the ground, and steps to climb |
+| Choice | Its logo, and a staircase of trading candles. Premier Ninjas and Benny come here most |
+| Hydro | A DeFi place with tiles to climb |
+| A trader's room | Desk, screens and bookcase |
+| Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere |
+
+Logos and names belong to their projects. Dead Chain is a fan game and is not affiliated with any of them.
 
 ## Code map
 
@@ -71,6 +87,9 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/sphere.js` | Terrain height and walking on a sphere |
 | `src/world.js` | Places everything on the planet, sky, mist |
 | `src/locations.js` | Map plan: sites, sizes, positions |
+| `src/places.js` | Walls, floors and ceilings of places, and the way through them |
+| `src/sites/` | The places themselves |
+| `src/weapons.js` | Swords, their streaks, the money gun and its notes |
 | `src/leaf.js` | Leaf and sprout shapes and artwork |
 | `src/shapes.js` | Prop geometry |
 | `src/materials.js` | Shaders: ground, stone, grass |

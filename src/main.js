@@ -76,7 +76,7 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0, orbit: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, dead: 0, orbit: 0 };
 
 const burial = createBurial(scene, world, {
   pip, scale: PIP, sound, say,
@@ -105,7 +105,7 @@ const heart = createHeartbeat(() => {
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted) });
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up) });
+const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 let replay = 0, quiet = 0, reused = null;
 
 // Orders waiting to rise: { order, in: seconds }
@@ -134,8 +134,8 @@ function fill(dt) {
   split(pick, pick.usd >= BIG ? 5 : 3, 0.6);
 }
 const chain = connectChain({
-  onBlock(height) { heart.beat(); burial.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
-  onOrder: (order) => { quiet = 0; burial.order(order); arrive(order); },
+  onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
+  onOrder: (order) => { quiet = 0; burial.order(order); world.sites.live.order(order); arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -153,7 +153,8 @@ function haunt(dt) {
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
-function die(order, who, from = null) {
+const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
+function die(order, who, from = null, how = '') {
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
@@ -162,7 +163,7 @@ function die(order, who, from = null) {
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
-  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} got you`;
+  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${HOW[how] || 'got you'}`;
   $('amount').textContent = dollars(order.whole || order.usd);
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
@@ -177,7 +178,8 @@ function die(order, who, from = null) {
 function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, dead: 0 });
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0 });
+  visited = null;
   enemies.reset(); burial.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -227,7 +229,7 @@ let puffAt = 0;
 function dust(n, power = 1) {
   for (let i = 0; i < n; i++) {
     const p = puffs[puffAt++ % puffs.length];
-    surfacePoint(up, 0.12, p.position);
+    surfacePoint(up, 0.12 + state.alt, p.position);
     p.userData.v.copy(heading).multiplyScalar(-1.4 * power).addScaledVector(up, 1 + Math.random())
       .add(new THREE.Vector3().randomDirection().multiplyScalar(1.1 * power));
     p.userData.life = 1; p.visible = true;
@@ -235,6 +237,7 @@ function dust(n, power = 1) {
 }
 
 // --- Simulation -------------------------------------------------------------
+const STEP = 0.5, TALL = 0.95; // what he walks up without jumping, and how tall he is
 const back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
 function step(dt) {
@@ -254,14 +257,15 @@ function step(dt) {
       const a = signedAngle(heading, want, up);
       heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
     }
-    if (input.takeJump() && state.grounded) { state.vy = JUMP; state.grounded = false; dust(4); sound.play('jump'); }
+    if (input.takeJump() && state.grounded) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     // He runs while told to, and stops to look around when not
-    state.speed = s.active ? damp(state.speed, RUN_SPEED, 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.stuck = Math.max(0, state.stuck - dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (state.stuck > 0 ? 0.62 : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
     let hit = false;
-    for (const c of world.colliders) {
+    for (const c of world.solids.near(next)) {
       const min = c.r + BODY;
       if (2 - 2 * c.dir.dot(next) > (min * min) / (R * R) || state.alt > c.h - 0.15) continue;
       push.copy(next).sub(c.dir);
@@ -275,6 +279,12 @@ function step(dt) {
       }
       next.copy(c.dir).multiplyScalar(R).addScaledVector(push, min).normalize();
     }
+    // Walls in the themed places. In the air he can still pull himself on to an edge
+    if (world.places.push(next, state.alt, BODY, state.grounded ? STEP : 0.4, TALL, push)) {
+      flatten(push, next);
+      const head = heading.dot(push);
+      if (head < 0) { heading.addScaledVector(push, -head * 0.5); if (head < -0.97) heading.addScaledVector(side.crossVectors(push, next), 0.2); flatten(heading, next); if (head < -0.5) hit = true; }
+    }
     if (hit) state.speed = Math.min(state.speed, Math.max(3.5, state.speed * Math.exp(-dt * 9)));
     const moved = up.angleTo(next) * R;
     state.distance += moved;
@@ -283,11 +293,21 @@ function step(dt) {
     const rise = height(next) - height(up);
     up.copy(next);
     for (const v of [heading, view, moonDir, old]) flatten(v, up);
+    const floor = world.places.floor(up, state.alt, state.grounded ? STEP + 0.05 : 0.42);
+    if (state.grounded) {
+      if (floor < state.alt - 0.5) { state.grounded = false; state.vy = 0; } // ran off an edge
+      else state.alt = floor > state.alt ? Math.min(floor, state.alt + 7 * dt) : floor;
+    }
     if (!state.grounded) {
       state.vy -= GRAVITY * dt;
       state.alt += state.vy * dt - rise;
-      if (state.alt <= 0) { state.alt = 0; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); }
+      const roof = world.places.ceiling(up, state.alt - 0.3) - TALL;
+      if (state.alt > roof && state.vy > 0) { state.alt = roof; state.vy = 0; }
+      if (state.alt <= floor && state.vy <= 0) { state.alt = floor; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); }
     }
+    state.floor = floor;
+    world.places.update(dt, up, state.alt);
+    visit();
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
 
     // The camera swings in behind him as he runs. While he runs at the camera,
@@ -298,7 +318,7 @@ function step(dt) {
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); fill(dt);
-  enemies.update(dt, uniforms.uTime.value, { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
+  enemies.update(dt, uniforms.uTime.value, { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded }, { playing: running, alt: state.alt, distance: state.distance });
 
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose });
@@ -314,16 +334,26 @@ function step(dt) {
   }
 }
 
+// Say where he is when he comes upon one of the places
+let visited = null;
+function visit() {
+  const s = world.places.find(up);
+  if (s === visited) return;
+  visited = s;
+  if (!s) return;
+  $('place').textContent = s.name; $('place').classList.remove('shown'); void $('place').offsetWidth; $('place').classList.add('shown');
+}
+
 // --- Camera and lights ------------------------------------------------------
 const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3();
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
 const earSide = new THREE.Vector3();
-let camAlt = 0;
+let camAlt = 0, reach = 7.3, rise = 3.85;
 
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
   const buried = smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
-  if (buried) state.alt = damp(state.alt, 0, 14, dt);
+  if (buried) state.alt = damp(state.alt, state.floor, 14, dt);
   surfacePoint(up, state.alt - buried, pos);
   right.crossVectors(up, heading);
   pip.root.position.copy(pos);
@@ -341,10 +371,13 @@ function place(dt) {
   lookA.copy(pos).addScaledVector(up, (wide ? 1.35 : lerp(0.55, -0.55, square)) * PIP).addScaledVector(tr, wide ? 1.35 * PIP : 0);
 
   // Run: behind and above. The camera only half-follows jumps.
-  camAlt = damp(camAlt, state.alt * 0.45, 10, dt);
+  // Jumps count for half, floors in full. Indoors and against walls it comes closer.
+  camAlt = damp(camAlt, state.floor > state.alt - 2.3 ? state.floor + (state.alt - state.floor) * 0.45 : state.alt - 1.2, 8, dt);
+  const roof = world.places.ceiling(up, state.alt) - camAlt, room = world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95));
+  reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
-  camB.addScaledVector(view, -7.3).addScaledVector(up, 3.85);
+  camB.addScaledVector(view, -reach).addScaledVector(up, rise);
   if (burial.focus > 0.001) {
     // Swings round in front of him while he works: his face, the stone, and
     // whoever is coming up behind his back
@@ -354,8 +387,9 @@ function place(dt) {
   }
   if (state.dead) { // drift round the grave, close and low
     const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, state.orbit - state.dead * 0.05);
-    surfacePoint(up, 0, camA).addScaledVector(orbit, 5.6).addScaledVector(up, 2.1);
-    surfacePoint(up, 0, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
+    const near = world.places.room(up, back.copy(orbit).negate(), state.floor, 5.6, 2.1);
+    surfacePoint(up, state.floor, camA).addScaledVector(orbit, near).addScaledVector(up, 2.1);
+    surfacePoint(up, state.floor, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
     camB.lerp(camA, d); lookB.lerp(lookA, d);
   }
 
