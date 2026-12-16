@@ -42,8 +42,8 @@ export const FOG = new THREE.Color('#16304a');
 
 export const NOISE = /* glsl */ `
 uniform highp sampler3D uNoise;
-float hash13(vec3 p){ p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
 float vnoise(vec3 p){ return texture(uNoise, p / ${CELLS.toFixed(1)}).r; }
+float fbm2(vec3 p){ return vnoise(p)*.66 + vnoise(p*2.03+7.1)*.34; }
 float fbm(vec3 p){ return vnoise(p)*.53 + vnoise(p*2.03+7.1)*.27 + vnoise(p*4.1+3.7)*.13 + vnoise(p*8.3+1.3)*.07; }
 `;
 
@@ -73,7 +73,7 @@ vec3 bumpNormal(vec3 n, float h){
 // Stone, wood, iron: grime, moss near the ground, bumps, and a soft cut-out
 // so nothing ever blocks the view between the camera and Pip.
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}) {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, ...opts });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise;
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
@@ -86,11 +86,12 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}
           if (vViewPosition.z < 8.) {
             float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
             open = max(open, smoothstep(6.5, 8., vViewPosition.z));
-            if (open < hash13(vec3(floor(gl_FragCoord.xy), 1.))) discard;
+            if (open < .02) discard;
+            diffuseColor.a *= open; // resolved by MSAA coverage, so it fades without speckle
           }
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
-          float mossy = smoothstep(.5, .72, fbm(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
+          float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
@@ -112,20 +113,20 @@ export function groundMaterial() {
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          float big = fbm(vWP * .13);
+          float big = fbm2(vWP * .13);
           float fine = fbm(vWP * 1.7);
           vec3 soil = mix(vec3(.045,.036,.042), vec3(.115,.085,.075), fine);
           vec3 turf = mix(vec3(.028,.06,.05), vec3(.075,.14,.085), fine);
           diffuseColor.rgb = mix(soil, turf, smoothstep(.4, .56, big + (fine - .5) * .25));
-          vec3 cp = vWP * .17 + (fbm(vWP * .5) - .5) * 1.3;
-          float ridge = abs(vnoise(cp) - .5) + (fbm(vWP * 3.) - .5) * .022;
-          float zone = smoothstep(.46, .6, fbm(vWP * .075 + 40.));
+          vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
+          float ridge = abs(vnoise(cp) - .5) + (fbm2(vWP * 3.) - .5) * .022;
+          float zone = smoothstep(.46, .6, fbm2(vWP * .075 + 40.));
           float crack = smoothstep(.013, .003, ridge) * zone;
           float halo = smoothstep(.09, .0, ridge) * zone;
           diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, fine * .16 + fbm(vWP * 6.) * .035);`)
+          normal = bumpNormal(normal, fine * .16 + fbm2(vWP * 6.) * .03);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           #include <emissivemap_fragment>
           float wd = acos(clamp(dot(normalize(vWP), uWaveOrigin), -1., 1.)) * ${R.toFixed(1)};

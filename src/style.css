@@ -20,7 +20,7 @@ button:focus-visible { outline: 3px solid var(--pulse); outline-offset: 4px; }
 .keys { font-size: 19px; opacity: .85; }
 .touch { display: none; }
 @media (pointer: coarse) { .touch { display: inline; } .desktop { display: none; } }
-@media (max-width: 700px) { #title { justify-content: flex-end; padding-bottom: 7vh; } }
+@media (max-aspect-ratio: 13/10) { h1 { font-size: clamp(64px, 15vw, 150px); } #title { justify-content: flex-end; padding-bottom: 7vh; } }
 #paused { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; background: rgba(5, 11, 22, .62); }
 #paused[hidden] { display: none; }
 #paused p { font: 700 72px/1 'Grenze Gotisch', serif; }

@@ -7,6 +7,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { R, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG } from './materials.js';
 import { createWorld, SPAWN, skyMoon } from './world.js';
@@ -49,16 +50,21 @@ const world = createWorld(scene);
 const pip = createPip();
 scene.add(pip.root);
 
-const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 }));
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
 composer.addPass(new RenderPass(scene, camera));
 const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.85);
 const bloomSize = bloom.setSize.bind(bloom);
 bloom.setSize = (w, h) => bloomSize(w / 2, h / 2); // soft glow doesn't need full resolution
 composer.addPass(bloom);
 composer.addPass(new OutputPass());
+composer.addPass(new SMAAPass()); // catches bright edges that MSAA misses
 
-let ratio = Math.min(devicePixelRatio, 1.5);
+// Render as sharp as the screen allows, within a sane pixel budget.
+const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(3.4e6 / (innerWidth * innerHeight)));
+const softest = () => Math.min(sharpest(), 1.25);
+let quality = 1; // 1 = sharpest, 0 = softest
 function resize() {
+  const ratio = lerp(softest(), sharpest(), quality);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 72 : 58;
   camera.updateProjectionMatrix();
@@ -193,13 +199,14 @@ function place(dt) {
 
   state.blend = damp(state.blend, state.mode === 'run' ? 1 : 0, 3.4, dt);
   const k = smoothstep(state.blend, 0, 1);
-  const wide = camera.aspect > 1;
+  const wide = camera.aspect > 1.3;
 
   // Title: in front of Pip, drifting gently, with room for the title on the left.
   const a = Math.sin(uniforms.uTime.value * 0.22) * 0.22 - 0.35;
   const t = heading.clone().applyAxisAngle(up, a), tr = new THREE.Vector3().crossVectors(t, up);
-  camA.copy(pos).addScaledVector(t, wide ? 4.3 : 5.4).addScaledVector(up, 1.45);
-  lookA.copy(pos).addScaledVector(up, wide ? 1.35 : 0.55).addScaledVector(tr, wide ? 1.35 : 0);
+  const square = smoothstep(camera.aspect, 0.5, 1); // lift Pip clear of the title below him
+  camA.copy(pos).addScaledVector(t, wide ? 4.3 : lerp(5.4, 6.4, square)).addScaledVector(up, 1.45);
+  lookA.copy(pos).addScaledVector(up, wide ? 1.35 : lerp(0.55, -0.55, square)).addScaledVector(tr, wide ? 1.35 : 0);
 
   // Run: behind and above. The camera only half-follows jumps.
   camAlt = damp(camAlt, state.alt * 0.45, 10, dt);
@@ -226,7 +233,7 @@ function place(dt) {
 }
 
 // --- Loop -------------------------------------------------------------------
-let last = performance.now(), slow = 0, frames = 0, shown = -1;
+let last = performance.now(), shown = -1;
 function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
@@ -242,12 +249,23 @@ function frame(now) {
   const d = Math.floor(state.distance);
   if (d !== shown) $('distance').textContent = shown = d;
 
-  // Drop resolution a notch if the device can't keep up.
-  if (raw < 0.25 && ++frames > 60) {
-    slow = lerp(slow, raw, 0.04);
-    if (slow > 0.0185 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.85); slow = 0.016; frames = 0; resize(); }
-  }
+  tune(raw);
+}
+
+// Trade sharpness for speed only when it really helps. If a drop doesn't make
+// frames faster (a throttled window, say), undo it and leave quality alone.
+const tuner = { n: 0, sum: 0, before: 0, done: false };
+function tune(raw) {
+  if (raw > 0.2 || state.paused || tuner.done) { tuner.n = tuner.sum = 0; return; }
+  if (++tuner.n <= 30) return; // let things settle
+  tuner.sum += raw;
+  if (tuner.n < 120) return;
+  const avg = tuner.sum / 90;
+  tuner.n = tuner.sum = 0;
+  if (tuner.before && avg > tuner.before * 0.92) { quality = 1; tuner.done = true; resize(); return; }
+  tuner.before = 0;
+  if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
 }
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { state, up, heading, view, world, renderer, scene, camera, step, place, frame, frameStats: () => ({ ms: slow * 1000, ratio }) };
+if (import.meta.env.DEV) window.__dead = { state, up, heading, view, world, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

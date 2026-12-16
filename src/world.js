@@ -363,7 +363,7 @@ function addMist(scene, rand, randomDir) {
 }
 
 function addFireflies(scene, rand, randomDir) {
-  const n = 2600, pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  const n = 1500, pos = new Float32Array(n * 3), seed = new Float32Array(n);
   for (let i = 0; i < n; i++) { surfacePoint(randomDir(), 0.4 + rand() * 4.5).toArray(pos, i * 3); seed[i] = rand() * 100; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -372,7 +372,7 @@ function addFireflies(scene, rand, randomDir) {
     uniforms: { ...uniforms, uPulse: { value: PULSE } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
       void main(){ vec3 p=position+vec3(sin(uTime*.5+aSeed),sin(uTime*.7+aSeed*2.),cos(uTime*.6+aSeed*3.))*.7;
-      vec4 v=modelViewMatrix*vec4(p,1.); vA=(.35+.65*sin(uTime*2.+aSeed*7.)*.5+.5)*smoothstep(45.,20.,-v.z); gl_PointSize=min(90./-v.z,14.); gl_Position=projectionMatrix*v; }`,
+      vec4 v=modelViewMatrix*vec4(p,1.); vA=(.35+.65*sin(uTime*2.+aSeed*7.)*.5+.5)*smoothstep(45.,20.,-v.z)*smoothstep(5.,11.,-v.z); gl_PointSize=min(90./-v.z,14.); gl_Position=projectionMatrix*v; }`,
     fragmentShader: `uniform vec3 uPulse; varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(uPulse*pow(max(0.,1.-d),2.5)*vA*1.3,1.); }`,
   }));
   m.frustumCulled = false;
@@ -387,9 +387,9 @@ function addSky(scene, rand, randomDir) {
     fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime; varying vec3 vD; ${NOISE}
       void main(){ vec3 d=normalize(vD); float h=dot(d,uUp);
       vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(-.32,.22,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
-      float neb=fbm(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(-.2,.3,h);
+      float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(-.2,.3,h);
       float m=dot(d,uMoon); float ang=acos(clamp(m,-1.,1.));
-      float disc=smoothstep(.064,.062,ang); float crater=fbm(d*46.);
+      float disc=smoothstep(.064,.062,ang); float crater=disc>0.?fbm(d*46.):0.;
       c+=vec3(.35,.55,.85)*(.4*exp(-ang*11.)+.08*exp(-ang*2.4));
       c=mix(c,vec3(1.25,1.4,1.6)*(.45+1.*crater),disc);
       float cl=fbm(vec3(d*vec3(5.,5.,5.)+vec3(uTime*.008,0.,0.))); float band=smoothstep(.5,.72,cl)*smoothstep(-.35,-.02,h)*smoothstep(.55,.1,h);
@@ -399,7 +399,7 @@ function addSky(scene, rand, randomDir) {
       #include <colorspace_fragment>
       }`,
   }));
-  dome.renderOrder = -10;
+  dome.renderOrder = 10; // after solid things, so hidden sky costs nothing
   const n = 1800, pos = new Float32Array(n * 3), size = new Float32Array(n);
   for (let i = 0; i < n; i++) { randomDir().multiplyScalar(390).toArray(pos, i * 3); size[i] = 1 + rand() ** 5 * 4; }
   const g = new THREE.BufferGeometry();

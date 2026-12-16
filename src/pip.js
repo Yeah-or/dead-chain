@@ -12,7 +12,7 @@ const frontAt = (x, y) => DEEP * Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x)
 
 // Standard material plus a soft rim so he stays readable at night.
 function soft(color, { glow = 0.06, rim = 0.4, ...o } = {}) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.42, emissive: color, emissiveIntensity: glow, ...o });
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.56, emissive: color, emissiveIntensity: glow, ...o });
   m.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
       #include <emissivemap_fragment>
@@ -28,14 +28,10 @@ function soft(color, { glow = 0.06, rim = 0.4, ...o } = {}) {
 const GREEN = '#00c277';
 const skin = soft(GREEN, { vertexColors: true });
 const limb = soft('#00b26b');
-const leafMat = soft('#1cf050', { glow: 0.1, roughness: 0.5 });
-const vein = soft('#10c044', { glow: 0.22, rim: 0 });
+const stem = soft('#22cf57', { glow: 0.08 });
 const black = new THREE.MeshStandardMaterial({ color: '#050607', roughness: 0.16 });
 const white = new THREE.MeshBasicMaterial({ color: '#dde5e6' }) /* just under the bloom threshold */;
 const blush = soft('#f08f92', { glow: 0.25, rim: 0, roughness: 0.8 });
-const mouthIn = new THREE.MeshStandardMaterial({ color: '#4a1014', roughness: 0.7 });
-const tongue = soft('#d9525a', { glow: 0.2, rim: 0 });
-const shine = new THREE.MeshBasicMaterial({ color: '#8dffc4', transparent: true, opacity: 0.55, depthWrite: false });
 const rope = new THREE.MeshStandardMaterial({ color: '#b08a58', roughness: 0.95 });
 const stone = new THREE.MeshStandardMaterial({ color: '#98a2b0', roughness: 0.9 });
 
@@ -100,32 +96,88 @@ const oval = (a, b, tilt = 0) => (t) => {
   const x = Math.cos(t * 6.2832) * a, y = Math.sin(t * 6.2832) * b;
   return [x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
 };
-// Flat on top, round below: an open, happy mouth.
-const grin = (w, h) => (t) => {
-  const a = t * 6.2832, c = Math.cos(a), s = Math.sin(a);
-  const x = Math.sign(c) * Math.abs(c) ** 0.6 * w;
-  return s > 0 ? [x, Math.abs(s) ** 0.35 * h * 0.28] : [Math.sign(c) * Math.abs(c) ** 0.8 * w, s * h];
-};
+// Leaf artwork: u runs stem to tip, v runs edge to edge. Returns the colour map
+// and a matching height map so the veins catch the light.
+function leafMaps() {
+  const W = 1024, H = 512;
+  const make = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return [c, c.getContext('2d')]; };
+  const [colour, x] = make(), [relief, r] = make();
+  const mid = H / 2;
+  // Two-tone halves either side of the midrib, deepening towards the stem.
+  for (const [top, a, b, c] of [[true, '#0f9a48', '#1fc857', '#4be56a'], [false, '#17b24f', '#35e062', '#8bf77f']]) {
+    const g = x.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, a); g.addColorStop(0.45, b); g.addColorStop(1, c);
+    x.fillStyle = g; x.fillRect(0, top ? 0 : mid, W, mid);
+  }
+  r.fillStyle = '#808080'; r.fillRect(0, 0, W, H);
+  // A vein is a tapering curve from the midrib out to the edge.
+  const vein = (ctx, x0, y0, cx, cy, x1, y1, w0, w1, style) => {
+    ctx.fillStyle = style;
+    const L = [], R = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28, k = 1 - t;
+      const px = k * k * x0 + 2 * k * t * cx + t * t * x1, py = k * k * y0 + 2 * k * t * cy + t * t * y1;
+      const dx = 2 * k * (cx - x0) + 2 * t * (x1 - cx), dy = 2 * k * (cy - y0) + 2 * t * (y1 - cy);
+      const l = Math.hypot(dx, dy) || 1, w = w0 * k + w1 * t;
+      L.push([px - (dy / l) * w, py + (dx / l) * w]); R.unshift([px + (dy / l) * w, py - (dx / l) * w]);
+    }
+    ctx.beginPath(); [...L, ...R].forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b))); ctx.fill();
+  };
+  for (let i = 0; i < 6; i++) {
+    const at = 130 + i * 128, reach = 150 - i * 6;
+    for (const s of [-1, 1]) {
+      const o = s > 0 ? 34 : 0, x1 = at + reach + o, y1 = mid + s * (206 - i * 4);
+      // Soft shade behind each vein makes the panels between them look puffy.
+      x.filter = r.filter = 'blur(13px)';
+      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 24, 9, 'rgba(6,110,52,.42)');
+      vein(r, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 26, 12, '#3c3c3c');
+      x.filter = r.filter = 'blur(1px)';
+      vein(x, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 7, 1.5, '#b6ffa0');
+      vein(r, at + o, mid, at + 55 + o, mid + s * 118, x1, y1, 8, 3, '#a8a8a8');
+    }
+  }
+  x.filter = r.filter = 'blur(12px)';
+  vein(x, -20, mid, W / 2, mid, W - 30, mid, 34, 10, 'rgba(6,110,52,.5)');
+  vein(r, -20, mid, W / 2, mid, W - 30, mid, 38, 14, '#303030');
+  x.filter = r.filter = 'blur(1px)';
+  vein(x, -20, mid, W / 2, mid, W - 24, mid, 17, 3, '#cbffb0');
+  vein(r, -20, mid, W / 2, mid, W - 24, mid, 18, 5, '#d0d0d0');
+  // Pale rim along both edges.
+  x.filter = 'none';
+  for (const [y0, y1] of [[0, 46], [H, H - 46]]) {
+    const g = x.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, 'rgba(205,255,170,.95)'); g.addColorStop(0.4, 'rgba(190,255,160,.6)'); g.addColorStop(1, 'rgba(190,255,160,0)');
+    x.fillStyle = g; x.fillRect(0, Math.min(y0, y1), W, 46);
+  }
+  const tex = (c) => { const t = new THREE.CanvasTexture(c); t.anisotropy = 16; return t; };
+  const map = tex(colour);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, bumpMap: tex(relief) };
+}
 
-// A plump pointed leaf growing along +X, its broad side facing +Z / -Z.
+// A leaf growing along +X: full in the middle, crisp at the tip, folded along
+// the midrib, with the tip curling up and back.
 function leafGeometry(len, width) {
-  const U = 26, V = 18, pos = [], idx = [];
+  const U = 64, V = 48, pos = [], uv = [], idx = [];
   for (let i = 0; i <= U; i++) {
     const u = i / U;
-    const w = width * Math.sin(Math.PI * Math.min(1, u ** 0.82)) ** 0.8 + 0.035 * (1 - u);
-    const mid = Math.sin(u * Math.PI) * 0.07 * len; // gentle arch
-    for (let j = 0; j < V; j++) {
-      const a = (j / V) * 6.2832;
-      const across = Math.cos(a);
-      pos.push(u * len, mid + across * w, Math.sin(a) * 0.045 * Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)) + across * across * w * 0.16);
+    const w = width * Math.sin(Math.PI * u ** 0.86) ** 0.86 + 0.03 * (1 - u) ** 3;
+    const y0 = Math.sin(u * Math.PI) * 0.06 * len + 0.13 * len * u ** 3;
+    const z0 = 0.05 * len * Math.sin(u * Math.PI) - 0.16 * len * u ** 3;
+    for (let j = 0; j <= V; j++) {
+      const a = (j / V) * 6.28319, across = Math.cos(a);
+      const thick = 0.026 * Math.min(1, w / 0.05) * Math.sin(a);
+      pos.push(u * len, y0 + across * w, z0 + thick + Math.sqrt(across * across + 0.02) * w * 0.3);
+      uv.push(u, (across + 1) / 2);
     }
   }
   for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
-    const a = i * V + j, b = i * V + ((j + 1) % V);
-    idx.push(a, b, a + V, b, b + V, a + V);
+    const a = i * (V + 1) + j, b = a + 1, c = a + V + 1;
+    idx.push(a, b, c, b, c + 1, c);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   return g;
@@ -172,34 +224,36 @@ export function createPip() {
     const cx = s * 0.44, cy = -0.07;
     add(onFace(cx, cy), decal(cx, cy, oval(0.105, 0.062), 0.006), blush).castShadow = false;
   }
-  const mouth = onFace(0, -0.07);
-  add(mouth, decal(0, -0.07, grin(0.132, 0.2), 0.005), black).castShadow = false;
-  add(mouth, decal(0, -0.07, grin(0.108, 0.172), 0.009), mouthIn).castShadow = false;
-  const tongueGeo = decal(0, -0.175, oval(0.072, 0.055), 0.012, 0.008);
-  tongueGeo.translate(0, -0.105, frontAt(0, -0.175) - frontAt(0, -0.07));
-  add(mouth, tongueGeo, tongue).castShadow = false;
-  const gloss = add(onFace(0.25, 0.52), decal(0.25, 0.52, oval(0.05, 0.1, 0.65), 0.005), shine);
-  gloss.castShadow = gloss.receiveShadow = false;
+  // A small closed smile, drawn along the curve of the body.
+  const smile = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 6 - 1, x = t * 0.078, y = -0.1 + t * t * 0.036;
+    smile.push([x, y, frontAt(x, y) + 0.002]);
+  }
+  add(body, tube(smile, 0.0135), black).castShadow = false;
+  for (const p of [smile[0], smile[12]]) add(body, new THREE.SphereGeometry(0.0135, 12, 10), black, p).castShadow = false;
 
   // Sprout
   const sprout = joint(body, 0, TALL - 0.03, 0);
-  add(sprout, new THREE.CylinderGeometry(0.052, 0.075, 0.2, 14), leafMat, [0, 0.08, 0]);
+  const leafMat = soft('#ffffff', { glow: 0, rim: 0.35, roughness: 0.5, bumpScale: 2.2, ...leafMaps() });
+  leafMat.emissiveMap = leafMat.map;
+  leafMat.emissiveIntensity = 0.1;
+  add(sprout, new THREE.LatheGeometry([[0.1, -0.03], [0.082, 0.015], [0.058, 0.06], [0.05, 0.12], [0.056, 0.17], [0.04, 0.205], [0.001, 0.215]].map((p) => new THREE.Vector2(...p)), 24), stem);
   const leaf = (s, len, width, lift) => {
-    const pivot = joint(sprout, 0, 0.15, 0);
-    const blade = joint(pivot, 0, 0, 0);
-    if (s < 0) blade.rotation.y = Math.PI;
-    const tilt = joint(blade, 0, 0, 0);
-    tilt.rotation.z = lift;
-    add(tilt, leafGeometry(len, width), leafMat);
-    for (const z of [-1, 1]) {
-      const arch = (u) => Math.sin(u * Math.PI) * 0.07 * len;
-      const at = (u, v = 0) => [u * len, arch(u) + v, z * 0.047 + v * v * 0.3];
-      add(tilt, tube([at(0.2), at(0.45), at(0.65), at(0.84)], 0.011), vein).castShadow = false;
-      for (const [u, d] of [[0.4, 1], [0.48, -1], [0.6, 1]]) add(tilt, tube([at(u), at(u + 0.1, d * width * 0.24), at(u + 0.17, d * width * 0.42)], 0.008), vein).castShadow = false;
+    const pivot = joint(sprout, 0, 0.165, 0);
+    const tilt = joint(pivot, s * 0.015, 0, 0);
+    tilt.rotation.z = s * lift;
+    const geo = leafGeometry(len, width);
+    if (s < 0) { // mirror, keeping the faces pointing outwards
+      geo.scale(-1, 1, 1);
+      const ix = geo.index.array;
+      for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+      geo.computeVertexNormals();
     }
+    add(tilt, geo, leafMat);
     return { pivot, s };
   };
-  const leaves = [leaf(1, 0.82, 0.21, 0.5), leaf(-1, 0.62, 0.175, 0.3)];
+  const leaves = [leaf(1, 0.84, 0.225, 0.46), leaf(-1, 0.64, 0.185, 0.26)];
 
   // The headstone he is hauling around, tied on with a rope
   const tomb = joint(body, 0, 0.0, -0.69);
@@ -281,7 +335,6 @@ export function createPip() {
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;
       for (const e of eyes) e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : 1, 45, dt);
-      mouth.scale.y = damp(mouth.scale.y, airborne ? 1.25 : 1, 12, dt);
       return stepped ? (Math.floor(phase / Math.PI) % 2 ? 'L' : 'R') : null;
     },
   };
