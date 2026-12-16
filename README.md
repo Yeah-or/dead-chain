@@ -70,6 +70,7 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/benny.js` | Benny's model and animation |
 | `src/render.js` | Frame pipeline: antialiasing, bloom, tone mapping |
 | `src/heartbeat.js` | Block pulse, with a timer when offline |
+| `src/turf.js` | Soil and moss textures, and the meadow that grows around Pip |
 | `src/synth.js` | Computes every sound, in a worker |
 | `src/sound.js` | Plays them: direction, distance, loudness |
 | `src/input.js` | Keyboard and touch |

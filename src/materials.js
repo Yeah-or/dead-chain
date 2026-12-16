@@ -5,10 +5,19 @@ import { R, rng } from './sphere.js';
 // Smooth value noise baked into a tiling 3D texture: one lookup per octave is
 // far cheaper than computing it for every pixel.
 const CELLS = 24, TEXELS = 4;
+const lattice = Float32Array.from({ length: CELLS ** 3 }, rng(99));
+const at = (x, y, z) => lattice[((z % CELLS) * CELLS + (y % CELLS)) * CELLS + (x % CELLS)];
+// The very same noise, for code that has to agree with the shaders
+export function noiseAt(x, y, z) {
+  const wrap = (v) => ((v % CELLS) + CELLS) % CELLS;
+  x = wrap(x); y = wrap(y); z = wrap(z);
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), e = (t) => t * t * (3 - 2 * t);
+  const a = e(x - i), b = e(y - j), c = e(z - k);
+  const row = (J, K) => at(i, J, K) * (1 - a) + at(i + 1, J, K) * a;
+  return (row(j, k) * (1 - b) + row(j + 1, k) * b) * (1 - c) + (row(j, k + 1) * (1 - b) + row(j + 1, k + 1) * b) * c;
+}
 function noiseTexture() {
-  const rand = rng(99), n = CELLS * TEXELS;
-  const v = Float32Array.from({ length: CELLS ** 3 }, rand);
-  const at = (x, y, z) => v[((z % CELLS) * CELLS + (y % CELLS)) * CELLS + (x % CELLS)];
+  const n = CELLS * TEXELS;
   const data = new Uint16Array(n ** 3);
   const ease = Array.from({ length: TEXELS }, (_, i) => { const t = i / TEXELS; return t * t * (3 - 2 * t); });
   let o = 0;
@@ -34,6 +43,7 @@ export const uniforms = {
   uWaveR: { value: 0 }, // radius of the pulse wave, metres
   uWaveOrigin: { value: new THREE.Vector3(0, 1, 0) },
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
+  uPits: { value: Array.from({ length: 18 }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
   uPip: { value: new THREE.Vector3() },
   uUp: { value: new THREE.Vector3(0, 1, 0) },
 };
@@ -59,6 +69,7 @@ const VERT_WP = /* glsl */ `
   vWP = (modelMatrix * q).xyz;
 }`;
 
+const GROUND = 'uniform sampler2D uSoil, uTurf;\n';
 export const BUMP = /* glsl */ `
 vec3 bumpNormal(vec3 n, float h){
   vec3 p = -vViewPosition;
@@ -106,23 +117,38 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}
   return mat;
 }
 
-// The ground: soil, dead grass, and glowing cracks that light up with the pulse.
-export function groundMaterial() {
+// The ground: soil with pebbles, moss with fallen leaves, and glowing cracks that
+// light up with the pulse. textures: from bakeGround().
+export function groundMaterial(textures) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.96 });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, { uPulse: { value: PULSE } });
+    Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8];\n' + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          float big = fbm2(vWP * .13);
-          float fine = fbm(vWP * 1.7);
-          vec3 soil = mix(vec3(.045,.036,.042), vec3(.115,.085,.075), fine);
-          vec3 turf = mix(vec3(.028,.06,.05), vec3(.075,.14,.085), fine);
-          diffuseColor.rgb = mix(soil, turf, smoothstep(.4, .56, big + (fine - .5) * .25));
+          float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
+          vec3 lean = vec3(0.), pw = abs(normalize(vWP));
+          pw = pow(pw, vec3(9.)); pw /= pw.x + pw.y + pw.z;
+          vec3 gp = vWP * .29; // one tile every 3.4 m
+          vec4 soilT = vec4(0.), turfT = vec4(0.), a, b;
+          vec3 leanS = vec3(0.), leanT = vec3(0.);
+          // Looked at from three sides; nearly always only one or two matter
+          if (pw.x > .02) { a = texture(uSoil, gp.yz); b = texture(uTurf, gp.zy); soilT += a * pw.x; turfT += b * pw.x; leanS.yz += (a.xy - .5) * pw.x; leanT.zy += (b.xy - .5) * pw.x; }
+          if (pw.y > .02) { a = texture(uSoil, gp.zx); b = texture(uTurf, gp.xz); soilT += a * pw.y; turfT += b * pw.y; leanS.zx += (a.xy - .5) * pw.y; leanT.xz += (b.xy - .5) * pw.y; }
+          if (pw.z > .02) { a = texture(uSoil, gp.xy); b = texture(uTurf, gp.yx); soilT += a * pw.z; turfT += b * pw.z; leanS.xy += (a.xy - .5) * pw.z; leanT.yx += (b.xy - .5) * pw.z; }
+          // Moss creeps over the low parts of the soil first
+          float mossy = smoothstep(-.09, .09, big - .47 + (turfT.z - soilT.z) * .16 + (mid - .5) * .12);
+          vec3 soil = mix(vec3(.026,.018,.02), vec3(.17,.118,.092), soilT.z) * (.8 + mid * .4);
+          soil = mix(soil, mix(vec3(.06,.056,.066), vec3(.185,.17,.17), soilT.z), soilT.w * .85);
+          vec3 turf = mix(vec3(.011,.026,.018), mix(vec3(.085,.17,.062), vec3(.15,.16,.06), smoothstep(.45, .75, mid)), turfT.z);
+          turf = mix(turf, mix(vec3(.07,.035,.018), vec3(.3,.165,.06), turfT.z), turfT.w * .9);
+          diffuseColor.rgb = mix(soil, turf, mossy);
+          lean = mix(leanS * 1.25, leanT, mossy);
+          float fine = mix(soilT.z, turfT.z, mossy);
           vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
           float ridge = abs(vnoise(cp) - .5) + (fbm2(vWP * 3.) - .5) * .022;
           float zone = smoothstep(.46, .6, fbm2(vWP * .075 + 40.));
@@ -134,7 +160,7 @@ export function groundMaterial() {
           diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, fine * .16 + fbm2(vWP * 6.) * .03);`)
+          normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * 1.7);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           #include <emissivemap_fragment>
           vec3 gd = normalize(vWP);
@@ -174,31 +200,54 @@ export function groundMaterial() {
   return mat;
 }
 
-// Grass sways in the wind and bends away from Pip.
-export function grassMaterial() {
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
+// Grass sways in gusts, bends away from Pip, and lights up from below as the
+// pulse runs through it. Works on the tufts made in turf.js. fade: distance
+// from the camera over which it sinks into the ground.
+export function grassMaterial({ fade = null, tall = 1 } = {}) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); // many thin blades: keep the light simple
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms);
+    Object.assign(s.uniforms, uniforms, { uPulse: { value: PULSE } });
     s.vertexShader =
-      'uniform float uTime; uniform vec3 uPip;\n' +
+      'uniform float uTime, uWaveR; uniform vec3 uPip, uWaveOrigin; varying vec3 vBlade, vTip; uniform vec4 uPits[18];\n' + NOISE +
       s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         #include <begin_vertex>
         {
           vec3 root = instanceMatrix[3].xyz;
-          float bend = position.y * position.y;
-          float ph = dot(root, vec3(.31, .27, .35));
-          transformed.x += sin(uTime * 1.7 + ph) * .22 * bend;
-          transformed.z += cos(uTime * 1.3 + ph * 1.4) * .16 * bend;
+          float bend = color.x * color.x * ${(0.34 * tall).toFixed(3)};
+          // Gusts roll over the ground as broad waves, each blade trembles a little on its own
+          float gust = vnoise(root * .16 + vec3(uTime * .42, uTime * .1, uTime * .3));
+          float own = uTime * (1.6 + color.y) + color.y * 40. + dot(root, vec3(.9, .7, 1.1));
+          vec3 wind = vec3(.8, .35, .5) * (gust * 1.25 - .3) + vec3(sin(own), 0., cos(own * .8)) * .12;
+          float wd = length(normalize(root) - uWaveOrigin) * ${R.toFixed(1)}, gap = uWaveR - wd;
+          float front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
+          wind += normalize(root - uWaveOrigin * ${R.toFixed(1)} + 1e-3) * front * .35;
+          vec3 push = wind * mat3(instanceMatrix);
+          transformed.xz += push.xz * bend;
           vec3 away = root - uPip;
-          float near = smoothstep(1.7, .2, length(away));
+          float near = smoothstep(1.15, .25, length(away));
           vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
-          transformed.xz += localAway.xz * near * bend * 1.1;
-          transformed.y *= 1. - near * .45;
+          transformed.xz += localAway.xz * near * color.x * .3;
+          transformed.y *= 1. - near * .6;
+          ${fade ? `float seen = smoothstep(${fade[1].toFixed(1)}, ${fade[0].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
+          // Torn out where a Benny has dug, back again once the hole has closed
+          for (int i = 0; i < 18; i++) { vec3 d = root - uPits[i].xyz; if (dot(d, d) < uPits[i].w) transformed *= 0.; }
+          vBlade = vec3(color.x, color.z, front);
+          float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
+          vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), vnoise(root * .9)), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);
         }`);
-    // Light blades as if they were ground, whichever way they face.
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
-      THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+    s.fragmentShader = 'varying vec3 vBlade, vTip; uniform vec3 uPulse;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', /* glsl */ `
+        float up = vBlade.x;
+        diffuseColor.rgb = mix(vec3(.012,.026,.016), vTip, smoothstep(-.05, .85, up)); // dark between the roots
+        diffuseColor.rgb *= .8 + .35 * abs(vBlade.y * 2. - 1.);`) // folded along the middle
+      // Light blades as if they were ground, whichever way they face.
+      .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance += diffuseColor.rgb * .22 * up; // moonlight through the blade
+        totalEmissiveRadiance += uPulse * vec3(.55, 1.15, 1.) * vBlade.z * (.05 + .16 * (1. - up));`);
   };
+  mat.customProgramCacheKey = () => `grass-${fade}-${tall}`;
   return mat;
 }
 

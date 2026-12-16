@@ -199,25 +199,6 @@ export function openGrave(rand) {
   return merge(p);
 }
 
-export function grassTuft(rand) {
-  const pos = [], nor = [], col = [];
-  const a = new THREE.Color('#12241f'), b = new THREE.Color('#4f7a5c');
-  for (let i = 0; i < 7; i++) {
-    const t = rand() * 6.28, r = rand() * 0.26, h = 0.4 + rand() * 0.5, w = 0.035 + rand() * 0.025;
-    const x = Math.cos(t) * r, z = Math.sin(t) * r, f = rand() * 3.14;
-    const dx = Math.cos(f) * w, dz = Math.sin(f) * w;
-    const tx = x + Math.cos(t) * 0.18, tz = z + Math.sin(t) * 0.18;
-    pos.push(x - dx, -0.05, z - dz, x + dx, -0.05, z + dz, tx, h, tz);
-    for (let k = 0; k < 3; k++) nor.push(0, 1, 0);
-    col.push(...a.toArray(), ...a.toArray(), ...b.toArray());
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  return g;
-}
-
 export function mushroom() {
   const p = [];
   for (const [x, z, s] of [[0, 0, 1], [0.22, 0.1, 0.65], [-0.12, 0.2, 0.5]]) {

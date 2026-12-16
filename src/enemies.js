@@ -44,7 +44,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     scene.add(benny.root, hole);
     return { benny, hole, mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0 };
   });
-  const clear = (e) => { e.mode = 'off'; e.benny.root.visible = e.hole.visible = false; };
+  const clear = (e) => { e.mode = 'off'; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.benny.root.visible = e.hole.visible = false; };
   pool.forEach(clear);
 
   // Flying clods of earth
@@ -261,6 +261,8 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         const g = Math.max(0.01, e.grow * (0.75 + 0.45 * e.size) * (e.mode === 'sink' ? 1 - smoothstep(k, 0.8, 1) * 0.9 : 1));
         if (!far || e.mode !== 'off') e.hole.matrix.copy(standMatrix(e.exit, e.face, new THREE.Vector3(g, g, g), 0.02));
         e.hole.matrixWorldNeedsUpdate = true;
+        surfacePoint(e.exit, 0, spot);
+        uniforms.uPits.value[pool.indexOf(e)].set(spot.x, spot.y, spot.z, e.mode === 'off' ? 0 : (0.95 * g) ** 2);
       }
 
       let moving = false;

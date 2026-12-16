@@ -6,6 +6,7 @@ import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
 import { location } from './locations.js';
+import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
 const EPITAPHS = [
   ['HERE LIES', 'FUD', '2021 - 2026'],
@@ -107,7 +108,7 @@ function epitaphTexture() {
   return t;
 }
 
-export function createWorld(scene, sound) {
+export function createWorld(scene, sound, renderer) {
   const rand = rng(2024);
   const colliders = []; // { dir, r, h }
   const taken = []; // { dir, r } keeps props apart
@@ -116,9 +117,10 @@ export function createWorld(scene, sound) {
   const tombs = []; // the soil in front of each headstone, where things climb out
   const chunks = new Map();
 
-  const soil = groundMaterial();
+  const soil = groundMaterial(bakeGround(renderer));
   for (const { geometry, center } of groundPatches()) {
     const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
+    ground.renderOrder = 1; // after all that stands on it, so hidden ground is never shaded
     ground.receiveShadow = true;
     ground.renderOrder = 1; // last, so its costly shader only runs where ground shows
     group.add(ground); scene.add(group);
@@ -144,8 +146,8 @@ export function createWorld(scene, sound) {
   // Collect placements, then emit one instanced mesh per chunk so everything
   // beyond the horizon can be skipped.
   const batches = [];
-  const batch = (geometry, material, { cast = true, receive = true } = {}) => {
-    const b = { geometry, material, cast, receive, cells: new Map() };
+  const batch = (geometry, material, { cast = true, receive = true, distant = null } = {}) => {
+    const b = { geometry, material, cast, receive, distant, cells: new Map() };
     batches.push(b);
     return (dir, m) => {
       const k = chunkOf(dir);
@@ -364,18 +366,24 @@ export function createWorld(scene, sound) {
     const dir = randomDir();
     if (free(dir, 0.2)) addShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.8 + rand() * 1.1));
   }
-  const grass = [0, 1, 2].map(() => batch(S.grassTuft(rand), grassMaterial(), { cast: false }));
+  // Taller tussocks all the way to the horizon; the meadow fills in around Pip
+  const blades = grassMaterial({ tall: 1.5 });
+  const grass = [0, 1, 2].map(() => batch(tuft(rand, { blades: 15, segments: 3, spread: 0.24, height: 0.62, width: 0.017, arch: 0.7 }), blades, {
+    cast: false, distant: tuft(rand, { blades: 9, segments: 1, spread: 0.3, height: 0.6, width: 0.036, arch: 0.5 }),
+  }));
+  const tip = new THREE.Vector3();
   for (let i = 0; i < 52000 * AREA; i++) {
     const dir = randomDir();
     if (graves.some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R))) continue;
+    if (growth(surfacePoint(dir, 0, tip)) * 0.85 + 0.12 < rand()) continue;
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
 
   const models = []; // { mesh, near, far, center }: swapped by distance
   for (const b of batches) {
     const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
-    let far = null;
-    if (triangles(b.geometry) > 250) {
+    let far = b.distant;
+    if (!far && triangles(b.geometry) > 250) {
       let size = 0;
       for (const list of b.cells.values()) for (const m of list) size = Math.max(size, m.getMaxScaleOnAxis());
       far = S.coarsen(b.geometry, 0.035 / size); // about a pixel where it takes over
@@ -392,6 +400,7 @@ export function createWorld(scene, sound) {
     }
   }
 
+  const meadow = createMeadow(scene, grassMaterial({ fade: [19, 26] }), { colliders, graves });
   const flock = createBirds(scene, perches, seats, rand, sound);
   addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
@@ -408,7 +417,7 @@ export function createWorld(scene, sound) {
   const lamps = lanterns.map((p) => ({ p, d: 0 }));
 
   return {
-    colliders, graves, tombs, flock,
+    colliders, graves, tombs, flock, meadow,
     models,
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);

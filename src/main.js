@@ -48,7 +48,7 @@ const rim = new THREE.DirectionalLight('#7a6bff', 0.9);
 scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
 const sound = createSound();
-const world = createWorld(scene, sound);
+const world = createWorld(scene, sound, renderer);
 const pip = createPip();
 pip.root.scale.setScalar(PIP);
 scene.add(pip.root);
@@ -338,6 +338,7 @@ function place(dt) {
 }
 
 // --- Loop -------------------------------------------------------------------
+const ahead = new THREE.Vector3();
 let last = performance.now(), shown = -1;
 function frame(now) {
   const raw = (now - last) / 1000;
@@ -348,6 +349,7 @@ function frame(now) {
     step(dt);
     place(dt);
     world.update(uniforms.uTime.value, pos, camera.position);
+    world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
   }
   pipeline.render(scene, camera);
 
@@ -372,6 +374,8 @@ function tune(raw) {
   if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
 }
 place(0);
+world.meadow.warm(() => pipeline.render(scene, camera));
+world.meadow.update(up, ahead.copy(view).negate(), true);
 enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
