@@ -20,7 +20,8 @@ import { createEnemies, dollars } from './enemies.js';
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
 const JUMP = 10.6;
-const BODY = 0.5;
+const PIP = 0.74; // how big Pip is next to the model he was drawn as
+const BODY = 0.4;
 
 const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -45,11 +46,12 @@ moonLight.shadow.mapSize.set(2048, 2048);
 Object.assign(moonLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
 moonLight.shadow.bias = -0.0004;
 moonLight.shadow.normalBias = 0.05;
-const rim = new THREE.DirectionalLight('#36c6ff', 0.7);
+const rim = new THREE.DirectionalLight('#7a6bff', 0.9);
 scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
 const world = createWorld(scene);
 const pip = createPip();
+pip.root.scale.setScalar(PIP);
 scene.add(pip.root);
 
 const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -87,7 +89,7 @@ const heart = createHeartbeat(() => uniforms.uWaveOrigin.value.copy(up));
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused) });
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { onCatch: (e) => die(e.order) });
+const enemies = createEnemies(scene, world, { eye: camera.position, onCatch: (e) => die(e.order) });
 let replay = 0;
 const chain = connectChain({
   onBlock(height) { heart.beat(); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
@@ -101,7 +103,7 @@ const chain = connectChain({
 // With no connection, the last real orders seen rise again.
 function haunt(dt) {
   if (chain.live || !chain.last.length || (replay -= dt) > 0) return;
-  replay = 3;
+  replay = 0.55;
   const order = chain.last[Math.floor(Math.random() * chain.last.length)];
   enemies.offer({ ...order, at: Date.now(), again: true });
 }
@@ -249,7 +251,7 @@ let camAlt = 0;
 
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
-  const buried = smoothstep(state.dead, 0.1, 0.9) * 0.93;
+  const buried = smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
   if (buried) state.alt = damp(state.alt, 0, 14, dt);
   surfacePoint(up, state.alt - buried, pos);
   right.crossVectors(up, heading);
@@ -264,17 +266,17 @@ function place(dt) {
   const a = Math.sin(uniforms.uTime.value * 0.22) * 0.22 - 0.35;
   const t = heading.clone().applyAxisAngle(up, a), tr = new THREE.Vector3().crossVectors(t, up);
   const square = smoothstep(camera.aspect, 0.5, 1); // lift Pip clear of the title below him
-  camA.copy(pos).addScaledVector(t, wide ? 4.3 : lerp(5.4, 6.4, square)).addScaledVector(up, 1.45);
-  lookA.copy(pos).addScaledVector(up, wide ? 1.35 : lerp(0.55, -0.55, square)).addScaledVector(tr, wide ? 1.35 : 0);
+  camA.copy(pos).addScaledVector(t, (wide ? 4.3 : lerp(5.4, 6.4, square)) * PIP).addScaledVector(up, 1.45 * PIP);
+  lookA.copy(pos).addScaledVector(up, (wide ? 1.35 : lerp(0.55, -0.55, square)) * PIP).addScaledVector(tr, wide ? 1.35 * PIP : 0);
 
   // Run: behind and above. The camera only half-follows jumps.
   camAlt = damp(camAlt, state.alt * 0.45, 10, dt);
   surfacePoint(up, camAlt, camB);
-  lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.35);
-  camB.addScaledVector(view, -8.2).addScaledVector(up, 4.7);
+  lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
+  camB.addScaledVector(view, -7.3).addScaledVector(up, 3.85);
   if (state.dead) { // drift round the grave, close and low
     const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, Math.PI - 0.5 - state.dead * 0.05);
-    surfacePoint(up, 0, camA).addScaledVector(orbit, 6.4).addScaledVector(up, 2.5);
+    surfacePoint(up, 0, camA).addScaledVector(orbit, 5.6).addScaledVector(up, 2.1);
     surfacePoint(up, 0, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
     camB.lerp(camA, d); lookB.lerp(lookA, d);
   }
