@@ -69,6 +69,27 @@ export class Site {
     }
     return best === NOWHERE ? -4.2 : best;
   }
+  // The top of whatever stands here, piled on what he is standing on. Things
+  // he would pass under don't count
+  top(x, z, alt, pad) {
+    let y = this.floor(x, z, alt, 0.3, pad);
+    for (let more = true; more;) { more = false; for (const s of this.solids) if (s.y0 < y + 0.9 && inside(s, x, z, pad)) { const t = topOf(s, x, z); if (t > y + 1e-3) { y = t; more = true; } } }
+    return y;
+  }
+  // An edge here that can be reached from px, pz: how high it is. null: nothing
+  // here; false: something, but no way up
+  grip(x, z, px, pz, alt, reach, tall) {
+    let best = null, shut = false;
+    for (const s of this.solids) {
+      if (!inside(s, x, z, 0)) continue;
+      const y = topOf(s, x, z);
+      if (y < alt + 0.35 || s.y0 > alt + reach) continue;
+      if (y > alt + reach || inside(s, px, pz, 0)) { shut ||= s.y0 < alt + tall; continue; }
+      if (this.solids.some((o) => o !== s && o.y0 < y + tall && inside(o, x, z, 0.1) && topOf(o, x, z) > y + 0.1)) { shut = true; continue; }
+      if (best === null || y > best) best = y;
+    }
+    return best ?? (shut ? false : null);
+  }
   // The lowest thing over his head
   ceiling(x, z, alt) {
     let low = 99;
@@ -244,6 +265,8 @@ export function createPlaces(sites) {
     // The site around a point, if any
     find(dir) { for (const s of sites) if (s.dir.dot(dir) > s.near) return s; return null; },
     floor(dir, alt, step, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step, pad); },
+    top(dir, alt, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.top(p.x, p.z, alt, pad); },
+    grip(dir, from, alt, reach, tall) { const s = this.find(dir); if (!s) return null; s.local(dir, p); s.local(from, p0); return s.grip(p.x, p.z, p0.x, p0.z, alt, reach, tall); },
     ceiling(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ceiling(p.x, p.z, alt); },
     // How far back from a point `lift` above someone a camera can stand
     room(dir, view, alt, most, lift) {

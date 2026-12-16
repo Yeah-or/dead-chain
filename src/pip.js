@@ -209,6 +209,7 @@ export function createPip() {
   leafMat.emissiveMap = leafMat.map;
   leafMat.emissiveIntensity = 0.1;
   add(sprout, new THREE.LatheGeometry([[0.1, -0.03], [0.082, 0.015], [0.058, 0.06], [0.05, 0.12], [0.056, 0.17], [0.04, 0.205], [0.001, 0.215]].map((p) => new THREE.Vector2(...p)), 24), stem);
+  const rest0 = new THREE.Vector3();
   const leaf = (s, len, width, lift) => {
     const pivot = joint(sprout, 0, 0.165, 0);
     const tilt = joint(pivot, s * 0.015, 0, 0);
@@ -220,8 +221,9 @@ export function createPip() {
       for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
       geo.computeVertexNormals();
     }
-    add(tilt, geo, leafMat);
-    return { pivot, s };
+    const blade = add(tilt, geo, leafMat), hold = new THREE.Vector3(), at = geo.attributes.position; let n = 0;
+    for (let i = 0; i < at.count; i++) if (Math.abs(Math.abs(at.getX(i)) / len - 0.5) < 0.04) { hold.add(rest0.fromBufferAttribute(at, i)); n++; } // where a hand would close on it
+    return { pivot, tilt, blade, hold: hold.divideScalar(n || 1), s, len, lift };
   };
   const leaves = [leaf(1, 0.84, 0.225, 0.46), leaf(-1, 0.64, 0.185, 0.26)];
 
@@ -348,6 +350,73 @@ export function createPip() {
     ropes[0].visible = fly < 0.06; ropes[1].visible = !ropes[0].visible;
   }
 
+  // --- Over walls, up walls and under the leaves ------------------------------
+  const grip = new THREE.Vector3(), aimQ = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0), inv = new THREE.Matrix4();
+  let gasp = 1, spread = false;
+  // A hand to a point, given as the body sees it
+  function hand({ shoulder, swing: g }, to, w) {
+    if (w <= 0.001) return;
+    to.sub(shoulder.position); const d = to.length();
+    shoulder.quaternion.slerp(aimQ.setFromUnitVectors(DOWN, to.divideScalar(d || 1)), w);
+    g.rotation.x *= 1 - w; g.scale.y = lerp(g.scale.y, clamp(d / 0.44, 0.7, 2.6), w);
+  }
+  // The same for a point next to his feet
+  function touch(a, x, y, z, w) { body.updateMatrix(); hand(a, grip.set(x, y, z).applyMatrix4(inv.copy(body.matrix).invert()), w); }
+  function stunt({ vault, climb, flip, breath, leaves: full }, time) {
+    const b = body.rotation, S = root.scale.x || 1;
+    gasp = 1 + 0.14 * breath;
+    if (spread) { spread = false; legs.forEach((hip) => { hip.rotation.z = 0; }); for (const l of leaves) { l.blade.scale.setScalar(1); l.blade.rotation.x = 0; l.tilt.rotation.z = l.s * l.lift; } }
+    if (!vault && !climb && !flip && full < 0.003 && breath < 0.01) return;
+    spread = true;
+    const tuck = (x, w, z = 0) => legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, x, w); hip.rotation.z = lerp(0, (i ? -1 : 1) * z, w); });
+    if (flip) { // the second jump, head over heels
+      const w = Math.sin(Math.PI * flip) ** 0.6; b.x += Math.PI * 2 * ss(flip, 0, 1); tuck(-1.35, w, 0.1);
+      arms.forEach(({ shoulder, swing: g, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 0.5, w); g.rotation.x = lerp(g.rotation.x, -1.2, w); });
+    }
+    if (vault) {
+      const { k, way, side, ahead, high } = vault, on = ss(ahead, -0.85, -0.45) * (1 - ss(ahead, 0.55, 0.95)), mid = ss(k, 0, 0.28) * (1 - ss(k, 0.72, 1));
+      b.x *= 1 - mid; b.y *= 1 - mid; b.z *= 1 - mid;
+      if (way === 0) { // dives, both hands down, and the feet come through between them
+        const dive = ss(k, 0, 0.3) * (1 - ss(k, 0.42, 0.7)), sit = ss(k, 0.45, 0.68) * (1 - ss(k, 0.82, 1));
+        b.x += 1.15 * dive - 0.42 * sit; tuck(lerp(0.7, -1.75, ss(k, 0.22, 0.5)), mid, 0.12);
+        for (const a of arms) touch(a, a.k * 0.42, high / S, ahead / S, on);
+      } else if (way === 1) { // one hand down, the whole of him laid out sideways
+        b.z += side * 1.2 * mid; b.y += side * 0.35 * mid;
+        legs.forEach((hip, i) => { const s = (i ? -1 : 1) * side; hip.rotation.x = lerp(hip.rotation.x, s * 0.85 * Math.cos(k * Math.PI * 1.6) - 0.35, mid); hip.rotation.z = lerp(0, side * 0.35, mid); });
+        arms.forEach((a) => { if (a.k === -side) touch(a, -side * 0.62, high / S, ahead / S, on); else { a.shoulder.rotation.z = lerp(a.shoulder.rotation.z, a.k * 2.1, mid); a.swing.rotation.x *= 1 - mid; } });
+      } else { // a handspring
+        b.x += Math.PI * 2 * ss(k, 0.04, 0.94); tuck(lerp(-1.3, 0.35, ss(k, 0.3, 0.55) * (1 - ss(k, 0.6, 0.8))), mid, 0.16);
+        arms.forEach((a) => { a.shoulder.rotation.z = lerp(a.shoulder.rotation.z, a.k * 2.75, mid); a.swing.rotation.x *= 1 - mid; touch(a, a.k * 0.4, high / S, ahead / S, on * ss(k, 0.16, 0.3) * (1 - ss(k, 0.55, 0.7))); });
+      }
+      flop.v += (mid * 4 - 2) * 0.1;
+    }
+    if (climb) { // hangs, hauls, scrabbles, and a knee over the top
+      const { k, ahead, high } = climb, pull = ss(k, 0.18, 0.3) * (1 - ss(k, 0.66, 0.8)), mount = ss(k, 0.55, 0.74) * (1 - ss(k, 0.84, 1)), w = 1 - ss(k, 0.86, 1);
+      b.x = lerp(b.x, -0.14 * pull + 0.62 * mount, w); b.y *= 1 - w; b.z = lerp(b.z, Math.sin(k * 30) * 0.1 * pull, w);
+      legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, pull * (Math.sin(k * 34 + i * Math.PI) * 0.75 - 0.25) + mount * (i ? 0.5 : -1.8), w); });
+      for (const a of arms) touch(a, a.k * 0.4, high / S + 0.02, ahead / S + 0.12, ss(k, 0, 0.12) * (1 - ss(k, 0.78, 0.95)));
+      gasp = Math.min(gasp, 1 - 0.6 * pull);
+    }
+    if (full > 0.002 || breath > 0.01) {
+      // Puffs up, the leaves fill and lie flat over him, a hand on each
+      const o = full, puff = breath * 0.13;
+      body.scale.x *= 1 + puff; body.scale.z *= 1 + puff; body.scale.y *= 1 + puff * 0.35;
+      b.x = lerp(b.x, 0.1 + run * 0.16 + 0.05 * Math.sin(time * 2.2), o); b.y *= 1 - o; b.z = lerp(b.z, lean * 1.1 + 0.07 * Math.sin(time * 1.7), o);
+      sprout.rotation.set(lerp(sprout.rotation.x, -b.x * 0.7, o), 0, lerp(sprout.rotation.z, -b.z * 0.5, o)); sprout.updateMatrix();
+      for (const l of leaves) {
+        const ripple = Math.sin(time * 9 + l.s) * 0.035;
+        l.pivot.rotation.x *= 1 - o; l.pivot.rotation.y *= 1 - o; l.pivot.rotation.z *= 1 - o;
+        l.tilt.rotation.z = l.s * lerp(l.lift, 0.2 + ripple, o); l.blade.rotation.x = o * 1.5;
+        l.blade.scale.set(lerp(1, 1.5 / l.len, o), lerp(1, 3.1, o), lerp(1, 1.9, o));
+      }
+      arms.forEach((a, i) => { // each leaf's own place to hold it
+        const l = leaves[i]; for (const g of [l.blade, l.tilt, l.pivot]) g.updateMatrix();
+        hand(a, grip.copy(l.hold).applyMatrix4(l.blade.matrix).applyMatrix4(l.tilt.matrix).applyMatrix4(l.pivot.matrix).applyMatrix4(sprout.matrix), Math.max(o, breath * 0.55));
+      });
+      legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, 0.25 + 0.3 * Math.sin(time * 3 + i * 2.4), o); });
+    }
+  }
+
   return {
     root,
     // Back where it belongs, with a jolt
@@ -361,7 +430,7 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null }) {
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null }) {
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
       const before = Math.floor(phase / Math.PI);
@@ -381,7 +450,7 @@ export function createPip() {
       arms.forEach(({ shoulder, swing: g, k }, i) => {
         const p = phase + i * Math.PI;
         g.rotation.x = lerp(Math.sin(p) * 1.15 * run + 0.25 * run, -0.3, air);
-        shoulder.rotation.z = k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35);
+        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35)); if (!stone) g.scale.y = 1;
       });
 
       lean = damp(lean, clamp(turn * 0.09, -0.42, 0.42), 9, dt);
@@ -417,9 +486,11 @@ export function createPip() {
         wasIn = true;
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
+      if (moves) stunt(moves, time);
+
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;
-      for (const e of eyes) e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : 1, 45, dt);
+      for (const e of eyes) e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : gasp, 45, dt);
       return stepped ? (Math.floor(phase / Math.PI) % 2 ? 'L' : 'R') : null;
     },
   };

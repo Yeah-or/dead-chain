@@ -23,6 +23,9 @@ npm run dev
 | Stop | Let go | Let go |
 | Look around | Drag with the mouse | Drag a second finger |
 | Jump | Space | Tap |
+| Vault something low | Space right in front of it | Tap right in front of it |
+| Grab an edge and climb | Space twice | Tap twice |
+| Leaf parachute | Opens by itself high up; Space lets go | Tap lets go |
 | Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
 | Climb into a ring in the pool | Click it, or E | Tap it |
 | Pause | P or Esc | |
@@ -101,6 +104,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/pip.js` | Pip's model and animation |
 | `src/chain.js` | Live blocks and orders from Injective |
 | `src/enemies.js` | Which orders rise, where, and how they chase |
+| `src/moves.js` | Vaulting, climbing and the leaf parachute |
 | `src/burial.js` | Planting the stone and tearing it out again |
 | `src/pit.js` | The holes zombies climb out of |
 | `src/zombie.js` | What all zombies share: modelling tools, skeleton, skin and cloth shader, climbing and running |

@@ -169,6 +169,9 @@ export function synthesize() {
   }); });
   // Through a red gate: a struck bowl and a rush of wind at his back
   const gate = [(() => { const f = filter(); return make(1.5, 0.7, (t, u) => [[587, 1, 3], [880, 0.6, 3.6], [1174.7, 0.5, 4.4], [1765, 0.22, 6]].reduce((s, [hz, a, d]) => s + Math.sin(TAU * hz * t) * a * Math.exp(-t * d), 0) * 0.34 * Math.min(1, t * 160) + f(noise(), path(u, [[0, 350], [0.22, 2400], [1, 500]]), 1.3).bd * Math.sin(Math.PI * Math.min(1, u * 1.5) ** 0.6) ** 2 * 0.85); })()];
+  // A deep breath in, and two big leaves catching the air
+  const breath = [(() => { const f = filter(), g = filter(); return make(0.46, 0.6, (t, u) => (f(noise(), path(u, [[0, 700], [1, 2300]]), 1.5).bd + g(noise(), path(u, [[0, 1500], [1, 3600]]), 2.5).bd * 0.5) * ease(u * 3) * (1 - u) ** 0.35 * (0.5 + 0.5 * u)); })()];
+  const unfurl = set(2, (v) => { const f = filter(), g = filter(); return make(0.5, 0.7, (t, u) => f(noise(), 420 + v * 60, 0.8).lo * Math.exp(-t * 15) * 1.7 + g(noise(), 1700, 0.9).bd * Math.max(0, Math.sin(TAU * (19 - 10 * u) * t)) ** 2 * (1 - u) ** 2 * 0.8); });
   // Pip going under: a fall in pitch and a heavy lid
   const bury = [(() => { const f = filter(); return make(1.5, 0.95, (t) => {
     const fall = t < 0.5 ? Math.sin(TAU * (560 * t - 420 * t * t)) * 0.35 * Math.sin((Math.PI * t) / 0.5) : 0, h = t - 0.42;
@@ -203,7 +206,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

@@ -16,9 +16,9 @@ import { createEnemies, dollars } from './enemies.js';
 import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
 import { createPool } from './pool.js';
+import { createMoves } from './moves.js';
 
 const RUN_SPEED = 10.5;
-const GRAVITY = 27;
 const JUMP = 10.6;
 const PIP = 0.74; // how big Pip is next to the model he was drawn as
 const BODY = 0.4, GRIP = 0.3; // how far over an edge his feet still hold
@@ -86,6 +86,7 @@ const burial = createBurial(scene, world, {
   dig: (...a) => enemies.dig(...a), mark: (dir) => enemies.mark(dir),
 });
 const water = createPool(scene, world, { sound, splash: (n) => dust(n, 1.2, '#bfeaf2') });
+const moves = createMoves(world, { sound, dust: (...a) => dust(...a) });
 // One line about what the stone is up to, and a smaller one below it
 let said = '';
 function say(text, more = '', tone = '') {
@@ -107,7 +108,7 @@ const heart = createHeartbeat(() => {
 });
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
-    if (state.mode !== 'run' || state.paused || burial.busy) return false;
+    if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
     return water.pick(ray.ray, up, state, go);
   } });
@@ -168,7 +169,7 @@ function die(order, who, from = null, how = '') {
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
-  state.mode = 'dead'; state.dead = 0; state.speed = 0;
+  state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset();
   dust(12, 1.6);
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
@@ -189,7 +190,7 @@ function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
-  water.reset(); visited = null;
+  water.reset(); moves.reset(); visited = null;
   enemies.reset(); burial.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -237,7 +238,7 @@ if (tour) {
     const all = world.sites.sites, s = all[at = (at + 1) % all.length], z = -s.radius + 2;
     up.copy(s.at(0, z)); heading.copy(flatten(s.facing(0, z, 0).clone(), up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
     Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, boost: 0 });
-    water.reset(); burial.reset(); hint = 0; say(null);
+    water.reset(); moves.reset(); burial.reset(); hint = 0; say(null);
   };
   document.body.classList.add('tour'); next.hidden = false;
   next.addEventListener('click', () => { go(); next.blur(); });
@@ -282,6 +283,15 @@ function step(dt) {
     world.places.update(dt, water.shore(up), water.rim); visit();
     view.applyAxisAngle(up, -input.takeLook());
     if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
+  } else if (running && moves.busy) { // over a wall or up on to one
+    const old = heading.clone(), s = input.steer(); next.copy(up); input.takeJump();
+    moves.move(dt, { up, heading, state });
+    state.distance += up.angleTo(next) * R; gates(next, up);
+    flatten(view, up); flatten(moonDir, up); flatten(old, up);
+    state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3); state.boost = Math.max(0, state.boost - dt); state.stuck = Math.max(0, state.stuck - dt);
+    state.floor = world.places.floor(up, state.alt, 0.1, GRIP); world.places.update(dt, up, state.alt); visit();
+    view.applyAxisAngle(up, -input.takeLook());
+    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
   } else if (running) {
     const s = input.steer();
     const old = heading.clone();
@@ -291,10 +301,13 @@ function step(dt) {
       const a = signedAngle(heading, want, up);
       heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
     }
-    if (input.takeJump() && state.grounded) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
+    const pressed = input.takeJump();
+    if (pressed && !state.grounded) moves.press(up, heading, state);
+    else if (state.grounded && (pressed || moves.queued()) && !moves.over(up, heading, state)) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
+    if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? 0.86 : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -334,7 +347,7 @@ function step(dt) {
       else state.alt = floor > state.alt ? Math.min(floor, state.alt + 7 * dt) : floor;
     }
     if (!state.grounded) {
-      state.vy -= GRAVITY * dt;
+      state.vy = moves.fall(state.vy, dt);
       state.alt += state.vy * dt - rise;
       const roof = world.places.ceiling(up, state.alt - 0.3) - TALL;
       if (state.alt > roof && state.vy > 0) { state.alt = roof; state.vy = 0; }
@@ -349,7 +362,9 @@ function step(dt) {
     // stands still or the player is looking around, it stays where it was put.
     view.applyAxisAngle(up, -input.takeLook());
     if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
+    }
   }
+  moves.update(dt, up, heading, state, running && !stuck && !water.busy);
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); fill(dt);
@@ -360,7 +375,7 @@ function step(dt) {
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, moves: moves.pose });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { dust(1, 0.6); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
@@ -497,9 +512,12 @@ function frame(now) {
 
 // The button: whatever can be done right here
 function act() {
+  if (moves.busy) return;
   if (burial.busy) burial.grab(); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
-let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false;
+let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
+// Said once each, when they are first of use
+function teach(bit, ...words) { if (!(taught & bit)) { taught |= bit; lesson = { t: 4.5, words }; hint = 0; } }
 function hud(dt) {
   const running = state.mode === 'run';
   if (hint > 0 && running && !state.paused) {
@@ -512,7 +530,12 @@ function hud(dt) {
   if (swims && !bathed) { bathing = 5; hint = blessed = 0; } bathed = swims; if (!swims) bathing = 0;
   if (blessed > 0) { blessed -= dt; hint = 0; }
   bathing -= dt;
-  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : null;
+  if (running && !burial.phase && !water.busy) {
+    if (moves.gliding) teach(2, 'Hanging by the leaves', 'Steer as you like. Space to let go');
+    else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', matchMedia('(pointer: coarse)').matches ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
+    if (lesson && (lesson.t -= dt) <= 0) lesson = null;
+  }
+  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
   if (word) say(...word, 'low'); else if (told) say(null);
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
@@ -547,4 +570,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { ready: performance.now(), burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
