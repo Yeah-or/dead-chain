@@ -374,6 +374,7 @@ function tune(raw) {
   if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
 }
 place(0);
+world.warm(() => pipeline.render(scene, camera));
 world.meadow.warm(() => pipeline.render(scene, camera));
 world.meadow.update(up, ahead.copy(view).negate(), true);
 enemies.warm(() => pipeline.render(scene, camera));

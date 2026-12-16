@@ -142,11 +142,11 @@ export function growth(p) {
 
 // Grass thick enough to run through, only where it can be seen: square patches
 // are planted ahead of Pip as he moves and reused behind him.
-const SIDE = 32, PATCH = (R * Math.PI) / 2 / SIDE, REACH = 21, SHOWN = 52, POOL = SHOWN + 16, TUFTS = 300;
+const SIDE = 32, PATCH = (R * Math.PI) / 2 / SIDE, REACH = 18.5, SHOWN = 42, POOL = SHOWN + 14, TUFTS = 250;
 export function createMeadow(scene, material, { colliders, graves }) {
   const rand = rng(41);
-  const near = [0, 1].map(() => tuft(rand, { blades: 13, segments: 2, spread: 0.36, height: 0.31, width: 0.0155, arch: 0.75 }));
-  const far = [0, 1].map(() => tuft(rand, { blades: 11, segments: 1, spread: 0.38, height: 0.29, width: 0.024, arch: 0.6 }));
+  const near = [0, 1].map(() => tuft(rand, { blades: 13, segments: 2, spread: 0.38, height: 0.31, width: 0.0165, arch: 0.75 }));
+  const far = [0, 1].map(() => tuft(rand, { blades: 8, segments: 1, spread: 0.4, height: 0.29, width: 0.032, arch: 0.6 }));
   const axes = [[0, 1, 2, 1], [0, 1, 2, -1], [1, 2, 0, 1], [1, 2, 0, -1], [2, 0, 1, 1], [2, 0, 1, -1]];
   const spot = (f, u, v, out) => { const [n, a, b, s] = axes[f]; out.setComponent(n, s); out.setComponent(a, Math.tan((u * 2 - 1) * Math.PI / 4)); out.setComponent(b, Math.tan((v * 2 - 1) * Math.PI / 4)); return out.normalize(); };
   const centers = [];
@@ -224,7 +224,7 @@ export function createMeadow(scene, material, { colliders, graves }) {
         if (e.mesh.visible) e.seen = tick;
         if (e.at < 0) continue;
         const d = centers[e.at].distanceTo(up) * R;
-        e.mesh.geometry = (d < 7.5 ? near : far)[e.kind];
+        e.mesh.geometry = (d < 6 ? near : far)[e.kind];
         e.mesh.count = Math.ceil(e.tufts * (1 - 0.45 * smooth(d, 11, 18))); // thinner where the fog takes over
       }
     },

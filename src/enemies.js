@@ -2,12 +2,12 @@
 // shuffle; the bigger the order, the bigger, faster and more tireless he is.
 import * as THREE from 'three';
 import { R, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
-import { createBenny, crawled, BENNY_HEIGHT, NEAR, MIDDLE, FAR } from './benny.js';
+import { createBenny, OUT, BENNY_HEIGHT, NEAR, MIDDLE, FAR } from './benny.js';
 import { uniforms } from './materials.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = 18;
-const CLIMB = 1.55, CRAWL = 1.25, STAND = 0.8, TIRED = 1.5, SINK = 1.3;
+const CLIMB = 1.9, TIRED = 1.5, SINK = 1.3;
 
 const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.88 + 0.2 * power(usd)));
@@ -73,6 +73,8 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
   const spot = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
+  // So far behind a running Pip that he will never be seen again
+  const lost = (e, pip) => pip.speed > 5 && e.speed < pip.speed && metres(e.up, pip.up) > 24 && tmp.copy(e.up).sub(pip.up).dot(pip.view) < 0;
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
@@ -114,14 +116,14 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     const e = spare(pip, heading);
     if (e.mode !== 'off') clear(e);
     const exit = findExit(pip, heading);
-    Object.assign(e, { order, mode: 'climb', t: 0, grow: 0, gone: 0, size: sizeOf(order.usd), haste: haste(order.usd) });
+    Object.assign(e, { order, mode: 'climb', t: 0, grow: 0, size: sizeOf(order.usd), haste: haste(order.usd) });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
     e.benny.reset(); e.benny.rig.scale.setScalar(e.size);
     e.hole.matrixAutoUpdate = false;
     e.benny.root.visible = e.hole.visible = true;
-    e.life = 8 + 2 * power(order.usd);
+    e.life = 18 + 4 * power(order.usd); e.lunge = 0;
     // The ground lights up where the order landed
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
     dig(exit, 12, 1.1); noise('dig', e);
@@ -159,7 +161,12 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     flatten(aim.sub(e.up), e.up);
     const turn = (e.speed < 5 ? 1.1 : lerp(1.9, 1.25, clamp((e.size - 0.88) / 1.1, 0, 1))) * (gap < 4 ? 0.65 : 1);
     e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -turn * dt, turn * dt));
-    const pace = e.speed * smoothstep(e.t, 0, 0.7);
+    // Out of the hole and straight at him; close in he throws himself forward
+    e.lunge -= dt;
+    if (gap < 3.6 && gap > 1 && e.lunge < -2.2 && e.heading.dot(aim) > 0.7 * aim.length()) { e.lunge = 0.55; noise('strain', e, 1.1); }
+    const leap = e.lunge > 0 ? Math.sin((Math.PI * e.lunge) / 0.55) : 0;
+    e.benny.lunge = leap;
+    const pace = e.speed * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap);
     walk(e.up, e.heading, pace * dt, next);
     settle(e, next, dt);
     return metres(e.up, pip.up) < 0.26 + 0.26 * e.size && alt < e.size * BENNY_HEIGHT * 0.74;
@@ -202,41 +209,34 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         if (e.mode === 'off') continue;
         e.t += dt;
         let k = 0;
-        if (e.mode === 'climb' || e.mode === 'crawl' || e.mode === 'stand') {
-          // Claws his way out, drags himself a little further, then gets up
-          const climbing = e.mode === 'climb', length = (climbing ? CLIMB : e.mode === 'crawl' ? CRAWL : STAND) / e.haste;
+        if (e.mode === 'climb') {
+          // Bursts out, hauls himself over the edge and comes up running
+          const length = CLIMB / e.haste;
           const before = (e.t - dt) / length;
           k = Math.min(1, e.t / length);
           const hit = (at) => before < at && k >= at;
-          if (climbing) {
-            if (Math.random() < dt * (k < 0.8 ? 16 : 4)) dig(e.exit, 1, lerp(0.6, 1, e.size - 0.88));
-            if (hit(0.06) || hit(0.14)) dig(e.exit, 7, 1);
-            if (hit(0.42) || hit(0.66)) { dig(e.exit, 6, 0.8); noise('strain', e); noise('scrape', e); }
-          }
-          if (!climbing || k < 0.3) {
+          if (Math.random() < dt * (k < 0.8 ? 16 : 4)) dig(e.exit, 1, lerp(0.6, 1, e.size - 0.88));
+          if (hit(0.05) || hit(0.11)) dig(e.exit, 9, 1.15);
+          if (hit(0.2) || hit(0.28)) { dig(walk(e.up, e.heading, 0.6 * e.size, tmp), 3, 0.5); noise('scrape', e); }
+          if (hit(0.36)) { dig(e.exit, 6, 0.8); noise('strain', e); }
+          if (hit(0.7)) { dig(walk(e.up, e.heading, 0.7 * e.size, tmp), 5, 0.7); noise('groan', e, 1.2); }
+          {
             flatten(aim.copy(pip.up).sub(e.up), e.up);
-            const rate = climbing ? 2 : 0.7;
+            const rate = k < 0.3 ? 2 : 0.9;
             e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -rate * dt, rate * dt));
           }
-          if (e.mode === 'crawl') {
-            const d = crawled(k) * e.size;
-            settle(e, walk(e.up, e.heading, d - e.gone, next), dt);
-            e.gone = d;
-            if (hit(0.04) || hit(0.37) || hit(0.7)) { dig(walk(e.up, e.heading, 0.8 * e.size, tmp), 2, 0.5); noise('scrape', e); }
-          }
           // Running into his hands is as bad as being run down
-          if (playing && (!climbing || k > 0.45) && alt < 0.45 * e.size && metres(walk(e.up, e.heading, 0.6 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
+          if (playing && k > 0.3 && alt < 0.5 * e.size && metres(walk(e.up, e.heading, 0.75 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
           else if (k >= 1) {
-            e.t = 0;
-            e.mode = climbing ? 'crawl' : e.mode === 'crawl' ? 'stand' : 'run';
+            e.t = 0; e.mode = 'run';
             e.speed = speedOf(e.order.usd, distance);
-            if (e.mode !== 'run') k = 0;
+            settle(e, walk(e.up, e.heading, OUT * e.size, next), dt); // he is standing in front of the hole now
           }
         } else if (e.mode === 'run') {
           if ((e.moan -= dt) <= 0) { e.moan = 2.6 + Math.random() * 4.5; noise('groan', e); }
           if (playing && chase(e, dt, pip, alt)) {
             take(e, pip);
-          } else if (!playing || e.t > e.life || metres(e.up, pip.up) > 45) { e.mode = 'tired'; e.t = 0; }
+          } else if (!playing || e.t > e.life || metres(e.up, pip.up) > 45 || lost(e, pip)) { e.mode = 'tired'; e.t = 0; }
         } else if (e.mode === 'gloat') k = e.t;
         else if (e.mode === 'tired') { k = e.t / TIRED; if (k >= 1) { e.mode = 'sink'; e.t = 0; noise('dig', e, 0.7, 0.85); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; } }
         else if (e.mode === 'sink') {
@@ -249,8 +249,8 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.benny.mesh;
         const seen = eye.distanceTo(body.parent.position);
-        e.benny.detail(seen < 12 ? NEAR : seen < 24 ? MIDDLE : FAR);
-        body.castShadow = away < 24;
+        e.benny.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
+        body.castShadow = away < 15;
         e.benny.update(dt, e.mode, k, e.speed, time);
         surfacePoint(e.up, 0, pos);
         right.crossVectors(e.up, e.heading);
@@ -258,7 +258,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         e.benny.root.quaternion.setFromRotationMatrix(m.makeBasis(right, e.up, e.heading));
         e.grow = Math.min(1, e.grow + dt * 5);
         const far = metres(e.exit, e.up) > 0.5 && e.mode !== 'sink';
-        const g = Math.max(0.01, e.grow * (0.75 + 0.45 * e.size) * (e.mode === 'sink' ? 1 - smoothstep(k, 0.8, 1) * 0.9 : 1));
+        const g = Math.max(0.01, e.grow * 0.98 * e.size * (e.mode === 'sink' ? 1 - smoothstep(k, 0.8, 1) * 0.9 : 1));
         if (!far || e.mode !== 'off') e.hole.matrix.copy(standMatrix(e.exit, e.face, new THREE.Vector3(g, g, g), 0.02));
         e.hole.matrixWorldNeedsUpdate = true;
         surfacePoint(e.exit, 0, spot);

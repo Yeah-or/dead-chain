@@ -15,7 +15,7 @@ const C = {
   shoe: '#15211d', soil: '#4b3a34', nail: '#3a3d2c',
 };
 // What a surface is made of; the shader adds the matching fine detail.
-const PLAIN = 0, SKIN = 1, CLOTH = 2, HAIR = 3, GLOW = 4;
+const PLAIN = 0, SKIN = 1, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, GLOW = 4;
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
 const col = {};
@@ -83,7 +83,7 @@ const levels = (...spans) => {
 };
 // A limb that follows a bent centre line: [x, y, z, halfWidth, halfDepth], depth
 // along z. Remembers how far along each vertex is, counted in sections.
-function limb(secs, color, kind, { seg = 22, rows = 30, rag = 0 } = {}) {
+function limb(secs, color, kind, { seg = 22, rows = 30, rag = 0, fold = null } = {}) {
   seg = q(seg, 8); rows = q(rows, 8);
   const pos = [], idx = [], along = [], last = secs.length - 1, P = V(), A = V(), T = V(), B = V(), F = V(0, 0, 1);
   const get = (u, k) => {
@@ -97,8 +97,8 @@ function limb(secs, color, kind, { seg = 22, rows = 30, rag = 0 } = {}) {
     on(u, P); on(Math.min(last, u + 0.04), T).sub(on(Math.max(0, u - 0.04), A)).normalize();
     B.crossVectors(T, F).normalize();
     for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * Math.PI * 2, tear = r === rows ? rag * (Math.abs(Math.sin(i * 2.4)) * 0.8 + (i % 2) * 0.45) : 0;
-      pos.push(P.x + B.x * Math.cos(a) * w - T.x * tear, P.y + B.y * Math.cos(a) * w - T.y * tear, P.z + Math.sin(a) * d);
+      const a = (i / seg) * Math.PI * 2, f = fold ? fold(u, a) : 0, tear = r === rows ? rag * (Math.abs(Math.sin(i * 2.4)) * 0.8 + (i % 2) * 0.45) : 0;
+      pos.push(P.x + B.x * Math.cos(a) * (w + f) - T.x * tear, P.y + B.y * Math.cos(a) * (w + f) - T.y * tear, P.z + Math.sin(a) * (d + f));
       along.push(u);
       if (r < rows) { const k = r * seg + i, j = r * seg + ((i + 1) % seg); idx.push(k, k + seg, j, j, k + seg, j + seg); }
     }
@@ -373,7 +373,7 @@ function mouth(add, open) {
 }
 
 // --- Suit -------------------------------------------------------------------
-const TORSO = [[-0.2, 0.236, 0.16, 0], [-0.06, 0.216, 0.148, 0], [0.12, 0.188, 0.126, 0.002], [0.3, 0.214, 0.143, 0.004], [0.42, 0.226, 0.14, -0.002], [0.49, 0.2, 0.118, -0.01], [0.54, 0.146, 0.1, -0.014], [0.59, 0.094, 0.088, -0.01]];
+const TORSO = [[-0.23, 0.232, 0.163, 0], [-0.08, 0.212, 0.15, 0], [0.1, 0.18, 0.126, 0.002], [0.28, 0.212, 0.146, 0.004], [0.4, 0.236, 0.146, 0], [0.465, 0.234, 0.13, -0.006], [0.505, 0.196, 0.114, -0.01], [0.55, 0.128, 0.1, -0.012], [0.59, 0.092, 0.088, -0.01]];
 const spine = (x, y) => { const a = smoothstep(y, -0.1, 0.1), b = smoothstep(y, BEND - 0.12, BEND + 0.1); return [['hips', 1 - a], ['chest', a * (1 - b)], ['upper', b]]; };
 
 // A hole ripped in cloth: dark inside, frayed edge bent outwards.
@@ -389,52 +389,89 @@ function rip(add, bone, weights, z, cx, cy, a, b, inside, edge) {
 function torso(add) {
   const z = surface(TORSO, 2.5), back = surface(TORSO, 2.5, -1), put = (g) => add(g, 'chest', spine);
   const jacket = (x, y, zz, c) => {
-    c.copy(col.suit).lerp(col.suitDark, smoothstep(-zz, -0.05, 0.16) * 0.4 + 0.35 * smoothstep(Math.sin(y * 34 + x * 13 + zz * 9), 0.5, 1));
-    c.lerp(col.soil, 0.6 * smoothstep(-y, 0.02, 0.2) + 0.4 * smoothstep(y, 0.45, 0.52) * (Math.sin(x * 31) * 0.5 + 0.5));
+    c.copy(col.suit).lerp(col.suitDark, smoothstep(-zz, -0.05, 0.16) * 0.3);
+    c.lerp(col.suitDark, 0.55 * smoothstep(y, -0.2, -0.212)); // turned hem
+    c.lerp(col.soil, 0.5 * smoothstep(-y, 0.08, 0.24) + 0.25 * smoothstep(y, 0.47, 0.52) * (Math.sin(x * 31) * 0.5 + 0.5));
   };
-  put(loft(TORSO, jacket, CLOTH, { seg: 44, rows: 34, rag: 0.028 }));
-  const edge = (y) => lerp(0.012, 0.1, smoothstep(y, 0.1, 0.5));
-  put(cloth(z, 0.1, 0.555, (y) => -edge(y), edge, 0.006, (x, y, zz, c) => c.copy(col.shirt).lerp(col.shirtDark, 0.5 + 0.5 * Math.sin(y * 70 + x * 45)).lerp(col.soil, 0.35 * smoothstep(-y, -0.26, -0.12)), CLOTH, { rows: 20 }));
-  for (const y of [0.2, 0.28, 0.36]) put(place(ball(6, 5), C.bone, PLAIN, 0.004, y, z(0, y) + 0.008, 0.007, 0.007, 0.004)); // shirt buttons
+  // Cut to the waist and fastened there: soft folds pull towards the button,
+  // the skirt flares and its two fronts curve away from each other.
+  const drape = (v) => {
+    const a = Math.abs(v.x), front = smoothstep(v.z, 0.02, 0.1), pull = bell(a, v.y, 0.1, 0.09, 0.075, 0.1);
+    const out = 0.0045 * Math.sin((v.y - 0.07) * 105 - a * 30) * pull * front // from the button
+      + 0.0055 * Math.sin(v.y * 88 + a * 22) * bell(0, v.y, 0, 0.1, 1, 0.07) * (1 - front) // small of the back
+      + 0.007 * Math.cos(Math.atan2(v.z, v.x) * 7) * smoothstep(-v.y, 0.04, 0.23); // skirt
+    const r = Math.hypot(v.x, v.z) || 1; v.x *= 1 + out / r; v.z *= 1 + out / r;
+    if (v.z > 0) v.y += 0.13 * Math.max(0, 1 - a / 0.12) ** 1.5 * smoothstep(-v.y, 0.1, 0.23);
+  };
+  put(loft(TORSO, jacket, CLOTH, { seg: 60, rows: 46, rag: 0.01, shape: drape }));
+  const edge = (y) => lerp(0.004, 0.092, smoothstep(y, 0.085, 0.52));
+  // Shirt front, with its button band
+  put(cloth(z, 0.09, 0.56, (y) => -edge(y) - 0.004, (y) => edge(y) + 0.004, 0.005, (x, y, zz, c) => c.copy(col.shirt).lerp(col.shirtDark, 0.25 + 0.3 * smoothstep(Math.abs(x), 0.02, 0.09)).lerp(col.soil, 0.3 * smoothstep(-y, -0.22, -0.1)), FINE, { rows: 16 }));
+  put(cloth(z, 0.1, 0.52, () => -0.014, () => 0.014, 0.0085, C.shirt, FINE, { rows: 12, cols: 2 }));
+  // Edge of a piece of cloth: a thin rolled seam, so it has a thickness
+  const roll = (pts, r, color = C.lapel) => put(sweep(curve(pts, 16), () => r, { sides: 6, flat: 0.7, color, kind: CLOTH }));
   for (const s of [-1, 1]) {
-    const xs = (f, g) => (s > 0 ? [f, g] : [(y) => -g(y), (y) => -f(y)]);
-    const outer = (y) => edge(y) + (y > 0.43 ? lerp(0.05, 0.03, smoothstep(y, 0.43, 0.56)) : lerp(0.004, 0.084, smoothstep(y, 0.1, 0.42)));
-    const lapel = (x, y, zz, c) => c.copy(col.lapel).lerp(col.suitDark, 0.5 * smoothstep(Math.sin(y * 60 + x * 20), 0.6, 1));
-    put(cloth(z, 0.1, 0.425, ...xs(edge, outer), 0.022, lapel, CLOTH, { rows: 18 }));
-    put(cloth(z, 0.437, 0.57, ...xs(edge, outer), 0.024, lapel, CLOTH, { rows: 8 }));
-    put(cloth(z, 0.1, 0.425, ...xs((y) => outer(y) - 0.001, (y) => outer(y) + 0.005), 0.009, C.ink, PLAIN, { rows: 16, cols: 1 }));
-    put(cloth(z, 0.46 + (s > 0 ? 0.02 : 0), 0.578, ...xs((y) => 0.012 + (0.575 - y) * 0.16, (y) => lerp(0.06, 0.08, smoothstep(y, 0.475, 0.57))), 0.034, C.shirt, CLOTH, { rows: 6, cols: 5 })); // collar wings
-    // Pocket flap, its stitching, creases pulling towards the button
-    put(cloth(z, -0.03, 0.018, ...xs(() => 0.105, () => 0.188), 0.014, C.lapel, CLOTH, { rows: 2, cols: 5 }));
-    put(cloth(z, -0.037, -0.03, ...xs(() => 0.105, () => 0.188), 0.006, C.ink, PLAIN, { rows: 1, cols: 5 }));
-    for (const [y0, x0, y1, x1] of [[0.085, 0.03, 0.12, 0.115], [0.06, 0.035, 0.045, 0.12], [0.2, 0.15, 0.235, 0.2], [0.33, 0.185, 0.39, 0.2]]) put(sweep(curve([0, 0.5, 1].map((t) => { const x = s * lerp(x0, x1, t), y = lerp(y0, y1, t * t); return V(x, y, z(x, y) + 0.001); }), 6), (t) => 0.0042 * Math.sin(Math.PI * clamp(t, 0.05, 0.95)), { sides: 4, color: C.ink }));
+    const xs = (f, g) => (s > 0 ? [f, g] : [(y) => -g(y), (y) => -f(y)]), P = (x, y, up) => V(s * x, y, z(s * x, y) + up);
+    const lapel = (x, y, zz, c) => c.copy(col.lapel).lerp(col.suitDark, 0.35 * smoothstep(Math.abs(x) - edge(y), 0.02, 0));
+    // Notched lapel: rolls out of the button, widest below the notch
+    const wide = (y) => edge(y) + lerp(0.003, 0.092, smoothstep(y, 0.075, 0.4) ** 0.85), NOTCH = 0.405;
+    put(cloth(z, 0.085, NOTCH, ...xs(edge, wide), 0.017, lapel, CLOTH, { rows: 18, cols: 7, dome: 0.006 }));
+    roll([0.085, 0.15, 0.22, 0.3, 0.36, NOTCH].map((y) => P(wide(y), y, 0.012)), 0.0045);
+    roll([P(wide(NOTCH), NOTCH, 0.012), P(lerp(edge(NOTCH), wide(NOTCH), 0.45), NOTCH + 0.008, 0.02)], 0.0042);
+    // Collar above it, running round the neck
+    const over = (y) => edge(y) + lerp(0.062, 0.036, smoothstep(y, 0.43, 0.56));
+    put(cloth(z, 0.424, 0.572, ...xs((y) => edge(y) - 0.006, over), 0.02, lapel, CLOTH, { rows: 10, cols: 6, dome: 0.005 }));
+    roll([P(edge(0.424), 0.424, 0.019), P(over(0.424), 0.424, 0.013), P(over(0.45), 0.452, 0.013), P(over(0.5), 0.5, 0.013), P(over(0.56), 0.56, 0.012)], 0.0042);
+    // Shadow the lapel throws on the jacket
+    put(cloth(z, 0.1, NOTCH, ...xs((y) => wide(y) - 0.002, (y) => wide(y) + 0.008), 0.003, C.suitDark, CLOTH, { rows: 14, cols: 1 }));
+    // Shirt collar: two sharp points folded down over the tie
+    const inner = (y) => 0.006 + (0.575 - y) * 0.3, tipY = 0.462;
+    put(cloth(z, tipY, 0.584, ...xs(inner, (y) => lerp(inner(tipY) + 0.004, 0.088, smoothstep(y, tipY - 0.02, 0.55))), 0.028, C.shirt, FINE, { rows: 8, cols: 5 }));
+    // Pocket: welt, flap with a rolled edge
+    const fx = [() => 0.098, (y) => 0.183];
+    put(cloth(z, -0.052, 0.012, ...xs(...fx), 0.011, (x, y, zz, c) => c.copy(col.suit).lerp(col.lapel, 0.5), CLOTH, { rows: 3, cols: 6 }));
+    roll([P(0.098, 0.008, 0.008), P(0.1, -0.045, 0.009), P(0.14, -0.054, 0.01), P(0.181, -0.045, 0.009), P(0.183, 0.008, 0.008)], 0.0036, C.suitDark);
+    roll([P(0.094, 0.015, 0.006), P(0.14, 0.017, 0.007), P(0.187, 0.015, 0.006)], 0.0048);
+    // Dart from under the chest to the pocket
+    put(sweep(curve([P(0.118, 0.25, 0), P(0.112, 0.13, 0), P(0.12, 0.02, 0)], 8), (t) => 0.0022 * Math.sin(Math.PI * clamp(t, 0.08, 0.92)), { sides: 4, color: C.suitDark }));
   }
-  put(cloth(z, -0.175, 0.1, () => -0.004, (y) => 0.004 + (y < 0.02 ? (0.02 - y) * 0.22 : 0), 0.005, C.ink, PLAIN, { rows: 8, cols: 2 }));
-  for (const y of [0.075, 0.0]) { put(place(ball(8, 6), C.ink, PLAIN, 0.024, y, z(0.024, y) + 0.007, 0.0145, 0.0145, 0.007)); put(place(ball(6, 5), C.lapel, PLAIN, 0.024, y, z(0.024, y) + 0.0125, 0.005, 0.005, 0.003)); }
-  put(cloth(z, 0.315, 0.335, () => 0.125, () => 0.185, 0.008, C.lapel, CLOTH, { rows: 1, cols: 4 })); // breast pocket
-  // Back: seam, vent, shoulder seams, a patch of earth he was lying on
-  put(cloth(back, -0.19, 0.5, () => -0.003, () => 0.003, 0.004, C.ink, PLAIN, { rows: 14, cols: 1, side: -1 }));
-  for (const s of [-1, 1]) put(sweep(curve([V(s * 0.17, 0.5, 0), V(s * 0.19, 0.36, 0), V(s * 0.165, 0.2, 0), V(s * 0.12, -0.1, 0)].map((p) => p.setZ(back(p.x, p.y) - 0.001)), 10), () => 0.003, { sides: 4, color: C.ink }));
+  // Where the fronts overlap, and two buttons sewn on with thread
+  roll([V(0.004, 0.088), V(0.007, 0.02), V(0.012, -0.05), V(0.026, -0.11)].map((p) => p.setZ(z(p.x, p.y) + 0.003)), 0.0042, C.suitDark);
+  for (const y of [0.068, -0.02]) {
+    const bz = z(0.026, y);
+    put(place(new THREE.CylinderGeometry(1, 1, 1, q(14, 7)), C.ink, PLAIN, 0.026, y, bz + 0.006, 0.0155, 0.007, 0.0155, Math.PI / 2));
+    put(place(new THREE.TorusGeometry(1, 0.16, 5, q(14, 7)), C.shoe, PLAIN, 0.026, y, bz + 0.0095, 0.0125));
+    for (const k of [-1, 1]) put(place(ball(5, 4), C.lapel, PLAIN, 0.026 + k * 0.0035, y, bz + 0.0105, 0.0022));
+  }
+  // Breast pocket with what was once a white handkerchief
+  put(cloth(z, 0.292, 0.312, () => 0.128, () => 0.192, 0.009, C.lapel, CLOTH, { rows: 2, cols: 5, dome: 0.003 }));
+  for (const [x, h, w] of [[0.145, 0.032, 0.014], [0.161, 0.042, 0.016], [0.177, 0.029, 0.013]]) put(cloth(z, 0.308, 0.308 + h, (y) => x - w * (1 - (y - 0.308) / h), (y) => x + w * (1 - (y - 0.308) / h), 0.008 + (x === 0.161 ? 0.003 : 0), (px, py, pz, c) => c.copy(col.shirt).lerp(col.soil, 0.25), FINE, { rows: 4, cols: 3 }));
+  // Back: centre seam down to a vent, side seams, collar
+  put(cloth(back, -0.21, 0.5, () => -0.0022, (y) => 0.0022 + 0.018 * smoothstep(-y, 0.05, 0.2), 0.004, C.suitDark, CLOTH, { rows: 18, cols: 1, side: -1 }));
+  put(cloth(back, 0.5, 0.592, (y) => -lerp(0.15, 0.094, smoothstep(y, 0.5, 0.58)), (y) => lerp(0.15, 0.094, smoothstep(y, 0.5, 0.58)), 0.016, C.lapel, CLOTH, { rows: 6, cols: 12, side: -1, dome: 0.004 }));
+  for (const s of [-1, 1]) put(sweep(curve([[0.185, 0.44], [0.16, 0.3], [0.128, 0.1], [0.14, -0.1], [0.15, -0.2]].map(([x, y]) => V(s * x, y, back(s * x, y) - 0.001)), 14), () => 0.0024, { sides: 4, color: C.suitDark }));
   // Ribs through a rip in his side
-  rip(add, 'chest', spine, z, -0.145, 0.205, 0.04, 0.066, C.wound, C.suit);
+  rip(add, 'chest', spine, z, -0.165, 0.205, 0.04, 0.066, C.wound, C.suit);
   for (let i = 0; i < 4; i++) {
     const y = 0.16 + i * 0.03, w = 0.036 * Math.sqrt(1 - ((y - 0.205) / 0.07) ** 2);
-    put(sweep(curve([-1, 0, 1].map((k) => V(-0.145 + k * w, y + k * 0.008, z(-0.145 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0078, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
+    put(sweep(curve([-1, 0, 1].map((k) => V(-0.165 + k * w, y + k * 0.008, z(-0.165 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0078, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
   }
-  add(loft([[0.5, 0.13, 0.108, -0.008], [0.56, 0.104, 0.102, -0.006], [0.598, 0.094, 0.097, -0.004]], C.shirtDark, CLOTH, { rows: 4, seg: 26 }), 'chest', 'upper'); // collar stand
+  add(loft([[0.5, 0.12, 0.104, -0.008], [0.56, 0.098, 0.099, -0.006], [0.604, 0.088, 0.094, -0.004]], C.shirt, FINE, { rows: 4, seg: 30, n: 2.1 }), 'chest', 'upper'); // collar stand
   // Seat of the trousers: runs into both legs, so the hips bend as one piece
   add(loft([[-0.2, 0.05, 0.05, -0.004], [-0.16, 0.115, 0.095, -0.006], [-0.08, 0.175, 0.126, -0.008], [0.02, 0.19, 0.13, -0.004], [0.1, 0.18, 0.12, 0]], worn(() => 0.12), CLOTH, { rows: 12, seg: 30 }), 'hips',
     (x, y) => { const l = 0.5 * (1 - smoothstep(y, -0.17, 0.0)) * smoothstep(Math.abs(x), 0.01, 0.12); return [['hips', 1 - l], [x < 0 ? 'thighL' : 'thighR', l]]; });
 
-  // Tie: knot pulled loose, the rest swings free over the jacket
-  add(place(ball(), (x, y, zz, c) => c.set(Math.sin(x * 160 + y * 160) > 0.3 ? C.tieDark : C.tie), CLOTH, 0.006, -0.03, 0.026, 0.034, 0.03, 0.022, 0, 0, 0.2), 'tie');
-  const drop = [V(0.006, -0.035, 0.03), V(0.012, -0.13, 0.054), V(0.004, -0.25, 0.062), V(0.012, -0.36, 0.06), V(0.006, -0.46, 0.066)];
-  add(sweep(curve(drop, 16), (t) => (t < 0.86 ? lerp(0.02, 0.047, t / 0.86) : 0.047 * (1 - (t - 0.86) / 0.14)), { sides: 8, flat: 0.16, normal: (_, o) => o.set(0, 0.1, 1), kind: CLOTH, color: (t, j, c) => c.set(Math.sin(t * 46 + (j % 4) * 1.1) > 0.45 ? C.tieDark : C.tie).lerp(col.soil, 0.35 * smoothstep(t, 0.6, 1)) }), 'tie');
+  // Tie: a proper knot between the collar points, the blade lies on the shirt
+  // and slips behind the button
+  const silk = (x, y, c) => c.set(Math.sin((x * 0.8 + y) * 190) > 0.55 ? C.tieDark : C.tie);
+  add(loft([[-0.056, 0.016, 0.014, 0.026], [-0.032, 0.025, 0.019, 0.025], [0.0, 0.033, 0.022, 0.02], [0.018, 0.028, 0.016, 0.014]], (x, y, zz, c) => silk(x, y, c), FINE, { rows: 5, seg: 14, n: 2.6 }), 'tie');
+  const drop = [V(0, -0.035, 0.03), V(0.001, -0.075, 0.037), V(0.002, -0.13, 0.042), V(0.004, -0.22, 0.044), V(0.003, -0.31, 0.034), V(0.002, -0.4, 0.024), V(0.001, -0.45, 0.02)];
+  add(sweep(curve(drop, 18), (t) => lerp(0.016, 0.04, smoothstep(t, 0, 0.75)) * (t > 0.9 ? (1 - t) / 0.1 : 1), { sides: 8, flat: 0.17, normal: (_, o) => o.set(0, 0.1, 1), kind: FINE, color: (t, j, c) => silk([1, 0.7, 0, -0.7, -1, -0.7, 0, 0.7][j] * 0.035, -t * 0.4, c).lerp(col.soil, 0.25 * smoothstep(t, 0.6, 1)) }), 'tie');
 }
 
 // --- Limbs ------------------------------------------------------------------
 const blend = (a, b, y0, r) => (x, y) => { const w = smoothstep(y, y0 - r, y0 + r); return [[a, w], [b, 1 - w]]; };
-const worn = (dirt) => (x, y, z, c) => { c.copy(col.suit).lerp(col.suitDark, (z < -0.02 ? 0.35 : 0) + 0.4 * smoothstep(Math.sin(y * 62 + x * 25 + z * 18), 0.55, 1)); c.lerp(col.soil, dirt(y)); };
+const worn = (dirt) => (x, y, z, c) => { c.copy(col.suit).lerp(col.suitDark, (z < -0.02 ? 0.35 : 0) + 0.12 * smoothstep(Math.sin(y * 62 + x * 25 + z * 18), 0.55, 1)); c.lerp(col.soil, dirt(y)); };
 
 function hand(add, s, n) {
   const bone = 'hand' + n;
@@ -461,12 +498,17 @@ function arm(add, s, n) {
   const elbow = blend(up, low, -UPPER, 0.075), wrist = blend(low, hnd, -FORE, 0.04);
   const sleeve = worn((y) => 0.1 + 0.4 * bell(0, y, 0, -UPPER, 1, 0.07));
   // The sleeve starts inside the chest, rounds the shoulder and runs down the arm
-  const cut = torn ? [[0, -0.36, 0, 0.056, 0.059], [0, -0.415, 0, 0.061, 0.063]] : [[0, -0.37, 0, 0.053, 0.057], [0, -0.45, 0, 0.047, 0.051], [0, -0.535, 0, 0.043, 0.049]];
-  add(limb([[-s * 0.15, -0.012, 0, 0.072, 0.09], [-s * 0.085, 0.004, 0, 0.074, 0.095], [-s * 0.02, -0.002, 0, 0.077, 0.089], [s * 0.016, -0.055, 0, 0.074, 0.081], [s * 0.012, -0.13, 0, 0.066, 0.073], [0.002 * s, -0.21, 0, 0.057, 0.063], [0, -UPPER, -0.002, 0.054, 0.059], ...cut], sleeve, CLOTH, { rows: 46, seg: 26, rag: torn ? 0.045 : 0.006 }), up, (x, y, z, u) => {
+  const cut = torn ? [[0, -0.36, 0, 0.051, 0.055], [0, -0.415, 0, 0.054, 0.058]] : [[0, -0.37, 0, 0.05, 0.054], [0, -0.45, 0, 0.046, 0.051], [0, -0.53, 0, 0.0455, 0.051]];
+  add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.016, 0, 0.064, 0.088], [-s * 0.028, -0.018, 0, 0.066, 0.086], [s * 0.01, -0.062, 0, 0.064, 0.078], [s * 0.01, -0.13, 0, 0.06, 0.07], [0.004 * s, -0.21, 0, 0.055, 0.062], [0, -UPPER, -0.002, 0.052, 0.058], ...cut], sleeve, CLOTH, {
+    rows: 64, seg: 28, rag: torn ? 0.045 : 0.003,
+    // Cloth gathers inside the elbow, twists down the arm and bunches a little at the cuff
+    fold: (u, a) => 0.0052 * Math.sin(u * 9.5 + Math.cos(a) * 1.6) * bell(u, 0, 6.1, 0, 0.85, 1) * (0.55 + 0.45 * Math.sin(a)) + 0.003 * Math.sin(u * 5 + a * 2) * bell(u, 0, 4.2, 0, 0.9, 1) + (torn ? 0 : 0.0028 * Math.sin(u * 11 + a) * smoothstep(u, 7.6, 8.4)),
+  }), up, (x, y, z, u) => {
     const a = smoothstep(u, 0.25, 2.5);
     return a < 1 ? [['upper', 1 - a], [up, a]] : elbow(x, y, z);
   });
-  for (const y of [-0.235, -0.262, -0.318, -0.34]) add(sweep(curve([-0.9, 0, 0.9].map((k) => V(Math.sin(k) * 0.056, y + k * 0.008, Math.cos(k) * 0.0605)), 6), (t) => 0.0042 * Math.sin(Math.PI * clamp(t, 0.06, 0.94)), { sides: 4, color: C.suitDark, kind: CLOTH }), up, elbow); // creases
+  // Seam where the sleeve is set into the shoulder
+  add(sweep(Array.from({ length: q(22, 9) + 1 }, (_, i, A = (i / q(22, 9)) * Math.PI * 2) => V(-s * (0.034 + 0.02 * Math.cos(A)), -0.018 + Math.cos(A) * 0.0655, Math.sin(A) * 0.088)), () => 0.0036, { sides: 5, color: C.suitDark, kind: CLOTH }), up, () => [['upper', 0.62], [up, 0.38]]);
   const gone = (y) => (torn ? bell(0, y, 0, -0.15, 1, 0.046) : 0);
   add(loft([[-0.374, 0.013, 0.036], [-0.362, 0.02, 0.046], [-0.335, 0.0245, 0.05], [-0.3, 0.0255, 0.045], [-0.272, 0.0245, 0.0345], [-0.25, 0.0255, 0.0325], [-0.2, 0.032, 0.037], [-0.12, 0.042, 0.046], [-0.05, 0.046, 0.05], [0.02, 0.043, 0.047], [0.06, 0.04, 0.043]], (x, y, z, c) => {
     c.copy(col.skin).lerp(col.skinDark, 0.35 * smoothstep(-z, -0.01, 0.04) + 0.25 * smoothstep(-y, 0.3, 0.37)).lerp(col.wound, smoothstep(-x, 0.012, 0.028) * gone(y));
@@ -476,8 +518,8 @@ function arm(add, s, n) {
   }), low, (x, y, z) => (y > -0.1 ? blend(up, low, 0, 0.075)(x, y) : wrist(x, y)));
   if (torn) for (const z of [-0.012, 0.013]) add(sweep(curve([V(-0.02, -0.08, z), V(-0.0265, -0.15, z), V(-0.02, -0.22, z * 0.9)], 8), (t) => 0.0085 + 0.004 * (2 * t - 1) ** 4, { sides: 7, color: (t, j, c) => c.copy(col.bone).lerp(col.wound, 0.4 * (2 * t - 1) ** 4) }), low);
   else {
-    add(loft([[-FORE - 0.004, 0.0385, 0.044], [-FORE + 0.04, 0.041, 0.046]], C.shirt, CLOTH, { rows: 1, seg: 20, rag: 0.008 }), low);
-    for (let i = 0; i < 3; i++) add(place(ball(6, 5), C.ink, PLAIN, 0.044, -FORE + 0.046 + i * 0.02, -0.014, 0.0065), low);
+    add(loft([[-FORE - 0.004, 0.0385, 0.044], [-FORE + 0.04, 0.041, 0.046]], C.shirt, FINE, { rows: 1, seg: 20, rag: 0.002 }), low);
+    for (let i = 0; i < 3; i++) add(place(ball(6, 5), C.ink, PLAIN, 0.0455, -FORE + 0.05 + i * 0.019, -0.014, 0.006), low);
   }
   hand(add, s, n);
 }
@@ -488,10 +530,15 @@ function leg(add, s, n) {
   // Cloth over the hip gives way between pelvis and thigh
   const knee = (x, y) => { const h = smoothstep(y, -0.13, 0.07); return h > 0 ? [['hips', h], [up, 1 - h]] : bend(x, y); };
   const muddy = worn((y) => 0.1 + 0.5 * smoothstep(-y, THIGH + 0.12, THIGH + SHIN - 0.02) + 0.4 * bell(0, y, 0, -THIGH, 1, 0.06));
-  add(loft([[end, 0.067, 0.076, 0.002], [-THIGH - 0.2, 0.063, 0.074, -0.008], [-THIGH - 0.1, 0.066, 0.078, -0.01], [-THIGH, 0.063, 0.073, 0.002], [-0.3, 0.07, 0.08, 0.004], [-0.16, 0.084, 0.098, 0.002], [-0.04, 0.094, 0.114, -0.004], [0.04, 0.092, 0.12, -0.006], [0.1, 0.08, 0.11, -0.002]], (x, y, z, c) => { muddy(x, y, z, c); if (z > 0.05 && Math.abs(x) < 0.01 && y < -0.05) c.lerp(col.lapel, 0.6); }, CLOTH, {
-    rows: 44, seg: 28, n: 2.2, rag: bare ? 0.085 : 0.02, shape: (v) => { if (v.z > 0) v.z += 0.007 * bell(v.x, v.y, 0, -THIGH, 0.045, 0.05); },
+  add(loft([[end, 0.067, 0.076, 0.002], [-THIGH - 0.2, 0.063, 0.074, -0.008], [-THIGH - 0.1, 0.066, 0.078, -0.01], [-THIGH, 0.063, 0.073, 0.002], [-0.3, 0.07, 0.08, 0.004], [-0.16, 0.084, 0.098, 0.002], [-0.04, 0.094, 0.114, -0.004], [0.04, 0.092, 0.12, -0.006], [0.1, 0.08, 0.11, -0.002]], (x, y, z, c) => { muddy(x, y, z, c); if (z > 0.05 && Math.abs(x) < 0.008 && y < -0.05) c.lerp(col.lapel, 0.75); }, CLOTH, {
+    rows: 60, seg: 32, n: 2.2, rag: bare ? 0.085 : 0.006, shape: (v) => {
+      if (v.z > 0) v.z += 0.007 * bell(v.x, v.y, 0, -THIGH, 0.045, 0.05);
+      // Pressed crease front and back, folds behind the knee, a break over the shoe
+      v.z += Math.sign(v.z) * 0.009 * bell(v.x, 0, 0, 0, 0.014, 1) * smoothstep(-v.y, 0.06, 0.2);
+      const r = Math.hypot(v.x, v.z) || 1, out = 0.0048 * Math.sin(v.y * 130 + v.x * 22) * bell(0, v.y, 0, -THIGH - 0.03, 1, 0.075) * (v.z < 0 ? 1 : 0.45) + (bare ? 0 : 0.0065 * Math.sin(v.y * 120 + v.x * 14 + 1) * bell(0, v.y, 0, end + 0.05, 1, 0.055)) + 0.003 * Math.sin(v.y * 60 - v.x * 40) * bell(0, v.y, 0, -0.14, 1, 0.09);
+      v.x *= 1 + out / r; v.z *= 1 + out / r;
+    },
   }), up, knee);
-  for (const y of [-THIGH + 0.055, -THIGH - 0.06, -THIGH - 0.1]) add(sweep(curve([-0.8, 0, 0.8].map((k) => V(Math.sin(k) * 0.066, y - Math.abs(k) * 0.02, Math.cos(k) * 0.0755)), 6), (t) => 0.0045 * Math.sin(Math.PI * clamp(t, 0.06, 0.94)), { sides: 4, color: C.suitDark, kind: CLOTH }), up, knee);
   if (!bare) { // blown-out knee
     const front = (x) => 0.0815 * Math.sqrt(Math.max(0, 1 - (x / 0.075) ** 2));
     rip(add, up, knee, front, 0.004, -THIGH - 0.005, 0.03, 0.036, C.skinDark, C.suitDark);
@@ -573,9 +620,12 @@ function material() {
         } else if (isCloth > .5) {
           float weave = sin((vRest.x + vRest.y) * 900.) * sin((vRest.z - vRest.y) * 900.);
           float folds = fbm2(vRest * vec3(17., 6., 17.));
-          diffuseColor.rgb *= .72 + folds * .55 + weave * .07 * nearby;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.55, .72, blotch) * .6); // grave dirt
-          pore = folds * .022 + fine * .002 * nearby;
+          float coarse = 1. - .75 * step(2.2, vKind);
+          diffuseColor.rgb *= mix(1., .74 + folds * .52, coarse) + weave * .08 * nearby;
+          // Grave dirt: caked below the knees, only dusted above
+          float low = smoothstep(1.15, .25, vRest.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse));
+          pore = folds * .01 * coarse + fine * .0014 * nearby;
         }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (pore != 0.) normal = bumpNormal(normal, pore);')
       .replace('#include <emissivemap_fragment>', /* glsl */ `
@@ -594,7 +644,7 @@ export const NEAR = 2, MIDDLE = 1, FAR = 0;
 const parts = () => {
   if (kit) return kit;
   const middle = geometry(0.42);
-  return (kit = { mat: material(), detail: [coarsen(middle, 0.04), middle, geometry(1)], bounds: new THREE.Sphere(V(0, 1.4, 0), 5) });
+  return (kit = { mat: material(), detail: [coarsen(middle, 0.04), middle, geometry(1)], bounds: new THREE.Sphere(V(0, 1.4, 0), 3.6) });
 };
 
 // --- Rig --------------------------------------------------------------------
@@ -605,11 +655,8 @@ const keys = (k, list) => {
   const [a, x] = list[i - 1], [b, y] = list[i];
   return lerp(x, y, smoothstep(k, a, b));
 };
-// Crawling: three pulls on alternate arms. How far he has come, in body units.
-const PULLS = 3, STRIDE = 0.5;
-export const crawled = (k) => { const p = clamp(k, 0, 1) * PULLS, i = Math.floor(p); return STRIDE * (i + smoothstep(p - i, 0.08, 0.92)); };
-// How far in front of the hole his hips lie once he is out
-const OUT = 0.2;
+// How far in front of the hole he lands, in body units
+export const OUT = 0.72;
 
 export function createBenny() {
   const K = parts(), root = new THREE.Group(), rig = new THREE.Group(), bones = skeleton();
@@ -664,19 +711,20 @@ export function createBenny() {
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
   return {
     root, rig, mesh,
-    reset() { run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
+    lunge: 0, // 1 while he throws himself at Pip
+    reset() { this.lunge = 0; run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     detail(level) { const g = K.detail[level]; if (mesh.geometry !== g) mesh.geometry = g; },
-    // mode: 'climb', 'crawl', 'stand' (k 0..1), 'run', 'gloat', 'tired', 'sink' (k 0..1)
+    // mode: 'climb' (k 0..1), 'run', 'gloat', 'tired', 'sink' (k 0..1)
     update(dt, mode, k, speed, time) {
       if (mode !== from.mode) {
-        if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); from.t = 0; }
+        if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); if (from.mode === 'climb') from.p.z -= OUT; from.t = 0; }
         from.mode = mode;
       }
       const running = mode === 'run', fast = smoothstep(speed, 4.8, 8.2);
       run = damp(run, running ? 1 : 0, 9, dt);
       phase += dt * lerp(2.1 + speed * 0.95, 3.2 + speed * 0.92, fast) * run;
       const sw = Math.sin(phase), hop = Math.abs(Math.cos(phase)), slow = (1 - fast) * run;
-      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || mode === 'tired' || (mode === 'climb' && k > 0.36) || (mode === 'crawl' && Math.sin(time * 5 + gait) > -0.5);
+      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || mode === 'tired' || (mode === 'climb' && k > 0.3);
       B.pout.scale.setScalar(loud ? 1e-4 : 1); B.scream.scale.setScalar(loud ? 1 : 1e-4);
 
       rig.position.y = 0; rig.rotation.set(0, 0, 0);
@@ -689,7 +737,7 @@ export function createBenny() {
         l.low.rotation.x = (0.28 + Math.max(0, Math.cos(p + 0.5)) * lerp(0.75, 1.45, fast)) * run * (1 - drag * 0.6);
         l.foot.rotation.x = run * (0.12 - Math.max(0, Math.cos(p + 0.9)) * -0.35 + f * 0.2) + drag * 0.3;
       });
-      now.lean = damp(now.lean, lerp(0.16, 0.3, fast) * run, 9, dt);
+      now.lean = damp(now.lean, (lerp(0.16, 0.3, fast) + 0.3 * this.lunge) * run, 9, dt);
       now.reach = damp(now.reach, run, 7, dt);
       const loll = Math.sin(time * 1.7 + gait);
       B.chest.rotation.set(now.lean * 0.6, -sw * 0.2 * run, sw * lerp(0.1, 0.04, fast) * run);
@@ -704,79 +752,45 @@ export function createBenny() {
       });
 
       if (mode === 'climb') {
-        // Hands break the soil, find the edge, and he drags the rest of himself
-        // up after them in three heaves, slipping back between them.
-        const strain = Math.sin(time * 31 + gait) * 0.012 * smoothstep(k, 0.3, 0.4) * (1 - smoothstep(k, 0.9, 1));
-        const y = keys(k, [[0, -1.5], [0.12, -0.88], [0.24, -0.86], [0.36, -0.96], [0.5, -0.62], [0.58, -0.72], [0.74, -0.24], [0.8, -0.27], [1, 0.2]]);
-        const z = keys(k, [[0, -0.12], [0.5, -0.16], [0.74, -0.06], [1, OUT]]);
-        const pitch = keys(k, [[0, 0], [0.36, 0.02], [0.5, 0.18], [0.74, 0.62], [1, 1.36]]);
-        // Weight goes from arm to arm
-        const sway = keys(k, [[0, -0.6], [0.16, -0.75], [0.28, 0.6], [0.38, 0.1], [0.5, 0.06], [0.62, 0.2], [0.78, -0.2], [1, 0]]);
-        B.hips.position.set(sway * 0.12, y + strain, z);
+        // Hands burst through, slap down on the edge, one hard push brings his
+        // chest over it, a foot follows, and he comes up already grabbing.
+        const work = smoothstep(k, 0.3, 0.38) * (1 - smoothstep(k, 0.8, 0.92)), strain = Math.sin(time * 33 + gait) * 0.01 * work;
+        const y = keys(k, [[0, -1.6], [0.12, -0.98], [0.23, -0.84], [0.31, -0.92], [0.49, -0.3], [0.55, -0.34], [0.72, 0.2], [0.78, 0.22], [1, 0.84]]);
+        const z = keys(k, [[0, 0], [0.24, 0.1], [0.5, 0.1], [0.74, 0.28], [1, OUT]]);
+        const pitch = keys(k, [[0, 0], [0.31, 0.12], [0.49, 0.36], [0.72, 1.02], [0.79, 1.0], [1, 0.2]]);
+        const sway = keys(k, [[0, -0.5], [0.14, -0.7], [0.25, 0.6], [0.36, 0], [0.5, 0.12], [0.7, -0.45], [0.84, 0.25], [1, 0]]);
+        B.hips.position.set(sway * 0.09, y + strain, z);
         B.hips.rotation.set(pitch, sway * 0.3, 0);
-        B.chest.rotation.set(0.1 * pitch, 0, -sway * 0.5);
-        B.upper.rotation.set(keys(k, [[0, 0.1], [0.4, 0.16], [0.7, 0.2], [1, -0.02]]), 0, -sway * 0.6);
-        B.neck.rotation.set(keys(k, [[0, 0.5], [0.22, 0.45], [0.36, -0.1], [0.5, -0.42], [1, -0.62]]), 0, sway * 0.4);
-        B.skull.rotation.set(keys(k, [[0, 0.35], [0.22, 0.35], [0.36, 0.05], [0.5, -0.14], [1, -0.5]]), Math.sin(k * 46) * 0.3 * smoothstep(k, 0.48, 0.54) * (1 - smoothstep(k, 0.6, 0.7)), sway * 0.5 + strain * 3);
-        // [k, x, y, z] of each hand: out, slap down on the edge, then new grips further out
+        B.chest.rotation.set(keys(k, [[0, 0.1], [0.5, 0.08], [0.75, 0.1], [1, 0.18]]), 0, -sway * 0.4);
+        B.upper.rotation.set(keys(k, [[0, 0.12], [0.4, 0.2], [0.72, 0.05], [1, 0.36]]), 0, -sway * 0.45);
+        // Eyes on Pip as soon as they are above the soil
+        B.neck.rotation.set(keys(k, [[0, 0.5], [0.2, 0.4], [0.31, -0.2], [0.5, -0.4], [0.74, -0.7], [1, -0.42]]), 0, sway * 0.35);
+        B.skull.rotation.set(keys(k, [[0, 0.35], [0.2, 0.3], [0.31, -0.05], [0.5, -0.12], [0.74, -0.42], [1, 0]]), 0, sway * 0.5 + strain * 4);
+        // [k, x, y, z] of each hand
         const path = [
-          [[0, 0.2, -0.45, 0.05], [0.18, 0.26, 0.02, 0.24], [0.28, 0.3, 0.3, 0.3], [0.35, 0.4, 0.13, 0.4], [0.66, 0.4, 0.12, 0.42], [0.74, 0.46, 0.34, 0.66], [0.81, 0.42, 0.07, 0.86], [1, 0.36, 0.06, 0.8]],
-          [[0, 0.18, -0.3, 0.1], [0.09, 0.26, 0.3, 0.26], [0.18, 0.28, 0.34, 0.32], [0.25, 0.38, 0.13, 0.44], [0.5, 0.38, 0.12, 0.46], [0.57, 0.42, 0.3, 0.62], [0.63, 0.42, 0.08, 0.72], [0.86, 0.4, 0.06, 0.72], [0.93, 0.38, 0.22, 0.95], [1, 0.36, 0.06, 1.08]],
+          [[0, 0.2, -0.75, 0.15], [0.13, 0.23, 0.2, 0.2], [0.21, 0.26, 0.44, 0.34], [0.28, 0.37, 0.14, 0.6], [0.5, 0.37, 0.13, 0.6], [0.56, 0.4, 0.32, 0.72], [0.62, 0.39, 0.13, 0.8], [0.84, 0.36, 0.13, 0.82], [1, 0.2, 1.5, 1.36]],
+          [[0, 0.2, -0.5, 0.15], [0.08, 0.22, 0.35, 0.2], [0.14, 0.25, 0.46, 0.34], [0.2, 0.37, 0.14, 0.6], [0.6, 0.37, 0.13, 0.62], [0.66, 0.4, 0.3, 0.76], [0.71, 0.38, 0.13, 0.82], [0.77, 0.36, 0.14, 0.82], [0.94, 0.2, 1.42, 1.36], [1, 0.18, 1.5, 1.38]],
         ];
         arms.forEach((a, i) => {
-          const h = path[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), hy = at(2);
-          reachFor(a.up, a.low, UPPER, FORE, a.s * at(1), hy, at(3), a.s * 0.9, 0.55, -0.5, 1, false);
-          const down = smoothstep(k, i ? 0.17 : 0.28, i ? 0.25 : 0.37);
-          if (down < 1) a.hand.rotation.set(Math.sin(time * 17 + i * 2) * 0.35, 0, a.s * 0.25);
-          flat(a, down, 0.35 + 0.4 * smoothstep(hy, 0.1, 0.25));
+          const h = path[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), hy = at(2), let0 = i ? 0.77 : 0.84;
+          const down = smoothstep(k, i ? 0.13 : 0.21, i ? 0.2 : 0.28) * (1 - smoothstep(k, let0, let0 + 0.08));
+          if (down < 1) a.hand.rotation.set(k < 0.3 ? Math.sin(time * 19 + i * 2) * 0.4 : 0.1, 0, a.s * 0.2);
+          reachFor(a.up, a.low, UPPER, FORE, a.s * at(1), hy, at(3), a.s * 0.95, lerp(0.35, -0.5, smoothstep(k, 0.85, 1)), -0.55, 1, false);
+          flat(a, down, 0.35 + 0.45 * smoothstep(hy, 0.14, 0.3));
         });
-        // Feet kick for a hold, then get dragged over the edge
+        // Right foot up on to the edge, push, and the left one swings through
+        const tread = [
+          [[0, 0.1, -2, 0], [0.74, 0.11, -0.45, 0.02], [0.85, 0.15, 0.36, 0.34], [1, 0.1, 0.16, 0.46]],
+          [[0, 0.1, -2, 0], [0.5, 0.1, -0.9, 0.05], [0.6, 0.24, -0.1, 0.3], [0.67, 0.26, 0.32, 0.6], [0.74, 0.2, 0.15, 0.74], [1, 0.12, 0.1, 0.9]],
+        ];
         legs.forEach((l, i) => {
-          const kick = Math.sin(k * 24 + i * Math.PI), w = smoothstep(k, 0.4, 0.55) * (1 - smoothstep(k, 0.85, 1));
-          l.up.rotation.set((-0.35 - 0.4 * kick) * w + 0.1 * smoothstep(k, 0.8, 1), 0, l.s * 0.08);
-          l.low.rotation.x = (0.7 + 0.5 * kick) * w + 0.08;
-          l.foot.rotation.x = 0.5 + 0.5 * smoothstep(k, 0.7, 1);
-        });
-      } else if (mode === 'crawl' || mode === 'stand') {
-        const c = mode === 'crawl' ? clamp(k, 0, 1) * PULLS : PULLS, st = mode === 'stand' ? k : 0;
-        const low = smoothstep(c, 0, 1.4), side = Math.cos(c * Math.PI) * (1 - smoothstep(st, 0, 0.3));
-        // Standing: up on his hands, a foot under him, and a long push
-        const y = mode === 'crawl' ? lerp(0.2, 0.31, low) + 0.02 * Math.sin(c * Math.PI * 2) : keys(st, [[0, 0.31], [0.34, 0.5], [0.5, 0.52], [0.92, HIP - 0.02], [1, HIP]]);
-        const pitch = keys(st, [[0, 1.36], [0.34, 0.98], [0.5, 0.8], [0.88, 0.12], [1, 0]]);
-        const z = mode === 'crawl' ? OUT : keys(st, [[0, OUT], [0.4, OUT - 0.04], [1, 0]]);
-        B.hips.position.set(side * 0.05, y, z);
-        B.hips.rotation.set(pitch, side * 0.24, side * 0.1);
-        B.chest.rotation.set(0.08, side * 0.06, -side * 0.16);
-        B.upper.rotation.set(lerp(-0.04, 0.2, smoothstep(st, 0.2, 0.6)), 0, -side * 0.2);
-        const look = pitch / 1.36;
-        B.neck.rotation.set(-0.62 * look - 0.06, 0, side * 0.16);
-        B.skull.rotation.set(-0.5 * look, Math.sin(st * 30) * 0.35 * smoothstep(st, 0.62, 0.72) * (1 - smoothstep(st, 0.85, 1)), side * 0.12 + Math.sin(time * 2 + gait) * 0.08);
-        const sh = z + 0.45; // where his shoulders are
-        arms.forEach((a, i) => {
-          // One hand holds while the body slides past it, the other reaches out
-          const t = (((c + i) % 2) + 2) % 2, hold = t < 1;
-          const g = hold ? smoothstep(t, 0.08, 0.92) : smoothstep(t - 1, 0.05, 0.8);
-          const hz = sh + (hold ? lerp(0.4, -0.1, g) : lerp(-0.1, 0.4, g)), hy = 0.06 + (hold ? 0 : 0.17 * Math.sin(g * Math.PI));
-          const free = smoothstep(st, i ? 0.3 : 0.42, i ? 0.5 : 0.62);
-          if (free < 1) {
-            const x = a.s * (0.36 + (hold ? 0 : 0.08 * Math.sin(g * Math.PI)));
-            a.up.rotation.set(-0.5, 0, a.s * 0.12); a.low.rotation.set(-0.5, 0, 0); a.hand.rotation.set(0.1, 0, 0);
-            reachFor(a.up, a.low, UPPER, FORE, x, hy, lerp(hz, sh + 0.12, smoothstep(st, 0, 0.2)), a.s * 0.9, 0.7, -0.35, 1 - free, false);
-            flat(a, 1 - free, 0.3 + (hold ? 0.25 : 0.5 * Math.sin(g * Math.PI)));
-          } else { const r = smoothstep(st, 0.6, 1); a.up.rotation.set(-0.5 + 0.35 * r, 0, a.s * 0.12); a.low.rotation.set(-0.5 + 0.25 * r, 0, 0); a.hand.rotation.set(0.1, 0, 0); }
-        });
-        legs.forEach((l, i) => {
-          const t = (((c + i + 1) % 2) + 2) % 2, hold = t < 1, g = hold ? smoothstep(t, 0.08, 0.92) : smoothstep(t - 1, 0.05, 0.9);
-          let fz = z - 0.5 + (hold ? lerp(0.22, -0.22, g) : lerp(-0.22, 0.22, g)) * low - 0.24 * (1 - low), fy = 0.1 + (hold ? 0 : 0.05 * Math.sin(g * Math.PI)), fx = 0.12 + 0.08 * low;
-          const a = i ? [0.04, 0.36] : [0.5, 0.86], m = smoothstep(st, ...a); // right foot first, then the left
-          fz = lerp(fz, lerp(i ? 0.3 : 0, 0.02, smoothstep(st, 0.55, 1)), m); fy = lerp(fy, 0.09, m) + 0.13 * Math.sin(m * Math.PI); fx = lerp(fx, 0.1, m);
-          l.up.rotation.set(0, 0, 0); l.low.rotation.set(0.1, 0, 0);
-          reachFor(l.up, l.low, THIGH, SHIN, l.s * fx, fy, fz, l.s * 0.75 * (1 - m), lerp(-0.25, 0.1, m), 0.6, 1, true);
-          // Toes trail while he crawls; the sole goes flat once he stands on it
+          const h = tread[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), m = smoothstep(k, i ? 0.52 : 0.76, i ? 0.66 : 0.9), kick = Math.sin(k * 40 + i * Math.PI) * work;
+          l.up.rotation.set(-0.3 - 0.35 * kick, 0, l.s * 0.08); l.low.rotation.set(0.5 + 0.4 * kick, 0, 0); l.foot.rotation.set(0.6, 0, 0);
+          reachFor(l.up, l.low, THIGH, SHIN, l.s * at(1), at(2), at(3), l.s * 0.35 * (1 - smoothstep(k, 0.8, 1)), 0.15, 0.8, m, true);
           l.low.updateWorldMatrix(true, false);
           l.low.matrixWorld.decompose(T, qa, X); rig.matrixWorld.decompose(T, qb, X);
-          qc.setFromAxisAngle(E.set(1, 0, 0), lerp(2.3, 0, m)).premultiply(qb).premultiply(qa.invert());
-          l.foot.quaternion.copy(qc);
+          qc.setFromAxisAngle(E.set(1, 0, 0), i ? 0.1 : 0.55).premultiply(qb).premultiply(qa.invert());
+          l.foot.quaternion.slerp(qc, m);
         });
       } else if (mode === 'gloat') {
         // Straightens what is left of his tie over the fresh grave

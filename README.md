@@ -34,7 +34,7 @@ npm run dev
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
 - Feathered canaries on twigs, sprout leaves and withered stems (`src/birds.js`). They take off when Pip runs close, fly to another free perch and land there; half-dead ones stare at him and leave late
 - **Live Injective feed** (`src/chain.js`): every block is a heartbeat, read straight from public nodes with no wallet or key. If the connection drops, the corner says so, the last real orders seen are replayed and the game reconnects
-- **Benny from QUNT**, as a zombie: one skinned body that claws its way out of the ground the moment an order lands on Injective, drags itself along, then stands up and gives chase. Bigger orders make a bigger, faster and more tireless Benny. Up to 18 at once; after that the one left furthest behind makes room
+- **Benny from QUNT**, as a zombie: one skinned body that claws its way out of the ground the moment an order lands on Injective, hauls itself over the edge and comes up already running at Pip. Bigger orders make a bigger, faster and more tireless Benny. Up to 18 at once; after that the one left furthest behind makes room
 - Orders of $1,000 or more arrive as a gang of three to seven that add up to the order. When nothing new lands for about two seconds, the latest order comes back in three or more small pieces. The death screen always shows the real order and says when it came in pieces
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands

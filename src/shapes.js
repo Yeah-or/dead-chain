@@ -275,7 +275,9 @@ export function goldenMushroom(detail = 1) {
 // become one, unless they face different ways or sit elsewhere on the texture.
 export function coarsen(g, cell) {
   const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, index = g.index;
-  const part = g.attributes.aPart;
+  const part = g.attributes.aPart, bone = g.attributes.skinIndex, weight = g.attributes.skinWeight;
+  // A hand hanging next to the hip must not be welded to it
+  const limb = (i) => { let b = 0; for (let j = 1; j < 4; j++) if (weight.getComponent(i, j) > weight.getComponent(i, b)) b = j; return bone.getComponent(i, b); };
   const first = new Map(), to = new Uint32Array(p.count), keep = [];
   const q = (v, s) => Math.round(v / s);
   for (let i = 0; i < p.count; i++) {
@@ -283,6 +285,7 @@ export function coarsen(g, cell) {
     if (n) key += `,${n.getX(i) > 0 ? 1 : 0}${n.getY(i) > 0 ? 1 : 0}${n.getZ(i) > 0 ? 1 : 0}`;
     if (uv) key += `,${q(uv.getX(i), 0.12)},${q(uv.getY(i), 0.12)}`;
     if (part) key += `,${part.getX(i)}`;
+    if (bone) key += `,${limb(i)}`;
     let k = first.get(key);
     if (k === undefined) { k = keep.length; first.set(key, k); keep.push(i); }
     to[i] = k;

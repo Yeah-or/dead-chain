@@ -97,18 +97,73 @@ const oval = (a, b, tilt = 0) => (t) => {
   const x = Math.cos(t * 6.2832) * a, y = Math.sin(t * 6.2832) * b;
   return [x * Math.cos(tilt) - y * Math.sin(tilt), x * Math.sin(tilt) + y * Math.cos(tilt)];
 };
-function tombTexture() {
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  c.width = c.height = 512;
-  x.textAlign = 'center';
-  for (const [o, color] of [[4, 'rgba(240,246,252,.75)'], [0, '#0c1118']]) {
-    x.fillStyle = color;
-    x.font = '700 218px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('R.I.P.', 256, 236 + o, 440);
-    x.font = '700 112px "Barlow Condensed", "Arial Narrow", sans-serif'; x.fillText('THE CHAIN', 256, 374 + o, 440);
+// Headstone: rough granite for the whole block, and a face with the inscription
+// cut into it, a crack, chips and moss. The second canvas is the relief.
+const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const texture = (c, color) => { const t = new THREE.CanvasTexture(c); if (color) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; };
+let seed = 7;
+const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+function granite() {
+  const S = 512, c = canvas(S, S), b = canvas(S, S), x = c.getContext('2d'), y = b.getContext('2d');
+  x.fillStyle = '#8e97a3'; x.fillRect(0, 0, S, S); y.fillStyle = '#808080'; y.fillRect(0, 0, S, S);
+  const dab = (px, py, r, col, relief) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { if (px + ox < -r || px + ox > S + r || py + oy < -r || py + oy > S + r) continue;
+    for (const [g, k] of [[x, col], [y, relief]]) { if (!k) continue; const f = g.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r); f.addColorStop(0, k); f.addColorStop(1, k.replace(/[\d.]+\)$/, '0)')); g.fillStyle = f; g.fillRect(px + ox - r, py + oy - r, r * 2, r * 2); } } };
+  for (let i = 0; i < 70; i++) dab(rnd() * S, rnd() * S, 40 + rnd() * 80, i % 2 ? 'rgba(55,64,78,0.22)' : 'rgba(190,200,208,0.16)', i % 2 ? 'rgba(60,60,60,0.25)' : 'rgba(190,190,190,0.2)');
+  for (let i = 0; i < 5200; i++) { const d = rnd(); dab(rnd() * S, rnd() * S, 1.2 + rnd() * 2.6, d < 0.45 ? 'rgba(40,46,56,0.5)' : d < 0.8 ? 'rgba(205,212,218,0.45)' : 'rgba(120,112,104,0.5)', d < 0.45 ? 'rgba(40,40,40,0.4)' : 'rgba(200,200,200,0.3)'); }
+  for (let i = 0; i < 46; i++) dab(rnd() * S, rnd() * S, 4 + rnd() * 7, 'rgba(36,42,52,0.6)', 'rgba(0,0,0,0.75)'); // pits
+  const wrap = (t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); return t; };
+  return { map: wrap(texture(c, true)), bumpMap: wrap(texture(b)) };
+}
+// What is written on him. Drawn over the granite, so everything but the marks is clear.
+function inscription() {
+  const S = 1024, c = canvas(S, S), b = canvas(S, S), x = c.getContext('2d'), y = b.getContext('2d');
+  y.fillStyle = '#b0b0b0'; y.fillRect(0, 0, S, S);
+  for (const g of [x, y]) { g.textAlign = 'center'; g.lineCap = g.lineJoin = 'round'; }
+  const letters = (text, size, py, width) => {
+    const font = `700 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`;
+    x.font = y.font = font;
+    // Lit lower lip and shaded upper lip of the cut, then the white paint in it
+    x.fillStyle = 'rgba(226,234,242,.5)'; x.fillText(text, S / 2, py + 7, width);
+    x.strokeStyle = 'rgba(14,19,27,.92)'; x.lineWidth = 13; x.strokeText(text, S / 2, py - 3, width);
+    x.fillStyle = '#f2f5f8'; x.fillText(text, S / 2, py, width);
+    y.strokeStyle = '#707070'; y.lineWidth = 12; y.strokeText(text, S / 2, py, width);
+    y.fillStyle = '#383838'; y.fillText(text, S / 2, py, width);
+  };
+  letters('R.I.P.', 400, 440, 800);
+  letters('Injective', 252, 730, 860);
+  // Two thin rules either side of a small diamond
+  for (const [g, col, w] of [[x, 'rgba(14,19,27,.9)', 12], [x, '#e6ebf0', 6], [y, '#484848', 9]]) {
+    g.strokeStyle = g.fillStyle = col; g.lineWidth = w;
+    for (const k of [-1, 1]) { g.beginPath(); g.moveTo(S / 2 + k * 70, 498); g.lineTo(S / 2 + k * 330, 498); g.stroke(); }
+    g.beginPath(); g.moveTo(S / 2, 470); g.lineTo(S / 2 + 28, 498); g.lineTo(S / 2, 526); g.lineTo(S / 2 - 28, 498); g.closePath(); g.stroke(); g.fill();
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16;
-  return t;
+  // A crack running down from the shoulder
+  const crack = (px, py, a, n, w) => { const pts = [[px, py]]; for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 1.1; px += Math.cos(a) * 30; py += Math.sin(a) * 30; pts.push([px, py]); if (w > 5 && i % 4 === 2) crack(px, py, a + (rnd() < 0.5 ? 0.9 : -0.9), 3, w * 0.5); }
+    for (const [g, col, o, k] of [[x, 'rgba(225,232,240,.4)', 4, 1], [x, 'rgba(12,16,23,.95)', 0, 1], [y, '#101010', 0, 1.3]]) { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); pts.forEach(([u, v], i) => (i ? g.lineTo(u + o, v + o) : g.moveTo(u + o, v + o))); g.stroke(); } };
+  crack(930, 150, 2.2, 8, 8); crack(70, 800, -0.7, 4, 6);
+  // Moss creeping up from the foot and rain streaks from the top
+  for (let i = 0; i < 620; i++) { const u = rnd(), edge = Math.abs(u - 0.5) * 2, h = rnd() ** 2.4 * (70 + 230 * edge ** 2.5), r = 5 + rnd() * 13; x.fillStyle = `rgba(${46 + rnd() * 50 | 0},${84 + rnd() * 62 | 0},${40 + rnd() * 24 | 0},${0.45 + rnd() * 0.45})`; x.beginPath(); x.arc(u * S, S - h, r, 0, 6.3); x.fill(); y.fillStyle = `rgba(${215 + rnd() * 40 | 0},${225},${225},.6)`; y.beginPath(); y.arc(u * S, S - h, r, 0, 6.3); y.fill(); }
+  for (let i = 0; i < 16; i++) { const u = rnd() * S, l = 160 + rnd() * 380, g = x.createLinearGradient(0, 0, 0, l); g.addColorStop(0, 'rgba(20,28,36,.3)'); g.addColorStop(1, 'rgba(20,28,36,0)'); x.fillStyle = g; x.fillRect(u, 0, 6 + rnd() * 20, l); }
+  return { map: texture(c, true), bumpMap: texture(b) };
+}
+// The block: shoulders, a raised rim around the sunken face, chipped corners
+// and a foot still caked with the earth it was pulled out of.
+const outline = (w, foot, spring, r) => {
+  const s = new THREE.Shape(), n = w - r;
+  s.moveTo(-w, foot); s.lineTo(-w, spring); s.lineTo(-n, spring); s.lineTo(-n, spring + 0.035);
+  s.absarc(0, spring + 0.035, n, Math.PI, 0, true); s.lineTo(n, spring); s.lineTo(w, spring); s.lineTo(w, foot);
+  return s;
+};
+function chipped(shape, depth, bevel, amount) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 3, curveSegments: 22 });
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    // The same corner is many vertices: move them by where they are, not which
+    const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = Math.sin(a * 31 + b * 17) * Math.sin(b * 43 - c * 19 + a * 7);
+    p.setXYZ(i, a - Math.sign(a) * amount * Math.max(0, k), b - amount * Math.max(0, k) * (b > 0 ? 1 : 0), c);
+  }
+  g.computeVertexNormals();
+  return g;
 }
 
 const BASE = 1.0; // height of the body's centre above the ground
@@ -170,18 +225,39 @@ export function createPip() {
 
   // The headstone he is hauling around, tied on with a rope
   const tomb = joint(body, 0, 0.0, -0.69);
-  const s = new THREE.Shape();
-  s.moveTo(-0.34, -0.42); s.lineTo(-0.34, 0.14); s.absarc(0, 0.14, 0.34, Math.PI, 0, true); s.lineTo(0.34, -0.42);
-  add(tomb, new THREE.ExtrudeGeometry(s, { depth: 0.1, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 14 }), stone, [0, 0, -0.06]);
-  add(tomb, new THREE.PlaneGeometry(0.62, 0.62), new THREE.MeshStandardMaterial({ map: tombTexture(), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0.04, -0.093], [1, 1, 1], [0, Math.PI, 0]).castShadow = false;
+  const rock = granite(), face = inscription();
+  Object.assign(stone, { ...rock, bumpScale: 3, emissive: new THREE.Color('#8a97ab'), emissiveMap: rock.map, emissiveIntensity: 0.16 }); // never lost in the dark
+  add(tomb, chipped(outline(0.335, -0.42, 0.15, 0.035), 0.09, 0.022, 0.012), stone, [0, 0, -0.05]);
+  const rim = outline(0.335, -0.42, 0.15, 0.035), inside = outline(0.293, -0.36, 0.135, 0.035);
+  rim.holes.push(new THREE.Path(inside.getPoints(22)));
+  add(tomb, chipped(rim, 0.012, 0.009, 0.006), stone, [0, 0, -0.1]);
+  add(tomb, chipped(new THREE.Shape([[-0.37, -0.47], [0.37, -0.47], [0.37, -0.4], [-0.37, -0.4]].map((q) => new THREE.Vector2(...q))), 0.14, 0.018, 0.012), stone, [0, 0, -0.085]);
+  // UVs of the inscription follow the same outline, so nothing hangs over the edge
+  const plate = new THREE.ShapeGeometry(inside, 22), at = plate.attributes.position, uv = plate.attributes.uv;
+  for (let i = 0; i < at.count; i++) uv.setXY(i, 0.5 - at.getX(i) / 0.64, 0.5 + (at.getY(i) - 0.045) / 0.83);
+  const ix = plate.index.array;
+  for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
+  plate.computeVertexNormals();
+  add(tomb, plate, new THREE.MeshStandardMaterial({ ...face, bumpScale: 5, transparent: true, depthWrite: false, roughness: 0.85, emissive: '#ffffff', emissiveMap: face.map, emissiveIntensity: 0.16, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0, -0.0735]).castShadow = false;
+  // Clods and a few blades of grass that came along
+  const weed = new THREE.MeshStandardMaterial({ color: '#3c6b34', roughness: 0.9 });
+  const earth = new THREE.MeshStandardMaterial({ color: '#4a3a33', roughness: 1 });
+  for (let i = 0; i < 13; i++) add(tomb, new THREE.IcosahedronGeometry(0.03 + rnd() * 0.028, 1), earth, [-0.35 + i * 0.058 + rnd() * 0.02, -0.485 + rnd() * 0.02, -0.07 + (rnd() - 0.5) * 0.12], [1.3, 0.75, 1], [rnd() * 3, rnd() * 3, 0]);
+  for (let i = 0; i < 9; i++) { const u = (i < 5 ? -1 : 1) * (0.2 + rnd() * 0.16); add(tomb, new THREE.ConeGeometry(0.009, 0.09 + rnd() * 0.07, 4).translate(0, 0.04, 0), weed, [u, -0.4, -0.12], [1, 1, 0.5], [-0.25 + rnd() * 0.2, 0, (rnd() - 0.5) * 0.9]); }
   const loop = [];
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * 6.2832, back = Math.max(0, -Math.cos(a));
     const y = -0.4 + back * 0.12, r = radiusAt(y) + 0.015;
     const x = Math.sin(a) * r;
-    loop.push([x, y, Math.abs(x) < 0.4 && back > 0 ? -0.8 : Math.cos(a) * r * DEEP]);
+    loop.push([x, y, Math.abs(x) < 0.47 && back > 0 ? -0.825 : Math.cos(a) * r * DEEP]);
   }
-  add(body, tube(loop, 0.026, true), rope);
+  // Two strands twisted round each other
+  const path = new THREE.CatmullRomCurve3(loop.map((p) => new THREE.Vector3(...p)), true), N = 520, frames = path.computeFrenetFrames(N, true);
+  for (const side of [0, Math.PI]) {
+    const strand = [];
+    for (let i = 0; i < N; i++) { const a = side + (i / N) * 6.2832 * 46; strand.push(path.getPointAt(i / N).addScaledVector(frames.normals[i], Math.cos(a) * 0.0135).addScaledVector(frames.binormals[i], Math.sin(a) * 0.0135)); }
+    add(body, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strand, true), 620, 0.0165, 5, true), rope);
+  }
 
   // Stubby arms and feet
   const arm = (k) => {

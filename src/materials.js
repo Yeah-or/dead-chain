@@ -286,3 +286,11 @@ export function enamel({ glow = 0.2, ...opts } = {}) {
   mat.customProgramCacheKey = () => 'enamel';
   return mat;
 }
+
+// White letters on a stone: fade together with it, and stay readable at night.
+export function lettering(map) {
+  const mat = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.3 });
+  mat.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT); };
+  mat.customProgramCacheKey = () => 'lettering';
+  return mat;
+}

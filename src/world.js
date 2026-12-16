@@ -1,7 +1,7 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
@@ -75,31 +75,25 @@ function groundPatches() {
   return patches;
 }
 
-// Inscriptions: dark engraved capitals on a polished plate, so they read from
-// the path and in the dark. The letters need contrast more than they need age.
+// Inscriptions: white capitals cut straight into the stone, nothing behind them.
 function epitaphTexture() {
   const c = document.createElement('canvas'), T = 512;
   c.width = T * 4; c.height = T * 2;
   const x = c.getContext('2d');
   x.textAlign = 'center'; x.textBaseline = 'alphabetic';
   EPITAPHS.forEach((lines, i) => {
-    const ox = (i % 4) * T, oy = Math.floor(i / 4) * T, m = 16;
-    const plate = (inset) => { x.beginPath(); x.roundRect(ox + m + inset, oy + m + inset, T - 2 * (m + inset), T - 2 * (m + inset), 34 - inset * 0.8); };
-    const g = x.createLinearGradient(0, oy, 0, oy + T);
-    g.addColorStop(0, '#dfe5ea'); g.addColorStop(1, '#b3bec8');
-    plate(0); x.fillStyle = '#39434f'; x.fill();
-    plate(8); x.fillStyle = g; x.fill();
-    plate(22); x.strokeStyle = '#6d7a87'; x.lineWidth = 4; x.stroke();
+    const ox = (i % 4) * T, oy = Math.floor(i / 4) * T;
     const sizes = [100, 168, 78], font = (k, size) => `700 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`;
-    // Fit the width first, then stack the lines to fill the plate
+    // Fit the width first, then stack the lines
     const fit = lines.map((t, k) => { x.font = font(k, 100); return Math.min(sizes[k], (T - 112) / x.measureText(t).width * 100); });
     const cap = 0.7, gap = (T - 130 - fit.reduce((a, b) => a + b * cap, 0)) / 2, space = Math.min(gap, 62);
     let y = oy + T / 2 - (fit.reduce((a, b) => a + b * cap, 0) + space * 2) / 2;
     lines.forEach((t, k) => {
       y += fit[k] * cap;
       x.font = font(k, fit[k]);
-      x.fillStyle = '#ffffff'; x.fillText(t, ox + T / 2, y + 3);
-      x.fillStyle = '#0a0f16'; x.fillText(t, ox + T / 2, y);
+      // The shaded side of the cut, then the paint left in it
+      x.strokeStyle = 'rgba(12,17,25,.85)'; x.lineWidth = 7; x.lineJoin = 'round'; x.strokeText(t, ox + T / 2, y - 2);
+      x.fillStyle = '#f4f6f8'; x.fillText(t, ox + T / 2, y);
       y += space;
     });
   });
@@ -201,8 +195,7 @@ export function createWorld(scene, sound, renderer) {
   const stones = [
     [S.roundStone(), 1.55, 0.14], [S.gothicStone(), 1.95, 0.14], [S.brokenStone(), 0.95, 0], [S.crossStone(), 2.05, 0], [S.obelisk(), 3.6, 0],
   ].map(([g, h, text]) => ({ add: batch(g, stone), h, text }));
-  const epiMap = epitaphTexture();
-  const epiMat = new THREE.MeshStandardMaterial({ map: epiMap, alphaTest: 0.5, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: epiMap, emissiveIntensity: 0.2 });
+  const epiMat = lettering(epitaphTexture());
   const addText = EPITAPHS.map((_, i) => {
     const g = new THREE.PlaneGeometry(0.88, 0.88).translate(0, 0.83, 0.158);
     const uv = g.attributes.uv;
@@ -400,7 +393,7 @@ export function createWorld(scene, sound, renderer) {
     }
   }
 
-  const meadow = createMeadow(scene, grassMaterial({ fade: [19, 26] }), { colliders, graves });
+  const meadow = createMeadow(scene, grassMaterial({ fade: [17, 24] }), { colliders, graves });
   const flock = createBirds(scene, perches, seats, rand, sound);
   addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
@@ -419,6 +412,19 @@ export function createWorld(scene, sound, renderer) {
   return {
     colliders, graves, tombs, flock, meadow,
     models,
+    // Show the graphics card every part of the planet once while loading, a few
+    // at a time, so nothing is met for the first time in the middle of a run
+    warm(draw) {
+      const list = [...chunks.values()], SLICES = 6, each = (c, fn) => c.group.traverse((o) => { if (o.isMesh) fn(o); });
+      for (const near of [true, false]) {
+        for (const m of models) m.mesh.geometry = near ? m.near : m.far;
+        for (let s = 0; s < SLICES; s++) {
+          list.forEach((c, i) => { c.group.visible = i % SLICES === s; each(c, (o) => { o.frustumCulled = false; }); });
+          draw();
+        }
+      }
+      for (const c of list) each(c, (o) => { o.frustumCulled = true; });
+    },
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
