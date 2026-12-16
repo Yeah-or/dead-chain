@@ -69,3 +69,7 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/input.js` | Keyboard and touch |
 
 All art is generated in code; there are no model or image files.
+
+## License
+
+The code is MIT licensed, see [LICENSE](LICENSE). Names and characters of other projects, such as Benny from QUNT, belong to their owners.
