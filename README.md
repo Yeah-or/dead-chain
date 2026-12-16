@@ -4,6 +4,8 @@
 
 An endless runner on a tiny graveyard planet. Pip, a cheerful seedling, came to bury a chain, headstone on his back. The chain has other plans.
 
+**[Play it in the browser](https://yeah-or.github.io/dead-chain/)**
+
 ## Run it
 
 ```bash
