@@ -71,3 +71,8 @@ button:focus-visible { outline: 3px solid var(--glow); outline-offset: 4px; }
 #place.shown { animation: arrive 3.6s ease both; }
 @keyframes arrive { 0% { opacity: 0; transform: translateY(10px); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 body:not(.running) #place, .dead #place { display: none; }
+
+/* ?tour */
+#next { position: fixed; right: 20px; bottom: 20px; z-index: 5; padding: 10px 18px; border: 0; border-radius: 10px; background: rgba(14, 14, 30, .72); color: #e9edf7; font: 500 18px 'Barlow Condensed', sans-serif; cursor: pointer; pointer-events: auto; }
+#next:hover { background: rgba(77, 61, 255, .8); }
+#next[hidden], body:not(.running) #next { display: none; }

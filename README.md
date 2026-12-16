@@ -27,6 +27,8 @@ npm run dev
 | Pause | P or Esc | |
 | Sound on or off | M, or the button in the corner | The button |
 
+Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-chain/?tour): no zombies, and N (or the button) moves on to the next place.
+
 ## What works
 
 - A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead

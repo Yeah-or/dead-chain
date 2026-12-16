@@ -107,6 +107,7 @@ const input = createInput($('view'), { onPause: () => state.mode === 'run' && se
 // --- The chain --------------------------------------------------------------
 const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 let replay = 0, quiet = 0, reused = null;
+const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
 // Orders waiting to rise: { order, in: seconds }
 const waiting = [];
@@ -118,13 +119,13 @@ function split(order, n, gap) {
 // Big money comes as a gang: $1,000 → 3, $10,000 → 5, never more than 7
 const BIG = 1000;
 function arrive(order) {
-  if (state.mode !== 'run') return;
+  if (state.mode !== 'run' || tour) return;
   if (order.usd >= BIG) split(order, Math.min(7, Math.round(3 + 2 * Math.log10(order.usd / BIG))), 0.16);
   else enemies.offer(order);
 }
 // When nothing has landed for a while, the latest order comes back in pieces.
 function fill(dt) {
-  if (state.mode !== 'run') { waiting.length = quiet = 0; return; }
+  if (state.mode !== 'run' || tour) { waiting.length = quiet = 0; return; }
   for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].in -= dt) <= 0) enemies.offer(waiting.splice(i, 1)[0].order);
   if (burial.busy) return; // while he plants the stone, silence is silence
   quiet += dt;
@@ -217,6 +218,22 @@ function setMuted(on) {
 }
 $('sound').addEventListener('click', () => { setMuted(!sound.muted); $('sound').blur(); });
 setMuted(sound.muted);
+
+// --- The tour: N, or the button, goes on to the next place
+if (tour) {
+  let at = -1;
+  const next = $('next');
+  const go = () => {
+    if (state.mode !== 'run' || state.paused) return;
+    const all = world.sites.sites, s = all[at = (at + 1) % all.length], z = -s.radius + 2;
+    up.copy(s.at(0, z)); heading.copy(flatten(s.facing(0, z, 0).clone(), up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
+    Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
+    burial.reset(); hint = 0; say(null);
+  };
+  document.body.classList.add('tour'); next.hidden = false;
+  next.addEventListener('click', () => { go(); next.blur(); });
+  addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat) go(); });
+}
 
 // --- Dust -------------------------------------------------------------------
 const puffs = Array.from({ length: 22 }, () => {
