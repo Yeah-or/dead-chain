@@ -24,6 +24,7 @@ npm run dev
 | Look around | Drag with the mouse | Drag a second finger |
 | Jump | Space | Tap |
 | Pause | P or Esc | |
+| Sound on or off | M, or the button in the corner | The button |
 
 ## What works
 
@@ -40,11 +41,12 @@ npm run dev
 - Getting caught buries Pip and links to the transaction that did it
 - Open graves are marked by light beams visible over the horizon
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
+- Sound made entirely in code: a heartbeat on every block that grows louder as a Benny closes in, Benny's voice, soil, steps, birds and wind. Each comes from where it happens
 - Distant models are swapped for lighter ones, and sharpness drops a little on slower machines
 
 ## Not built yet
 
-- Characters other than Benny, planting the headstone, sound
+- Characters other than Benny, planting the headstone
 - Tuning for phones
 
 ## The map
@@ -68,9 +70,11 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/benny.js` | Benny's model and animation |
 | `src/render.js` | Frame pipeline: antialiasing, bloom, tone mapping |
 | `src/heartbeat.js` | Block pulse, with a timer when offline |
+| `src/synth.js` | Computes every sound, in a worker |
+| `src/sound.js` | Plays them: direction, distance, loudness |
 | `src/input.js` | Keyboard and touch |
 
-All art is generated in code; there are no model or image files.
+All art is generated in code; there are no model, image or sound files.
 
 ## License
 

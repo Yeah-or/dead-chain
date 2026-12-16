@@ -107,7 +107,7 @@ function epitaphTexture() {
   return t;
 }
 
-export function createWorld(scene) {
+export function createWorld(scene, sound) {
   const rand = rng(2024);
   const colliders = []; // { dir, r, h }
   const taken = []; // { dir, r } keeps props apart
@@ -392,7 +392,7 @@ export function createWorld(scene) {
     }
   }
 
-  const flock = createBirds(scene, perches, seats, rand);
+  const flock = createBirds(scene, perches, seats, rand, sound);
   addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
   addMist(scene, rand, randomDir);

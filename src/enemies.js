@@ -31,7 +31,7 @@ function holeGeometry() {
   return g;
 }
 
-export function createEnemies(scene, world, { onCatch, eye }) {
+export function createEnemies(scene, world, { onCatch, eye, sound }) {
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
@@ -66,8 +66,11 @@ export function createEnemies(scene, world, { onCatch, eye }) {
     }
   }
 
-  let hit = 0, prey = null, hunting = false, near = 20;
+  let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
   const side = new THREE.Vector3(), aim = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3(), tmp = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
+  // Sounds come from where he is; bigger ones are deeper and carry further
+  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(kind, { at: spot, gain, rate: rate * lerp(1.14, 0.7, clamp((e.size - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
+  const spot = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
@@ -121,7 +124,8 @@ export function createEnemies(scene, world, { onCatch, eye }) {
     e.life = 8 + 2 * power(order.usd);
     // The ground lights up where the order landed
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
-    dig(exit, 12, 1.1);
+    dig(exit, 12, 1.1); noise('dig', e);
+    e.moan = 0.4 + Math.random() * 2.5;
   }
 
   // Move to `next`, round headstones and past each other
@@ -172,6 +176,7 @@ export function createEnemies(scene, world, { onCatch, eye }) {
 
   return {
     pool,
+    get nearest() { return nearest; }, // metres to the closest one on his feet
     // An order just landed on the chain
     offer(order) { if (hunting) rise(order, prey.up, prey.speed < 2 ? prey.view : prey.heading); },
     // Draw everyone once while loading, so the first Benny doesn't stall the game.
@@ -192,6 +197,7 @@ export function createEnemies(scene, world, { onCatch, eye }) {
       prey = pip; hunting = playing;
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
 
+      nearest = 99;
       for (const e of pool) {
         if (e.mode === 'off') continue;
         e.t += dt;
@@ -205,7 +211,7 @@ export function createEnemies(scene, world, { onCatch, eye }) {
           if (climbing) {
             if (Math.random() < dt * (k < 0.8 ? 16 : 4)) dig(e.exit, 1, lerp(0.6, 1, e.size - 0.88));
             if (hit(0.06) || hit(0.14)) dig(e.exit, 7, 1);
-            if (hit(0.42) || hit(0.66)) dig(e.exit, 6, 0.8);
+            if (hit(0.42) || hit(0.66)) { dig(e.exit, 6, 0.8); noise('strain', e); noise('scrape', e); }
           }
           if (!climbing || k < 0.3) {
             flatten(aim.copy(pip.up).sub(e.up), e.up);
@@ -216,7 +222,7 @@ export function createEnemies(scene, world, { onCatch, eye }) {
             const d = crawled(k) * e.size;
             settle(e, walk(e.up, e.heading, d - e.gone, next), dt);
             e.gone = d;
-            if (hit(0.04) || hit(0.37) || hit(0.7)) dig(walk(e.up, e.heading, 0.8 * e.size, tmp), 2, 0.5);
+            if (hit(0.04) || hit(0.37) || hit(0.7)) { dig(walk(e.up, e.heading, 0.8 * e.size, tmp), 2, 0.5); noise('scrape', e); }
           }
           // Running into his hands is as bad as being run down
           if (playing && (!climbing || k > 0.45) && alt < 0.45 * e.size && metres(walk(e.up, e.heading, 0.6 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
@@ -227,11 +233,12 @@ export function createEnemies(scene, world, { onCatch, eye }) {
             if (e.mode !== 'run') k = 0;
           }
         } else if (e.mode === 'run') {
+          if ((e.moan -= dt) <= 0) { e.moan = 2.6 + Math.random() * 4.5; noise('groan', e); }
           if (playing && chase(e, dt, pip, alt)) {
             take(e, pip);
           } else if (!playing || e.t > e.life || metres(e.up, pip.up) > 45) { e.mode = 'tired'; e.t = 0; }
         } else if (e.mode === 'gloat') k = e.t;
-        else if (e.mode === 'tired') { k = e.t / TIRED; if (k >= 1) { e.mode = 'sink'; e.t = 0; e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; } }
+        else if (e.mode === 'tired') { k = e.t / TIRED; if (k >= 1) { e.mode = 'sink'; e.t = 0; noise('dig', e, 0.7, 0.85); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; } }
         else if (e.mode === 'sink') {
           k = e.t / SINK;
           if (Math.random() < dt * 22) dig(e.up, 1, 0.7);
@@ -239,7 +246,8 @@ export function createEnemies(scene, world, { onCatch, eye }) {
           k = Math.min(1, k);
         }
 
-        const away = metres(e.up, pip.up), body = e.benny.mesh;
+        const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
+        const body = e.benny.mesh;
         const seen = eye.distanceTo(body.parent.position);
         e.benny.detail(seen < 12 ? NEAR : seen < 24 ? MIDDLE : FAR);
         body.castShadow = away < 24;

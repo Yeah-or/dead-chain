@@ -28,6 +28,11 @@ button:focus-visible { outline: 3px solid var(--glow); outline-offset: 4px; }
 #chain { position: fixed; left: max(22px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; font-size: 18px; font-variant-numeric: tabular-nums; pointer-events: none; text-shadow: 0 1px 8px #000c; }
 #chain i { width: 9px; height: 9px; border-radius: 50%; background: #e0a458; }
 #chain.live i { background: #7a6dff; box-shadow: 0 0 10px var(--pulse); }
+#sound { position: fixed; z-index: 5; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 44px; height: 44px; margin: 0; padding: 9px; border-radius: 50%; background: rgba(7, 16, 28, .45); color: var(--bone); }
+#sound:hover { transform: none; }
+#sound svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+#sound svg path:first-child { stroke: none; }
+#sound[aria-pressed="true"] .off, #sound[aria-pressed="false"] .on { display: none; }
 #dead { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 max(6vw, 24px) 4vh; background: linear-gradient(90deg, rgba(4, 9, 18, .82), rgba(4, 9, 18, .38) 48%, transparent 72%); text-shadow: 0 2px 18px #000b; animation: rise .5s ease-out; }
 #dead[hidden] { display: none; }
 #dead h2 { font: 700 clamp(50px, 7.4vw, 108px)/.9 'Grenze Gotisch', serif; max-width: 6.2em; margin-bottom: 20px; overflow-wrap: anywhere; }

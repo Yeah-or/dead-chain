@@ -240,7 +240,7 @@ function settle(p, t) {
 // --- Behaviour --------------------------------------------------------------
 const NEAR = 75; // birds further than this from Pip are over the horizon
 
-export function createBirds(scene, perches, seats, rand) {
+export function createBirds(scene, perches, seats, rand, sound) {
   // Every feather up close, lighter models further away
   const sets = [false, true].flatMap((halfDead) => {
     const full = canaryGeometry(halfDead, rand);
@@ -293,6 +293,8 @@ export function createBirds(scene, perches, seats, rand) {
     const to = choosePerch(b, pip);
     if (!to) return;
     b.perch.taken = false; to.taken = true;
+    sound.play('wings', { at: b.pos, rate: b.halfDead ? 0.75 : 1.1 });
+    if (!b.halfDead) sound.play('chirp', { at: b.pos, rate: 1.1 });
     const d = to.pos.distanceTo(b.pos);
     b.from.copy(b.pos); b.perch = to; b.mode = 'fly'; b.t = 0;
     b.time = d / (b.halfDead ? 5.5 : 10) + 0.5;
@@ -334,7 +336,7 @@ export function createBirds(scene, perches, seats, rand) {
           // Head: glance around, but keep an eye on Pip once he is close
           a.applyQuaternion(q.copy(b.quat).invert());
           const toPip = Math.atan2(a.x, a.z), watch = dist < (b.halfDead ? 26 : 17);
-          if (time > b.lookAt) { b.lookAt = time + 0.5 + Math.random() * 1.8; b.look = (Math.random() - 0.5) * 2.2; if (!b.halfDead && Math.random() < 0.3) b.hop = 1; }
+          if (time > b.lookAt) { b.lookAt = time + 0.5 + Math.random() * 1.8; b.look = (Math.random() - 0.5) * 2.2; if (!b.halfDead && Math.random() < 0.3) b.hop = 1; if (!b.halfDead && Math.random() < 0.04) sound.play('chirp', { at: b.pos }); }
           const limit = b.halfDead ? 2.5 : 1.5;
           b.yaw = damp(b.yaw, watch ? clamp(toPip, -limit, limit) : b.halfDead ? b.look * 0.3 : b.look, b.halfDead ? 2.5 : 16, dt);
           const twitch = b.halfDead && Math.sin(time * 0.9 + b.seed) > 0.93 ? Math.sin(time * 47) * 0.14 : 0;

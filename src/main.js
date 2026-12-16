@@ -13,6 +13,7 @@ import { createInput } from './input.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
 import { createEnemies, dollars } from './enemies.js';
+import { createSound } from './sound.js';
 
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
@@ -46,7 +47,8 @@ moonLight.shadow.normalBias = 0.05;
 const rim = new THREE.DirectionalLight('#7a6bff', 0.9);
 scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
-const world = createWorld(scene);
+const sound = createSound();
+const world = createWorld(scene, sound);
 const pip = createPip();
 pip.root.scale.setScalar(PIP);
 scene.add(pip.root);
@@ -75,11 +77,16 @@ const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
 const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0 };
 
-const heart = createHeartbeat(() => uniforms.uWaveOrigin.value.copy(up));
-const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused) });
+// The heart beats louder the closer the nearest Benny is
+const heart = createHeartbeat(() => {
+  uniforms.uWaveOrigin.value.copy(up);
+  const fear = state.mode === 'run' ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
+  sound.play('heart', { gain: state.mode === 'dead' ? 0.35 : lerp(0.4, 1.3, fear), rate: lerp(0.95, 1.12, fear) });
+});
+const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted) });
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { eye: camera.position, onCatch: (e) => die(e.order) });
+const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order) });
 let replay = 0, quiet = 0, reused = null;
 
 // Orders waiting to rise: { order, in: seconds }
@@ -128,6 +135,7 @@ try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* 
 function die(order) {
   state.mode = 'dead'; state.dead = 0; state.speed = 0;
   dust(12, 1.6);
+  sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
   $('amount').textContent = dollars(order.whole || order.usd);
@@ -157,15 +165,28 @@ function start() {
   input.takeJump(); input.takeLook();
   document.body.classList.add('running');
   $('start').blur();
+  sound.wake();
 }
 function setPaused(p) {
   state.paused = p;
+  if (p) sound.sleep(); else sound.wake();
   $('paused').hidden = !p;
   if (p) $('resume').focus(); else $('resume').blur();
 }
 $('start').addEventListener('click', start);
 $('resume').addEventListener('click', () => setPaused(false));
-document.addEventListener('visibilitychange', () => document.hidden && state.mode === 'run' && setPaused(true));
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state.mode === 'run') setPaused(true);
+  else if (document.hidden) sound.sleep();
+  else if (state.mode === 'dead') sound.wake();
+});
+function setMuted(on) {
+  sound.mute(on);
+  $('sound').setAttribute('aria-pressed', String(!on));
+  $('sound').title = on ? 'Turn sound on (M)' : 'Turn sound off (M)';
+}
+$('sound').addEventListener('click', () => { setMuted(!sound.muted); $('sound').blur(); });
+setMuted(sound.muted);
 
 // --- Dust -------------------------------------------------------------------
 const puffs = Array.from({ length: 22 }, () => {
@@ -199,7 +220,7 @@ function step(dt) {
       const a = signedAngle(heading, want, up);
       heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
     }
-    if (input.takeJump() && state.grounded) { state.vy = JUMP; state.grounded = false; dust(4); }
+    if (input.takeJump() && state.grounded) { state.vy = JUMP; state.grounded = false; dust(4); sound.play('jump'); }
     // He runs while told to, and stops to look around when not
     state.speed = s.active ? damp(state.speed, RUN_SPEED, 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
@@ -231,7 +252,7 @@ function step(dt) {
     if (!state.grounded) {
       state.vy -= GRAVITY * dt;
       state.alt += state.vy * dt - rise;
-      if (state.alt <= 0) { state.alt = 0; state.vy = 0; state.grounded = true; dust(5, 1.3); }
+      if (state.alt <= 0) { state.alt = 0; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); }
     }
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
 
@@ -247,7 +268,7 @@ function step(dt) {
 
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value });
-  if (foot) dust(1, 0.6);
+  if (foot) { dust(1, 0.6); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
     if (!p.visible) continue;
     p.userData.life -= dt * 1.9;
@@ -262,6 +283,7 @@ function step(dt) {
 // --- Camera and lights ------------------------------------------------------
 const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3();
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
+const earSide = new THREE.Vector3();
 let camAlt = 0;
 
 function place(dt) {
@@ -301,6 +323,7 @@ function place(dt) {
   camera.up.copy(camUp);
   camera.lookAt(lookA.lerp(lookB, k));
 
+  sound.listen(camera.position, earSide.setFromMatrixColumn(camera.matrix, 0));
   uniforms.uUp.value.copy(up);
   uniforms.uPip.value.copy(pos);
   uniforms.uBeat.value = heart.level;
@@ -353,4 +376,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { enemies, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

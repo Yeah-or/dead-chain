@@ -1,0 +1,91 @@
+// Plays the sounds from synth.js: where they come from, how loud, how many at
+// once. Browsers keep it silent until the player first presses Run.
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+// --- Playback ---------------------------------------------------------------
+// base loudness, how much echo, shortest gap between two of a kind, most at once
+const KINDS = {
+  heart: [0.5, 0, 0.1, 2], step: [0.3, 0.03, 0.05, 3], dig: [0.5, 0.25, 0.09, 5], scrape: [0.26, 0.15, 0.1, 4],
+  groan: [0.62, 0.45, 0.45, 4], strain: [0.42, 0.35, 0.3, 4], caught: [0.7, 0.35, 0, 1], jump: [0.2, 0.05, 0, 1], land: [0.42, 0.06, 0, 1],
+  bury: [0.85, 0.3, 0, 1], wings: [0.34, 0.1, 0.12, 3], chirp: [0.16, 0.3, 0.25, 3],
+};
+const KEY = 'dead-chain:muted';
+
+export function createSound() {
+  let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
+  try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
+  const busy = {}, buffers = {};
+  const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
+
+  const buffer = (channels) => {
+    const b = ctx.createBuffer(channels.length, channels[0].length, RATE);
+    channels.forEach((c, i) => b.copyToChannel(c, i));
+    return b;
+  };
+  function wire(context) {
+    ctx = context;
+    out = ctx.createGain(); out.gain.value = muted ? 0 : 1;
+    const limit = ctx.createDynamicsCompressor();
+    limit.threshold.value = -10; limit.knee.value = 8; limit.ratio.value = 8; limit.attack.value = 0.004; limit.release.value = 0.2;
+    dry = ctx.createGain(); wet = ctx.createConvolver(); air = ctx.createGain();
+    air.gain.value = 0;
+    dry.connect(limit); wet.connect(limit); air.connect(limit); limit.connect(out); out.connect(ctx.destination);
+    if (bank) fill();
+  }
+  function fill() {
+    for (const k in KINDS) buffers[k] = bank[k].map((a) => buffer([a]));
+    // Echo has to match the device's own sample rate, unlike everything else
+    const rate = ctx.sampleRate, k = RATE / rate, n = Math.floor((bank.echo[0].length - 1) / k), tail = ctx.createBuffer(2, n, rate);
+    bank.echo.forEach((from, c) => { const to = tail.getChannelData(c); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x); to[i] = from[j] + (from[j + 1] - from[j]) * (x - j); } });
+    wet.buffer = tail;
+    const loop = ctx.createBufferSource();
+    loop.buffer = buffer(bank.wind); loop.loop = true; loop.connect(air); loop.start();
+    air.gain.setTargetAtTime(0.2, ctx.currentTime, 1.2);
+    bank = null; // the context has its own copy
+  }
+
+  const api = {
+    // Must first be called from a click or a tap
+    wake() {
+      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; wire(new C()); }
+      if (ctx.state !== 'running') ctx.resume?.();
+    },
+    sleep() { if (ctx?.state === 'running') ctx.suspend(); },
+    get muted() { return muted; },
+    mute(on) {
+      muted = on;
+      try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* private mode */ }
+      if (ctx) out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.03);
+    },
+    // Where the listener is, and which way is right
+    listen(position, side) { ear = position; right = side; },
+    play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {
+      if (!buffers[kind] || ctx.state !== 'running') return;
+      const [level, send, gap, most] = KINDS[kind], now = ctx.currentTime, b = (busy[kind] ||= { last: -9, n: 0 });
+      if (now - b.last < gap || b.n >= most) return;
+      let pan = 0;
+      if (at && ear) {
+        const x = at.x - ear.x, y = at.y - ear.y, z = at.z - ear.z, d = Math.hypot(x, y, z);
+        gain /= 1 + (d / reach) ** 2;
+        if (gain < 0.02) return;
+        pan = clamp(((x * right.x + y * right.y + z * right.z) / Math.max(d, 3)) * 0.8, -0.8, 0.8);
+      }
+      const src = ctx.createBufferSource(), g = ctx.createGain(), list = buffers[kind];
+      src.buffer = list[Math.floor(Math.random() * list.length)];
+      src.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+      g.gain.value = gain * level;
+      src.connect(g);
+      let end = g;
+      if (pan && ctx.createStereoPanner) { end = ctx.createStereoPanner(); end.pan.value = pan; g.connect(end); }
+      end.connect(dry);
+      let s = null;
+      if (send) { s = ctx.createGain(); s.gain.value = send; end.connect(s); s.connect(wet); }
+      b.last = now; b.n++;
+      src.onended = () => { b.n--; for (const n of [src, g, end, s]) n?.disconnect(); };
+      src.start();
+    },
+  };
+  if (import.meta.env.DEV) Object.defineProperty(api, 'state', { get: () => ctx?.state });
+  return api;
+}

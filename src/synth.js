@@ -1,0 +1,162 @@
+// Computes every sound in the game, sample by sample. Runs in a worker so the
+// page stays smooth while it does.
+const RATE = 32000, TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+// Value at t along [[t, value], …]
+const path = (t, pts) => {
+  let i = 1;
+  while (i < pts.length - 1 && t > pts[i][0]) i++;
+  const [a, x] = pts[i - 1], [b, y] = pts[i];
+  return mix(x, y, ease((t - a) / (b - a)));
+};
+
+function rng(a) {
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// --- Synthesis --------------------------------------------------------------
+// A resonant filter whose pitch may move; returns low, band and high outputs.
+const filter = () => {
+  let lo = 0, bd = 0;
+  const out = { lo: 0, bd: 0, hi: 0 };
+  return (x, hz, q) => {
+    const f = 2 * Math.sin(Math.PI * Math.min(hz, RATE / 6.5) / RATE), d = 1 / q;
+    lo += f * bd; const hi = x - lo - d * bd; bd += f * hi;
+    out.lo = lo; out.bd = bd * d; out.hi = hi;
+    return out;
+  };
+};
+const make = (seconds, level, fn) => {
+  const n = Math.round(seconds * RATE), a = new Float32Array(n);
+  let top = 0;
+  for (let i = 0; i < n; i++) { a[i] = fn(i / RATE, i / n); top = Math.max(top, Math.abs(a[i])); }
+  const k = level / (top || 1), fade = 0.004 * RATE;
+  for (let i = 0; i < n; i++) a[i] *= k * Math.min(1, i / fade, (n - i) / (fade * 3));
+  return a;
+};
+
+export function synthesize() {
+  const rand = rng(1313), noise = () => rand() * 2 - 1;
+  const set = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
+
+  // Two low thumps, like a heart heard through the ground
+  const heart = [make(0.5, 0.9, (t) => {
+    const thump = (t, hz, d) => (t < 0 ? 0 : Math.sin(TAU * (hz * t + 1.1 * (1 - Math.exp(-t * 38)))) * Math.exp(-t / d) * Math.min(1, t * 260));
+    const s = thump(t, 47, 0.07) + 0.68 * thump(t - 0.165, 56, 0.055);
+    return Math.tanh(s * 3.4) + 0.16 * Math.tanh(thump(t, 128, 0.05) * 2 + 1.4 * thump(t - 0.165, 150, 0.04)); // a little edge, so small speakers carry it
+  })];
+
+  // Bare feet on damp soil
+  const step = set(5, (v) => {
+    const f = filter(), g = filter(), w = 0.9 + rand() * 0.35;
+    return make(0.13, 0.5, (t) => {
+      const n = noise();
+      return f(n, 420 * w + 500 * Math.exp(-t * 60), 0.9).lo * Math.exp(-t * 46) + 0.16 * g(n, 2400 * w, 0.8).bd * Math.exp(-t * 34) * (rand() < 0.5 ? 1 : 0.3) + 0.22 * Math.sin(TAU * 105 * w * t) * Math.exp(-t * 55);
+    });
+  });
+
+  // Earth breaking open: a thud, then crumbs tumbling
+  const dig = set(4, () => {
+    const f = filter(), g = filter(), crumbs = Array.from({ length: 34 }, () => [0.03 + rand() ** 1.6 * 0.75, 500 + rand() * 1500, 0.2 + rand() * 0.8]);
+    let burst = 0, hz = 900;
+    return make(0.95, 0.8, (t) => {
+      for (const c of crumbs) if (c && c[0] <= t && c[2]) { burst += c[2]; hz = c[1]; c[2] = 0; }
+      burst *= 0.9965;
+      const n = noise();
+      return f(n, 230 + 900 * Math.exp(-t * 12), 0.8).lo * Math.exp(-t * 7) * 1.7 + 0.4 * Math.sin(TAU * (52 * t + 0.8 * (1 - Math.exp(-t * 20)))) * Math.exp(-t * 11) + g(n, hz, 1.4).bd * burst * 0.55 * Math.exp(-t * 2.2);
+    });
+  });
+  // A hand clawing at soil
+  const scrape = set(3, () => {
+    const f = filter(), g = filter();
+    return make(0.38, 0.45, (t, u) => f(noise(), mix(700, 1500, ease(u)), 1.1).bd * Math.sin(Math.PI * u ** 0.6) * (0.55 + 0.45 * Math.sin(t * 190 + 3 * Math.sin(t * 40))) + g(noise(), 240, 0.8).lo * Math.exp(-t * 18));
+  });
+
+  // Benny. A slack throat pushed through three moving mouth resonances.
+  // Formants: closed "mm", "uh", open "aah", "oh"
+  const M = [270, 900, 2200], U = [430, 1020, 2350], A = [690, 1120, 2500], O = [460, 800, 2450];
+  const voice = (seconds, pitch, mouth, { rough = 0.4, breath = 0.2, level = 0.8 } = {}) => {
+    const F = [filter(), filter(), filter()], air = filter(), dc = filter();
+    let ph = rand(), sub = rand(), wob = 0, wob2 = 0, last = 0, pulse = 1;
+    return make(seconds, level, (t, u) => {
+      wob += (noise() - wob) * 0.0009; wob2 += (noise() - wob2) * 0.006;
+      const hz = path(u, pitch) * (1 + wob * 2.2 + 0.018 * Math.sin(TAU * 4.6 * t));
+      ph += hz / RATE; sub += hz / 2 / RATE;
+      if (ph >= 1) { ph -= 1; pulse = 1 - rough * rand() * 0.85; } // uneven vocal folds
+      // Glottal pulse: opens slowly, snaps shut
+      const open = ph < 0.62 ? Math.sin((Math.PI * ph) / 0.62) ** 2 * (0.5 + ph) : 0, flow = open * pulse * (1 + rough * 0.7 * Math.sin(TAU * sub));
+      const src = (flow - last) * 9 + noise() * breath * (0.25 + open) * 0.5; last = flow;
+      let s = 0;
+      for (let i = 0; i < 3; i++) s += F[i](src, path(u, mouth.map(([a, m]) => [a, m[i]])) * (1 + wob2), [7, 8, 9][i]).bd * [5, 4.4, 1.5][i];
+      s += air(noise(), 1500, 0.9).bd * breath * 0.12;
+      s = dc(s, 130, 0.7).hi;
+      return Math.tanh(s * 0.8) * Math.min(1, u * 9) ** 1.4 * ease((1 - u) * 3.4);
+    });
+  };
+  const groan = [
+    voice(1.7, [[0, 84], [0.35, 104], [1, 66]], [[0, M], [0.3, U], [0.6, A], [1, U]]),
+    voice(1.35, [[0, 72], [0.5, 80], [1, 58]], [[0, U], [0.5, O], [1, M]], { rough: 0.7 }),
+    voice(2.0, [[0, 66], [0.3, 92], [0.6, 86], [1, 60]], [[0, M], [0.25, O], [0.65, A], [1, M]], { breath: 0.35 }),
+    voice(1.1, [[0, 98], [0.4, 88], [1, 70]], [[0, A], [0.6, U], [1, M]], { rough: 0.6 }),
+    voice(1.55, [[0, 76], [0.6, 112], [1, 82]], [[0, U], [0.55, A], [1, O]], { rough: 0.5, breath: 0.3 }),
+  ];
+  // Straining out of the ground
+  const strain = [
+    voice(0.75, [[0, 92], [0.5, 128], [1, 96]], [[0, M], [0.5, U], [1, A]], { rough: 0.8, breath: 0.4 }),
+    voice(0.62, [[0, 108], [0.4, 120], [1, 78]], [[0, U], [0.4, A], [1, U]], { rough: 0.7, breath: 0.5 }),
+    voice(0.85, [[0, 80], [0.6, 116], [1, 88]], [[0, M], [0.6, O], [1, U]], { rough: 0.9, breath: 0.35 }),
+  ];
+  // Got him: a hoarse, satisfied roar
+  const caught = [voice(1.9, [[0, 120], [0.18, 168], [0.5, 128], [1, 64]], [[0, U], [0.16, A], [0.6, A], [1, M]], { rough: 0.85, breath: 0.45, level: 0.9 })];
+
+  const jump = [make(0.26, 0.5, (t, u) => Math.sin(TAU * (300 * t + 620 * t * t)) * Math.sin(Math.PI * u ** 0.5) ** 1.5 * 0.8)];
+  const thudN = filter();
+  const land = [make(0.22, 0.6, (t) => thudN(noise(), 300, 0.8).lo * Math.exp(-t * 26) * 1.6 + Math.sin(TAU * (70 * t + 0.5 * (1 - Math.exp(-t * 40)))) * Math.exp(-t * 22))];
+  // Pip going under: a fall in pitch and a heavy lid
+  const bury = [(() => { const f = filter(); return make(1.5, 0.95, (t) => {
+    const fall = t < 0.5 ? Math.sin(TAU * (560 * t - 420 * t * t)) * 0.35 * Math.sin((Math.PI * t) / 0.5) : 0, h = t - 0.42;
+    return fall + (h < 0 ? 0 : Math.tanh(1.6 * Math.sin(TAU * (41 * h + 1.6 * (1 - Math.exp(-h * 22)))) * Math.exp(-h * 4.5)) + f(noise(), 240 + 900 * Math.exp(-h * 14), 0.8).lo * Math.exp(-h * 6) * 1.4);
+  }); })()];
+
+  const wings = set(2, () => { const f = filter(); return make(0.6, 0.4, (t, u) => f(noise(), 1250, 0.9).bd * Math.max(0, Math.sin(TAU * 15 * t)) ** 2 * (1 - u) ** 1.2); });
+  const chirp = set(3, (v) => make(0.34, 0.35, (t) => {
+    const n = 2 + (v % 2), one = 0.34 / n, k = Math.floor(t / one), x = (t % one) / one;
+    return Math.sin(TAU * t * (2850 + v * 240 + k * 130) + 5 * Math.sin(x * Math.PI)) * Math.sin(Math.PI * Math.min(1, x * 1.35)) ** 2 * (x < 0.74 ? 1 : 0);
+  }));
+
+  // Night: wind with a hollow whistle and a low drone. Loops without a seam:
+  // the last second is folded under the first.
+  const wind = (() => {
+    const S = 16, over = 1.5, n = (S + over) * RATE, out = [];
+    for (let c = 0; c < 2; c++) {
+      const f = filter(), g = filter(), h = filter(), raw = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const t = i / RATE, w = (k, p) => Math.sin((TAU * k * t) / S + p + c * 0.7), gust = 0.55 + 0.28 * w(2, 0) + 0.17 * w(5, 1.9), x = noise();
+        raw[i] = f(x, 190 + 260 * gust, 0.8).lo * (0.25 + gust * 0.55) + g(x, 520 + 190 * gust + 40 * w(7, 1), 16).bd * gust ** 2 * 0.55 + h(x, 60, 0.7).lo * 0.5;
+        // A minor, barely there, each note an exact number of cycles per loop
+        for (const [hz, a, k] of [[55, 0.05, 1], [82.5, 0.028, 2], [110.0625, 0.02, 3], [130.8125, 0.014, 2]]) raw[i] += Math.sin(TAU * hz * t + c * 1.3) * a * (0.6 + 0.4 * w(k, hz));
+      }
+      const a = new Float32Array(S * RATE), m = over * RATE;
+      for (let i = 0; i < a.length; i++) { const u = i / m; a[i] = u < 1 ? raw[i] * Math.sin((u * Math.PI) / 2) + raw[a.length + i] * Math.cos((u * Math.PI) / 2) : raw[i]; }
+      let top = 0; for (const v of a) top = Math.max(top, Math.abs(v));
+      out.push(a.map((v) => (v / top) * 0.8));
+    }
+    return out;
+  })();
+  // Open air between crypts: a short, dark tail
+  const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
+
+  return { heart, step, dig, scrape, groan, strain, caught, jump, land, bury, wings, chirp, wind, echo };
+}
+
+if (typeof WorkerGlobalScope !== 'undefined') {
+  const bank = synthesize();
+  postMessage({ bank, rate: RATE }, Object.values(bank).flat().map((a) => a.buffer));
+}

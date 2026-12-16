@@ -5,7 +5,7 @@ const KEYS = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createInput(surface, { onPause }) {
+export function createInput(surface, { onPause, onMute }) {
   const down = new Set();
   let drag = null, look = null, jump = false, turn = 0;
   const out = { x: 0, y: 0, active: false };
@@ -14,6 +14,7 @@ export function createInput(surface, { onPause }) {
     if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); }
     if (e.repeat) return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { jump = true; e.preventDefault(); }
+    if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
