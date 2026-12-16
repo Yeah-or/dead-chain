@@ -23,6 +23,7 @@ npm run dev
 | Stop | Let go | Let go |
 | Look around | Drag with the mouse | Drag a second finger |
 | Jump | Space | Tap |
+| Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
 | Pause | P or Esc | |
 | Sound on or off | M, or the button in the corner | The button |
 
@@ -47,14 +48,15 @@ npm run dev
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
-- Open graves are marked by light beams visible over the horizon
+- **Planting the stone** (`src/burial.js`). Open graves stand under beams of light, visible over the horizon. At the head of each, Pip can swing the headstone off his back and drive it into the ground. It takes six seconds of silence. Every real order pushes it back up, and even if it goes all the way in, the next block throws it out. He can tear it out and run at any moment: the stone flips back over his head while he is already on the move. Replayed orders never count against him, and with no connection nothing moves at all
+- **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth, and go back down clawing at the edge
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
 - Sound made entirely in code: a heartbeat on every block that grows louder as a Benny closes in, Benny's voice, soil, steps, birds and wind. Each comes from where it happens
 - Distant models are swapped for lighter ones, and sharpness drops a little on slower machines
 
 ## Not built yet
 
-- Planting the headstone
+- The opening film: how Pip got here
 - Tuning for phones
 
 ## The map
@@ -75,6 +77,8 @@ The planet is sized for 15 themed places with at least 69 m of open graveyard be
 | `src/pip.js` | Pip's model and animation |
 | `src/chain.js` | Live blocks and orders from Injective |
 | `src/enemies.js` | Which orders rise, where, and how they chase |
+| `src/burial.js` | Planting the stone and tearing it out again |
+| `src/pit.js` | The holes zombies climb out of |
 | `src/zombie.js` | What all zombies share: modelling tools, skeleton, skin and cloth shader, climbing and running |
 | `src/benny.js` | Benny's model |
 | `src/nonja.js` | Nonja's model |

@@ -48,3 +48,20 @@ button:focus-visible { outline: 3px solid var(--glow); outline-offset: 4px; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
 @media (max-aspect-ratio: 13/10) { #dead { justify-content: flex-end; padding-bottom: 10vh; background: linear-gradient(0deg, rgba(4, 9, 18, .9), rgba(4, 9, 18, .4) 60%, transparent); } }
 @media (prefers-reduced-motion: reduce) { #dead { animation: none; } }
+
+#bury { position: fixed; left: 0; right: 0; bottom: max(150px, 21vh); text-align: center; pointer-events: none; text-shadow: 0 2px 14px #000c; padding: 0 20px; }
+#bury[hidden], #depth[hidden], #act[hidden] { display: none; }
+#bury.low { bottom: max(62px, 8vh); }
+#word { font: 700 clamp(32px, 3.8vw, 50px)/1 'Grenze Gotisch', serif; }
+#more { font-size: clamp(18px, 1.7vw, 23px); margin-top: 5px; font-variant-numeric: tabular-nums; }
+#bury.hit #word { color: var(--glow); animation: shove .4s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes shove { from { transform: translateY(20px) scale(1.14); } }
+#depth { position: fixed; left: 50%; bottom: max(112px, 16vh); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; pointer-events: none; text-shadow: 0 1px 8px #000c; }
+#depth span { width: min(320px, 56vw); height: 12px; border-radius: 6px 6px 2px 2px; overflow: hidden; background: rgba(7, 16, 28, .66); }
+#fill { display: block; height: 100%; background: var(--bone); transform-origin: left; transform: scaleX(0); }
+#percent { font-size: 22px; min-width: 2.6em; font-variant-numeric: tabular-nums; }
+#act { position: fixed; z-index: 4; left: 50%; bottom: max(44px, calc(env(safe-area-inset-bottom) + 34px)); transform: translateX(-50%); margin: 0; padding: 7px 26px 10px; font-size: 27px; display: flex; align-items: center; gap: 12px; white-space: nowrap; touch-action: none; }
+#act:hover { transform: translateX(-50%) translateY(-2px); }
+#act kbd { font: 700 19px/1 'Barlow Condensed', sans-serif; padding: 4px 9px 5px; border-radius: 5px; background: var(--night); color: var(--bone); }
+.dead #bury, .dead #depth, .dead #act { display: none; }
+@media (prefers-reduced-motion: reduce) { #bury.hit #word { animation: none; } }

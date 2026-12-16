@@ -14,6 +14,7 @@ import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
 import { createEnemies, dollars } from './enemies.js';
 import { createSound } from './sound.js';
+import { createBurial } from './burial.js';
 
 const RUN_SPEED = 10.5;
 const GRAVITY = 27;
@@ -75,7 +76,25 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0, orbit: 0 };
+
+const burial = createBurial(scene, world, {
+  pip, scale: PIP, sound, say,
+  dust: (n, power) => dust(n, power),
+  dig: (...a) => enemies.dig(...a), mark: (dir) => enemies.mark(dir),
+});
+// One line about what the stone is up to, and a smaller one below it
+let said = '';
+function say(text, more = '', tone = '') {
+  const key = text ? `${text}|${more}` : '';
+  if (key === said) return;
+  said = key;
+  $('bury').hidden = !text;
+  if (!text) return;
+  $('word').textContent = text; $('more').textContent = more;
+  $('bury').classList.remove('hit', 'low');
+  if (tone) { void $('bury').offsetWidth; $('bury').classList.add(tone); }
+}
 
 // The heart beats louder the closer the nearest zombie is
 const heart = createHeartbeat(() => {
@@ -86,7 +105,7 @@ const heart = createHeartbeat(() => {
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted) });
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who) });
+const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up) });
 let replay = 0, quiet = 0, reused = null;
 
 // Orders waiting to rise: { order, in: seconds }
@@ -107,6 +126,7 @@ function arrive(order) {
 function fill(dt) {
   if (state.mode !== 'run') { waiting.length = quiet = 0; return; }
   for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].in -= dt) <= 0) enemies.offer(waiting.splice(i, 1)[0].order);
+  if (burial.busy) return; // while he plants the stone, silence is silence
   quiet += dt;
   if (!chain.live || quiet < 2.2 || waiting.length || !chain.last.length) return;
   const pick = chain.last.findLast((o) => o !== reused) || chain.last.at(-1);
@@ -114,8 +134,8 @@ function fill(dt) {
   split(pick, pick.usd >= BIG ? 5 : 3, 0.6);
 }
 const chain = connectChain({
-  onBlock(height) { heart.beat(); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
-  onOrder: (order) => { quiet = 0; arrive(order); },
+  onBlock(height) { heart.beat(); burial.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
+  onOrder: (order) => { quiet = 0; burial.order(order); arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -133,7 +153,10 @@ function haunt(dt) {
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
-function die(order, who) {
+function die(order, who, from = null) {
+  // Watch from where the one who got him isn't standing in the way
+  const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
+  state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   state.mode = 'dead'; state.dead = 0; state.speed = 0;
   dust(12, 1.6);
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
@@ -146,6 +169,7 @@ function die(order, who) {
   $('ticker').textContent = order.ticker;
   $('details').textContent = `${order.whole ? `It came for Pip in ${order.parts} pieces. This one was worth ${dollars(order.usd)}. ` : ''}Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
+  if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
   $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
@@ -154,17 +178,19 @@ function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, dead: 0 });
-  enemies.reset();
+  enemies.reset(); burial.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
 }
 $('again').addEventListener('click', again);
 
+let hint = 0; // seconds the first directions stay up
 function start() {
   if (state.mode === 'run') return;
   state.mode = 'run';
-  input.takeJump(); input.takeLook();
+  input.takeJump(); input.takeLook(); input.takeAct();
+  hint = 9;
   document.body.classList.add('running');
   $('start').blur();
   sound.wake();
@@ -209,11 +235,17 @@ function dust(n, power = 1) {
 }
 
 // --- Simulation -------------------------------------------------------------
-const side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
+const back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
 function step(dt) {
   const running = state.mode === 'run';
-  if (running) {
+  let asked = input.takeAct(), away = false, leap = false;
+  if (running && asked) { if (burial.busy) burial.grab(); else burial.begin(state); }
+  const stuck = running && burial.busy;
+  if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
+  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
+  if (stuck) flatten(moonDir, up);
+  else if (running) {
     const s = input.steer();
     const old = heading.clone();
     if (s.active) {
@@ -266,10 +298,10 @@ function step(dt) {
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); fill(dt);
-  enemies.update(dt, uniforms.uTime.value, { up, heading, view, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
+  enemies.update(dt, uniforms.uTime.value, { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed }, { playing: running, alt: state.alt, distance: state.distance });
 
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose });
   if (foot) { dust(1, 0.6); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
     if (!p.visible) continue;
@@ -313,8 +345,15 @@ function place(dt) {
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
   camB.addScaledVector(view, -7.3).addScaledVector(up, 3.85);
+  if (burial.focus > 0.001) {
+    // Swings round in front of him while he works: his face, the stone, and
+    // whoever is coming up behind his back
+    const d = smoothstep(burial.focus, 0, 1), round = side.copy(view).applyAxisAngle(up, -lerp(Math.PI, 0.78, d));
+    surfacePoint(up, camAlt, camB).addScaledVector(round, lerp(7.3, wide ? 4.9 : 6.6, d)).addScaledVector(up, lerp(3.85, 1.75, d));
+    surfacePoint(up, camAlt, lookB).addScaledVector(view, lerp(5.5, 0.25, d)).addScaledVector(up, lerp(1.25, 0.5, d));
+  }
   if (state.dead) { // drift round the grave, close and low
-    const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, Math.PI - 0.5 - state.dead * 0.05);
+    const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, state.orbit - state.dead * 0.05);
     surfacePoint(up, 0, camA).addScaledVector(orbit, 5.6).addScaledVector(up, 2.1);
     surfacePoint(up, 0, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
     camB.lerp(camA, d); lookB.lerp(lookA, d);
@@ -356,10 +395,27 @@ function frame(now) {
   pipeline.render(scene, camera);
 
   const d = Math.floor(state.distance);
+  hud(dt);
   if (d !== shown) $('distance').textContent = shown = d;
 
   tune(raw);
 }
+
+let prompt = '', filled = -1;
+function hud(dt) {
+  const running = state.mode === 'run';
+  if (hint > 0 && running && !state.paused) {
+    hint -= dt;
+    if (burial.phase) hint = 0;
+    else say(hint > 0 ? 'Follow the light' : null, 'Every beam stands over an open grave. Plant the stone at its head', 'low');
+  }
+  const now = !running ? '' : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
+  if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
+  const f = burial.phase === 'work' ? Math.round(burial.depth * 200) / 2 : -1;
+  if (f !== filled) { filled = f; $('depth').hidden = f < 0; $('fill').style.transform = `scaleX(${Math.max(0, f) / 100})`; $('percent').textContent = `${Math.max(0, Math.floor(f))}%`; }
+}
+$('act').addEventListener('pointerdown', (e) => { e.preventDefault(); if (burial.busy) burial.grab(); else burial.begin(state); });
+$('act').addEventListener('click', (e) => { if (e.detail === 0) { if (burial.busy) burial.grab(); else burial.begin(state); } }); // from the keyboard
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
 // frames faster (a throttled window, say), undo it and leave quality alone.
@@ -383,4 +439,4 @@ enemies.warm(() => pipeline.render(scene, camera));
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { ready: performance.now(), enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { ready: performance.now(), burial, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

@@ -7,13 +7,14 @@ const KEYS = {
 
 export function createInput(surface, { onPause, onMute }) {
   const down = new Set();
-  let drag = null, look = null, jump = false, turn = 0;
+  let drag = null, look = null, jump = false, act = false, turn = 0;
   const out = { x: 0, y: 0, active: false };
 
   addEventListener('keydown', (e) => {
     if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); }
     if (e.repeat) return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { jump = true; e.preventDefault(); }
+    if (e.code === 'KeyE') act = true;
     if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
@@ -57,6 +58,7 @@ export function createInput(surface, { onPause, onMute }) {
     // Radians to swing the camera by since last asked
     takeLook() { const t = turn; turn = 0; return t; },
     get looking() { return !!look; },
+    takeAct() { const a = act; act = false; return a; },
     takeJump() { const j = jump; jump = false; return j; },
   };
 }

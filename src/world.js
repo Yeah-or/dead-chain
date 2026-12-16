@@ -458,12 +458,23 @@ function addBeams(scene, graves) {
       float streak=.75+.25*sin(vUv.x*44.+uTime*.8)*sin(vUv.y*17.-uTime*2.2);
       gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat)*smoothstep(2.,13.,vNear),1.); }`,
   });
+  // A flat sheet that looks like a deep grave: every pixel follows its line of
+  // sight down to a wall or to the floor
   const pitMat = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uPulse: { value: PULSE } },
-    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uBeat; uniform vec3 uPulse; varying vec2 vUv;
-      void main(){ vec2 q=abs(vUv-.5)*2.; float e=max(q.x,q.y); float core=1.-smoothstep(0.,.95,length(q));
-      gl_FragColor=vec4(mix(vec3(.004,.008,.014),uPulse,core*(.55+.25*uBeat)+smoothstep(.8,1.,e)*.1),1.);
+    vertexShader: `varying vec3 vP, vEye; void main(){ vP=position; vEye=transpose(mat3(modelMatrix))*(cameraPosition-modelMatrix[3].xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float uBeat,uTime; uniform vec3 uPulse; varying vec3 vP, vEye; ${NOISE}
+      void main(){ vec3 d=normalize(vP-vEye); const vec3 box=vec3(1.05,1.9,1.75);
+      float rough=(vnoise(vP*3.)-.5)*.12; vec3 away=abs(d)+1e-4;
+      float tx=(box.x-sign(d.x)*vP.x+rough)/away.x, tz=(box.z-sign(d.z)*vP.z+rough)/away.z, ty=box.y/away.y, t=min(min(tx,tz),ty);
+      vec3 q=vP+d*t; float deep=clamp(-q.y/box.y,0.,1.);
+      float n=fbm(q*5.), strata=smoothstep(.35,.65,fract(q.y*2.3+n*.7));
+      vec3 c=mix(vec3(.018,.012,.01),vec3(.04,.027,.021),strata)*(.3+n*1.4)*exp(-deep*1.5);
+      c+=vec3(.03,.03,.034)*smoothstep(.8,.86,vnoise(q*7.))*exp(-deep*2.);
+      float root=smoothstep(.035,.0,abs(vnoise(vec3(q.x*2.+q.z*2.,q.y*1.2,3.))-.5))*smoothstep(.5,.0,deep); c=mix(c,vec3(.06,.04,.026),root*.6);
+      if(t==ty){ float l=length(q.xz/box.xz); float veins=smoothstep(.05,.0,abs(vnoise(q*2.6+vec3(0.,uTime*.12,0.))-.5)); c=uPulse*vec3(.55,1.15,1.)*(.22+.14*uBeat+veins*(.9+uBeat))*(1.15-.6*l); }
+      else c+=uPulse*vec3(.55,1.15,1.)*smoothstep(.15,1.,deep)*(.28+.14*uBeat)*(.5+n);
+      gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,

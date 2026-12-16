@@ -246,20 +246,25 @@ export function createPip() {
   const earth = new THREE.MeshStandardMaterial({ color: '#4a3a33', roughness: 1 });
   for (let i = 0; i < 13; i++) add(tomb, new THREE.IcosahedronGeometry(0.03 + rnd() * 0.028, 1), earth, [-0.35 + i * 0.058 + rnd() * 0.02, -0.485 + rnd() * 0.02, -0.07 + (rnd() - 0.5) * 0.12], [1.3, 0.75, 1], [rnd() * 3, rnd() * 3, 0]);
   for (let i = 0; i < 9; i++) { const u = (i < 5 ? -1 : 1) * (0.2 + rnd() * 0.16); add(tomb, new THREE.ConeGeometry(0.009, 0.09 + rnd() * 0.07, 4).translate(0, 0.04, 0), weed, [u, -0.4, -0.12], [1, 1, 0.5], [-0.25 + rnd() * 0.2, 0, (rnd() - 0.5) * 0.9]); }
-  const loop = [];
+  // Tied round stone and all; with the stone off it hangs loose round his belly
+  const ropes = [true, false].map((tight) => {
+  const loop = [], tied = joint(body, 0, 0, 0);
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * 6.2832, back = Math.max(0, -Math.cos(a));
-    const y = -0.4 + back * 0.12, r = radiusAt(y) + 0.015;
+    const y = tight ? -0.4 + back * 0.12 : -0.43 + 0.035 * Math.sin(a * 3 + 1) - 0.05 * back, r = radiusAt(y) + (tight ? 0.015 : 0.03);
     const x = Math.sin(a) * r;
-    loop.push([x, y, Math.abs(x) < 0.47 && back > 0 ? -0.825 : Math.cos(a) * r * DEEP]);
+    loop.push([x, y, tight && Math.abs(x) < 0.47 && back > 0 ? -0.825 : Math.cos(a) * r * DEEP]);
   }
   // Two strands twisted round each other
   const path = new THREE.CatmullRomCurve3(loop.map((p) => new THREE.Vector3(...p)), true), N = 520, frames = path.computeFrenetFrames(N, true);
   for (const side of [0, Math.PI]) {
     const strand = [];
     for (let i = 0; i < N; i++) { const a = side + (i / N) * 6.2832 * 46; strand.push(path.getPointAt(i / N).addScaledVector(frames.normals[i], Math.cos(a) * 0.0135).addScaledVector(frames.binormals[i], Math.sin(a) * 0.0135)); }
-    add(body, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strand, true), 620, 0.0165, 5, true), rope);
+    add(tied, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strand, true), 620, 0.0165, 5, true), rope);
   }
+  return tied;
+  });
+  ropes[1].visible = false;
 
   // Stubby arms and feet
   const arm = (k) => {
@@ -283,11 +288,80 @@ export function createPip() {
   const spring = (s, target, k, d, dt) => { s.v += ((target - s.x) * k - s.v * d) * dt; s.x += s.v * dt; };
   const { lerp, damp, clamp } = THREE.MathUtils;
 
+  // --- The stone off his back ------------------------------------------------
+  const held = { p: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }, M = new THREE.Matrix4(), N = new THREE.Matrix4();
+  const spin = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), rest = new THREE.Vector3(), restQ = new THREE.Quaternion(), E = new THREE.Euler();
+  const ss = THREE.MathUtils.smoothstep;
+  // Arms: how far forward or back (negative is forward), out to the side, how long
+  const reach = (swing, out, long, w) => arms.forEach(({ shoulder, swing: g, k }) => {
+    g.rotation.x = lerp(g.rotation.x, swing, w); shoulder.rotation.z = lerp(shoulder.rotation.z, k * out, w); g.scale.y = lerp(g.scale.y, long, w);
+  });
+  function work(p, dt, time) {
+    const { phase: what, k } = p, off = tomb.parent !== root;
+    if (off) root.add(tomb);
+    let fly = 0, grip = 0, squash = 0, bow = 0, hop = 0, x = 0, look = 0, squint = 1;
+    if (what === 'heave') {
+      // Ducks, bucks it off his back, it turns over above him so the writing faces
+      // the grave, and he slams it in
+      const load = ss(k, 0, 0.2) * (1 - ss(k, 0.2, 0.3)), throwing = ss(k, 0.2, 0.32) * (1 - ss(k, 0.5, 0.68)), slam = ss(k, 0.6, 0.71) * (1 - ss(k, 0.78, 1));
+      fly = ss(k, 0.2, 0.71) * 0.45 + clamp((k - 0.2) / 0.51, 0, 1) * 0.55;
+      squash = -0.24 * load + 0.17 * throwing - 0.2 * slam;
+      bow = 0.5 * load - 0.2 * throwing + 0.42 * slam; hop = 0.16 * throwing;
+      reach(1.15, 0.5, 1.15, load); reach(-2.75, 0.5, 1.35, throwing); reach(-1.42, 0.16, 1.6, ss(k, 0.58, 0.7));
+      flop.v += (throwing * 26 - slam * 10) * dt; // the leaves duck as it passes
+      squint = 1 - 0.8 * slam;
+    } else if (what === 'work') {
+      // Rears up and comes down on it with both hands, again and again
+      const u = (p.beat + 0.42) % 1, up = ss(u, 0.28, 0.8) * (1 - ss(u, 0.86, 1)), hit = u < 0.3 ? 1 - ss(u, 0, 0.3) : ss(u, 0.9, 1);
+      fly = 1;
+      squash = 0.13 * up - 0.17 * hit; hop = 0.2 * up; bow = 0.12 - 0.22 * up + 0.4 * hit + 0.1 * p.sunk;
+      reach(lerp(-1.36, -2.35, up) + 0.22 * hit, lerp(0.14, 0.42, up), 1.5, 1);
+      look = Math.sin(time * 1.7) * 0.34 * up; // glances over his shoulder
+      squint = 1 - 0.75 * hit; x = Math.sin(time * 47) * 0.006;
+      if (p.full) { squash *= 0.2; hop = 0; bow = 0.1; look = Math.sin(time * 2.4) * 0.5; squint = 1; }
+    } else {
+      // Grabs hold, tears it out backwards over his head, and is off
+      const pull = ss(k, 0, 0.16) * (1 - ss(k, 0.3, 0.46)), land = ss(k, 0.74, 0.86) * (1 - ss(k, 0.88, 1));
+      fly = p.from * (1 - ss(k, 0.22, 0.84));
+      grip = pull;
+      squash = -0.12 * pull + 0.16 * ss(k, 0.3, 0.45) * (1 - ss(k, 0.6, 0.8)) - 0.2 * land; bow = 0.42 * pull - 0.3 * ss(k, 0.3, 0.5) * (1 - ss(k, 0.7, 0.9)) + 0.3 * land;
+      reach(lerp(-1.4, -2.9, ss(k, 0.2, 0.5)), 0.2, 1.5, 1 - ss(k, 0.6, 0.92));
+      flop.v -= pull * 30 * dt;
+      squint = 1 - 0.7 * pull;
+    }
+    body.scale.x *= 1 - squash * 0.5; body.scale.z *= 1 - squash * 0.5; body.scale.y *= 1 + squash;
+    body.position.y += hop + Math.min(0, squash) * 0.75; body.position.x = x;
+    body.rotation.x += bow; body.rotation.y += look;
+    if (squint < 1) for (const e of eyes) e.scale.y = Math.min(e.scale.y, Math.max(0.1, squint));
+    legs.forEach((hip, i) => { hip.rotation.x -= bow * 0.8; hip.rotation.z = (i ? 1 : -1) * -0.12 * (what === 'grab' ? 0 : 1); }); // feet stay under him
+
+    // Where it would sit on his back, and where it stands in the ground
+    body.updateMatrix();
+    M.compose(rest.set(0, 0, -0.69), restQ.setFromEuler(E.set(0.04, 0, 0)), held.s.set(1, 1, 1));
+    N.multiplyMatrices(body.matrix, M).decompose(held.p, held.q, held.s);
+    rest.set(0, p.lift + 0.6 - 0.34 * p.sunk + p.kick + grip * 0.22, p.ahead - grip * 0.08);
+    restQ.setFromEuler(E.set(Math.abs(p.tilt) * 0.25 - grip * 0.3, Math.PI * 0.999, p.tilt + grip * Math.sin(time * 60) * 0.05));
+    const air = 4 * fly * (1 - fly);
+    tomb.position.lerpVectors(held.p, rest, fly); tomb.position.y += air * 1.75;
+    tomb.quaternion.slerpQuaternions(held.q, restQ, fly).premultiply(spin.setFromAxisAngle(X, Math.PI * 2 * ss(fly, 0.08, 0.92)));
+    tomb.scale.lerpVectors(held.s, rest.set(1, 1, 1), fly);
+    ropes[0].visible = fly < 0.06; ropes[1].visible = !ropes[0].visible;
+  }
+
   return {
     root,
+    // Back where it belongs, with a jolt
+    carry() {
+      if (tomb.parent === body) return;
+      body.add(tomb); tomb.position.set(0, 0, -0.69); tomb.scale.setScalar(1);
+      ropes[0].visible = true; ropes[1].visible = false; body.position.x = 0;
+      arms.forEach(({ swing }) => { swing.scale.y = 1; }); legs.forEach((hip) => { hip.rotation.z = 0; });
+      sq.v -= 2.6;
+    },
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
-    update(dt, { speed, turn, airborne, beat, time }) {
+    // stone: what burial.js says he is doing with it, if anything
+    update(dt, { speed, turn, airborne, beat, time, stone = null }) {
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
       const before = Math.floor(phase / Math.PI);
@@ -321,7 +395,8 @@ export function createPip() {
       spring(sway, -lean * 1.1 - swing * 0.12 * run + Math.sin(time * 1.4) * 0.05, 120, 10, dt);
       sprout.rotation.set(flop.x * 0.9, 0, sway.x);
       for (const { pivot, s: side } of leaves) pivot.rotation.set(flop.x * 0.35, side * run * 0.28, side * (flop.x * 0.45 + Math.sin(time * 1.9 + side) * 0.04));
-      tomb.rotation.set(0.04 + Math.sin(phase * 2 + 0.8) * 0.05 * run, 0, swing * 0.07 * run);
+      if (stone) work(stone, dt, time);
+      else tomb.rotation.set(0.04 + Math.sin(phase * 2 + 0.8) * 0.05 * run, 0, swing * 0.07 * run);
 
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;
