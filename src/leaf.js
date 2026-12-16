@@ -136,6 +136,19 @@ export function leafGeometry(len, width, U = 64, V = 48) {
   return g;
 }
 
+// Topmost point of a shape and the level direction it runs in there.
+function highest(g) {
+  const p = g.attributes.position, at = new THREE.Vector3(0, -Infinity, 0), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) if (p.getY(i) > at.y) at.fromBufferAttribute(p, i);
+  let along = new THREE.Vector3(1, 0, 0), best = 0;
+  for (let i = 0; i < p.count; i++) { // neighbours that are nearly as high point along the ridge
+    v.fromBufferAttribute(p, i).sub(at);
+    const d = Math.hypot(v.x, v.z);
+    if (d > 0.015 && d < 0.1 && -v.y < d * 0.35 && d > best) { best = d; along = new THREE.Vector3(v.x, 0, v.z).normalize(); }
+  }
+  return { at, along };
+}
+
 // A whole sprout: curved stem and a pair of leaves, about 1 unit tall.
 export function sproutGeometry(rand, detail = 1) {
   const bend = () => (rand() - 0.5) * 0.16;
@@ -164,7 +177,7 @@ export function sproutGeometry(rand, detail = 1) {
     parts.push(g);
   }
   const sprout = mergeGeometries(parts);
-  sprout.userData.perches = [new THREE.Vector3(top.x, top.y + 0.02, top.z)];
+  sprout.userData.perches = parts.slice(1).map(highest); // the top rim of each leaf
   return sprout;
 }
 
@@ -214,7 +227,6 @@ export function witheredGeometry(rand, detail = 1) {
     parts.push(g);
   }
   const husk = mergeGeometries(parts);
-  const crown = curve.getPointAt(0.8);
-  husk.userData.perches = [crown.setY(crown.y + 0.025)];
+  husk.userData.perches = [highest(stem)]; // where the stem arches over
   return husk;
 }

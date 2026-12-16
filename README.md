@@ -27,7 +27,7 @@ npm run dev
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
 - Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
-- Yellow canaries on some trees and sprouts. Living ones flutter up when Pip comes close; half-dead ones turn their heads to watch him
+- Feathered canaries on twigs, sprout leaves and withered stems (`src/birds.js`). They take off when Pip runs close, fly to another free perch and land there; half-dead ones stare at him and leave late
 - Open graves are marked by light beams visible over the horizon
 - Free movement, jumping, sliding around obstacles
 

@@ -1,9 +1,10 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, feathers } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
+import { makePerch, isFree, createBirds } from './birds.js';
 import { location } from './locations.js';
 
 const EPITAPHS = [
@@ -239,13 +240,19 @@ export function createWorld(scene) {
     if (rand() < 0.5) placeLantern(at(-hx - 0.9, -hz - 0.9), f.clone().negate());
   }
 
-  // Birds perch here and there on whatever the world grows.
-  const addBird = [false, true].map((halfDead) => batch(S.canary(halfDead), feathers(halfDead), { cast: false }));
-  const perch = (geometry, matrix, dir, halfDead) => {
-    const spots = geometry.userData.perches;
-    const at = spots[Math.floor(rand() * spots.length)].clone().applyMatrix4(matrix);
-    const up = at.clone().normalize(), m = standMatrix(up, turn(up, rand() * 6.28), 0.5 + rand() * 0.16);
-    addBird[halfDead ? 1 : 0](dir, m.setPosition(at));
+  // Every tree and giant sprout offers perches; only some start with a bird.
+  const perches = [], seats = [];
+  const roost = (geometry, matrix, birds, chance, sway = 0) => {
+    const spots = geometry.userData.perches.map((p) => makePerch(matrix, p, sway));
+    for (const p of spots) p.near = spots.filter((o) => o !== p && o.pos.distanceTo(p.pos) < 1.25);
+    perches.push(...spots);
+    const order = spots.map((perch) => ({ perch, k: rand() })).sort((a, b) => a.k - b.k);
+    for (const { perch } of order) {
+      if (birds <= 0) break;
+      if (!isFree(perch)) continue;
+      perch.taken = true; birds--;
+      seats.push({ perch, halfDead: rand() < chance });
+    }
   };
   const treeDirs = [];
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
@@ -257,7 +264,8 @@ export function createWorld(scene) {
     const s = 0.8 + rand() * 0.75;
     const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
     trees[i % 4](dir, m);
-    if (rand() < 0.15) for (let k = 1 + rand() * 2.5; k >= 1; k--) perch(treeShapes[i % 4], m, dir, rand() < 0.4);
+    const lively = dir.angleTo(SPAWN) * R < 45 ? 0.55 : 0.16;
+    roost(treeShapes[i % 4], m, rand() < lively ? 1 + Math.floor(rand() * 2.4) : 0, 0.4);
     block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir); i++;
   }
 
@@ -280,7 +288,7 @@ export function createWorld(scene) {
     const f = turn(dir, rand() * 6.28);
     const kind = bigs++ % 3, m = standMatrix(dir, f, s);
     (withered ? bigDead : big)[kind](dir, m);
-    if (rand() < 0.22) perch((withered ? deadShapes : bigShapes)[kind], m, dir, rand() < (withered ? 0.85 : 0.2));
+    roost((withered ? deadShapes : bigShapes)[kind], m, rand() < 0.25 ? 1 : 0, withered ? 0.85 : 0.2, withered ? 0.02 : 0.045);
     addMound(dir, standMatrix(dir, f, s * 0.2));
     block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s);
     return true;
@@ -358,6 +366,7 @@ export function createWorld(scene) {
     }
   }
 
+  const flock = createBirds(scene, perches, seats, rand);
   addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
   addMist(scene, rand, randomDir);
@@ -373,7 +382,7 @@ export function createWorld(scene) {
   const lamps = lanterns.map((p) => ({ p, d: 0 }));
 
   return {
-    colliders, graves,
+    colliders, graves, flock,
     update(time, pipPos, camPos) {
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
@@ -384,6 +393,7 @@ export function createWorld(scene) {
       });
       const cd = camPos.clone().normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
+      flock.update(time, pipPos);
       sky.position.copy(camPos);
     },
   };
