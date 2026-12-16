@@ -1,4 +1,4 @@
-// The pixel ninjas, in as many blocks as their portraits have pixels: cubes
+// The Premier Ninjas, in as many blocks as their portraits have pixels: cubes
 // on the same skeleton everybody else has, with pieces missing.
 import * as THREE from 'three';
 import { PLAIN, GLOW, UPPER, FORE, THIGH, SHIN } from './zombie.js';
