@@ -1,10 +1,11 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
-import { R, rng, height, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial } from './materials.js';
+import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy } from './materials.js';
 import * as S from './shapes.js';
+import { leafMaps, sproutGeometry } from './leaf.js';
+import { location } from './locations.js';
 
-export const SPAWN = new THREE.Vector3(0.12, 0.35, 1).normalize();
 const EPITAPHS = [
   ['HERE LIES', 'FUD', '2021 - 2026'],
   ['DEAD CHAIN', '???', 'still typing'],
@@ -16,7 +17,9 @@ const EPITAPHS = [
   ['BRB', 'TOUCHING', 'GRASS'],
 ];
 
-const COLS = 3; // chunks per cube-face side
+// Chunks further round than this are below the horizon, tall props included.
+const HORIZON = Math.cos(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.22);
+const COLS = 5; // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
   let f, u, v;
@@ -27,40 +30,46 @@ function chunkOf(d) {
   return f * COLS * COLS + q(u) * COLS + q(v);
 }
 
-function planetGeometry() {
-  const N = 130;
-  const pos = [], nor = [], idx = [];
+// The ground, cut into the same chunks as everything else so the far side of
+// the planet costs nothing.
+function groundPatches() {
+  const Q = Math.round((R * 1.45) / COLS); // about one quad per metre
   const axes = [
     [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
     [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
     [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
   ].map((a) => a.map((v) => new THREE.Vector3(...v)));
-  const d = new THREE.Vector3(), p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
-  for (const [n, u, v] of axes) {
-    const base = pos.length / 3;
-    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-      d.copy(n)
-        .addScaledVector(u, Math.tan(((i / N) * 2 - 1) * (Math.PI / 4)))
-        .addScaledVector(v, Math.tan(((j / N) * 2 - 1) * (Math.PI / 4))).normalize();
-      surfacePoint(d, 0, p);
-      pos.push(p.x, p.y, p.z);
-      // Normal from the height field, so seams between faces are invisible.
-      const t = anyTangent(d), s = new THREE.Vector3().crossVectors(d, t);
+  const idx = [];
+  for (let j = 0; j < Q; j++) for (let i = 0; i < Q; i++) {
+    const k = j * (Q + 1) + i;
+    idx.push(k, k + 1, k + Q + 2, k, k + Q + 2, k + Q + 1);
+  }
+  const p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), s = new THREE.Vector3();
+  const on = (n, u, v, x, y, out) => out.copy(n)
+    .addScaledVector(u, Math.tan((x * 2 - 1) * (Math.PI / 4)))
+    .addScaledVector(v, Math.tan((y * 2 - 1) * (Math.PI / 4))).normalize();
+  const patches = [], d = new THREE.Vector3();
+  for (const [n, u, v] of axes) for (let cy = 0; cy < COLS; cy++) for (let cx = 0; cx < COLS; cx++) {
+    const pos = new Float32Array((Q + 1) ** 2 * 3), nor = new Float32Array(pos.length);
+    let o = 0;
+    for (let j = 0; j <= Q; j++) for (let i = 0; i <= Q; i++, o += 3) {
+      on(n, u, v, (cx + i / Q) / COLS, (cy + j / Q) / COLS, d);
+      surfacePoint(d, 0, p).toArray(pos, o);
+      // Normal from the height field, so seams between patches are invisible.
+      const t = anyTangent(d);
+      s.crossVectors(d, t);
       surfacePoint(walk(d, t, 0.3, a), 0, a).sub(p);
       surfacePoint(walk(d, s, 0.3, b), 0, b).sub(p);
-      const nn = a.cross(b); if (nn.dot(d) < 0) nn.negate();
-      nn.normalize(); nor.push(nn.x, nn.y, nn.z);
-      if (i < N && j < N) {
-        const k = base + j * (N + 1) + i;
-        idx.push(k, k + 1, k + N + 2, k, k + N + 2, k + N + 1);
-      }
+      a.cross(b); if (a.dot(d) < 0) a.negate();
+      a.normalize().toArray(nor, o);
     }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    g.setIndex(idx);
+    patches.push({ geometry: g, center: on(n, u, v, (cx + 0.5) / COLS, (cy + 0.5) / COLS, new THREE.Vector3()) });
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-  g.setIndex(idx);
-  return g;
+  return patches;
 }
 
 function epitaphTexture() {
@@ -93,9 +102,13 @@ export function createWorld(scene) {
   const graves = [];
   const chunks = new Map();
 
-  const ground = new THREE.Mesh(planetGeometry(), groundMaterial());
-  ground.receiveShadow = true;
-  scene.add(ground);
+  const soil = groundMaterial();
+  for (const { geometry, center } of groundPatches()) {
+    const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
+    ground.receiveShadow = true;
+    group.add(ground); scene.add(group);
+    chunks.set(chunkOf(center), { group, center });
+  }
 
   const randomDir = () => {
     const z = rand() * 2 - 1, a = rand() * Math.PI * 2, s = Math.sqrt(1 - z * z);
@@ -132,11 +145,15 @@ export function createWorld(scene) {
   const glow = new THREE.MeshBasicMaterial({ color: PULSE.clone().multiplyScalar(2.2), side: THREE.DoubleSide });
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
 
+  const grove = location('sprout');
+
   // Open graves: the places Pip wants to reach. Spread evenly over the planet.
   const addGrave = batch(S.openGrave(rand), stone);
-  for (let i = 0; i < 14; i++) {
-    const y = 1 - ((i + 0.5) / 14) * 2, a = i * 2.39996 + 0.6, s = Math.sqrt(1 - y * y);
+  const pits = Math.round(14 * AREA);
+  for (let i = 0; i < pits; i++) {
+    const y = 1 - ((i + 0.5) / pits) * 2, a = i * 2.39996 + 0.6, s = Math.sqrt(1 - y * y);
     const dir = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a));
+    if (!free(dir, 3) || dir.angleTo(grove.dir) * R < grove.radius) continue;
     const f = turn(dir, rand() * 6.28);
     addGrave(dir, standMatrix(dir, f));
     const right = new THREE.Vector3().crossVectors(dir, f);
@@ -146,7 +163,7 @@ export function createWorld(scene) {
   }
 
   const addCrypt = batch(S.crypt(), stone), addDoor = batch(S.cryptDoor(), glow, { cast: false, receive: false });
-  for (let i = 0, tries = 0; i < 16 && tries < 900; tries++) {
+  for (let i = 0, tries = 0; i < 16 * AREA && tries < 3000; tries++) {
     const dir = randomDir();
     if (!free(dir, 9)) continue;
     const m = standMatrix(dir, turn(dir, rand() * 6.28));
@@ -176,9 +193,9 @@ export function createWorld(scene) {
   });
   const addFence = batch(S.fence(), iron);
   const plots = [];
-  for (let tries = 0; plots.length < 62 && tries < 4000; tries++) {
+  for (let tries = 0; plots.length < 62 * AREA && tries < 12000; tries++) {
     const c = randomDir();
-    if (plots.some((p) => p.angleTo(c) * R < 23)) continue;
+    if (c.angleTo(grove.dir) * R < grove.radius + 8 || plots.some((p) => p.angleTo(c) * R < 23)) continue;
     plots.push(c);
     const f = turn(c, rand() * 6.28), right = new THREE.Vector3().crossVectors(c, f);
     const at = (x, z) => {
@@ -222,16 +239,52 @@ export function createWorld(scene) {
     if (rand() < 0.5) placeLantern(at(-hx - 0.9, -hz - 0.9), f.clone().negate());
   }
 
+  const treeDirs = [];
   const trees = [0, 1, 2, 3].map(() => batch(S.deadTree(rand), wood));
-  for (let i = 0, t = 0; i < 190 && t < 3000; t++) {
+  for (let i = 0, t = 0; i < 190 * AREA && t < 9000; t++) {
     const dir = randomDir();
     if (!free(dir, 1.6)) continue;
+    if (dir.angleTo(grove.dir) * R < grove.radius) continue;
     const s = 0.8 + rand() * 0.75;
     trees[i % 4](dir, standMatrix(dir, turn(dir, rand() * 6.28), s));
-    block(dir, 0.42 * s, 7); claim(dir, 1.6); i++;
+    block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir); i++;
   }
+
+  // Sprouts. Giants grow beside some of the trees, little ones gather around
+  // them, and the grove near the start is nothing but sprouts.
+  const maps = leafMaps();
+  const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
+  const big = [0, 1, 2].map(() => batch(sproutGeometry(rand, 1), bigMat));
+  const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat));
+  const addMound = batch(S.sproutMound(), stone);
+  const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
+  let bigs = 0, smalls = 0;
+  const plantBig = (dir, s) => {
+    if (!free(dir, 0.22 * s)) return false;
+    const f = turn(dir, rand() * 6.28);
+    big[bigs++ % 3](dir, standMatrix(dir, f, s));
+    addMound(dir, standMatrix(dir, f, s * 0.2));
+    block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s);
+    return true;
+  };
+  const plantSmall = (dir) => {
+    if (free(dir, 0.15)) small[smalls++ % 4](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.55 + rand() ** 2 * 1.1));
+  };
+  for (let i = 0; i < treeDirs.length; i += 3) {
+    const dir = near(treeDirs[i], 2.6, 4.2);
+    if (!plantBig(dir, 4.5 + rand() * 4)) continue;
+    for (let k = 3 + rand() * 6; k > 0; k--) plantSmall(near(dir, 1.2, 4.5));
+  }
+  for (let i = 0; i < 70 * AREA; i++) {
+    const dir = randomDir();
+    for (let k = 2 + rand() * 5; k > 0; k--) plantSmall(near(dir, 0.2, 2.6));
+  }
+  for (let i = 0; i < 60; i++) plantBig(near(grove.dir, 4, grove.radius), 3.5 + rand() ** 1.5 * 7);
+  plantBig(grove.dir, 13);
+  for (let i = 0; i < 260; i++) plantSmall(near(grove.dir, 1, grove.radius + 4));
+
   const rocks = [0, 1, 2].map(() => batch(S.rock(rand), stone));
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 420 * AREA; i++) {
     const dir = randomDir();
     if (!free(dir, 0.7)) continue;
     const s = 0.3 + rand() ** 2 * 1.3;
@@ -240,12 +293,12 @@ export function createWorld(scene) {
   }
   const shroomMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: PULSE, emissiveIntensity: 0.55, roughness: 0.6 });
   const addShroom = batch(S.mushroom(), shroomMat, { cast: false });
-  for (let i = 0; i < 520; i++) {
+  for (let i = 0; i < 520 * AREA; i++) {
     const dir = randomDir();
     if (free(dir, 0.2)) addShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.8 + rand() * 1.1));
   }
   const grass = [0, 1, 2].map(() => batch(S.grassTuft(rand), grassMaterial(), { cast: false }));
-  for (let i = 0; i < 52000; i++) {
+  for (let i = 0; i < 52000 * AREA; i++) {
     const dir = randomDir();
     if (graves.some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R))) continue;
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
@@ -258,17 +311,9 @@ export function createWorld(scene) {
       mesh.castShadow = b.cast; mesh.receiveShadow = b.receive;
       mesh.matrixAutoUpdate = false;
       mesh.computeBoundingSphere();
-      if (!chunks.has(k)) {
-        const group = new THREE.Group();
-        scene.add(group);
-        chunks.set(k, { group, center: new THREE.Vector3(), n: 0 });
-      }
-      const c = chunks.get(k);
-      c.group.add(mesh);
-      for (const m of list) { c.center.x += m.elements[12]; c.center.y += m.elements[13]; c.center.z += m.elements[14]; }
+      chunks.get(k).group.add(mesh);
     }
   }
-  for (const c of chunks.values()) c.center.normalize();
 
   addBeams(scene, graves);
   addMist(scene, rand, randomDir);
@@ -281,20 +326,20 @@ export function createWorld(scene) {
     scene.add(l);
     return l;
   });
-  const near = lanterns.map((p) => ({ p, d: 0 }));
+  const lamps = lanterns.map((p) => ({ p, d: 0 }));
 
   return {
     colliders, graves,
     update(time, pipPos, camPos) {
-      for (const n of near) n.d = n.p.distanceToSquared(pipPos);
-      near.sort((a, b) => a.d - b.d);
+      for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
+      lamps.sort((a, b) => a.d - b.d);
       lights.forEach((l, i) => {
-        const d = Math.sqrt(near[i].d);
-        l.position.copy(near[i].p);
-        l.intensity = 46 * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (0.9 + 0.1 * Math.sin(time * 9 + near[i].p.x) * Math.sin(time * 5.3));
+        const d = Math.sqrt(lamps[i].d);
+        l.position.copy(lamps[i].p);
+        l.intensity = 46 * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
       });
       const cd = camPos.clone().normalize();
-      for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > 0.42;
+      for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
       sky.position.copy(camPos);
     },
   };
@@ -333,7 +378,7 @@ function addBeams(scene, graves) {
 }
 
 function addMist(scene, rand, randomDir) {
-  const n = 620;
+  const n = Math.round(620 * AREA);
   const g = new THREE.InstancedBufferGeometry();
   const q = new THREE.PlaneGeometry(1, 1);
   g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
@@ -363,7 +408,7 @@ function addMist(scene, rand, randomDir) {
 }
 
 function addFireflies(scene, rand, randomDir) {
-  const n = 1500, pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  const n = Math.round(1500 * AREA), pos = new Float32Array(n * 3), seed = new Float32Array(n);
   for (let i = 0; i < n; i++) { surfacePoint(randomDir(), 0.4 + rand() * 4.5).toArray(pos, i * 3); seed[i] = rand() * 100; }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));

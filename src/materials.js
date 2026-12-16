@@ -70,6 +70,15 @@ vec3 bumpNormal(vec3 n, float h){
   return l > 1e-20 ? b * inversesqrt(l) : n; // flat or edge-on pixels would give NaN
 }`;
 
+// Fades anything that comes between the camera and Pip.
+const CUTOUT = /* glsl */ `
+          if (vViewPosition.z < 8.) {
+            float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
+            open = max(open, smoothstep(6.5, 8., vViewPosition.z));
+            if (open < .02) discard;
+            diffuseColor.a *= open; // resolved by MSAA coverage, so it fades without speckle
+          }`;
+
 // Stone, wood, iron: grime, moss near the ground, bumps, and a soft cut-out
 // so nothing ever blocks the view between the camera and Pip.
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}) {
@@ -83,12 +92,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, ...opts } = {}
         .replace('void main() {', BUMP + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          if (vViewPosition.z < 8.) {
-            float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
-            open = max(open, smoothstep(6.5, 8., vViewPosition.z));
-            if (open < .02) discard;
-            diffuseColor.a *= open; // resolved by MSAA coverage, so it fades without speckle
-          }
+          ${CUTOUT}
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
           float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
@@ -162,5 +166,29 @@ export function grassMaterial() {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>',
       THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
   };
+  return mat;
+}
+
+// Sprouts: painted leaves that sway, with a faint glow so they read at night.
+export function leafy(maps, { sway = 0.05, shy = 0 } = {}) {
+  const mat = new THREE.MeshStandardMaterial({
+    ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: 0.13, alphaToCoverage: true });
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip;
+    s.vertexShader = 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+      #include <begin_vertex>
+      {
+        vec3 root = instanceMatrix[3].xyz;
+        float ph = dot(root, vec3(.23, .31, .19));
+        float k = max(0., position.y); k *= k * ${sway.toFixed(3)};
+        transformed.x += sin(uTime * 1.1 + ph) * k;
+        transformed.z += cos(uTime * .9 + ph * 1.7) * k;
+        transformed.y += sin(uTime * 1.6 + ph + position.x * 3.) * abs(position.x) * ${(sway * 0.9).toFixed(3)};
+        float near = smoothstep(1.5, .3, length(root - uPip)) * ${shy.toFixed(2)};
+        transformed.y *= 1. - near * .5;
+      }`);
+    s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT);
+  };
+  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}`;
   return mat;
 }

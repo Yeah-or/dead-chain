@@ -23,15 +23,20 @@ npm run dev
 
 ## What works
 
-- A real sphere to run on (radius 90 m), with a horizon that hides what's ahead
+- A real sphere to run on (radius 150 m, about 90 seconds to run around), with a horizon that hides what's ahead
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
-- 14 open graves marked by light beams visible over the horizon
+- Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start
+- Open graves are marked by light beams visible over the horizon
 - Free movement, jumping, sliding around obstacles
 
 ## Not built yet
 
 - **The live Injective feed.** The ground pulses on a fixed 0.59 s timer. See `src/heartbeat.js`.
 - Characters climbing out of graves, planting the headstone, scoring, death screen, sound
+
+## The map
+
+The planet is sized for 15 themed places with at least 69 m of open graveyard between neighbours. They are listed, with sizes and positions, in `src/locations.js`. Only Sprout Grove is built. Planned: Wall Street and the NYSE, RWA tokenization, Helix, Premier Ninja, Quants, Cult of Anons, Nonja, Kira, Ninja meme, quantum security, and four free sites.
 
 ## Code map
 
@@ -40,6 +45,8 @@ npm run dev
 | `src/main.js` | Game loop, movement, collisions, camera, lights |
 | `src/sphere.js` | Terrain height and walking on a sphere |
 | `src/world.js` | Places everything on the planet, sky, mist |
+| `src/locations.js` | Map plan: sites, sizes, positions |
+| `src/leaf.js` | Leaf and sprout shapes and artwork |
 | `src/shapes.js` | Prop geometry |
 | `src/materials.js` | Shaders: ground, stone, grass |
 | `src/pip.js` | Pip's model and animation |

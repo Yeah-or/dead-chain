@@ -216,3 +216,6 @@ export function mushroom() {
   }
   return merge(p);
 }
+
+export const sproutMound = () =>
+  paint(new THREE.SphereGeometry(1, 16, 6, 0, 6.2832, 0, Math.PI / 2), '#4a3a36', { y: -0.05, s: [1, 0.3, 1] });
