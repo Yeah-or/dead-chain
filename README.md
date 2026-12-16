@@ -68,7 +68,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 |---|---|
 | Talis Protocol | An abandoned gallery of NFTs |
 | Wall Street | A trading floor full of screens |
-| The canary lectern | The stage where the INJC bell was rung |
+| The canary lectern | A lectern in front of the big Nasdaq screen |
 | Subway | A real station under the ground: down one side, over the turnstiles, up the other |
 | Times Square | A street corner and the INJC tower |
 | Helix | Its logo, scratched and sunk into the ground, and steps to climb |
