@@ -119,28 +119,30 @@ function inscription() {
   const S = 1024, c = canvas(S, S), b = canvas(S, S), x = c.getContext('2d'), y = b.getContext('2d');
   y.fillStyle = '#b0b0b0'; y.fillRect(0, 0, S, S);
   for (const g of [x, y]) { g.textAlign = 'center'; g.lineCap = g.lineJoin = 'round'; }
-  const letters = (text, size, py, width) => {
+  // Centred on the ink itself, so the last full stop doesn't push a line aside
+  const letters = (text, size, py) => {
     const font = `700 ${size}px "Barlow Condensed", "Arial Narrow", sans-serif`;
     x.font = y.font = font;
+    const m = x.measureText(text), cx = S / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
     // Lit lower lip and shaded upper lip of the cut, then the white paint in it
-    x.fillStyle = 'rgba(226,234,242,.5)'; x.fillText(text, S / 2, py + 7, width);
-    x.strokeStyle = 'rgba(14,19,27,.92)'; x.lineWidth = 13; x.strokeText(text, S / 2, py - 3, width);
-    x.fillStyle = '#f2f5f8'; x.fillText(text, S / 2, py, width);
-    y.strokeStyle = '#707070'; y.lineWidth = 12; y.strokeText(text, S / 2, py, width);
-    y.fillStyle = '#383838'; y.fillText(text, S / 2, py, width);
+    x.fillStyle = 'rgba(226,234,242,.5)'; x.fillText(text, cx, py + 6);
+    x.strokeStyle = 'rgba(14,19,27,.92)'; x.lineWidth = 11; x.strokeText(text, cx, py - 3);
+    x.fillStyle = '#f2f5f8'; x.fillText(text, cx, py);
+    y.strokeStyle = '#707070'; y.lineWidth = 10; y.strokeText(text, cx, py);
+    y.fillStyle = '#383838'; y.fillText(text, cx, py);
   };
-  letters('R.I.P.', 400, 440, 800);
-  letters('Injective', 252, 730, 860);
+  letters('R.I.P.', 318, 432);
+  letters('Injective', 204, 702);
   // Two thin rules either side of a small diamond
   for (const [g, col, w] of [[x, 'rgba(14,19,27,.9)', 12], [x, '#e6ebf0', 6], [y, '#484848', 9]]) {
     g.strokeStyle = g.fillStyle = col; g.lineWidth = w;
-    for (const k of [-1, 1]) { g.beginPath(); g.moveTo(S / 2 + k * 70, 498); g.lineTo(S / 2 + k * 330, 498); g.stroke(); }
-    g.beginPath(); g.moveTo(S / 2, 470); g.lineTo(S / 2 + 28, 498); g.lineTo(S / 2, 526); g.lineTo(S / 2 - 28, 498); g.closePath(); g.stroke(); g.fill();
+    for (const k of [-1, 1]) { g.beginPath(); g.moveTo(S / 2 + k * 56, 503); g.lineTo(S / 2 + k * 260, 503); g.stroke(); }
+    g.beginPath(); g.moveTo(S / 2, 481); g.lineTo(S / 2 + 22, 503); g.lineTo(S / 2, 525); g.lineTo(S / 2 - 22, 503); g.closePath(); g.stroke(); g.fill();
   }
   // A crack running down from the shoulder
   const crack = (px, py, a, n, w) => { const pts = [[px, py]]; for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 1.1; px += Math.cos(a) * 30; py += Math.sin(a) * 30; pts.push([px, py]); if (w > 5 && i % 4 === 2) crack(px, py, a + (rnd() < 0.5 ? 0.9 : -0.9), 3, w * 0.5); }
     for (const [g, col, o, k] of [[x, 'rgba(225,232,240,.4)', 4, 1], [x, 'rgba(12,16,23,.95)', 0, 1], [y, '#101010', 0, 1.3]]) { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); pts.forEach(([u, v], i) => (i ? g.lineTo(u + o, v + o) : g.moveTo(u + o, v + o))); g.stroke(); } };
-  crack(930, 150, 2.2, 8, 8); crack(70, 800, -0.7, 4, 6);
+  crack(950, 330, 1.9, 7, 7); crack(60, 830, -0.5, 4, 6); // clear of the letters
   // Moss creeping up from the foot and rain streaks from the top
   for (let i = 0; i < 620; i++) { const u = rnd(), edge = Math.abs(u - 0.5) * 2, h = rnd() ** 2.4 * (70 + 230 * edge ** 2.5), r = 5 + rnd() * 13; x.fillStyle = `rgba(${46 + rnd() * 50 | 0},${84 + rnd() * 62 | 0},${40 + rnd() * 24 | 0},${0.45 + rnd() * 0.45})`; x.beginPath(); x.arc(u * S, S - h, r, 0, 6.3); x.fill(); y.fillStyle = `rgba(${215 + rnd() * 40 | 0},${225},${225},.6)`; y.beginPath(); y.arc(u * S, S - h, r, 0, 6.3); y.fill(); }
   for (let i = 0; i < 16; i++) { const u = rnd() * S, l = 160 + rnd() * 380, g = x.createLinearGradient(0, 0, 0, l); g.addColorStop(0, 'rgba(20,28,36,.3)'); g.addColorStop(1, 'rgba(20,28,36,0)'); x.fillStyle = g; x.fillRect(u, 0, 6 + rnd() * 20, l); }

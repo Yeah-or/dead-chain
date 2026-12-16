@@ -198,17 +198,17 @@ function torso(add) {
 function arm(add, s, n) {
   const up = 'arm' + n, low = 'fore' + n, torn = s < 0, elbow = blend(up, low, -UPPER, 0.075);
   const cloth0 = gi((y) => 0.08 + 0.3 * bell(0, y, 0, -UPPER, 1, 0.06));
-  const cut = torn ? [[0, -0.36, 0, 0.054, 0.058], [0, -0.41, 0, 0.057, 0.061]] : [[0, -0.37, 0, 0.053, 0.057], [0, -0.45, 0, 0.051, 0.056], [0, -0.545, 0, 0.056, 0.062]];
-  add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.02, 0, 0.066, 0.088], [-s * 0.028, -0.028, 0, 0.068, 0.085], [s * 0.004, -0.07, 0, 0.064, 0.077], [s * 0.006, -0.14, 0, 0.06, 0.069], [0.003 * s, -0.21, 0, 0.056, 0.062], [0, -UPPER, -0.002, 0.054, 0.059], ...cut], (x, y, z, c) => { cloth0(x, y, z, c); stripe(c, y + (torn ? 0.2 : 0.37) + s * x * 0.75 - z * 0.15, 0.024); }, CLOTH, {
+  const cut = torn ? [[0, -0.36, 0, 0.0415, 0.0455], [0, -0.41, 0, 0.0435, 0.048]] : [[0, -0.37, 0, 0.0405, 0.0445], [0, -0.45, 0, 0.0365, 0.0415], [0, -0.545, 0, 0.033, 0.039]];
+  add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.02, 0, 0.058, 0.08], [-s * 0.034, -0.03, 0, 0.057, 0.073], [-s * 0.002, -0.07, 0, 0.052, 0.062], [s * 0.002, -0.14, 0, 0.0485, 0.055], [0.002 * s, -0.21, 0, 0.0455, 0.05], [0, -UPPER, -0.002, 0.0425, 0.047], ...cut], (x, y, z, c) => { cloth0(x, y, z, c); stripe(c, y + (torn ? 0.2 : 0.37) + s * x * 0.75 - z * 0.15, 0.024); }, CLOTH, {
     rows: 76, seg: 30, rag: torn ? 0.05 : 0.004,
-    fold: (u, a) => 0.005 * Math.sin(u * 9.5 + Math.cos(a) * 1.6) * bell(u, 0, 6.1, 0, 0.85, 1) * (0.55 + 0.45 * Math.sin(a)) + 0.003 * Math.sin(u * 5 + a * 2) * bell(u, 0, 4.2, 0, 0.9, 1),
+    fold: (u, a) => 0.004 * Math.sin(u * 9.5 + Math.cos(a) * 1.6) * bell(u, 0, 6.1, 0, 0.85, 1) * (0.55 + 0.45 * Math.sin(a)) + 0.003 * Math.sin(u * 5 + a * 2) * bell(u, 0, 4.2, 0, 0.9, 1),
   }), up, (x, y, z, u) => { const a = smoothstep(u, 0.25, 2.5); return a < 1 ? [['upper', 1 - a], [up, a]] : elbow(x, y, z); });
   if (torn) { forearm(add, s, n, col, true); hand(add, s, n, col); return; }
   // Glove: the same hand, a size up and in cloth
   const glove = { ...col, skin: col.suit, skinDark: col.suitDark, wound: col.suitDark };
   forearm((g, f, w) => { g.attributes.kind.array.fill(CLOTH); add(g, f, w); }, s, n, glove, false);
   hand(add, s, n, glove, CLOTH);
-  add(loft([[-FORE - 0.012, 0.043, 0.05], [-FORE + 0.004, 0.047, 0.054], [-FORE + 0.02, 0.043, 0.05]], C.grey, CLOTH, { rows: 4, seg: 22 }), low);
+  add(loft([[-FORE - 0.012, 0.0285, 0.0355], [-FORE + 0.004, 0.0325, 0.0395], [-FORE + 0.02, 0.0335, 0.0395]], C.grey, CLOTH, { rows: 4, seg: 22 }), low);
 }
 
 function leg(add, s, n) {

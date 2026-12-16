@@ -21,6 +21,7 @@ const CLIMB = 1.9, DESCENT = 1.9, TIRED = 1.5, SINK = 1.3;
 
 const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.88 + 0.2 * power(usd)));
+const TALL = 1.35; // everyone on two legs towers over Pip; the cat and the dog keep their size
 // Getting out is hard work, a little less so for the big ones
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance) => Math.min(10.8, (2.1 + 2.3 * power(usd)) * lerp(0.7, 1, clamp(distance / 300, 0, 1)) + Math.min(2.6, distance / 500));
@@ -65,7 +66,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     rim.receiveShadow = rim.castShadow = true; dark.position.y = 0.05;
     hole.add(rim, dark);
     scene.add(zombie.root, beast.root, hole);
-    return { zombie, man: zombie, beast, hole, tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0 };
+    return { zombie, man: zombie, beast, hole, tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, bulk: 1, speed: 9, life: 0, grow: 0 };
   });
   const clear = (e) => { e.mode = 'off'; e.plan = e.tree = null; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.man.root.visible = e.beast.root.visible = e.hole.visible = false; };
   pool.forEach(clear);
@@ -92,7 +93,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
   let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
   const side = new THREE.Vector3(), aim = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3(), tmp = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
   // Sounds come from where he is; bigger ones are deeper and carry further
-  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(VOICE[e.who]?.[kind] || kind, { at: spot, gain, rate: rate * (PITCH[e.who] || 1) * lerp(1.14, 0.7, clamp((e.size - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
+  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(VOICE[e.who]?.[kind] || kind, { at: spot, gain, rate: rate * (PITCH[e.who] || 1) * lerp(1.14, 0.7, clamp((e.size / e.bulk - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
   const spot = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
@@ -165,7 +166,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     if (e.mode !== 'off') clear(e);
     const who = whoFor(order), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
     e.zombie = BEASTS[who] ? e.beast : e.man;
-    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size: sizeOf(order.usd), haste: haste(order.usd) });
+    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, bulk: BEASTS[who] ? 1 : TALL, size: sizeOf(order.usd) * (BEASTS[who] ? 1 : TALL), haste: haste(order.usd) });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -297,7 +298,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     // Run to where Pip will be, not where he is
     walk(pip.up, pip.heading, pip.speed * clamp(gap / 24, 0, 0.9), aim);
     flatten(aim.sub(e.up), e.up);
-    const turn = (e.speed < 5 ? 1.1 : lerp(1.9, 1.25, clamp((e.size - 0.88) / 1.1, 0, 1))) * (gap < 4 ? 0.65 : 1);
+    const turn = (e.speed < 5 ? 1.1 : lerp(1.9, 1.25, clamp((e.size / e.bulk - 0.88) / 1.1, 0, 1))) * (gap < 4 ? 0.65 : 1);
     e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -turn * dt, turn * dt));
     // Out of the hole and straight at him; close in he throws himself forward
     e.lunge -= dt;
@@ -407,7 +408,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
-        const seen = eye.distanceTo(body.parent.position);
+        const seen = eye.distanceTo(body.parent.position) / e.bulk;
         e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
         body.castShadow = away < 15;
         e.zombie.update(dt, e.mode, k, e.mode === 'go' ? e.pace : e.speed, time);

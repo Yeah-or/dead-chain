@@ -301,21 +301,21 @@ function arm(add, s, n) {
   const elbow = blend(up, low, -UPPER, 0.075);
   const sleeve = worn((y) => 0.1 + 0.4 * bell(0, y, 0, -UPPER, 1, 0.07));
   // The sleeve starts inside the chest, rounds the shoulder and runs down the arm
-  const cut = torn ? [[0, -0.36, 0, 0.051, 0.055], [0, -0.415, 0, 0.054, 0.058]] : [[0, -0.37, 0, 0.05, 0.054], [0, -0.45, 0, 0.046, 0.051], [0, -0.53, 0, 0.0455, 0.051]];
-  add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.016, 0, 0.064, 0.088], [-s * 0.028, -0.018, 0, 0.066, 0.086], [s * 0.01, -0.062, 0, 0.064, 0.078], [s * 0.01, -0.13, 0, 0.06, 0.07], [0.004 * s, -0.21, 0, 0.055, 0.062], [0, -UPPER, -0.002, 0.052, 0.058], ...cut], sleeve, CLOTH, {
+  const cut = torn ? [[0, -0.36, 0, 0.0405, 0.0445], [0, -0.415, 0, 0.0425, 0.047]] : [[0, -0.37, 0, 0.0395, 0.0435], [0, -0.45, 0, 0.0355, 0.04], [0, -0.53, 0, 0.0325, 0.038]];
+  add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.02, 0, 0.056, 0.08], [-s * 0.034, -0.026, 0, 0.055, 0.073], [-s * 0.002, -0.066, 0, 0.051, 0.062], [s * 0.002, -0.13, 0, 0.0475, 0.0545], [0.002 * s, -0.21, 0, 0.0445, 0.0495], [0, -UPPER, -0.002, 0.0415, 0.046], ...cut], sleeve, CLOTH, {
     rows: 64, seg: 28, rag: torn ? 0.045 : 0.003,
     // Cloth gathers inside the elbow, twists down the arm and bunches a little at the cuff
-    fold: (u, a) => 0.0052 * Math.sin(u * 9.5 + Math.cos(a) * 1.6) * bell(u, 0, 6.1, 0, 0.85, 1) * (0.55 + 0.45 * Math.sin(a)) + 0.003 * Math.sin(u * 5 + a * 2) * bell(u, 0, 4.2, 0, 0.9, 1) + (torn ? 0 : 0.0028 * Math.sin(u * 11 + a) * smoothstep(u, 7.6, 8.4)),
+    fold: (u, a) => 0.0042 * Math.sin(u * 9.5 + Math.cos(a) * 1.6) * bell(u, 0, 6.1, 0, 0.85, 1) * (0.55 + 0.45 * Math.sin(a)) + 0.003 * Math.sin(u * 5 + a * 2) * bell(u, 0, 4.2, 0, 0.9, 1) + (torn ? 0 : 0.0028 * Math.sin(u * 11 + a) * smoothstep(u, 7.6, 8.4)),
   }), up, (x, y, z, u) => {
     const a = smoothstep(u, 0.25, 2.5);
     return a < 1 ? [['upper', 1 - a], [up, a]] : elbow(x, y, z);
   });
   // Seam where the sleeve is set into the shoulder
-  add(sweep(Array.from({ length: q(22, 9) + 1 }, (_, i, A = (i / q(22, 9)) * Math.PI * 2) => V(-s * (0.034 + 0.02 * Math.cos(A)), -0.018 + Math.cos(A) * 0.0655, Math.sin(A) * 0.088)), () => 0.0036, { sides: 5, color: C.suitDark, kind: CLOTH }), up, () => [['upper', 0.62], [up, 0.38]]);
+  add(sweep(Array.from({ length: q(22, 9) + 1 }, (_, i, A = (i / q(22, 9)) * Math.PI * 2) => V(-s * (0.04 + 0.02 * Math.cos(A)), -0.024 + Math.cos(A) * 0.0555, Math.sin(A) * 0.0745)), () => 0.0036, { sides: 5, color: C.suitDark, kind: CLOTH }), up, () => [['upper', 0.62], [up, 0.38]]);
   forearm(add, s, n, col, torn);
   if (!torn) {
-    add(loft([[-FORE - 0.004, 0.0385, 0.044], [-FORE + 0.04, 0.041, 0.046]], C.shirt, FINE, { rows: 1, seg: 20, rag: 0.002 }), low);
-    for (let i = 0; i < 3; i++) add(place(ball(6, 5), C.ink, PLAIN, 0.0455, -FORE + 0.05 + i * 0.019, -0.014, 0.006), low);
+    add(loft([[-FORE - 0.004, 0.0265, 0.033], [-FORE + 0.04, 0.029, 0.0345]], C.shirt, FINE, { rows: 1, seg: 20, rag: 0.002 }), low);
+    for (let i = 0; i < 3; i++) add(place(ball(6, 5), C.ink, PLAIN, 0.0335, -FORE + 0.05 + i * 0.019, -0.012, 0.005), low);
   }
   hand(add, s, n, col);
 }
@@ -355,8 +355,10 @@ export function suited(add, colours, options) {
   const paint = (names) => { Object.assign(C, names); for (const k in names) col[k] = new THREE.Color(names[k]); };
   paint(colours);
   torso(add, options);
-  for (const [n, s] of [['L', -1], ['R', 1]]) { arm(add, s, n); leg(add, s, n); }
+  for (const [n, s] of [['L', -1], ['R', 1]]) leg(add, s, n);
   neck(add);
+  if (options?.sleeve) paint(options.sleeve);
+  for (const [n, s] of [['L', -1], ['R', 1]]) arm(add, s, n);
   paint(before);
 }
 

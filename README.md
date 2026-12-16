@@ -39,8 +39,9 @@ npm run dev
 - **Ninja**, a shiba in a rotten ninja suit. He squeezes out of a hollow in a tree, scuttles down the trunk head first and leaps. Then he either goes straight for Pip, or marks a tree or a sprout first, or stops to sniff another Ninja
 - **Kira**, the blue kitten, some lives later. When she meets Ninja they may square up, vanish in a cloud of dust and stars, and chase each other around before they remember Pip
 - **XIII**, the bandit: stitched rabbit hood, painted grin, a cold flame between the ears. Small ones creep up on tiptoe, big ones sprint
-- **Cult of Anons**: the one with the painted red face, the one in denim, the one in the beanie, and the king, gold to the skin, with a crown and a cape that streams out behind him
-- **Premier Ninjas**, four of them, built from as many blocks as their portraits have pixels: the pale one, the crowned one, the one with the cross and the burning skull
+- **Cult of Anons**: the one who is bald and red from the collar up, the one in denim, the one in the beanie, and the king, gold to the skin, with a crown and a cape that streams out behind him
+- **Premier Ninjas**, four of them. Heads, crown and flames keep the pixels of their portraits, the rest is cut from cubes a third of that size: the pale one, the crowned one, the one with the cross and the burning skull
+- Everyone on two legs towers over Pip; the cat and the dog are his size
 - Sell orders raise Nonja, Ninja, XIII or a Premier Ninja; buy orders raise Benny, Kira or an Anon. Everybody gets a turn before anybody comes twice
 - Orders of $1,000 or more arrive as a gang of three to seven that add up to the order. When nothing new lands for about two seconds, the latest order comes back in three or more small pieces. The death screen always shows the real order and says when it came in pieces
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled

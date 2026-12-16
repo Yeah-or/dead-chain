@@ -3,8 +3,7 @@
 // has outlived him burning between the ears.
 import * as THREE from 'three';
 import {
-  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell,
-  at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches,
+  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -97,21 +96,16 @@ function body(add) {
 
 function arm(add, s, n) {
   const up = 'arm' + n, low = 'fore' + n, end = 'hand' + n, elbow = blend(up, low, -UPPER, 0.085);
-  add(limb([[-s * 0.1, 0.0, 0, 0.058, 0.07], [-s * 0.04, -0.012, 0, 0.064, 0.072], [s * 0.006, -0.06, 0, 0.061, 0.066], [0, -0.16, 0, 0.056, 0.059], [0, -UPPER, 0, 0.053, 0.056], [0, -0.42, 0, 0.051, 0.054], [0, -0.55, 0, 0.049, 0.052]], (x, y, z, c) => c.copy(col.suit).lerp(col.suitDark, 0.5 * smoothstep(-z, 0, 0.05)), CLOTH, {
-    rows: 50, seg: 26, fold: (u, a) => 0.005 * Math.sin(u * 10 + Math.cos(a) * 1.5) * bell(u, 0, 4, 0, 0.8, 1),
+  add(limb([[-s * 0.1, 0.0, 0, 0.05, 0.062], [-s * 0.04, -0.014, 0, 0.053, 0.062], [s * 0.002, -0.06, 0, 0.049, 0.054], [0, -0.16, 0, 0.0445, 0.048], [0, -UPPER, 0, 0.0405, 0.044], [0, -0.42, 0, 0.0365, 0.04], [0, -0.55, 0, 0.03, 0.035]], (x, y, z, c) => c.copy(col.suit).lerp(col.suitDark, 0.5 * smoothstep(-z, 0, 0.05)), CLOTH, {
+    rows: 50, seg: 26, fold: (u, a) => 0.004 * Math.sin(u * 10 + Math.cos(a) * 1.5) * bell(u, 0, 4, 0, 0.8, 1),
   }), up, (x, y, z, u) => { const a = smoothstep(u, 0.2, 1.8); return a < 1 ? [['upper', 1 - a], [up, a]] : elbow(x, y, z); });
-  // Fat white cartoon gloves. One has lost the tip of a finger, and the finger
-  const white = (x, y, z, c) => c.copy(col.glove).lerp(col.gloveDark, 0.45 * smoothstep(-z, 0.005, 0.05)).lerp(col.soil, 0.4 * smoothstep(Math.sin(x * 60 + y * 47 + z * 31), 0.5, 1));
-  const cuff = []; for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; cuff.push(V(Math.cos(t) * 0.053, -FORE + 0.012, Math.sin(t) * 0.056)); }
-  add(tube(cuff, 0.022, white, FINE, true, 28), low);
-  add(loft([[-0.125, 0.028, 0.048], [-0.105, 0.042, 0.063], [-0.06, 0.048, 0.07], [-0.015, 0.043, 0.056], [0.03, 0.04, 0.044]], white, FINE, { seg: 24, rows: 14, n: 2.1 }), end);
-  for (let f = 0; f < 3; f++) {
-    const z = (1 - f) * 0.04, lost = s < 0 && f === 1, l = [0.085, 0.095, 0.082][f], pts = [V(0, -0.09, z * 0.9), V(s * 0.006, -0.09 - l * 0.5, z * 1.3), V(-s * 0.014, -0.09 - l, z * 1.5)];
-    add(sweep(curve(lost ? [pts[0], pts[0].clone().lerp(pts[1], 0.6), pts[1]] : pts, 9), (t) => (lost ? 0.0245 : 0.0265 * (1 - 0.15 * t) * Math.sqrt(Math.max(0.02, 1 - Math.max(0, (t - 0.72) / 0.28) ** 2))), { sides: q(10, 5), color: (t, j, c) => c.copy(col.glove).lerp(col.gloveDark, 0.25 * (j % 2) + 0.2 * t), kind: FINE }), end);
-    if (lost) { add(sweep(curve([pts[1].clone().lerp(pts[0], 0.2), pts[1].clone().lerp(pts[2], 0.5), pts[2]], 7), (t) => 0.0085 + 0.0045 * (2 * t - 1) ** 4, { sides: 7, color: C.bone }), end); add(sweep([pts[2], pts[2].clone().add(V(-s * 0.01, -0.03, 0))], (t) => 0.008 * (1 - t * 0.9), { sides: 5, color: C.nail }), end); }
-  }
-  add(sweep(curve([V(0, -0.03, 0.042), V(-s * 0.006, -0.055, 0.085), V(-s * 0.016, -0.085, 0.11)], 8), (t) => 0.027 * (1 - 0.1 * t) * Math.sqrt(Math.max(0.02, 1 - Math.max(0, (t - 0.7) / 0.3) ** 2)), { sides: q(10, 5), color: C.glove, kind: FINE }), end);
-  if (Q > 0.3) for (const z of [-0.022, 0, 0.022]) add(sweep([V(s * 0.047, -0.04, z), V(s * 0.0485, -0.06, z * 1.1), V(s * 0.045, -0.082, z * 1.2)], (t) => 0.0034 * Math.sin(Math.PI * clamp(t, 0.1, 0.9)), { sides: 4, color: C.ink }), end);
+  // White gloves over ordinary hands, a rolled cuff and three seams on the back
+  const glove = { ...col, skin: col.glove, skinDark: col.gloveDark, wound: col.gloveDark };
+  forearm((g, f, w) => { g.attributes.kind.array.fill(FINE); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = p.getY(i) > -0.2 ? 0.7 : 1; p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); } add(g, f, w); }, s, n, glove, false);
+  hand(add, s, n, glove, FINE);
+  const cuff = []; for (let i = 0; i < 12; i++) { const t = (i / 12) * Math.PI * 2; cuff.push(V(Math.cos(t) * 0.031, -FORE + 0.016, Math.sin(t) * 0.0365)); }
+  add(tube(cuff, 0.0125, (x, y, z, c) => c.copy(col.glove).lerp(col.gloveDark, 0.4 * smoothstep(-z, 0.005, 0.04)), FINE, true, 28), low);
+  if (Q > 0.3) for (const z of [-0.018, 0, 0.018]) add(sweep([V(s * 0.0175, -0.03, z), V(s * 0.0195, -0.05, z * 1.1), V(s * 0.0165, -0.072, z * 1.2)], (t) => 0.0026 * Math.sin(Math.PI * clamp(t, 0.1, 0.9)), { sides: 4, color: C.ink }), end);
 }
 
 function leg(add, s, n) {

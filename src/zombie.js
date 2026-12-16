@@ -8,7 +8,7 @@ import { coarsen } from './shapes.js';
 import { uniforms, PULSE, NOISE, BUMP } from './materials.js';
 
 // What a surface is made of; the shader adds the matching fine detail.
-export const PLAIN = 0, SKIN = 1, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, FUR = 3.3, GLOW = 4;
+export const PLAIN = 0, SKIN = 1, RAW = 1.3 /* skin that keeps its colour: less rot */, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, FUR = 3.3, GLOW = 4;
 export const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
 export const palette = (names) => Object.fromEntries(Object.entries(names).map(([k, c]) => [k, new THREE.Color(c)]));
@@ -199,23 +199,35 @@ export const stitches = (add, bone, z, pts, n, size) => {
   }
 };
 
-// look: { skin, skinDark, nail } as colours, kind: what it is covered in
+// look: { skin, skinDark, nail } as colours, kind: what it is covered in.
+// Fingers of three bones each, curling a little, with knuckles and broken nails.
 export function hand(add, s, n, look, kind = SKIN) {
-  const bone = 'hand' + n;
-  const finger = (a, b, c, d, r) => {
-    const path = curve([a, b, c, d], 9);
-    add(sweep(path, (t) => r * (1.06 + 0.16 * Math.max(0, Math.sin(t * 9.4 + 0.3))) * (1 - 0.32 * t), { sides: q(7, 4), color: (t, j, k) => k.lerpColors(look.skin, look.skinDark, smoothstep(t, 0.45, 1) * 0.6), kind }), bone);
-    const dir = d.clone().sub(c).normalize(), e = d.clone();
-    add(sweep([e.clone().addScaledVector(dir, -0.012), e.clone().addScaledVector(dir, 0.006), e.clone().addScaledVector(dir, 0.026)], (t) => r * 0.85 * (1 - t * 0.9), { sides: 5, flat: 0.6, color: look.nail }), bone); // claws
+  const bone = 'hand' + n, shade = (t, k) => k.copy(look.skin).lerp(look.skinDark, 0.1 + 0.45 * smoothstep(t, 0.55, 1));
+  // root, radius, bones' lengths, how far each turns towards the palm, and sideways
+  const finger = (root, r, bonesOf, curl, fan, nailSize = 1) => {
+    const pts = [root.clone()], p = root.clone(), d = V(), joints = [];
+    bonesOf.forEach((l, i) => {
+      d.set(-s * Math.sin(curl[i]), -Math.cos(curl[i]), Math.sin(fan) * (1 - 0.25 * i)).normalize();
+      pts.push(p.clone().addScaledVector(d, l * 0.5)); p.addScaledVector(d, l); pts.push(p.clone()); joints.push((i + 1) / bonesOf.length);
+    });
+    const path = curve(pts, 15), knuckle = (t) => joints.slice(0, -1).reduce((m, j) => m + Math.exp(-(((t - j) / 0.07) ** 2)), 0);
+    add(sweep(path, (t) => r * (1 - 0.2 * t + 0.1 * knuckle(t)) * Math.sqrt(Math.max(0.03, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)), { sides: q(9, 4), color: (t, j, k) => shade(t, k).lerp(look.skinDark, 0.22 * knuckle(t)), kind }), bone);
+    if (Q < 0.4 || !nailSize) return;
+    // Nail: a flat plate on the back of the last bone, grown past the tip
+    const back = V(s * d.y * -1, s * d.x, 0).normalize();
+    const at = p.clone().addScaledVector(back, r * 0.62);
+    add(sweep([at.clone().addScaledVector(d, -0.017), at.clone().addScaledVector(d, -0.007), at.clone().addScaledVector(d, 0.003), at.clone().addScaledVector(d, 0.007).addScaledVector(back, -0.002)], (t) => r * 0.66 * (1 - 0.35 * t ** 3), { sides: 6, flat: 0.3, normal: (_, o) => o.copy(back), color: look.nail }), bone);
   };
+  const Z = [0.0305, 0.0105, -0.0095, -0.028], L = [[0.037, 0.024, 0.019], [0.041, 0.027, 0.02], [0.038, 0.025, 0.019], [0.029, 0.019, 0.017]], R = [0.0094, 0.0097, 0.0092, 0.0079];
   for (let f = 0; f < 4; f++) {
-    const z = 0.037 - f * 0.0245, l = [0.092, 0.104, 0.098, 0.076][f], fan = (1.5 - f) * 0.2;
-    const a = V(0, -0.072, z * 0.94), b = V(s * 0.006, -0.092 - l * 0.42, z + Math.sin(fan) * l * 0.45), c = b.clone().add(V(-s * 0.016, -l * 0.4, Math.sin(fan) * l * 0.3)), d = c.clone().add(V(-s * 0.034, -l * 0.28, 0));
-    finger(a, b, c, d, 0.0118);
-    if (Q === 1) add(sweep(curve([V(s * 0.02, 0.0, z * 0.5), V(s * 0.027, -0.05, z * 0.85), V(s * 0.012, -0.095, z)], 5), () => 0.0052, { sides: 5, color: look.skin, kind }), bone); // tendons
+    const c = 0.1 + f * 0.05;
+    finger(V(0, -0.084 + 0.004 * Math.abs(f - 1), Z[f]), R[f], [0.014 + L[f][0], L[f][1], L[f][2]], [c, c + 0.3, c + 0.55], [0.12, 0.03, -0.05, -0.15][f], kind === SKIN || kind > 1 && kind < 1.5 ? 1 : 0);
+    if (Q < 1) continue;
+    add(place(ball(8, 6), look.skin, kind, s * 0.0062, -0.088, Z[f] * 0.98, 0.0066, 0.012, 0.0082), bone); // knuckle
+    add(sweep(curve([V(s * 0.0135, -0.012, Z[f] * 0.45), V(s * 0.0165, -0.048, Z[f] * 0.8), V(s * 0.013, -0.085, Z[f])], 6), (t) => 0.0029 * Math.sin(Math.PI * clamp(0.12 + t * 0.8, 0, 1)), { sides: 5, color: look.skin, kind }), bone); // tendon
   }
-  finger(V(0, -0.008, 0.02), V(-s * 0.009, -0.045, 0.058), V(-s * 0.02, -0.078, 0.076), V(-s * 0.034, -0.104, 0.08), 0.0158);
-  add(place(ball(12, 9), look.skin, kind, -s * 0.01, -0.034, 0.03, 0.019, 0.036, 0.022, 0.35), bone); // ball of the thumb
+  finger(V(-s * 0.002, -0.022, 0.02), 0.0125, [0.037, 0.03, 0.024], [0.18, 0.28, 0.45], 0.72, kind === SKIN || kind > 1 && kind < 1.5 ? 1 : 0);
+  add(place(ball(12, 9), look.skin, kind, -s * 0.0075, -0.037, 0.023, 0.0125, 0.032, 0.0165, 0.4), bone); // ball of the thumb
 }
 
 
@@ -224,13 +236,13 @@ export function hand(add, s, n, look, kind = SKIN) {
 export function forearm(add, s, n, look, torn) {
   const up = 'arm' + n, low = 'fore' + n, wrist = blend(low, 'hand' + n, -FORE, 0.04);
   const gone = (y) => (torn ? bell(0, y, 0, -0.15, 1, 0.046) : 0);
-  add(loft([[-0.374, 0.013, 0.036], [-0.362, 0.02, 0.046], [-0.335, 0.0245, 0.05], [-0.3, 0.0255, 0.045], [-0.272, 0.0245, 0.0345], [-0.25, 0.0255, 0.0325], [-0.2, 0.032, 0.037], [-0.12, 0.042, 0.046], [-0.05, 0.046, 0.05], [0.02, 0.043, 0.047], [0.06, 0.04, 0.043]], (x, y, z, c) => {
-    c.copy(look.skin).lerp(look.skinDark, 0.35 * smoothstep(-z, -0.01, 0.04) + 0.25 * smoothstep(-y, 0.3, 0.37)).lerp(look.wound, smoothstep(-x, 0.012, 0.028) * gone(y));
+  add(loft([[-0.37, 0.0085, 0.034], [-0.36, 0.0125, 0.04], [-0.335, 0.0155, 0.0425], [-0.3, 0.0172, 0.0365], [-0.274, 0.0182, 0.0268], [-0.25, 0.0192, 0.0258], [-0.2, 0.0238, 0.0288], [-0.13, 0.032, 0.0355], [-0.06, 0.0362, 0.0395], [0.02, 0.035, 0.0385], [0.06, 0.033, 0.036]], (x, y, z, c) => {
+    c.copy(look.skin).lerp(look.skinDark, 0.35 * smoothstep(-z, -0.01, 0.04) + 0.25 * smoothstep(-y, 0.3, 0.37)).lerp(look.wound, smoothstep(-x, 0.008, 0.02) * gone(y));
   }, SKIN, {
-    seg: 24, n: 2.15, levels: levels([-0.374, 3], [-0.35, 10], [-0.24, 8], [-0.1, 6], [0.06, 0]),
-    shape: (v) => { v.x += 0.02 * smoothstep(-v.x, 0, 0.03) * gone(v.y); },
+    seg: 24, n: 2.15, levels: levels([-0.37, 3], [-0.35, 10], [-0.24, 8], [-0.1, 6], [0.06, 0]),
+    shape: (v) => { v.x += 0.0155 * smoothstep(-v.x, 0, 0.022) * gone(v.y); },
   }), low, (x, y, z) => (y > -0.1 ? blend(up, low, 0, 0.075)(x, y) : wrist(x, y)));
-  if (torn) for (const z of [-0.012, 0.013]) add(sweep(curve([V(-0.02, -0.08, z), V(-0.0265, -0.15, z), V(-0.02, -0.22, z * 0.9)], 8), (t) => 0.0085 + 0.004 * (2 * t - 1) ** 4, { sides: 7, color: (t, j, c) => c.copy(look.bone).lerp(look.wound, 0.4 * (2 * t - 1) ** 4) }), low);
+  if (torn) for (const z of [-0.012, 0.013]) add(sweep(curve([V(-0.0165, -0.08, z), V(-0.02, -0.15, z), V(-0.0135, -0.22, z * 0.85)], 8), (t) => 0.0066 + 0.003 * (2 * t - 1) ** 4, { sides: 7, color: (t, j, c) => c.copy(look.bone).lerp(look.wound, 0.4 * (2 * t - 1) ** 4) }), low);
 }
 
 // Everything below the knee. bare: lost a shoe, toes with claws and the shin bone show.
@@ -296,10 +308,11 @@ function material() {
         float blotch = fbm(vRest * 26.), fine = fbm(vRest * 95.);
         float vr = abs(vnoise(vRest * 21. + fbm2(vRest * 40.) * 1.2) - .5);
         float vein = smoothstep(.026, .006, vr) * smoothstep(.52, .66, vnoise(vRest * 11. + 9.)) * isSkin;
-        float pore = 0.;
+        float pore = 0., rot = 1. - .8 * step(1.2, vKind);
+        vein *= .3 + .7 * rot;
         if (isSkin > .5) {
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .29, .13), smoothstep(.57, .74, blotch) * .42); // rot
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4); // bruises
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .29, .13), smoothstep(.57, .74, blotch) * .42 * rot); // rot
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4 * rot); // bruises
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .05, .13), vein * .5);
           diffuseColor.rgb *= .95 + fine * .18;
           pore = blotch * .006 + fine * .0016 * nearby + vein * .003;
@@ -336,8 +349,8 @@ export let cloak = null; // one material for everybody
 export function wardrobe(models, list = BONES) {
   cloak ??= material();
   return Object.fromEntries(Object.entries(models).map(([who, model]) => {
+    if (model.blocks) return [who, [0.3, 0.42, 1].map((detail) => geometry(model, detail, list))]; // made of cubes: smaller ones up close
     const middle = geometry(model, 0.42, list);
-    if (model.blocks) return [who, [middle, middle, middle]]; // made of cubes, light enough as it is
     const [detail, cell] = model.far || [0.42, 0.04];
     return [who, [coarsen(detail === 0.42 ? middle : geometry(model, detail, list), cell), middle, geometry(model, 1, list)]];
   }));
@@ -556,8 +569,8 @@ export function createZombie(clothes) {
         if (mode === 'sink') { rig.position.y = -2.6 * k * k * rig.scale.y; arms.forEach((a) => { a.up.rotation.x = lerp(-0.95, -2.9, smoothstep(k, 0.1, 0.5)); a.hand.rotation.x = Math.sin(time * 14) * 0.4; }); }
       }
       // Nonja carries his head far out in front, cocked to one side
-      const ninja = who === 'nonja' ? 1 : 0, peer = mode === 'climb' ? 0.2 : 0.42;
-      B.skull.position.set(0, 0.28 + 0.05 * ninja, 0.035 * ninja);
+      const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
+      B.skull.position.set(0, 0.28 + 0.05 * ninja - (human ? 0.018 : 0), 0.035 * ninja); B.skull.scale.setScalar(human ? 0.86 : 1);
       if (ninja) {
         B.neck.rotation.x += peer; B.skull.rotation.x -= peer * 0.95;
         B.skull.rotation.z += 0.13 * Math.cos(gait * 3);
