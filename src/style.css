@@ -1,0 +1,27 @@
+:root { --pulse: #62d8ff; --bone: #e6edf5; --night: #07101c; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--night); color: var(--bone); font-family: 'Barlow Condensed', sans-serif; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+#vignette { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 55%, transparent 52%, rgba(3, 7, 16, .62) 100%); }
+#hud { position: fixed; top: max(20px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; pointer-events: none; opacity: 0; transition: opacity .6s; text-shadow: 0 2px 14px #000a; }
+.running #hud { opacity: 1; }
+#distance { font: 700 clamp(44px, 6vw, 68px)/1 'Grenze Gotisch', serif; font-variant-numeric: tabular-nums; }
+#hud small { display: block; font-size: 17px; opacity: .75; }
+#title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 0 max(6vw, 24px) 4vh; pointer-events: none; transition: opacity .45s, visibility .45s; text-shadow: 0 2px 22px #000b; }
+.running #title { opacity: 0; visibility: hidden; }
+h1 { font: 700 clamp(72px, 12.5vw, 184px)/.82 'Grenze Gotisch', serif; max-width: 4.2em; letter-spacing: -.01em; }
+.pulse { width: min(480px, 80vw); margin: 22px 0 10px; overflow: visible; }
+.pulse path { fill: none; stroke: var(--pulse); stroke-width: 3; stroke-linejoin: round; stroke-dasharray: 34 66; animation: trace 2.36s linear infinite; filter: drop-shadow(0 0 7px var(--pulse)); }
+@keyframes trace { from { stroke-dashoffset: 34; } to { stroke-dashoffset: -66; } }
+.tag { font-size: clamp(22px, 2.4vw, 32px); font-weight: 500; }
+button { pointer-events: auto; margin: 26px 0 18px; padding: 8px 46px 12px; border: 0; border-radius: 26px 26px 5px 5px; background: var(--bone); color: var(--night); font: 700 38px/1.1 'Grenze Gotisch', serif; cursor: pointer; transition: background .15s, transform .15s; }
+button:hover { background: var(--pulse); transform: translateY(-2px); }
+button:focus-visible { outline: 3px solid var(--pulse); outline-offset: 4px; }
+.keys { font-size: 19px; opacity: .85; }
+.touch { display: none; }
+@media (pointer: coarse) { .touch { display: inline; } .desktop { display: none; } }
+@media (max-width: 700px) { #title { justify-content: flex-end; padding-bottom: 7vh; } }
+#paused { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; background: rgba(5, 11, 22, .62); }
+#paused[hidden] { display: none; }
+#paused p { font: 700 72px/1 'Grenze Gotisch', serif; }
+@media (prefers-reduced-motion: reduce) { .pulse path { animation: none; stroke-dasharray: none; } }

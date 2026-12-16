@@ -1,0 +1,422 @@
+// Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
+import * as THREE from 'three';
+import { R, rng, height, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial } from './materials.js';
+import * as S from './shapes.js';
+
+export const SPAWN = new THREE.Vector3(0.12, 0.35, 1).normalize();
+const EPITAPHS = [
+  ['HERE LIES', 'FUD', '2021 - 2026'],
+  ['DEAD CHAIN', '???', 'still typing'],
+  ['SOLD THE', 'BOTTOM', 'rest in pain'],
+  ['PAPER', 'HANDS', 'gone too soon'],
+  ['R.I.P.', 'MY SHORTS', 'liquidated'],
+  ['LAST WORDS', "IT'S OVER", 'it was not'],
+  ['NO ONE', 'USES IT', 'except everyone'],
+  ['BRB', 'TOUCHING', 'GRASS'],
+];
+
+const COLS = 3; // chunks per cube-face side
+function chunkOf(d) {
+  const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
+  let f, u, v;
+  if (ax >= ay && ax >= az) { f = d.x > 0 ? 0 : 1; u = d.y / ax; v = d.z / ax; }
+  else if (ay >= az) { f = d.y > 0 ? 2 : 3; u = d.x / ay; v = d.z / ay; }
+  else { f = d.z > 0 ? 4 : 5; u = d.x / az; v = d.y / az; }
+  const q = (t) => Math.min(COLS - 1, Math.floor(((Math.atan(t) / (Math.PI / 4)) * 0.5 + 0.5) * COLS));
+  return f * COLS * COLS + q(u) * COLS + q(v);
+}
+
+function planetGeometry() {
+  const N = 130;
+  const pos = [], nor = [], idx = [];
+  const axes = [
+    [[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
+    [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]],
+    [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]],
+  ].map((a) => a.map((v) => new THREE.Vector3(...v)));
+  const d = new THREE.Vector3(), p = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (const [n, u, v] of axes) {
+    const base = pos.length / 3;
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      d.copy(n)
+        .addScaledVector(u, Math.tan(((i / N) * 2 - 1) * (Math.PI / 4)))
+        .addScaledVector(v, Math.tan(((j / N) * 2 - 1) * (Math.PI / 4))).normalize();
+      surfacePoint(d, 0, p);
+      pos.push(p.x, p.y, p.z);
+      // Normal from the height field, so seams between faces are invisible.
+      const t = anyTangent(d), s = new THREE.Vector3().crossVectors(d, t);
+      surfacePoint(walk(d, t, 0.3, a), 0, a).sub(p);
+      surfacePoint(walk(d, s, 0.3, b), 0, b).sub(p);
+      const nn = a.cross(b); if (nn.dot(d) < 0) nn.negate();
+      nn.normalize(); nor.push(nn.x, nn.y, nn.z);
+      if (i < N && j < N) {
+        const k = base + j * (N + 1) + i;
+        idx.push(k, k + 1, k + N + 2, k, k + N + 2, k + N + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(idx);
+  return g;
+}
+
+function epitaphTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  EPITAPHS.forEach((lines, i) => {
+    const cx = (i % 4) * 256 + 128, cy = Math.floor(i / 4) * 256 + 128;
+    lines.forEach((t, k) => {
+      let size = [34, 50, 25][k];
+      const font = () => (x.font = `700 ${size}px "Grenze Gotisch", Georgia, serif`);
+      font();
+      while (x.measureText(t).width > 226) { size--; font(); }
+      const y = cy + [-58, 0, 56][k];
+      x.fillStyle = 'rgba(215,230,245,.5)'; x.fillText(t, cx + 1.5, y + 2);
+      x.fillStyle = '#12161d'; x.fillText(t, cx, y);
+    });
+  });
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+export function createWorld(scene) {
+  const rand = rng(2024);
+  const colliders = []; // { dir, r, h }
+  const taken = []; // { dir, r } keeps props apart
+  const lanterns = [];
+  const graves = [];
+  const chunks = new Map();
+
+  const ground = new THREE.Mesh(planetGeometry(), groundMaterial());
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const randomDir = () => {
+    const z = rand() * 2 - 1, a = rand() * Math.PI * 2, s = Math.sqrt(1 - z * z);
+    return new THREE.Vector3(s * Math.cos(a), z, s * Math.sin(a));
+  };
+  const free = (dir, r) => {
+    if (dir.angleTo(SPAWN) * R < r + 5) return false;
+    for (const t of taken) {
+      const d = t.r + r;
+      if (2 - 2 * t.dir.dot(dir) < (d * d) / (R * R)) return false;
+    }
+    return true;
+  };
+  const claim = (dir, r) => taken.push({ dir, r });
+  const block = (dir, r, h) => colliders.push({ dir, r, h });
+  const turn = (dir, a) => anyTangent(dir).applyAxisAngle(dir, a);
+
+  // Collect placements, then emit one instanced mesh per chunk so everything
+  // beyond the horizon can be skipped.
+  const batches = [];
+  const batch = (geometry, material, { cast = true, receive = true } = {}) => {
+    const b = { geometry, material, cast, receive, cells: new Map() };
+    batches.push(b);
+    return (dir, m) => {
+      const k = chunkOf(dir);
+      if (!b.cells.has(k)) b.cells.set(k, []);
+      b.cells.get(k).push(m);
+    };
+  };
+
+  const stone = weathered({ bump: 0.06, scale: 2.4, moss: 0.55 });
+  const wood = weathered({ bump: 0.1, scale: 3.5, moss: 0.25 });
+  const iron = weathered({ bump: 0.02, scale: 5, moss: 0, roughness: 0.5, metalness: 0.6 });
+  const glow = new THREE.MeshBasicMaterial({ color: PULSE.clone().multiplyScalar(2.2), side: THREE.DoubleSide });
+  const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
+
+  // Open graves: the places Pip wants to reach. Spread evenly over the planet.
+  const addGrave = batch(S.openGrave(rand), stone);
+  for (let i = 0; i < 14; i++) {
+    const y = 1 - ((i + 0.5) / 14) * 2, a = i * 2.39996 + 0.6, s = Math.sqrt(1 - y * y);
+    const dir = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a));
+    const f = turn(dir, rand() * 6.28);
+    addGrave(dir, standMatrix(dir, f));
+    const right = new THREE.Vector3().crossVectors(dir, f);
+    block(walk(dir, right, 2.5), 1.05, 0.9);
+    claim(dir, 5);
+    graves.push({ dir, forward: f });
+  }
+
+  const addCrypt = batch(S.crypt(), stone), addDoor = batch(S.cryptDoor(), glow, { cast: false, receive: false });
+  for (let i = 0, tries = 0; i < 16 && tries < 900; tries++) {
+    const dir = randomDir();
+    if (!free(dir, 9)) continue;
+    const m = standMatrix(dir, turn(dir, rand() * 6.28));
+    addCrypt(dir, m); addDoor(dir, m);
+    block(dir, 3.1, 9); claim(dir, 4.6); i++;
+  }
+
+  const addLantern = batch(S.lanternPost(), iron), addGlass = batch(S.lanternGlass(), warm, { cast: false, receive: false });
+  const placeLantern = (dir, f) => {
+    if (!free(dir, 0.7)) return;
+    const m = standMatrix(dir, f);
+    addLantern(dir, m); addGlass(dir, m);
+    block(dir, 0.22, 4); claim(dir, 0.7);
+    lanterns.push(new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m));
+  };
+
+  // Burial plots: rows of stones facing the same way, partly fenced.
+  const stones = [
+    [S.roundStone(), 1.55, 0.14], [S.gothicStone(), 1.95, 0.14], [S.brokenStone(), 0.95, 0], [S.crossStone(), 2.05, 0], [S.obelisk(), 3.6, 0],
+  ].map(([g, h, text]) => ({ add: batch(g, stone), h, text }));
+  const epiMat = new THREE.MeshStandardMaterial({ map: epitaphTexture(), transparent: true, roughness: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  const addText = EPITAPHS.map((_, i) => {
+    const g = new THREE.PlaneGeometry(0.9, 0.9).translate(0, 0.86, 0.158);
+    const uv = g.attributes.uv;
+    for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) + (i % 4)) / 4, (uv.getY(k) + 1 - Math.floor(i / 4)) / 2);
+    return batch(g, epiMat, { cast: false });
+  });
+  const addFence = batch(S.fence(), iron);
+  const plots = [];
+  for (let tries = 0; plots.length < 62 && tries < 4000; tries++) {
+    const c = randomDir();
+    if (plots.some((p) => p.angleTo(c) * R < 23)) continue;
+    plots.push(c);
+    const f = turn(c, rand() * 6.28), right = new THREE.Vector3().crossVectors(c, f);
+    const at = (x, z) => {
+      const t = right.clone().multiplyScalar(x).addScaledVector(f, z);
+      const l = t.length();
+      return l < 1e-4 ? c.clone() : walk(c, t.divideScalar(l), l);
+    };
+    const nx = 2 + Math.floor(rand() * 3), nz = 2 + Math.floor(rand() * 2);
+    const gx = 3.3, gz = 4.6;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      if (rand() < 0.14) continue;
+      const dir = at((i - (nx - 1) / 2) * gx + (rand() - 0.5) * 0.5, (j - (nz - 1) / 2) * gz + (rand() - 0.5) * 0.5);
+      if (!free(dir, 0.9)) continue;
+      const r = rand();
+      const type = stones[r < 0.34 ? 0 : r < 0.62 ? 1 : r < 0.74 ? 2 : r < 0.94 ? 3 : 4];
+      const face = f.clone().applyAxisAngle(dir, (rand() - 0.5) * 0.28);
+      const size = 0.95 + rand() * 0.3;
+      const m = standMatrix(dir, face, size, -0.03);
+      m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((rand() - 0.5) * 0.16, 0, (rand() - 0.5) * 0.18)));
+      type.add(dir, m);
+      if (type.text) addText[Math.floor(rand() * EPITAPHS.length)](dir, m);
+      block(dir, 0.62 * size, type.h * size); claim(dir, 1.3);
+    }
+    const hx = (nx * gx) / 2 + 0.9, hz = (nz * gz) / 2 + 0.9;
+    const side = (len, put) => {
+      const n = Math.floor(len / 3);
+      for (let k = 0; k < n; k++) if (rand() < 0.5) put((k - (n - 1) / 2) * 3);
+    };
+    const putFence = (x, z, along) => {
+      const dir = at(x, z);
+      if (!free(dir, 0.8)) return;
+      const face = flatten(along === 'x' ? f.clone() : right.clone(), dir);
+      addFence(dir, standMatrix(dir, face, 1, -0.05));
+      const axis = new THREE.Vector3().crossVectors(dir, face);
+      for (const o of [-1.2, -0.6, 0, 0.6, 1.2]) block(walk(dir, axis, o), 0.3, 1.35);
+      claim(dir, 0.8);
+    };
+    side(hx * 2, (x) => putFence(x, -hz, 'x')); side(hx * 2, (x) => putFence(x, hz, 'x'));
+    side(hz * 2, (z) => putFence(-hx, z, 'z')); side(hz * 2, (z) => putFence(hx, z, 'z'));
+    placeLantern(at(hx + 0.9, hz + 0.9), f);
+    if (rand() < 0.5) placeLantern(at(-hx - 0.9, -hz - 0.9), f.clone().negate());
+  }
+
+  const trees = [0, 1, 2, 3].map(() => batch(S.deadTree(rand), wood));
+  for (let i = 0, t = 0; i < 190 && t < 3000; t++) {
+    const dir = randomDir();
+    if (!free(dir, 1.6)) continue;
+    const s = 0.8 + rand() * 0.75;
+    trees[i % 4](dir, standMatrix(dir, turn(dir, rand() * 6.28), s));
+    block(dir, 0.42 * s, 7); claim(dir, 1.6); i++;
+  }
+  const rocks = [0, 1, 2].map(() => batch(S.rock(rand), stone));
+  for (let i = 0; i < 420; i++) {
+    const dir = randomDir();
+    if (!free(dir, 0.7)) continue;
+    const s = 0.3 + rand() ** 2 * 1.3;
+    rocks[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), s));
+    if (s > 0.55) { block(dir, 0.62 * s, 0.55 * s); claim(dir, 0.7 * s); }
+  }
+  const shroomMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: PULSE, emissiveIntensity: 0.55, roughness: 0.6 });
+  const addShroom = batch(S.mushroom(), shroomMat, { cast: false });
+  for (let i = 0; i < 520; i++) {
+    const dir = randomDir();
+    if (free(dir, 0.2)) addShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.8 + rand() * 1.1));
+  }
+  const grass = [0, 1, 2].map(() => batch(S.grassTuft(rand), grassMaterial(), { cast: false }));
+  for (let i = 0; i < 52000; i++) {
+    const dir = randomDir();
+    if (graves.some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R))) continue;
+    grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
+  }
+
+  for (const b of batches) {
+    for (const [k, list] of b.cells) {
+      const mesh = new THREE.InstancedMesh(b.geometry, b.material, list.length);
+      list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.castShadow = b.cast; mesh.receiveShadow = b.receive;
+      mesh.matrixAutoUpdate = false;
+      mesh.computeBoundingSphere();
+      if (!chunks.has(k)) {
+        const group = new THREE.Group();
+        scene.add(group);
+        chunks.set(k, { group, center: new THREE.Vector3(), n: 0 });
+      }
+      const c = chunks.get(k);
+      c.group.add(mesh);
+      for (const m of list) { c.center.x += m.elements[12]; c.center.y += m.elements[13]; c.center.z += m.elements[14]; }
+    }
+  }
+  for (const c of chunks.values()) c.center.normalize();
+
+  addBeams(scene, graves);
+  addMist(scene, rand, randomDir);
+  addFireflies(scene, rand, randomDir);
+  const sky = addSky(scene, rand, randomDir);
+
+  // A few real lights, handed to whichever lanterns are closest.
+  const lights = [0, 1, 2].map(() => {
+    const l = new THREE.PointLight('#ff9a45', 0, 16, 1.6);
+    scene.add(l);
+    return l;
+  });
+  const near = lanterns.map((p) => ({ p, d: 0 }));
+
+  return {
+    colliders, graves,
+    update(time, pipPos, camPos) {
+      for (const n of near) n.d = n.p.distanceToSquared(pipPos);
+      near.sort((a, b) => a.d - b.d);
+      lights.forEach((l, i) => {
+        const d = Math.sqrt(near[i].d);
+        l.position.copy(near[i].p);
+        l.intensity = 46 * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (0.9 + 0.1 * Math.sin(time * 9 + near[i].p.x) * Math.sin(time * 5.3));
+      });
+      const cd = camPos.clone().normalize();
+      for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > 0.42;
+      sky.position.copy(camPos);
+    },
+  };
+}
+
+function addBeams(scene, graves) {
+  const H = 46;
+  const beam = new THREE.CylinderGeometry(2.3, 0.95, H, 24, 1, true).translate(0, H / 2, 0);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uPulse: { value: PULSE } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `varying vec2 vUv; varying vec3 vN, vV;
+      void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); gl_Position=projectionMatrix*p; }`,
+    fragmentShader: `uniform float uTime,uBeat; uniform vec3 uPulse; varying vec2 vUv; varying vec3 vN,vV;
+      void main(){ float edge=pow(clamp(abs(dot(normalize(vN),normalize(vV))),0.,1.),1.6); float fall=pow(clamp(1.-vUv.y,0.,1.),1.7);
+      float streak=.75+.25*sin(vUv.x*44.+uTime*.8)*sin(vUv.y*17.-uTime*2.2);
+      gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat),1.); }`,
+  });
+  const pitMat = new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uPulse: { value: PULSE } },
+    vertexShader: `varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform float uBeat; uniform vec3 uPulse; varying vec2 vUv;
+      void main(){ vec2 q=abs(vUv-.5)*2.; float e=max(q.x,q.y); float core=1.-smoothstep(0.,.95,length(q));
+      gl_FragColor=vec4(mix(vec3(.004,.008,.014),uPulse,core*(.55+.25*uBeat)+smoothstep(.8,1.,e)*.1),1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  });
+  const pit = new THREE.PlaneGeometry(2.1, 3.5, 4, 6).rotateX(-Math.PI / 2);
+  for (const g of graves) {
+    const b = new THREE.Mesh(beam, mat), p = new THREE.Mesh(pit, pitMat);
+    b.applyMatrix4(standMatrix(g.dir, g.forward));
+    p.applyMatrix4(standMatrix(g.dir, g.forward, 1, 0.14));
+    scene.add(b, p);
+  }
+}
+
+function addMist(scene, rand, randomDir) {
+  const n = 620;
+  const g = new THREE.InstancedBufferGeometry();
+  const q = new THREE.PlaneGeometry(1, 1);
+  g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv);
+  const c = new Float32Array(n * 3), s = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    surfacePoint(randomDir(), 0.9 + rand() * 0.8).toArray(c, i * 3);
+    s[i * 2] = 11 + rand() * 12; s[i * 2 + 1] = rand() * 100;
+  }
+  g.setAttribute('aCenter', new THREE.InstancedBufferAttribute(c, 3));
+  g.setAttribute('aSeed', new THREE.InstancedBufferAttribute(s, 2));
+  g.instanceCount = n;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: `attribute vec3 aCenter; attribute vec2 aSeed; uniform float uTime; varying vec2 vUv; varying float vA, vS;
+      void main(){ vUv=uv; vS=aSeed.y; vec3 up=normalize(aCenter); vec3 to=cameraPosition-aCenter; float d=length(to);
+      vec3 right=normalize(cross(up,to)); vec3 w=aCenter+right*(position.x*aSeed.x+sin(uTime*.12+aSeed.y)*2.5)+up*position.y*aSeed.x*.3;
+      vA=smoothstep(7.,17.,d)*smoothstep(62.,38.,d); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(vA<.002) gl_Position=vec4(2.,2.,2.,1.); }`,
+    fragmentShader: `uniform float uTime; varying vec2 vUv; varying float vA,vS; ${NOISE}
+      void main(){ vec2 p=vUv*2.-1.; float soft=smoothstep(1.,.1,length(p)); vec3 q=vec3(vUv*vec2(4.,1.6)+vS,uTime*.07); float n=vnoise(q)*.65+vnoise(q*2.3)*.35;
+      gl_FragColor=vec4(vec3(.20,.36,.50),soft*soft*smoothstep(.25,.75,n)*vA*.34);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  }));
+  m.frustumCulled = false; m.renderOrder = 5;
+  scene.add(m);
+}
+
+function addFireflies(scene, rand, randomDir) {
+  const n = 2600, pos = new Float32Array(n * 3), seed = new Float32Array(n);
+  for (let i = 0; i < n; i++) { surfacePoint(randomDir(), 0.4 + rand() * 4.5).toArray(pos, i * 3); seed[i] = rand() * 100; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+  const m = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uPulse: { value: PULSE } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float aSeed; uniform float uTime; varying float vA;
+      void main(){ vec3 p=position+vec3(sin(uTime*.5+aSeed),sin(uTime*.7+aSeed*2.),cos(uTime*.6+aSeed*3.))*.7;
+      vec4 v=modelViewMatrix*vec4(p,1.); vA=(.35+.65*sin(uTime*2.+aSeed*7.)*.5+.5)*smoothstep(45.,20.,-v.z); gl_PointSize=min(90./-v.z,14.); gl_Position=projectionMatrix*v; }`,
+    fragmentShader: `uniform vec3 uPulse; varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(uPulse*pow(max(0.,1.-d),2.5)*vA*1.3,1.); }`,
+  }));
+  m.frustumCulled = false;
+  scene.add(m);
+}
+
+function addSky(scene, rand, randomDir) {
+  const group = new THREE.Group();
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uFog: { value: FOG }, uMoon: skyMoon }, side: THREE.BackSide, depthWrite: false,
+    vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime; varying vec3 vD; ${NOISE}
+      void main(){ vec3 d=normalize(vD); float h=dot(d,uUp);
+      vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(-.32,.22,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
+      float neb=fbm(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(-.2,.3,h);
+      float m=dot(d,uMoon); float ang=acos(clamp(m,-1.,1.));
+      float disc=smoothstep(.064,.062,ang); float crater=fbm(d*46.);
+      c+=vec3(.35,.55,.85)*(.4*exp(-ang*11.)+.08*exp(-ang*2.4));
+      c=mix(c,vec3(1.25,1.4,1.6)*(.45+1.*crater),disc);
+      float cl=fbm(vec3(d*vec3(5.,5.,5.)+vec3(uTime*.008,0.,0.))); float band=smoothstep(.5,.72,cl)*smoothstep(-.35,-.02,h)*smoothstep(.55,.1,h);
+      c=mix(c,mix(vec3(.04,.075,.12),vec3(.32,.45,.62),exp(-ang*4.)),band*.75);
+      gl_FragColor=vec4(c,1.);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }`,
+  }));
+  dome.renderOrder = -10;
+  const n = 1800, pos = new Float32Array(n * 3), size = new Float32Array(n);
+  for (let i = 0; i < n; i++) { randomDir().multiplyScalar(390).toArray(pos, i * 3); size[i] = 1 + rand() ** 5 * 4; }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+  const stars = new THREE.Points(g, new THREE.ShaderMaterial({
+    uniforms: { ...uniforms, uMoon: skyMoon }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute float aSize; uniform float uTime; uniform vec3 uUp,uMoon; varying float vA;
+      void main(){ vec3 d=normalize(position); vA=smoothstep(-.1,.25,dot(d,uUp))*(.65+.35*sin(uTime*1.5+position.x))*smoothstep(.997,.99,dot(d,uMoon));
+      gl_PointSize=aSize*1.7; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
+    fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(.8,.9,1.)*smoothstep(1.,.1,d)*vA,1.); }`,
+  }));
+  stars.renderOrder = -9;
+  group.add(dome, stars);
+  group.traverse((o) => (o.frustumCulled = false));
+  scene.add(group);
+  return group;
+}
+
+export const skyMoon = { value: new THREE.Vector3(0, 0, 1) };

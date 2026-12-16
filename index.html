@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="description" content="If it's dead, why are you running?" />
+    <meta name="theme-color" content="#0a1524" />
+    <title>Dead Chain</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M6 30V14a10 10 0 0 1 20 0v16z' fill='%2398a2b0'/><path d='M8 18h5l2-6 3 10 2-4h4' fill='none' stroke='%23062536' stroke-width='2'/></svg>" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="Dead Chain game"></canvas>
+    <div id="vignette"></div>
+    <header id="hud"><span id="distance">0</span><small>metres</small></header>
+    <main id="title">
+      <h1>Dead Chain</h1>
+      <svg class="pulse" viewBox="0 0 600 60" aria-hidden="true"><path pathLength="100" d="M0 32h210l14-9 13 9h18l9 6 15-34 17 52 13-24h19l15-11 16 11h241" /></svg>
+      <p class="tag">If it's dead, why are you running?</p>
+      <button id="start">Run</button>
+      <p class="keys"><span class="desktop">Steer with WASD or arrow keys. Space to jump. P to pause.</span><span class="touch">Drag to steer. Tap to jump.</span></p>
+    </main>
+    <div id="paused" hidden><p>Paused</p><button id="resume">Keep running</button></div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

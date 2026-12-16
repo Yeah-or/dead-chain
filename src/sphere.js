@@ -1,0 +1,65 @@
+// Everything about living on a sphere: terrain height, tangent frames, movement.
+import * as THREE from 'three';
+import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+
+export const R = 90;
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const simplex = new SimplexNoise({ random: rng(7) });
+
+// Height of the ground above R, for a unit direction.
+export function height(d) {
+  return (
+    simplex.noise3d(d.x * 4, d.y * 4, d.z * 4) * 1.15 +
+    simplex.noise3d(d.x * 10 + 9, d.y * 10, d.z * 10) * 0.32
+  );
+}
+
+export function surfacePoint(dir, lift = 0, out = new THREE.Vector3()) {
+  return out.copy(dir).multiplyScalar(R + height(dir) + lift);
+}
+
+// Remove the vertical part of v so it lies in the tangent plane at `up`.
+export function flatten(v, up) {
+  return v.addScaledVector(up, -v.dot(up)).normalize();
+}
+
+// Walk `dist` metres along `tangent` from `dir` (great circle).
+export function walk(dir, tangent, dist, out = new THREE.Vector3()) {
+  const a = dist / R;
+  const c = Math.cos(a);
+  const s = Math.sin(a);
+  return out
+    .set(dir.x * c + tangent.x * s, dir.y * c + tangent.y * s, dir.z * c + tangent.z * s)
+    .normalize();
+}
+
+// Signed angle from a to b around `up`.
+const cr = new THREE.Vector3();
+export function signedAngle(a, b, up) {
+  return Math.atan2(cr.crossVectors(a, b).dot(up), a.dot(b));
+}
+
+export function anyTangent(dir) {
+  const t = Math.abs(dir.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0);
+  return flatten(t, dir);
+}
+
+// Matrix that stands an object on the ground, its +Z facing `forward`.
+export function standMatrix(dir, forward, scale = 1, lift = 0) {
+  const f = flatten(forward.clone(), dir);
+  const right = new THREE.Vector3().crossVectors(dir, f);
+  const m = new THREE.Matrix4().makeBasis(right, dir, f);
+  const s = typeof scale === 'number' ? new THREE.Vector3(scale, scale, scale) : scale;
+  return m.scale(s).setPosition(surfacePoint(dir, lift));
+}
