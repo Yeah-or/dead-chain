@@ -77,7 +77,7 @@ const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
 const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, vy: 0, grounded: true, turn: 0, blend: 0, dead: 0 };
 
-// The heart beats louder the closer the nearest Benny is
+// The heart beats louder the closer the nearest zombie is
 const heart = createHeartbeat(() => {
   uniforms.uWaveOrigin.value.copy(up);
   const fear = state.mode === 'run' ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
@@ -86,7 +86,7 @@ const heart = createHeartbeat(() => {
 const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted) });
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order) });
+const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who) });
 let replay = 0, quiet = 0, reused = null;
 
 // Orders waiting to rise: { order, in: seconds }
@@ -132,12 +132,14 @@ function haunt(dt) {
 
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
-function die(order) {
+const NAMES = { benny: 'Benny', nonja: 'Nonja' };
+function die(order, who) {
   state.mode = 'dead'; state.dead = 0; state.speed = 0;
   dust(12, 1.6);
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
+  $('caught').textContent = `${NAMES[who]} got you`;
   $('amount').textContent = dollars(order.whole || order.usd);
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;

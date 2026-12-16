@@ -1,0 +1,549 @@
+// What every zombie is made of: the tools to model one in code, a skeleton, the
+// shader for rotten skin and grave cloth, and the rig that claws its way out of
+// the ground and runs. Who it looks like is in benny.js and nonja.js.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { coarsen } from './shapes.js';
+import { uniforms, PULSE, NOISE, BUMP } from './materials.js';
+
+// What a surface is made of; the shader adds the matching fine detail.
+export const PLAIN = 0, SKIN = 1, CLOTH = 2, FINE = 2.4 /* shirt: no heavy folds */, HAIR = 3, GLOW = 4;
+export const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
+export const palette = (names) => Object.fromEntries(Object.entries(names).map(([k, c]) => [k, new THREE.Color(c)]));
+
+export let Q = 1; // geometry detail: 1 close up, lower for the far model
+export const q = (n, min) => Math.max(min, Math.round(n * Q));
+
+// --- Geometry helpers -------------------------------------------------------
+// A body made of stacked rounded-box sections: [y, halfWidth, halfDepth, zOffset].
+export const at = (secs, y) => {
+  let i = 0;
+  while (i < secs.length - 2 && y > secs[i + 1][0]) i++;
+  const a = secs[i], b = secs[i + 1], p = secs[Math.max(0, i - 1)], n = secs[Math.min(secs.length - 1, i + 2)];
+  const t = clamp((y - a[0]) / (b[0] - a[0]), 0, 1), h = b[0] - a[0];
+  return [1, 2, 3].map((k) => {
+    const g = (u) => u[k] ?? 0, m0 = ((g(b) - g(p)) / (b[0] - p[0])) * h * 0.8, m1 = ((g(n) - g(a)) / (n[0] - a[0])) * h * 0.8;
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * g(a) + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * g(b) + (t3 - t2) * m1;
+  });
+};
+const tint = (g, color, kind = PLAIN) => { // color: css colour or (x, y, z, Color) => void
+  const p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    if (typeof color === 'function') color(p.getX(i), p.getY(i), p.getZ(i), c); else c.set(color);
+    c.toArray(a, i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(p.count).fill(kind), 1));
+  return g;
+};
+const build = (pos, idx) => {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+};
+// rag: how far the bottom edge is torn up. shape: last word on each vertex.
+export function loft(secs, color, kind, { seg = 22, n = 2.5, rows = 18, rag = 0, shape = null, levels = null } = {}) {
+  seg = q(seg, 8); if (levels) rows = levels.length - 1; else rows = q(rows, Math.min(rows, 3));
+  const pos = [], idx = [], y0 = secs[0][0], y1 = secs[secs.length - 1][0], v = V();
+  const pw = (u) => Math.sign(u) * Math.abs(u) ** (2 / n);
+  for (let r = 0; r <= rows; r++) for (let i = 0; i < seg; i++) {
+    const a = (i / seg) * Math.PI * 2, y = levels ? levels[r] : lerp(y0, y1, r / rows), [w, d, cz] = at(secs, y);
+    v.set(pw(Math.cos(a)) * Math.max(w, 0.001), y, cz + pw(Math.sin(a)) * Math.max(d, 0.001));
+    if (rag && r === 0) v.y += rag * (Math.abs(Math.sin(i * 2.4 + y0 * 50)) * 0.75 + (i % 2) * 0.4);
+    shape?.(v);
+    pos.push(v.x, v.y, v.z);
+  }
+  for (let r = 0; r < rows; r++) for (let i = 0; i < seg; i++) {
+    const a = r * seg + i, b = r * seg + ((i + 1) % seg);
+    idx.push(a, a + seg, b, b, a + seg, b + seg);
+  }
+  const lo = pos.length / 3, top = rows * seg;
+  pos.push(0, y0 + rag * 1.3, at(secs, y0)[2], 0, y1, at(secs, y1)[2]);
+  for (let i = 0; i < seg; i++) { const j = (i + 1) % seg; idx.push(lo, i, j, lo + 1, top + j, top + i); }
+  return tint(build(pos, idx), color, kind);
+}
+// Row heights for a loft that needs more rows in some places: [y, rows up to the next y].
+export const levels = (...spans) => {
+  const out = [];
+  spans.forEach(([y, n], i) => { const b = spans[i + 1]; if (!b) { out.push(y); return; } n = q(n, 1); for (let k = 0; k < n; k++) out.push(lerp(y, b[0], k / n)); });
+  return out;
+};
+// A limb that follows a bent centre line: [x, y, z, halfWidth, halfDepth], depth
+// along z. Remembers how far along each vertex is, counted in sections.
+export function limb(secs, color, kind, { seg = 22, rows = 30, rag = 0, fold = null } = {}) {
+  seg = q(seg, 8); rows = q(rows, 8);
+  const pos = [], idx = [], along = [], last = secs.length - 1, P = V(), A = V(), T = V(), B = V(), F = V(0, 0, 1);
+  const get = (u, k) => {
+    const i = Math.min(last - 1, Math.floor(u)), t = u - i, g = (j) => secs[clamp(j, 0, last)][k];
+    const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2);
+    return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
+  };
+  const on = (u, o) => o.set(get(u, 0), get(u, 1), get(u, 2));
+  for (let r = 0; r <= rows; r++) {
+    const u = (r / rows) * last, w = get(u, 3), d = get(u, 4);
+    on(u, P); on(Math.min(last, u + 0.04), T).sub(on(Math.max(0, u - 0.04), A)).normalize();
+    B.crossVectors(T, F).normalize();
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * Math.PI * 2, f = fold ? fold(u, a) : 0, tear = r === rows ? rag * (Math.abs(Math.sin(i * 2.4)) * 0.8 + (i % 2) * 0.45) : 0;
+      pos.push(P.x + B.x * Math.cos(a) * (w + f) - T.x * tear, P.y + B.y * Math.cos(a) * (w + f) - T.y * tear, P.z + Math.sin(a) * (d + f));
+      along.push(u);
+      if (r < rows) { const k = r * seg + i, j = r * seg + ((i + 1) % seg); idx.push(k, k + seg, j, j, k + seg, j + seg); }
+    }
+  }
+  const g = tint(build(pos, idx), color, kind);
+  g.userData.along = along;
+  return g;
+}
+export const surface = (secs, n, side = 1) => (x, y) => {
+  const [w, d, cz] = at(secs, y);
+  return cz + side * d * (1 - Math.min(0.999, Math.abs(x / w)) ** n) ** (1 / n);
+};
+// A piece of cloth or skin lying on the front (or back) of a loft.
+export function cloth(z, y0, y1, xl, xr, lift, color, kind, { rows = 12, cols = 8, side = 1, dome = 0 } = {}) {
+  rows = q(rows, Math.min(rows, 2)); cols = q(cols, Math.min(cols, 2));
+  const pos = [], idx = [];
+  for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+    const v = r / rows, u = c / cols, y = lerp(y0, y1, v), x = lerp(xl(y), xr(y), u);
+    const bulge = dome * Math.sqrt(Math.max(0, (1 - (2 * u - 1) ** 2) * (1 - (2 * v - 1) ** 2)));
+    pos.push(x, y, z(x, y) + side * (bulge + lift * (0.3 + 0.7 * Math.min(1, u * 5, (1 - u) * 5))));
+    if (r < rows && c < cols) {
+      const a = r * (cols + 1) + c, b = a + 1, e = a + cols + 1, f = e + 1;
+      if (side > 0) idx.push(a, b, e, b, f, e); else idx.push(a, e, b, b, e, f);
+    }
+  }
+  return tint(build(pos, idx), color, kind);
+}
+export const oval = (z, cx, cy, a, b, lift, color, kind = PLAIN, { from = -1, dome = 0 } = {}) => {
+  const w = (y) => a * Math.sqrt(Math.max(0, 1 - ((y - cy) / b) ** 2));
+  return cloth(z, cy + b * from * 0.999, cy + b * 0.999, (y) => cx - w(y), (y) => cx + w(y), lift, color, kind, { rows: 10, cols: 10, dome });
+};
+export const place = (g, color, kind, x = 0, y = 0, z = 0, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => {
+  g.applyMatrix4(new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz)));
+  return tint(g, color, kind);
+};
+export const ball = (w = 12, h = 9) => new THREE.SphereGeometry(1, q(w, 5), q(h, 4));
+export const tube = (pts, r, color, kind, closed = false, seg = 24) => tint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), q(seg, 6), r, q(8, 5), closed), color, kind);
+// A tapering strip along a path: hair, fingers, ribs, stitches, the tie.
+// width(t) is the half width, flat squashes it along normal(p).
+export function sweep(pts, width, { sides = 6, flat = 1, normal = null, color, kind = PLAIN } = {}) {
+  const pos = [], cols = [], idx = [], T = V(), N = V(), B = V(), c = new THREE.Color(), n = pts.length;
+  const ref = V(0.31, 0.17, 0.93);
+  for (let r = 0; r < n; r++) {
+    const t = r / (n - 1), w = Math.max(0.0004, width(t));
+    T.subVectors(pts[Math.min(n - 1, r + 1)], pts[Math.max(0, r - 1)]).normalize();
+    if (normal) normal(pts[r], N); else N.copy(ref);
+    B.crossVectors(T, N).normalize(); N.crossVectors(B, T);
+    for (let j = 0; j < sides; j++) {
+      const a = (j / sides) * Math.PI * 2, cb = Math.cos(a) * w, sn = Math.sin(a) * w * flat;
+      pos.push(pts[r].x + B.x * cb + N.x * sn, pts[r].y + B.y * cb + N.y * sn, pts[r].z + B.z * cb + N.z * sn);
+      if (typeof color === 'function') color(t, j, c); else c.set(color);
+      cols.push(c.r, c.g, c.b);
+      if (r < n - 1) { const i = r * sides + j, k = r * sides + ((j + 1) % sides); idx.push(i, i + sides, k, k, i + sides, k + sides); }
+    }
+  }
+  const g = build(pos, idx);
+  g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  g.setAttribute('kind', new THREE.BufferAttribute(new Float32Array(pos.length / 3).fill(kind), 1));
+  return g;
+}
+export const curve = (pts, n) => new THREE.CatmullRomCurve3(pts).getPoints(q(n, 3));
+
+// --- Skeleton ---------------------------------------------------------------
+export const UPPER = 0.29, FORE = 0.27, THIGH = 0.4, SHIN = 0.42, HIP = 0.9, BEND = 0.28;
+const BONES = [ // name, parent, position, scale
+  ['hips', null, [0, HIP, 0]], ['chest', 'hips', [0, 0, 0]], ['upper', 'chest', [0, BEND, 0]],
+  ['tie', 'upper', [0, 0.5 - BEND, 0.112]],
+  ['neck', 'upper', [0, 0.58 - BEND, -0.004], 1.18], ['skull', 'neck', [0, 0.28, 0]], ['pout', 'skull', [0, -0.12, 0.1]], ['scream', 'skull', [0, -0.12, 0.1]],
+  ['knot', 'skull', [0.075, 0.125, -0.165]], // Nonja's headband is tied here
+  ...[['L', -1], ['R', 1]].flatMap(([n, s]) => [
+    ['arm' + n, 'upper', [s * 0.232, 0.45 - BEND, -0.005]], ['fore' + n, 'arm' + n, [0, -UPPER, 0]], ['hand' + n, 'fore' + n, [0, -FORE, 0]],
+    ['thigh' + n, 'hips', [s * 0.095, -0.015, 0]], ['shin' + n, 'thigh' + n, [0, -THIGH, 0]], ['foot' + n, 'shin' + n, [0, -SHIN, 0]],
+  ]),
+];
+const INDEX = Object.fromEntries(BONES.map((b, i) => [b[0], i]));
+function skeleton() {
+  const bones = BONES.map(([name, parent, p, s], i) => { const b = new THREE.Bone(); b.name = name; b.position.set(...p); if (s) b.scale.setScalar(s); return b; });
+  BONES.forEach(([, parent], i) => parent && bones[INDEX[parent]].add(bones[i]));
+  bones[0].updateMatrixWorld(true);
+  return bones;
+}
+
+// --- Shared pieces ----------------------------------------------------------
+export const bell = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
+export const blend = (a, b, y0, r) => (x, y) => { const w = smoothstep(y, y0 - r, y0 + r); return [[a, w], [b, 1 - w]]; };
+export const spine = (x, y) => { const a = smoothstep(y, -0.1, 0.1), b = smoothstep(y, BEND - 0.12, BEND + 0.1); return [['hips', 1 - a], ['chest', a * (1 - b)], ['upper', b]]; };
+// A hole ripped in cloth: dark inside, frayed edge bent outwards.
+export function rip(add, bone, weights, z, cx, cy, a, b, inside, edge) {
+  add(oval(z, cx, cy, a, b, 0.003, inside), bone, weights);
+  const n = q(15, 8);
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2 + 0.2, r = 1.02 + (i % 3) * 0.04, p = (k, l) => { const x = cx + Math.cos(t + l * 0.12) * a * k, y = cy + Math.sin(t + l * 0.12) * b * k; return V(x, y, z(x, y) + l * 0.012 + 0.002); };
+    add(sweep([p(r + 0.16, 0), p(r, 0.6), p(0.72 - (i % 2) * 0.14, 1)], (u) => (Math.min(a, b) * 0.3) * (1 - u * 0.85), { sides: 4, flat: 0.22, normal: (_, o) => o.set(0, 0, 1), color: edge, kind: CLOTH }), bone, weights);
+  }
+}
+
+export const stitches = (add, bone, z, pts, n, size) => {
+  const path = new THREE.CatmullRomCurve3(pts.map(([x, y]) => V(x, y, z(x, y) + 0.002)));
+  add(sweep(path.getPoints(q(14, 4)), (t) => 0.0034 * (1 - (2 * t - 1) ** 4), { sides: 5, color: '#4a1520' }), bone);
+  if (Q < 1) return;
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / n, p = path.getPoint(t), d = path.getTangent(t), c = V(-d.y, d.x, 0).normalize().multiplyScalar(size * (0.8 + (i % 2) * 0.35));
+    const a = [-1, 0, 1].map((k) => { const s = p.clone().addScaledVector(c, k); s.z = z(s.x, s.y) + (k ? 0 : 0.006); return s; });
+    add(sweep(curve(a, 5), () => 0.0021, { sides: 4, color: '#071410' }), bone);
+  }
+};
+
+// look: { skin, skinDark, nail } as colours, kind: what it is covered in
+export function hand(add, s, n, look, kind = SKIN) {
+  const bone = 'hand' + n;
+  const finger = (a, b, c, d, r) => {
+    const path = curve([a, b, c, d], 9);
+    add(sweep(path, (t) => r * (1.06 + 0.16 * Math.max(0, Math.sin(t * 9.4 + 0.3))) * (1 - 0.32 * t), { sides: q(7, 4), color: (t, j, k) => k.lerpColors(look.skin, look.skinDark, smoothstep(t, 0.45, 1) * 0.6), kind }), bone);
+    const dir = d.clone().sub(c).normalize(), e = d.clone();
+    add(sweep([e.clone().addScaledVector(dir, -0.012), e.clone().addScaledVector(dir, 0.006), e.clone().addScaledVector(dir, 0.026)], (t) => r * 0.85 * (1 - t * 0.9), { sides: 5, flat: 0.6, color: look.nail }), bone); // claws
+  };
+  for (let f = 0; f < 4; f++) {
+    const z = 0.037 - f * 0.0245, l = [0.092, 0.104, 0.098, 0.076][f], fan = (1.5 - f) * 0.2;
+    const a = V(0, -0.072, z * 0.94), b = V(s * 0.006, -0.092 - l * 0.42, z + Math.sin(fan) * l * 0.45), c = b.clone().add(V(-s * 0.016, -l * 0.4, Math.sin(fan) * l * 0.3)), d = c.clone().add(V(-s * 0.034, -l * 0.28, 0));
+    finger(a, b, c, d, 0.0118);
+    if (Q === 1) add(sweep(curve([V(s * 0.02, 0.0, z * 0.5), V(s * 0.027, -0.05, z * 0.85), V(s * 0.012, -0.095, z)], 5), () => 0.0052, { sides: 5, color: look.skin, kind }), bone); // tendons
+  }
+  finger(V(0, -0.008, 0.02), V(-s * 0.009, -0.045, 0.058), V(-s * 0.02, -0.078, 0.076), V(-s * 0.034, -0.104, 0.08), 0.0158);
+  add(place(ball(12, 9), look.skin, kind, -s * 0.01, -0.034, 0.03, 0.019, 0.036, 0.022, 0.35), bone); // ball of the thumb
+}
+
+
+// Skin from inside the sleeve to the knuckles in one piece, so the wrist bends
+// instead of hinging. torn: worn through to the bone.
+export function forearm(add, s, n, look, torn) {
+  const up = 'arm' + n, low = 'fore' + n, wrist = blend(low, 'hand' + n, -FORE, 0.04);
+  const gone = (y) => (torn ? bell(0, y, 0, -0.15, 1, 0.046) : 0);
+  add(loft([[-0.374, 0.013, 0.036], [-0.362, 0.02, 0.046], [-0.335, 0.0245, 0.05], [-0.3, 0.0255, 0.045], [-0.272, 0.0245, 0.0345], [-0.25, 0.0255, 0.0325], [-0.2, 0.032, 0.037], [-0.12, 0.042, 0.046], [-0.05, 0.046, 0.05], [0.02, 0.043, 0.047], [0.06, 0.04, 0.043]], (x, y, z, c) => {
+    c.copy(look.skin).lerp(look.skinDark, 0.35 * smoothstep(-z, -0.01, 0.04) + 0.25 * smoothstep(-y, 0.3, 0.37)).lerp(look.wound, smoothstep(-x, 0.012, 0.028) * gone(y));
+  }, SKIN, {
+    seg: 24, n: 2.15, levels: levels([-0.374, 3], [-0.35, 10], [-0.24, 8], [-0.1, 6], [0.06, 0]),
+    shape: (v) => { v.x += 0.02 * smoothstep(-v.x, 0, 0.03) * gone(v.y); },
+  }), low, (x, y, z) => (y > -0.1 ? blend(up, low, 0, 0.075)(x, y) : wrist(x, y)));
+  if (torn) for (const z of [-0.012, 0.013]) add(sweep(curve([V(-0.02, -0.08, z), V(-0.0265, -0.15, z), V(-0.02, -0.22, z * 0.9)], 8), (t) => 0.0085 + 0.004 * (2 * t - 1) ** 4, { sides: 7, color: (t, j, c) => c.copy(look.bone).lerp(look.wound, 0.4 * (2 * t - 1) ** 4) }), low);
+}
+
+// Everything below the knee. bare: lost a shoe, toes with claws and the shin bone show.
+export function shank(add, s, n, look, bare) {
+  const low = 'shin' + n, foot = 'foot' + n;
+  // Calf, ankle, heel and instep in one piece
+  const ankle = blend(low, foot, -SHIN + 0.012, 0.04);
+  add(loft([[-0.504, 0.04, 0.098, 0.036], [-0.492, 0.047, 0.108, 0.037], [-0.47, 0.0465, 0.101, 0.033], [-0.448, 0.041, 0.078, 0.016], [-0.424, 0.037, 0.055, 0.001], [-0.395, 0.0345, 0.044, -0.004], [-0.35, 0.0325, 0.0405, -0.003], [-0.27, 0.039, 0.047, -0.005], [-0.16, 0.052, 0.063, -0.012], [-0.07, 0.05, 0.06, -0.006], [0.02, 0.048, 0.055, 0]], (x, y, z, c) => {
+    c.copy(look.skin).lerp(look.skinDark, (bare ? 0.1 : 0.8) + 0.2 * smoothstep(-z, -0.01, 0.05)).lerp(look.soil, 0.75 * smoothstep(-y, 0.455, 0.5));
+  }, SKIN, {
+    seg: 28, n: 2.2, levels: levels([-0.504, 2], [-0.49, 12], [-0.39, 5], [-0.27, 8], [0.02, 0]),
+    // Ankle bones, the shin's edge, and a narrow heel under wide toes
+    shape: (v) => {
+      v.x += Math.sign(v.x) * 0.0065 * bell(v.y, v.z, -0.405, -0.004, 0.016, 0.018);
+      if (v.z > 0) v.z += 0.005 * bell(v.x, 0, 0, 0, 0.013, 1) * smoothstep(v.y, -0.39, -0.3);
+      const f = smoothstep(-v.y, 0.43, 0.47); v.x *= lerp(1, lerp(0.74, 1.08, smoothstep(v.z, -0.05, 0.09)), f);
+    },
+  }), low, ankle);
+  if (bare) {
+    add(sweep(curve([V(0.008, -0.19, 0.041), V(0.005, -0.25, 0.043), V(0.002, -0.31, 0.037)], 7), (t) => 0.011 * Math.sin(Math.PI * clamp(t, 0.12, 0.88)), { sides: 7, color: look.bone }), low); // shin bone
+    for (let i = 0; i < 5; i++) { // lost a shoe: toes with claws
+      const x = -0.036 + i * 0.0185, r = [0.0165, 0.0125, 0.012, 0.0112, 0.0102][i], z0 = [0.122, 0.126, 0.119, 0.109, 0.096][i], mid = V(x, -0.061, z0 + 0.012);
+      add(sweep(curve([V(x * 0.9, -0.056, z0 - 0.05), mid, V(x, -0.07, z0 + 0.03)], 5), (t) => r * (1 - 0.3 * t * t), { sides: 7, color: look.skin, kind: SKIN }), foot);
+      add(sweep([V(x, -0.064, z0 + 0.024), V(x, -0.072, z0 + 0.044)], (t) => r * 0.75 * (1 - t * 0.9), { sides: 5, color: look.nail }), foot);
+    }
+  }
+}
+
+// --- Assembly ---------------------------------------------------------------
+function geometry(model, detail) {
+  Q = detail;
+  const rest = skeleton(), parts = [];
+  // frame: the bone a piece is modelled around. follow: which bones move it, a
+  // name or (x, y, z) => [[bone, weight], …], defaulting to the frame itself.
+  const add = (g, frame, follow = frame) => {
+    const p = g.attributes.position, idx = new Uint16Array(p.count * 4), w = new Float32Array(p.count * 4);
+    for (let i = 0; i < p.count; i++) {
+      const list = typeof follow === 'string' ? [[follow, 1]] : follow(p.getX(i), p.getY(i), p.getZ(i), g.userData.along?.[i]);
+      list.forEach(([b, v], k) => { idx[i * 4 + k] = INDEX[b]; w[i * 4 + k] = v; });
+    }
+    g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    g.deleteAttribute('uv'); g.userData = {};
+    g.applyMatrix4(rest[INDEX[frame]].matrixWorld);
+    parts.push(g);
+  };
+  model(add);
+  Q = 1;
+  return mergeGeometries(parts);
+}
+
+function material() {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.2 });
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uBeat: uniforms.uBeat, uPulse: { value: PULSE } });
+    s.vertexShader = 'attribute float kind; varying float vKind; varying vec3 vRest;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;');
+    s.fragmentShader = 'varying float vKind; varying vec3 vRest; uniform float uBeat; uniform vec3 uPulse;\n' + NOISE + s.fragmentShader
+      .replace('void main() {', BUMP + '\nvoid main() {')
+      .replace('#include <color_fragment>', /* glsl */ `
+        #include <color_fragment>
+        float isSkin = step(.5, vKind) * step(vKind, 1.5), isCloth = step(1.5, vKind) * step(vKind, 2.5), isGlow = step(3.5, vKind);
+        float nearby = smoothstep(15., 5., vViewPosition.z); // fine detail only where it can be seen
+        float blotch = fbm(vRest * 26.), fine = fbm(vRest * 95.);
+        float vr = abs(vnoise(vRest * 21. + fbm2(vRest * 40.) * 1.2) - .5);
+        float vein = smoothstep(.026, .006, vr) * smoothstep(.52, .66, vnoise(vRest * 11. + 9.)) * isSkin;
+        float pore = 0.;
+        if (isSkin > .5) {
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .29, .13), smoothstep(.57, .74, blotch) * .42); // rot
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4); // bruises
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .05, .13), vein * .5);
+          diffuseColor.rgb *= .95 + fine * .18;
+          pore = blotch * .006 + fine * .0016 * nearby + vein * .003;
+        } else if (isCloth > .5) {
+          float weave = sin((vRest.x + vRest.y) * 900.) * sin((vRest.z - vRest.y) * 900.);
+          float folds = fbm2(vRest * vec3(17., 6., 17.));
+          float coarse = 1. - .75 * step(2.2, vKind);
+          diffuseColor.rgb *= mix(1., .74 + folds * .52, coarse) + weave * .08 * nearby;
+          // Grave dirt: caked below the knees, only dusted above
+          float low = smoothstep(1.15, .25, vRest.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse));
+          pore = folds * .01 * coarse + fine * .0014 * nearby;
+        }`)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (pore != 0.) normal = bumpNormal(normal, pore);')
+      .replace('#include <emissivemap_fragment>', /* glsl */ `
+        #include <emissivemap_fragment>
+        totalEmissiveRadiance *= diffuseColor.rgb;
+        float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
+        totalEmissiveRadiance += (diffuseColor.rgb * .7 + vec3(.04, .06, .13) * (1. - .75 * step(2.5, vKind))) * edge * .7;
+        totalEmissiveRadiance += uPulse * vein * (.12 + uBeat * .55); // the chain is what keeps him moving
+        totalEmissiveRadiance += vColor.rgb * isGlow * (1.3 + uBeat * 1.6);`);
+  };
+  return mat;
+}
+
+export const NEAR = 2, MIDDLE = 1, FAR = 0;
+let cloak = null; // one material for everybody
+// Everything that is shared by all the zombies of one kind
+export function wardrobe(models) {
+  cloak ??= material();
+  return Object.fromEntries(Object.entries(models).map(([who, model]) => {
+    const middle = geometry(model, 0.42), [detail, cell] = model.far || [0.42, 0.04];
+    return [who, [coarsen(detail === 0.42 ? middle : geometry(model, detail), cell), middle, geometry(model, 1)]];
+  }));
+}
+
+// --- Rig --------------------------------------------------------------------
+// Value at k along [[k, value], …], easing in and out of every pose.
+const keys = (k, list) => {
+  let i = 1;
+  while (i < list.length - 1 && k > list[i][0]) i++;
+  const [a, x] = list[i - 1], [b, y] = list[i];
+  return lerp(x, y, smoothstep(k, a, b));
+};
+// How far in front of the hole he lands, in body units
+export const OUT = 0.72;
+
+// clothes: what wardrobe() made. One rig can be anybody, see wear().
+export function createZombie(clothes) {
+  let who = Object.keys(clothes)[0], level = NEAR;
+  const root = new THREE.Group(), rig = new THREE.Group(), bones = skeleton();
+  const mesh = new THREE.SkinnedMesh(clothes[who][NEAR], cloak);
+  mesh.bind(new THREE.Skeleton(bones), new THREE.Matrix4());
+  mesh.boundingSphere = new THREE.Sphere(V(0, 1.4, 0), 3.6);
+  mesh.castShadow = mesh.receiveShadow = true;
+  rig.add(bones[0]);
+  root.add(rig, mesh);
+  const B = Object.fromEntries(bones.map((b) => [b.name, b]));
+  const arms = [['L', -1], ['R', 1]].map(([n, s]) => ({ s, up: B['arm' + n], low: B['fore' + n], hand: B['hand' + n] }));
+  const legs = [['L', -1], ['R', 1]].map(([n, s]) => ({ s, up: B['thigh' + n], low: B['shin' + n], foot: B['foot' + n] }));
+
+  let phase = Math.random() * 6, run = 0, swing = 0, swingV = 0;
+  const gait = Math.random() * 6; // no two stagger alike
+  const now = { lean: 0, reach: 0 };
+
+  // Put a hand or a foot at a point (in the rig's space) and let the elbow or
+  // knee find its place, on the side `pole` points to. w: how firmly.
+  const M = new THREE.Matrix4(), N = new THREE.Matrix4(), T = V(), D = V(), P = V(), U = V(), Z = V(), X = V(), E = V();
+  const qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), qc = new THREE.Quaternion();
+  const reachFor = (up, low, L1, L2, x, y, z, px, py, pz, w, knee) => {
+    if (w <= 0) return;
+    up.parent.updateWorldMatrix(true, false);
+    N.copy(up.parent.matrixWorld).invert().multiply(rig.matrixWorld);
+    D.set(x, y, z).applyMatrix4(N).sub(up.position);
+    const d = clamp(D.length(), Math.abs(L1 - L2) + 0.12, L1 + L2 - 0.004);
+    D.normalize();
+    P.set(px, py, pz).transformDirection(N);
+    P.addScaledVector(D, -P.dot(D)).normalize();
+    const c = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1), bend = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+    U.copy(D).multiplyScalar(-c).addScaledVector(P, -Math.sqrt(1 - c * c)); // the bone's +Y, back towards its root
+    Z.copy(P).multiplyScalar(knee ? 1 : -1); Z.addScaledVector(U, -Z.dot(U)).normalize();
+    X.crossVectors(U, Z);
+    qa.setFromRotationMatrix(M.makeBasis(X, U, Z));
+    up.quaternion.slerp(qa, w);
+    qb.setFromAxisAngle(E.set(1, 0, 0), knee ? bend : -bend);
+    low.quaternion.slerp(qb, w);
+  };
+  // Turn a hand palm down with the fingers pointing ahead, whatever the arm does
+  const flat = (a, w, curl = 0) => {
+    if (w <= 0) return;
+    a.low.updateWorldMatrix(true, false);
+    a.low.matrixWorld.decompose(T, qa, X); rig.matrixWorld.decompose(T, qb, X);
+    M.makeBasis(X.set(0, a.s, 0), U.set(0, 0, -1), Z.set(-a.s, 0, 0));
+    qc.setFromRotationMatrix(M).premultiply(qb).premultiply(qa.invert());
+    qa.setFromAxisAngle(E.set(0, 0, 1), -a.s * curl);
+    a.hand.quaternion.slerp(qc.multiply(qa), w);
+  };
+  // Poses melt into each other whenever he starts doing something else
+  const joints = bones.filter((b) => !['pout', 'scream', 'tie'].includes(b.name));
+  const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
+  return {
+    root, rig, mesh,
+    lunge: 0, // 1 while he throws himself at Pip
+    reset() { this.lunge = this.close = 0; run = 0; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
+    close: 0, // 1 within reach of Pip
+    wear(name) { who = name; this.detail(level); },
+    detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
+    // mode: 'climb' (k 0..1), 'run', 'gloat', 'tired', 'sink' (k 0..1)
+    update(dt, mode, k, speed, time) {
+      if (mode !== from.mode) {
+        if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); if (from.mode === 'climb') from.p.z -= OUT; from.t = 0; }
+        from.mode = mode;
+      }
+      const running = mode === 'run', fast = smoothstep(speed, 4.8, 8.2);
+      run = damp(run, running ? 1 : 0, 9, dt);
+      phase += dt * lerp(2.1 + speed * 0.95, 3.2 + speed * 0.92, fast) * run;
+      const sw = Math.sin(phase), hop = Math.abs(Math.cos(phase)), slow = (1 - fast) * run;
+      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || mode === 'tired' || (mode === 'climb' && k > 0.3);
+      B.pout.scale.setScalar(loud ? 1e-4 : 1); B.scream.scale.setScalar(loud ? 1 : 1e-4);
+
+      rig.position.y = 0; rig.rotation.set(0, 0, 0);
+      B.hips.position.set(sw * 0.045 * slow, HIP + run * (hop * lerp(0.025, 0.07, fast) - 0.05), 0);
+      B.hips.rotation.set(0, sw * 0.16 * run, sw * 0.07 * slow);
+      legs.forEach((l, i) => {
+        // Slow ones drag the barefoot leg behind them
+        const p = phase + i * Math.PI, f = Math.sin(p), drag = i ? slow : 0;
+        l.up.rotation.set((-f * lerp(0.52, 0.95, fast) - 0.18) * run * (1 - drag * 0.45) + drag * 0.22, l.s * 0.12 * slow + drag * 0.3, l.s * 0.03);
+        l.low.rotation.x = (0.28 + Math.max(0, Math.cos(p + 0.5)) * lerp(0.75, 1.45, fast)) * run * (1 - drag * 0.6);
+        l.foot.rotation.x = run * (0.12 - Math.max(0, Math.cos(p + 0.9)) * -0.35 + f * 0.2) + drag * 0.3;
+      });
+      now.lean = damp(now.lean, (lerp(0.16, 0.3, fast) + 0.3 * this.lunge) * run, 9, dt);
+      now.reach = damp(now.reach, run, 7, dt);
+      const loll = Math.sin(time * 1.7 + gait);
+      B.chest.rotation.set(now.lean * 0.6, -sw * 0.2 * run, sw * lerp(0.1, 0.04, fast) * run);
+      B.upper.rotation.set(now.lean * 0.9 + 0.1, -sw * 0.08 * run, loll * 0.05 * slow);
+      B.neck.rotation.set(-now.lean * 1.15 - 0.08, sw * 0.1 * run, loll * 0.12 * slow);
+      B.skull.rotation.set(0, loll * 0.1 * slow, lerp(0.06, Math.sin(gait) * 0.3, slow) + (running ? Math.sin(phase * 0.5) * 0.06 : 0));
+      arms.forEach((a, i) => { // both hands grabbing at Pip
+        const f = Math.sin(phase + i * Math.PI), paw = Math.sin(time * 3.1 + i * 2 + gait);
+        a.up.rotation.set(lerp(0.05, lerp(-1.42 + paw * 0.12 - i * 0.14, -1.2 + f * 0.5, fast), now.reach), 0, a.s * lerp(0.1, lerp(0.03, 0.2, fast), now.reach));
+        a.low.rotation.set(lerp(-0.18, lerp(-0.22 + paw * 0.12, -0.55 + f * 0.25, fast), now.reach), 0, 0);
+        a.hand.rotation.set(lerp(0.05, lerp(0.35 + paw * 0.3, -0.2 + f * 0.3, fast), now.reach), 0, 0);
+      });
+
+      if (who === 'nonja' && running) {
+        // Small orders swagger with their arms swinging wide; big ones sprint
+        // bent low, arms trailing, and only reach out for the last few metres
+        const free = 1 - this.close;
+        B.chest.rotation.x += 0.24 * fast * free * run; B.neck.rotation.x -= 0.2 * fast * free * run;
+        arms.forEach((a, i) => {
+          const f = Math.sin(phase + i * Math.PI), w = free * now.reach;
+          a.up.rotation.x = lerp(a.up.rotation.x, lerp(f * 0.62, 0.95 + f * 0.1, fast), w);
+          a.up.rotation.z = lerp(a.up.rotation.z, a.s * lerp(0.42, 0.3, fast), w);
+          a.low.rotation.x = lerp(a.low.rotation.x, lerp(-0.45 + f * 0.2, -0.12, fast), w);
+          a.hand.rotation.x = lerp(a.hand.rotation.x, lerp(-0.2, 0.25, fast), w);
+          a.hand.rotation.z = a.s * lerp(0.5, 0, fast) * w;
+        });
+      }
+
+      if (mode === 'climb') {
+        // Hands burst through, slap down on the edge, one hard push brings his
+        // chest over it, a foot follows, and he comes up already grabbing.
+        const work = smoothstep(k, 0.3, 0.38) * (1 - smoothstep(k, 0.8, 0.92)), strain = Math.sin(time * 33 + gait) * 0.01 * work;
+        const y = keys(k, [[0, -1.6], [0.12, -0.98], [0.23, -0.84], [0.31, -0.92], [0.49, -0.3], [0.55, -0.34], [0.72, 0.2], [0.78, 0.22], [1, 0.84]]);
+        const z = keys(k, [[0, 0], [0.24, 0.1], [0.5, 0.1], [0.74, 0.28], [1, OUT]]);
+        const pitch = keys(k, [[0, 0], [0.31, 0.12], [0.49, 0.36], [0.72, 1.02], [0.79, 1.0], [1, 0.2]]);
+        const sway = keys(k, [[0, -0.5], [0.14, -0.7], [0.25, 0.6], [0.36, 0], [0.5, 0.12], [0.7, -0.45], [0.84, 0.25], [1, 0]]);
+        B.hips.position.set(sway * 0.09, y + strain, z);
+        B.hips.rotation.set(pitch, sway * 0.3, 0);
+        B.chest.rotation.set(keys(k, [[0, 0.1], [0.5, 0.08], [0.75, 0.1], [1, 0.18]]), 0, -sway * 0.4);
+        B.upper.rotation.set(keys(k, [[0, 0.12], [0.4, 0.2], [0.72, 0.05], [1, 0.36]]), 0, -sway * 0.45);
+        // Eyes on Pip as soon as they are above the soil
+        B.neck.rotation.set(keys(k, [[0, 0.5], [0.2, 0.4], [0.31, -0.2], [0.5, -0.4], [0.74, -0.7], [1, -0.42]]), 0, sway * 0.35);
+        B.skull.rotation.set(keys(k, [[0, 0.35], [0.2, 0.3], [0.31, -0.05], [0.5, -0.12], [0.74, -0.42], [1, 0]]), 0, sway * 0.5 + strain * 4);
+        // [k, x, y, z] of each hand
+        const path = [
+          [[0, 0.2, -0.75, 0.15], [0.13, 0.23, 0.2, 0.2], [0.21, 0.26, 0.44, 0.34], [0.28, 0.37, 0.14, 0.6], [0.5, 0.37, 0.13, 0.6], [0.56, 0.4, 0.32, 0.72], [0.62, 0.39, 0.13, 0.8], [0.84, 0.36, 0.13, 0.82], [1, 0.2, 1.5, 1.36]],
+          [[0, 0.2, -0.5, 0.15], [0.08, 0.22, 0.35, 0.2], [0.14, 0.25, 0.46, 0.34], [0.2, 0.37, 0.14, 0.6], [0.6, 0.37, 0.13, 0.62], [0.66, 0.4, 0.3, 0.76], [0.71, 0.38, 0.13, 0.82], [0.77, 0.36, 0.14, 0.82], [0.94, 0.2, 1.42, 1.36], [1, 0.18, 1.5, 1.38]],
+        ];
+        arms.forEach((a, i) => {
+          const h = path[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), hy = at(2), let0 = i ? 0.77 : 0.84;
+          const down = smoothstep(k, i ? 0.13 : 0.21, i ? 0.2 : 0.28) * (1 - smoothstep(k, let0, let0 + 0.08));
+          if (down < 1) a.hand.rotation.set(k < 0.3 ? Math.sin(time * 19 + i * 2) * 0.4 : 0.1, 0, a.s * 0.2);
+          reachFor(a.up, a.low, UPPER, FORE, a.s * at(1), hy, at(3), a.s * 0.95, lerp(0.35, -0.5, smoothstep(k, 0.85, 1)), -0.55, 1, false);
+          flat(a, down, 0.35 + 0.45 * smoothstep(hy, 0.14, 0.3));
+        });
+        // Right foot up on to the edge, push, and the left one swings through
+        const tread = [
+          [[0, 0.1, -2, 0], [0.74, 0.11, -0.45, 0.02], [0.85, 0.15, 0.36, 0.34], [1, 0.1, 0.16, 0.46]],
+          [[0, 0.1, -2, 0], [0.5, 0.1, -0.9, 0.05], [0.6, 0.24, -0.1, 0.3], [0.67, 0.26, 0.32, 0.6], [0.74, 0.2, 0.15, 0.74], [1, 0.12, 0.1, 0.9]],
+        ];
+        legs.forEach((l, i) => {
+          const h = tread[i], at = (c) => keys(k, h.map((e) => [e[0], e[c]])), m = smoothstep(k, i ? 0.52 : 0.76, i ? 0.66 : 0.9), kick = Math.sin(k * 40 + i * Math.PI) * work;
+          l.up.rotation.set(-0.3 - 0.35 * kick, 0, l.s * 0.08); l.low.rotation.set(0.5 + 0.4 * kick, 0, 0); l.foot.rotation.set(0.6, 0, 0);
+          reachFor(l.up, l.low, THIGH, SHIN, l.s * at(1), at(2), at(3), l.s * 0.35 * (1 - smoothstep(k, 0.8, 1)), 0.15, 0.8, m, true);
+          l.low.updateWorldMatrix(true, false);
+          l.low.matrixWorld.decompose(T, qa, X); rig.matrixWorld.decompose(T, qb, X);
+          qc.setFromAxisAngle(E.set(1, 0, 0), i ? 0.1 : 0.55).premultiply(qb).premultiply(qa.invert());
+          l.foot.quaternion.slerp(qc, m);
+        });
+      } else if (mode === 'gloat' && who === 'nonja') {
+        // Palms together, a slow and not very sincere bow
+        const t = smoothstep(k, 0, 0.45), bow = smoothstep(Math.sin(time * 1.3), -0.2, 0.9) * t;
+        B.chest.rotation.x = 0.2 * bow; B.upper.rotation.x = 0.1 + 0.3 * bow; B.neck.rotation.x = 0.1 * bow;
+        arms.forEach((a) => {
+          reachFor(a.up, a.low, UPPER, FORE, a.s * 0.045, 1.2 - 0.1 * bow, 0.4 + 0.14 * bow, a.s, -0.35, -0.2, t, false);
+          a.hand.rotation.set(-1.0 * t, 0, 0);
+        });
+      } else if (mode === 'gloat') {
+        // Straightens what is left of his tie over the fresh grave
+        const t = smoothstep(k, 0, 0.5), fix = Math.sin(time * 5) * 0.05;
+        arms[1].up.rotation.set(-0.62 * t, 0, -0.1 * t); arms[1].low.rotation.set((-2.0 + fix) * t, 0, -0.55 * t); arms[1].hand.rotation.set(0.3 * t, 0, 0);
+        arms[0].up.rotation.set(0.1 * t, 0, -0.16 * t); arms[0].low.rotation.set(-0.3 * t, 0, 0); arms[0].hand.rotation.set(Math.sin(time * 9) * 0.06, 0, 0);
+        B.neck.rotation.set(0.3 * t, Math.sin(time * 0.9) * 0.14, 0);
+        B.skull.rotation.set(0, 0, 0.16 * t);
+        B.hips.rotation.y = 0.12 * t;
+      } else if (mode === 'tired' || mode === 'sink') {
+        // Out of breath, hands on knees, then the ground takes him back
+        const t = mode === 'sink' ? 1 : smoothstep(k, 0, 0.3), puff = Math.sin(time * 8) * 0.05;
+        B.chest.rotation.x = (0.42 + puff) * t; B.upper.rotation.x = 0.1 + 0.32 * t; B.neck.rotation.x = (-0.4 - puff) * t;
+        arms.forEach((a) => { a.up.rotation.set(-0.95 * t, 0, a.s * 0.18); a.low.rotation.x = -0.2 * t; a.hand.rotation.x = 0; });
+        legs.forEach((l) => { l.up.rotation.x = -0.4 * t; l.low.rotation.x = 0.7 * t; l.foot.rotation.x = -0.3 * t; });
+        B.hips.position.y = HIP - 0.05 * t;
+        if (mode === 'sink') { rig.position.y = -2.6 * k * k * rig.scale.y; arms.forEach((a) => { a.up.rotation.x = lerp(-0.95, -2.9, smoothstep(k, 0.1, 0.5)); a.hand.rotation.x = Math.sin(time * 14) * 0.4; }); }
+      }
+      // Nonja carries his head far out in front, cocked to one side
+      const ninja = who === 'nonja' ? 1 : 0, peer = mode === 'climb' ? 0.2 : 0.42;
+      B.skull.position.set(0, 0.28 + 0.05 * ninja, 0.035 * ninja);
+      if (ninja) {
+        B.neck.rotation.x += peer; B.skull.rotation.x -= peer * 0.95;
+        B.skull.rotation.z += 0.13 * Math.cos(gait * 3);
+        const gust = Math.sin(time * 9 + gait) * 0.12 * (0.4 + run) + Math.sin(time * 2.3 + gait) * 0.1;
+        B.knot.rotation.set(0.35 * fast * run - gust, gust * 1.4, gust * 0.7);
+      }
+      if (from.t < 1) {
+        from.t = Math.min(1, from.t + dt / 0.22);
+        const w = smoothstep(from.t, 0, 1);
+        joints.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(from.q[i]).slerp(qa, w); });
+        P.copy(B.hips.position); B.hips.position.lerpVectors(from.p, P, w);
+      }
+      // The tie hangs straight down whatever he does, and swings
+      const prone = smoothstep(B.hips.rotation.x, 0.5, 1.1), tilt = (B.hips.rotation.x + B.chest.rotation.x + B.upper.rotation.x) * (1 - prone) + 0.15 * prone, d = Math.min(dt, 0.04);
+      swingV += (-swing * 60 - swingV * 5 + (running ? Math.sin(phase * 2) * 16 * (0.5 + fast) : 0)) * d;
+      swing += swingV * d;
+      B.tie.rotation.set(-Math.max(0, tilt) - Math.abs(swing) * 0.6, 0, swing * 0.5 - B.chest.rotation.z);
+    },
+  };
+}
+export const HEIGHT = 2.05;

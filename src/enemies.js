@@ -1,8 +1,11 @@
-// Every order on the chain raises a Benny the moment it arrives. Small ones
-// shuffle; the bigger the order, the bigger, faster and more tireless he is.
+// Every order on the chain raises a zombie the moment it arrives: Benny for a
+// buy, Nonja for a sell. Small ones shuffle; the bigger the order, the bigger,
+// faster and more tireless he is.
 import * as THREE from 'three';
 import { R, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
-import { createBenny, OUT, BENNY_HEIGHT, NEAR, MIDDLE, FAR } from './benny.js';
+import { createZombie, wardrobe, OUT, HEIGHT, NEAR, MIDDLE, FAR } from './zombie.js';
+import { benny } from './benny.js';
+import { nonja } from './nonja.js';
 import { uniforms } from './materials.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -14,6 +17,7 @@ export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.
 // Getting out is hard work, a little less so for the big ones
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance) => Math.min(10.8, (2.1 + 2.3 * power(usd)) * lerp(0.7, 1, clamp(distance / 300, 0, 1)) + Math.min(2.6, distance / 500));
+export const whoFor = (order) => (order.side === 'sell' ? 'nonja' : 'benny');
 export const dollars = (usd) => (usd < 10 ? '$' + usd.toFixed(2) : '$' + Math.round(usd).toLocaleString('en-US'));
 
 // A low ring of torn-up soil with a dark hole in the middle
@@ -36,15 +40,16 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
+  const clothes = wardrobe({ benny, nonja });
   const pool = Array.from({ length: POOL }, () => {
-    const benny = createBenny(), hole = new THREE.Group();
+    const zombie = createZombie(clothes), hole = new THREE.Group();
     const rim = new THREE.Mesh(ring, soil), dark = new THREE.Mesh(disc, pitch);
     rim.receiveShadow = rim.castShadow = true; dark.position.y = 0.05;
     hole.add(rim, dark);
-    scene.add(benny.root, hole);
-    return { benny, hole, mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0 };
+    scene.add(zombie.root, hole);
+    return { zombie, hole, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0 };
   });
-  const clear = (e) => { e.mode = 'off'; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.benny.root.visible = e.hole.visible = false; };
+  const clear = (e) => { e.mode = 'off'; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.zombie.root.visible = e.hole.visible = false; };
   pool.forEach(clear);
 
   // Flying clods of earth
@@ -69,7 +74,7 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
   let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
   const side = new THREE.Vector3(), aim = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3(), tmp = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
   // Sounds come from where he is; bigger ones are deeper and carry further
-  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(kind, { at: spot, gain, rate: rate * lerp(1.14, 0.7, clamp((e.size - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
+  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(kind, { at: spot, gain, rate: rate * (e.who === 'nonja' ? 1.16 : 1) * lerp(1.14, 0.7, clamp((e.size - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
   const spot = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
@@ -120,9 +125,9 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
-    e.benny.reset(); e.benny.rig.scale.setScalar(e.size);
+    e.who = whoFor(order); e.zombie.wear(e.who); e.zombie.reset(); e.zombie.rig.scale.setScalar(e.size);
     e.hole.matrixAutoUpdate = false;
-    e.benny.root.visible = e.hole.visible = true;
+    e.zombie.root.visible = e.hole.visible = true;
     e.life = 18 + 4 * power(order.usd); e.lunge = 0;
     // The ground lights up where the order landed
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
@@ -165,11 +170,11 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     e.lunge -= dt;
     if (gap < 3.6 && gap > 1 && e.lunge < -2.2 && e.heading.dot(aim) > 0.7 * aim.length()) { e.lunge = 0.55; noise('strain', e, 1.1); }
     const leap = e.lunge > 0 ? Math.sin((Math.PI * e.lunge) / 0.55) : 0;
-    e.benny.lunge = leap;
+    e.zombie.lunge = leap; e.zombie.close = smoothstep(7.5 - gap, 0, 3);
     const pace = e.speed * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap);
     walk(e.up, e.heading, pace * dt, next);
     settle(e, next, dt);
-    return metres(e.up, pip.up) < 0.26 + 0.26 * e.size && alt < e.size * BENNY_HEIGHT * 0.74;
+    return metres(e.up, pip.up) < 0.26 + 0.26 * e.size && alt < e.size * HEIGHT * 0.74;
   }
 
   function take(e, pip) {
@@ -186,15 +191,14 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
     get nearest() { return nearest; }, // metres to the closest one on his feet
     // An order just landed on the chain
     offer(order) { if (hunting) rise(order, prey.up, prey.speed < 2 ? prey.view : prey.heading); },
-    // Draw everyone once while loading, so the first Benny doesn't stall the game.
+    // Draw everyone once while loading, so the first zombie doesn't stall the game.
     warm(draw) {
       const meshes = [];
       for (const e of pool) {
-        e.benny.root.visible = e.hole.visible = true;
-        for (const part of [e.benny.root, e.hole]) part.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; meshes.push(o); } });
+        e.zombie.root.visible = e.hole.visible = true;
+        for (const part of [e.zombie.root, e.hole]) part.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; meshes.push(o); } });
       }
-      draw();
-      for (const level of [MIDDLE, FAR]) { pool.forEach((e) => e.benny.detail(level)); draw(); }
+      for (const who of Object.keys(clothes)) for (const level of [NEAR, MIDDLE, FAR]) { pool.forEach((e) => { e.zombie.wear(who); e.zombie.detail(level); }); draw(); }
       meshes.forEach((o) => { o.frustumCulled = true; });
       pool.forEach(clear);
     },
@@ -247,15 +251,15 @@ export function createEnemies(scene, world, { onCatch, eye, sound }) {
         }
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
-        const body = e.benny.mesh;
+        const body = e.zombie.mesh;
         const seen = eye.distanceTo(body.parent.position);
-        e.benny.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
+        e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
         body.castShadow = away < 15;
-        e.benny.update(dt, e.mode, k, e.speed, time);
+        e.zombie.update(dt, e.mode, k, e.speed, time);
         surfacePoint(e.up, 0, pos);
         right.crossVectors(e.up, e.heading);
-        e.benny.root.position.copy(pos);
-        e.benny.root.quaternion.setFromRotationMatrix(m.makeBasis(right, e.up, e.heading));
+        e.zombie.root.position.copy(pos);
+        e.zombie.root.quaternion.setFromRotationMatrix(m.makeBasis(right, e.up, e.heading));
         e.grow = Math.min(1, e.grow + dt * 5);
         const far = metres(e.exit, e.up) > 0.5 && e.mode !== 'sink';
         const g = Math.max(0.01, e.grow * 0.98 * e.size * (e.mode === 'sink' ? 1 - smoothstep(k, 0.8, 1) * 0.9 : 1));
