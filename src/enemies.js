@@ -79,7 +79,7 @@ function holeGeometry() {
   return g;
 }
 
-export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) {
+export function createEnemies(scene, world, { onCatch, onPaid, onDread, onStomp, camera, sound }) {
   const { places } = world, eye = camera.position, weapons = createWeapons(scene);
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
@@ -238,6 +238,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
     if (tree) { const [x, z, r] = e.zombie.trunk.on(e.zombie.trunk.top); e.knot = surfacePoint(exit, e.zombie.trunk.top).addScaledVector(right, x).addScaledVector(e.heading, z + r * 0.92); dig(exit, 12, 0.7, e.knot); } else dig(exit, 5, 0.5);
     noise('dig', e);
+    if (tierOf(order.usd) === TIERS.length - 1) onDread(order);
     e.moan = 0.4 + Math.random() * 2.5;
   }
 
@@ -639,6 +640,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
         e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
         body.castShadow = away < 12 + 4 * e.size;
+        if (e.size > 3 && e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) { // the ground feels every step of the giants
+          e.tread = e.zombie.tread;
+          if (!e.still && e.t > 0.4) { noise('stomp', e, 0.35 * e.size); onStomp(e.size / 5 * Math.exp(-away / (4 * e.size))); if (e.size > 4) dig(e.up, 3, 0.6); }
+        }
         // The camera looks past those who run through it, not at their insides
         tmp.copy(eye).sub(e.zombie.root.position); const tall = tmp.dot(e.up);
         body.visible = e.mode === 'climb' || tall > e.zombie.height * e.size || tmp.addScaledVector(e.up, -tall).length() > 0.36 * e.size;

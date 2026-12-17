@@ -47,6 +47,7 @@ export const uniforms = {
   uPits: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
   uWells: { value: [0, 1].map(() => new THREE.Matrix4().makeTranslation(9, 9, 9)) }, // where stairs go down: world → a box from -1 to 1
   uPool: { value: new THREE.Matrix4().makeTranslation(9, 9, 9) }, // the same for a round hole with water in it
+  uDread: { value: 0 }, // 1 while something very expensive is on its way up
   uWet: { value: 0 }, // how much Pip stirs the water
   uCut: { value: 1 }, // 1 while the camera is behind Pip, 0 when it comes close to watch him work
   uPip: { value: new THREE.Vector3() },

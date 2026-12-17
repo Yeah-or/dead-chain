@@ -115,10 +115,26 @@ const input = createInput($('view'), { onPause: () => state.mode === 'run' && se
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, camera, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-let replay = 0;
+const enemies = createEnemies(scene, world, { sound, camera, onDread, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+let replay = 0, omen = 0, tremor = 0;
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
+// The biggest ones darken the sky and shake the ground on their way up
+function onDread(order) {
+  omen = 17; tremor = Math.max(tremor, 0.1);
+  sound.play('quake');
+  announce(`${dollars(order.usd)} is coming up`, 'omen');
+}
+const DAY = { fog: FOG.clone(), moon: new THREE.Color('#b4cfff') }, DREAD = { fog: new THREE.Color('#0b0a12'), moon: new THREE.Color('#ff7a5c') };
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.15 : 1;
+function weather(dt) {
+  omen = Math.max(0, omen - dt);
+  if (omen > 13) tremor = Math.max(tremor, 0.075); // while he is hauling himself out
+  tremor = damp(tremor, 0, 4.5, dt);
+  const d = uniforms.uDread.value = damp(uniforms.uDread.value, omen > 0 ? 1 : 0, omen > 0 ? 1.6 : 0.6, dt);
+  scene.fog.color.copy(FOG.lerpColors(DAY.fog, DREAD.fog, d));
+  moonLight.color.lerpColors(DAY.moon, DREAD.moon, d); moonLight.intensity = lerp(3.1, 1.5, d); hemi.intensity = lerp(1.15, 0.6, d);
+}
 function arrive(order) { if (state.mode === 'run' && !tour) enemies.offer(order); }
 const chain = connectChain({
   onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
@@ -166,7 +182,7 @@ function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
-  water.reset(); moves.reset(); visited = null;
+  omen = tremor = 0; water.reset(); moves.reset(); visited = null;
   enemies.reset(); burial.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -345,7 +361,7 @@ function step(dt) {
   moves.update(dt, up, heading, state, running && !stuck && !water.busy);
 
   if (state.mode === 'dead') state.dead += dt;
-  haunt(dt);
+  haunt(dt); weather(dt);
   const safe = running && water.safe(up), prey = state.mode === 'dead'
     ? { up, at: up, safe: true, ring: 6.8, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true } // they gather round the grave
     : safe
@@ -390,7 +406,11 @@ function visit() {
   if (s === visited) return;
   visited = s;
   if (!s) return;
-  $('place').textContent = s.name; $('place').classList.remove('shown'); void $('place').offsetWidth; $('place').classList.add('shown');
+  announce(s.name);
+}
+function announce(text, tone = '') {
+  const p = $('place');
+  p.textContent = text; p.className = tone; void p.offsetWidth; p.classList.add('shown');
 }
 
 // --- Camera and lights ------------------------------------------------------
@@ -452,6 +472,11 @@ function place(dt) {
   camUp.copy(up);
   camera.up.copy(camUp);
   camera.lookAt(lookA.lerp(lookB, k));
+  if (tremor > 0.002) {
+    const t = uniforms.uTime.value, q = tremor * calm;
+    camera.position.addScaledVector(up, q * Math.sin(t * 47) * (0.7 + 0.3 * Math.sin(t * 13))).addScaledVector(right, q * 0.7 * Math.sin(t * 39 + 1));
+    camera.rotateZ(q * 0.1 * Math.sin(t * 31 + 2));
+  }
 
   sound.listen(camera.position, earSide.setFromMatrixColumn(camera.matrix, 0));
   uniforms.uUp.value.copy(up);
@@ -473,7 +498,7 @@ let last = performance.now(), shown = -1;
 function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
-  const dt = Math.min(raw, 0.05);
+  const dt = clamp(raw, 0, 0.05); // the first frame can be older than `last`
   if (!state.paused) {
     uniforms.uTime.value += dt;
     step(dt);

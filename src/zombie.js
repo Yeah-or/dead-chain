@@ -446,6 +446,7 @@ export function createZombie(clothes) {
     get sword() { return held.sword; }, get pistol() { return held.pistol; },
     reset() { this.lunge = this.close = this.slash = this.aim = 0; run = drawn = gun = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
+    get tread() { return Math.floor(phase / Math.PI - 0.5); }, // goes up by one with every foot he puts down
     wear(name) { who = name; held.wear(who); this.detail(level); },
     detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
     // mode: 'climb' (k 0..1), 'run', 'gloat'

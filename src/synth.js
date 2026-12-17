@@ -83,6 +83,16 @@ export function synthesize() {
       return 1.5 * Math.tanh(2 * Math.sin(TAU * (46 * t + 1.4 * (1 - Math.exp(-t * 26)))) * Math.exp(-t * 10)) + f(n, 500 + 2600 * Math.exp(-t * 30), 0.9).lo * Math.exp(-t * 13) * 1.5 + g(n, 1900, 1.2).bd * Math.exp(-t * 6) * (rand() < 0.08 ? 1.5 : 0.1) + s * 0.8;
     });
   });
+  // Something huge on its way up: the ground rumbles and grinds for seconds
+  const quake = set(1, () => {
+    const f = filter(), g = filter(), h = filter();
+    return make(5.5, 0.95, (t) => {
+      const env = Math.min(1, t * 1.6) * Math.min(1, (5.5 - t) / 2.4) ** 1.5, n = noise(), shake = 0.65 + 0.35 * Math.sin(TAU * 7.3 * t + 2 * Math.sin(t * 3.1));
+      return env * (Math.tanh(f(n, 120, 1.6).lo * 5 * shake) + 0.5 * Math.sin(TAU * 41 * t + 2 * Math.sin(TAU * 3.3 * t)) + g(n, 330 + 90 * Math.sin(t * 5), 2).bd * 0.7 * shake + h(n, 1300, 1.5).bd * (rand() < 0.02 ? 1.6 : 0.04));
+    });
+  });
+  // And his feet
+  const stomp = set(3, (v) => { const f = filter(); return make(0.7, 0.95, (t) => Math.tanh(2.2 * Math.sin(TAU * ((43 + v * 4) * t + 1.9 * (1 - Math.exp(-t * 24)))) * Math.exp(-t * 8)) + f(noise(), 180 + 900 * Math.exp(-t * 30), 0.8).lo * Math.exp(-t * 11) * 1.3); });
   // The headstone coming down: deep, dead weight with a little ring of granite
   const slab = set(2, (v) => { const f = filter(); return make(0.85, 0.95, (t) => Math.tanh(1.9 * Math.sin(TAU * ((48 + v * 5) * t + 1.7 * (1 - Math.exp(-t * 30)))) * Math.exp(-t * 8)) + f(noise(), 260 + 2400 * Math.exp(-t * 45), 0.8).lo * Math.exp(-t * 12) * 1.3 + 0.12 * Math.sin(TAU * 612 * t) * Math.exp(-t * 22) + 0.08 * Math.sin(TAU * 1471 * t) * Math.exp(-t * 34)); });
   // Driven further in, one blow at a time
@@ -206,7 +216,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, burst, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  return { heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

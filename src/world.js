@@ -584,16 +584,17 @@ function addSky(scene, rand, randomDir) {
   const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 48, 32), new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uFog: { value: FOG }, uMoon: skyMoon }, side: THREE.BackSide, depthWrite: false,
     vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime; varying vec3 vD; ${NOISE}
+    fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime,uDread; varying vec3 vD; ${NOISE}
       void main(){ vec3 d=normalize(vD); float h=dot(d,uUp);
       vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(-.32,.22,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
       float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(-.2,.3,h);
       float m=dot(d,uMoon); float ang=acos(clamp(m,-1.,1.));
       float disc=smoothstep(.064,.062,ang); float crater=disc>0.?fbm(d*46.):0.;
-      c+=vec3(.35,.55,.85)*(.4*exp(-ang*11.)+.08*exp(-ang*2.4));
-      c=mix(c,vec3(1.25,1.4,1.6)*(.45+1.*crater),disc);
+      c*=1.-.72*uDread;
+      c+=mix(vec3(.35,.55,.85),vec3(.75,.1,.05),uDread)*(.4*exp(-ang*11.)+.08*exp(-ang*2.4));
+      c=mix(c,mix(vec3(1.25,1.4,1.6),vec3(1.15,.2,.1),uDread)*(.45+1.*crater),disc);
       float cl=fbm(vec3(d*vec3(5.,5.,5.)+vec3(uTime*.008,0.,0.))); float band=smoothstep(.5,.72,cl)*smoothstep(-.35,-.02,h)*smoothstep(.55,.1,h);
-      c=mix(c,mix(vec3(.04,.075,.12),vec3(.32,.45,.62),exp(-ang*4.)),band*.75);
+      c=mix(c,mix(mix(vec3(.04,.075,.12),vec3(.32,.45,.62),exp(-ang*4.)),mix(vec3(.008,.008,.014),vec3(.3,.05,.03),exp(-ang*4.)),uDread),band*.75);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -607,8 +608,8 @@ function addSky(scene, rand, randomDir) {
   g.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
   const stars = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uMoon: skyMoon }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: `attribute float aSize; uniform float uTime; uniform vec3 uUp,uMoon; varying float vA;
-      void main(){ vec3 d=normalize(position); vA=smoothstep(-.1,.25,dot(d,uUp))*(.65+.35*sin(uTime*1.5+position.x))*smoothstep(.997,.99,dot(d,uMoon));
+    vertexShader: `attribute float aSize; uniform float uTime,uDread; uniform vec3 uUp,uMoon; varying float vA;
+      void main(){ vec3 d=normalize(position); vA=(1.-uDread)*smoothstep(-.1,.25,dot(d,uUp))*(.65+.35*sin(uTime*1.5+position.x))*smoothstep(.997,.99,dot(d,uMoon));
       gl_PointSize=aSize*1.7; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `varying float vA; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(.8,.9,1.)*smoothstep(1.,.1,d)*vA,1.); }`,
   }));

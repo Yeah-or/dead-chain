@@ -68,6 +68,7 @@ button:focus-visible { outline: 3px solid var(--glow); outline-offset: 4px; }
 
 /* The name of the place he has just run into */
 #place { position: fixed; left: 0; right: 0; top: max(118px, 17vh); text-align: center; pointer-events: none; opacity: 0; font: 700 clamp(34px, 4.4vw, 60px)/1 'Grenze Gotisch', serif; text-shadow: 0 2px 18px #000c; padding: 0 20px; }
+#place.omen { color: #ff8a6e; }
 #place.shown { animation: arrive 3.6s ease both; }
 @keyframes arrive { 0% { opacity: 0; transform: translateY(10px); } 12%, 70% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 body:not(.running) #place, .dead #place { display: none; }
