@@ -36,6 +36,7 @@ Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-cha
 ## What works
 
 - A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead
+- **It is winter** (`src/snow.js`). Snow lies on everything that faces the sky, from headstones to taxi roofs, and keeps falling. The glowing veins of the chain are warm and melt it back. Pip and everyone after him leave tracks
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
 - Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size

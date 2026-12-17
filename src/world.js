@@ -154,7 +154,7 @@ export function createWorld(scene, sound, renderer) {
   };
 
   const stone = weathered({ bump: 0.06, scale: 2.4, moss: 0.55 });
-  const wood = weathered({ bump: 0.1, scale: 3.5, moss: 0.25 });
+  const wood = weathered({ bump: 0.1, scale: 3.5, moss: 0.25, snow: 0.18 });
   const iron = weathered({ bump: 0.02, scale: 5, moss: 0, roughness: 0.5, metalness: 0.6 });
   const glow = new THREE.MeshBasicMaterial({ color: PULSE.clone().multiplyScalar(2.2), side: THREE.DoubleSide });
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
@@ -387,7 +387,7 @@ export function createWorld(scene, sound, renderer) {
   for (let i = 0; i < 52000 * AREA; i++) {
     const dir = randomDir();
     if (pitfalls.near(dir).some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R)) || places.bare(dir, 0.35)) continue;
-    if (growth(surfacePoint(dir, 0, tip)) * 0.85 + 0.12 < rand()) continue;
+    if (growth(surfacePoint(dir, 0, tip)) * 0.5 + 0.08 < rand()) continue;
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
 

@@ -79,7 +79,7 @@ function holeGeometry() {
   return g;
 }
 
-export function createEnemies(scene, world, { onCatch, onPaid, onDread, onStomp, camera, sound }) {
+export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, onStomp, camera, sound }) {
   const { places } = world, eye = camera.position, weapons = createWeapons(scene);
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
@@ -640,9 +640,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onStomp,
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
         e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
         body.castShadow = away < 12 + 4 * e.size;
-        if (e.size > 3 && e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) { // the ground feels every step of the giants
+        if (e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) {
           e.tread = e.zombie.tread;
-          if (!e.still && e.t > 0.4) { noise('stomp', e, 0.35 * e.size); onStomp(e.size / 5 * Math.exp(-away / (4 * e.size))); if (e.size > 4) dig(e.up, 3, 0.6); }
+          if (away < 30 && !e.still && e.alt < 0.05) onFoot(e.up, e.heading, e.tread % 2 ? 1 : -1, 0.3 * e.size, 0.1 * e.size);
+          if (e.size > 3 && !e.still && e.t > 0.4) { // the ground feels every step of the giants
+            noise('stomp', e, 0.35 * e.size); onStomp(e.size / 5 * Math.exp(-away / (4 * e.size))); if (e.size > 4) dig(e.up, 3, 0.6);
+          }
         }
         // The camera looks past those who run through it, not at their insides
         tmp.copy(eye).sub(e.zombie.root.position); const tall = tmp.dot(e.up);

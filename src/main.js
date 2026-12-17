@@ -17,6 +17,7 @@ import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
 import { createPool } from './pool.js';
 import { createMoves } from './moves.js';
+import { createSnow } from './snow.js';
 
 const RUN_SPEED = 10.5;
 const JUMP = 10.6;
@@ -52,6 +53,7 @@ scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
 const sound = createSound();
 const world = createWorld(scene, sound, renderer);
+const snow = createSnow(scene, world);
 const pip = createPip();
 pip.root.scale.setScalar(PIP);
 scene.add(pip.root);
@@ -115,7 +117,7 @@ const input = createInput($('view'), { onPause: () => state.mode === 'run' && se
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, camera, onDread, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 let replay = 0, omen = 0, tremor = 0;
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
@@ -362,6 +364,7 @@ function step(dt) {
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); weather(dt);
+  snow.update(dt, up, world.places.ceiling(up, state.alt) > 40, renderer.domElement.height * 1.2);
   const safe = running && water.safe(up), prey = state.mode === 'dead'
     ? { up, at: up, safe: true, ring: 6.8, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true } // they gather round the grave
     : safe
@@ -373,7 +376,7 @@ function step(dt) {
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, moves: moves.pose });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
-  if (foot) { dust(1, 0.6); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
+  if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
     if (!p.visible) continue;
     p.userData.life -= dt * 1.9;

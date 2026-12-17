@@ -84,7 +84,7 @@ export function pitGeometry(seed = 5, fine = true) {
       // Grooves his fingers leave on the way out
       const x = Math.cos(a) * r, z = Math.sin(a) * r, drag = f * smoothstep(0.24 - Math.abs(Math.abs(x) - 0.33), 0, 0.12);
       y -= drag * 0.022 * (0.5 + 0.5 * Math.sin(x * 95));
-      heap.push(b.vertex(x, y, z, j > rings * 0.75 ? '#5f4a3d' : '#7a5f50', 0.72 + 0.35 * bank * lumps));
+      heap.push(b.vertex(x, y, z, j > rings * 0.75 ? '#8f97a8' : '#7a5f50', 0.72 + 0.35 * bank * lumps));
     }
   }
   for (let j = 0; j < rings; j++) for (let i = 0; i < M; i++) b.face(at(heap, M, i, j), at(heap, M, i + 1, j), at(heap, M, i, j + 1), at(heap, M, i + 1, j), at(heap, M, i + 1, j + 1), at(heap, M, i, j + 1));
@@ -109,7 +109,7 @@ export function pitGeometry(seed = 5, fine = true) {
     for (const [list, y, dark] of [[top, 0.055, 1], [bottom, -0.07, 0.8]]) for (let j = 0; j <= R; j++) for (let i = 0; i <= A; i++) {
       const r = lerp(r0, r1, j / R), u = i / A, a = mid + (u - 0.5) * w * 0.97 + (i === 0 ? edge[j][0] : i === A ? edge[j][1] : 0), dome = 0.05 * (1 - (r / HINGE) ** 2);
       const rough = y < 0 ? 0.03 * Math.sin(a * 31 + r * 40) : 0.01 * Math.sin(a * 23 + r * 31);
-      list.push(b.vertex(Math.cos(a) * r, y + dome + rough, Math.sin(a) * r, y < 0 ? '#8b6c5a' : '#4c7a3c', dark * (0.8 + 0.3 * rand()), h));
+      list.push(b.vertex(Math.cos(a) * r, y + dome + rough, Math.sin(a) * r, y < 0 ? '#8b6c5a' : '#c9d6ea', dark * (0.8 + 0.3 * rand()), h));
     }
     const q = (l, i, j) => l[j * (A + 1) + i];
     for (let j = 0; j < R; j++) for (let i = 0; i < A; i++) {
@@ -122,7 +122,7 @@ export function pitGeometry(seed = 5, fine = true) {
     side.forEach(([t, d], i) => { const [t2, d2] = side[(i + 1) % side.length]; b.face(t, d, t2, t2, d, d2); });
     for (let i = 0; i < (fine ? 16 : 4); i++) { // grass still on it
       const r = lerp(r0 + 0.04, r1 - 0.04, rand()), a = mid + (rand() - 0.5) * w * 0.8, l = 0.07 + rand() * 0.13;
-      b.solid(new THREE.ConeGeometry(0.011, l, 3).translate(0, l / 2, 0).rotateX((rand() - 0.5) * 0.9).rotateZ((rand() - 0.5) * 0.9).translate(Math.cos(a) * r, 0.07, Math.sin(a) * r), rand() < 0.3 ? '#7d7a3c' : '#4f7a35', 0.8 + rand() * 0.5, h);
+      b.solid(new THREE.ConeGeometry(0.011, l, 3).translate(0, l / 2, 0).rotateX((rand() - 0.5) * 0.9).rotateZ((rand() - 0.5) * 0.9).translate(Math.cos(a) * r, 0.07, Math.sin(a) * r), rand() < 0.3 ? '#8f9a86' : '#b4c4cf', 0.8 + rand() * 0.5, h);
     }
     for (let i = 0; i < (fine ? 3 : 0); i++) { // and roots below
       const r = lerp(r0 + 0.04, r1 - 0.06, rand()), a = mid + (rand() - 0.5) * w * 0.6, l = 0.08 + rand() * 0.1;

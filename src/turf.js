@@ -173,7 +173,7 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
       const luck = r(), turn = r() * 6.283, size = r();
       surfacePoint(dir, 0, p);
       const g = growth(p);
-      if (luck > g * 0.95 + 0.035) continue; // the odd tuft even on bare soil
+      if (luck > g * 0.5 + 0.03) continue; // the odd tuft even on bare soil
       if (solids.near(dir).some((o) => o.dir.distanceTo(dir) * R < o.r * 0.85) || pits.near(dir).some((o) => o.dir.distanceTo(dir) * R < 2.7) || bare(dir)) continue;
       const s = (0.62 + size * 0.6) * (0.6 + 0.5 * g);
       m.copy(standMatrix(dir, anyTangent(dir).applyAxisAngle(dir, turn), s));

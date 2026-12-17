@@ -88,6 +88,24 @@ vec3 bumpNormal(vec3 n, float h){
   return l > 1e-20 ? b * inversesqrt(l) : n; // flat or edge-on pixels would give NaN
 }`;
 
+// Snow lies on whatever faces the sky, thicker where the noise has blown it.
+// Needs NOISE. n: the way the surface faces, in the world.
+export const SNOW = /* glsl */ `
+float snowOn(vec3 p, vec3 n, float lots){
+  if (dot(p, p) < ${((R - 0.9) ** 2).toFixed(1)}) return 0.; // none in the subway
+  return smoothstep(.5, .72, dot(n, normalize(p)) + (fbm2(p * 1.9) - .5) * .8 + lots);
+}
+vec3 snowTint(vec3 p){ return mix(vec3(.33,.42,.58), vec3(.62,.69,.80), smoothstep(.25, .75, fbm2(p * .7 + 3.))); }
+// Single crystals that catch the moon, only up close
+float glint(vec3 p, vec3 v){ return smoothstep(.69, .8, vnoise(p * 31. + normalize(v) * 2.)) * smoothstep(.6, .75, vnoise(p * 47.)) * smoothstep(14., 5., v.z); }
+`;
+// Goes after the normal is known. lots: how easily it settles, from -1 to 1
+export const snowed = (lots = 0, extra = '') => /* glsl */ `
+          { vec3 wn = inverseTransformDirection(normal, viewMatrix);
+          snow = snowOn(vWP, wn, ${lots.toFixed(2)})${extra};
+          diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP), snow);
+          roughnessFactor = mix(roughnessFactor, .88, snow); metalnessFactor *= 1. - snow; }`;
+
 // Fades anything that comes between the camera and Pip.
 export const CUTOUT = /* glsl */ `
           if (vViewPosition.z < mix(3.3, 6.9, uCut)) {
@@ -100,8 +118,8 @@ export const CUTOUT = /* glsl */ `
 // Stone, wood, iron: grime, moss near the ground, bumps, and a soft cut-out
 // so nothing ever blocks the view between the camera and Pip.
 // floor: zombies can break through it. worn: paint scratched down to the
-// primer. glow: how much of its own colour it gives off.
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, floor = false, worn = 0, glow = 0, ...opts } = {}) {
+// primer. glow: how much of its own colour it gives off. snow: see snowed().
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits;
@@ -109,7 +127,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, floor = false,
     s.fragmentShader =
       'uniform float uCut; uniform vec4 uPits[' + HOLES + '];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
-        .replace('void main() {', BUMP + '\nvoid main() {')
+        .replace('void main() {', BUMP + SNOW + '\nvoid main() { float snow = 0.;')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
           ${floor ? `for (int i = 0; i < ${HOLES}; i++) { vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }` : CUTOUT}
@@ -126,10 +144,10 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, floor = false,
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)};` : ''}`);
+          normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}`;
+  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}`;
   return mat;
 }
 
@@ -143,7 +161,7 @@ export function groundMaterial(textures) {
     s.fragmentShader =
       GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8], uPits[' + HOLES + ']; uniform mat4 uWells[2], uPool;\n' + VERT_HEAD + NOISE +
       s.fragmentShader
-        .replace('void main() {', BUMP + '\nvoid main() {')
+        .replace('void main() {', BUMP + SNOW + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
           // Stairwells
@@ -178,12 +196,19 @@ export function groundMaterial(textures) {
           // Hair-thin side cracks that branch off the main veins
           float twig = abs(vnoise(vWP * .62 + (fbm2(vWP * 1.7) - .5) * 1.1) - .5);
           float twigs = smoothstep(.02, .004, twig) * smoothstep(.2, .03, ridge) * zone;
-          diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;`)
+          diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;
+          // Snow over everything, melted back from the warm veins, with stones and turf coming through where the wind has thinned it
+          float drift = fbm2(vWP * .24 + 11.), melt = smoothstep(.03, .09, ridge + (fine - .5) * .03 + (1. - zone));
+          float snow = smoothstep(.24, .4, drift + (mid - .5) * .16 - (fine - .5) * .22) * melt;
+          diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * (1. - melt)), snowTint(vWP) * (.9 + .16 * fine), snow);
+          lean = mix(lean, lean * .22, snow);`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * 1.7);`)
+          normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * 1.7);
+          normal = bumpNormal(normal, snow * .07 + snow * fbm2(vWP * 1.1) * .16);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           #include <emissivemap_fragment>
+          totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;
           vec3 gd = normalize(vWP);
           float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
           // The beat: a thin bright front with a fading wake of finer ripples
@@ -248,18 +273,19 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
           float near = smoothstep(1.15, .25, length(away));
           vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
           transformed.xz += localAway.xz * near * color.x * .3;
-          transformed.y *= 1. - near * .6;
+          transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
           ${fade ? `float seen = smoothstep(${fade[1].toFixed(1)}, ${fade[0].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed
           for (int i = 0; i < ${HOLES}; i++) { vec3 d = root - uPits[i].xyz; if (dot(d, d) < uPits[i].w) transformed *= 0.; }
           vBlade = vec3(color.x, color.z, front);
           float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
           vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), vnoise(root * .9)), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);
+          vTip = mix(vTip, vec3(.46,.55,.68), .45 + .5 * vnoise(root * 1.7 + 2.)); // frost
         }`);
     s.fragmentShader = 'varying vec3 vBlade, vTip; uniform vec3 uPulse;\n' + s.fragmentShader
       .replace('#include <color_fragment>', /* glsl */ `
         float up = vBlade.x;
-        diffuseColor.rgb = mix(vec3(.012,.026,.016), vTip, smoothstep(-.05, .85, up)); // dark between the roots
+        diffuseColor.rgb = mix(vec3(.16,.2,.27), vTip, smoothstep(-.05, .85, up));
         diffuseColor.rgb *= .8 + .35 * abs(vBlade.y * 2. - 1.);`) // folded along the middle
       // Light blades as if they were ground, whichever way they face.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
@@ -277,8 +303,8 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
   const mat = new THREE.MeshStandardMaterial({
     ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip;
-    s.vertexShader = 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise;
+    s.vertexShader = VERT_HEAD + 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
       #include <begin_vertex>
       {
         vec3 root = instanceMatrix[3].xyz;
@@ -289,9 +315,14 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
         transformed.y += sin(uTime * 1.6 + ph + position.x * 3.) * abs(position.x) * ${(sway * 0.9).toFixed(3)};
         float near = smoothstep(1.5, .3, length(root - uPip)) * ${shy.toFixed(2)};
         transformed.y *= 1. - near * .5;
+        vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
       }`);
     s.uniforms.uCut = uniforms.uCut;
-    s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT);
+    s.fragmentShader = 'uniform float uCut;\n' + VERT_HEAD + NOISE + SNOW + s.fragmentShader
+      .replace('void main() {', 'void main() { float snow = 0.;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT)
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + snowed(0.14, ' * .92'))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - .6 * snow;');
   };
   mat.customProgramCacheKey = () => `leafy-${sway}-${shy}`;
   return mat;
@@ -301,10 +332,13 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
 export function enamel({ glow = 0.2, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, emissive: '#ffffff', emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uCut = uniforms.uCut;
-    s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader
+    s.uniforms.uCut = uniforms.uCut; s.uniforms.uNoise = uniforms.uNoise;
+    s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
+    s.fragmentShader = 'uniform float uCut;\n' + VERT_HEAD + NOISE + SNOW + s.fragmentShader
+      .replace('void main() {', 'void main() { float snow = 0.;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + snowed(-0.3))
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb * (1. - snow);');
   };
   mat.customProgramCacheKey = () => 'enamel';
   return mat;
