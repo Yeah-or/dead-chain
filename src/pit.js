@@ -132,10 +132,10 @@ export function pitGeometry(seed = 5, fine = true) {
   return b.build();
 }
 
-// uOpen: 0 the turf lies closed, 1 it has been thrown back. uTurf: 0 hides it.
+// uOpen: 0 the turf lies closed, 1 it has been thrown back.
 // uGlow: light of the chain deep down in the shaft.
 const OPENING = /* glsl */ `
-  uniform float uOpen, uTurf; attribute vec3 aHinge; varying float vDeep;
+  uniform float uOpen; attribute vec3 aHinge; varying float vDeep;
   mat3 hingeTurn(){
     // Each piece goes a moment after the last, flies too far and drops back
     float t = clamp((uOpen - aHinge.z * .22) / .78, 0., 1.), fly = 1. - pow(1. - t, 3.);
@@ -149,19 +149,19 @@ const PLACE = /* glsl */ `
   vDeep = transformed.y;
   if (aHinge.y > 0.) {
     vec3 pin = vec3(cos(aHinge.x) * ${HINGE}, .03, sin(aHinge.x) * ${HINGE});
-    transformed = pin + hingeTurn() * (transformed - pin) * max(uTurf, .001);
+    transformed = pin + hingeTurn() * (transformed - pin);
     transformed.y += uOpen * .05;
     vDeep = 1.;
   } else if (aHinge.y < 0.) {
     float t = uOpen * 1.5, spin = t * (4. + aHinge.z * 5.), c = cos(spin), s = sin(spin);
-    vec3 mid = vec3(cos(aHinge.x) * .17, 0., sin(aHinge.x) * .17), q = (transformed - mid) * max(uTurf, .001) * (1. - smoothstep(.95, 1.35, t));
+    vec3 mid = vec3(cos(aHinge.x) * .17, 0., sin(aHinge.x) * .17), q = (transformed - mid) * (1. - smoothstep(.95, 1.35, t));
     q = vec3(q.x, c * q.y - s * q.z, s * q.y + c * q.z);
     transformed = mid * (1. + t * .7) + q + vec3(0., t * (2.3 + aHinge.z) - t * t * 3.4, 0.);
     vDeep = transformed.y;
   } else if (transformed.y > 0.) transformed.y *= mix(.22, 1., smoothstep(.0, .45, uOpen)); // heaped up as it bursts`;
 
 export function pitMaterials() {
-  const own = { uOpen: { value: 0 }, uTurf: { value: 1 }, uGlow: { value: 0 } };
+  const own = { uOpen: { value: 0 }, uGlow: { value: 0 } };
   const soil = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   soil.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, own, { uNoise: uniforms.uNoise, uPulse: { value: PULSE } });

@@ -7,7 +7,8 @@
 //   Ninja                   faster than Pip, but can't take a corner
 //   Benny                   now and then, a gun that fires money
 //   XIII                    feints to one side, then comes straight
-//   the Anons               dig in and come up again further on
+// One order, one zombie. Nobody tires, turns back or goes under again: they are
+// after Pip for as long as he runs.
 import * as THREE from 'three';
 import { R, height, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
 import { createZombie, swordsman, wardrobe, OUT, NEAR, MIDDLE, FAR } from './zombie.js';
@@ -22,12 +23,13 @@ import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { createWeapons } from './weapons.js';
 import { WALK, JUMP, CLIMB as ANYWHERE } from './places.js';
-import { uniforms } from './materials.js';
+import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
-const POOL = 18;
-const CLIMB = 2.05, DESCENT = 1.9, TIRED = 1.5, SINK = 1.3;
+const POOL = HOLES;
+const CLIMB = 2.05, DESCENT = 1.9;
+const STEADY = 9.7; // what the fast ones settle down to in the long run, a little slower than Pip
 
 const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.88 + 0.2 * power(usd)));
@@ -73,8 +75,8 @@ function holeGeometry() {
   return g;
 }
 
-export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
-  const { places } = world, weapons = createWeapons(scene);
+export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) {
+  const { places } = world, eye = camera.position, weapons = createWeapons(scene);
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
   const pits = [5, 23].map((seed) => [pitGeometry(seed, false), pitGeometry(seed)]); // two kinds, each from afar and up close
@@ -144,8 +146,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
   const spot = new THREE.Vector3(), body3 = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
-  // So far behind a running Pip that he will never be seen again
-  const lost = (e, pip) => pip.speed > 5 && e.speed < pip.speed && metres(e.up, pip.up) > 24 && tmp.copy(e.up).sub(pip.up).dot(pip.view) < 0;
+  // Orders whose zombie has no body to rise in yet
+  const queue = [], frustum = new THREE.Frustum(), ball = new THREE.Sphere();
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
@@ -195,26 +197,28 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     const on = (y) => { let i = 0; while (i < line.length - 2 && y > line[i + 1].p.y) i++; const a = line[i], b = line[i + 1], t = clamp((y - a.p.y) / (b.p.y - a.p.y), 0, 1); return [lerp(a.p.x, b.p.x, t), lerp(a.p.z, b.p.z, t), lerp(a.r, b.r, t)]; };
     return { top: line.at(-1).p.y * 0.92, on };
   }
-  // Everyone is busy: the one Pip has left furthest behind makes room.
-  function spare(pip, heading) {
-    let pick = null, worst = -Infinity;
+  // Somebody for a new order to be. With everyone busy it is the one furthest
+  // from Pip, but only where the player can't see him go, and never one who
+  // is worth more. Nobody to spare: the order waits its turn.
+  function spare(order, pip) {
+    let pick = pool.find((e) => e.mode === 'off'), best = 9;
+    if (pick) return pick;
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const e of pool) {
-      if (e.mode === 'off') return e;
-      if (e.mode === 'gloat') continue;
-      const d = metres(e.up, pip), behind = tmp.copy(e.up).sub(pip).dot(heading) < 0;
-      const s = d + (behind ? 100 : 0) + (e.mode === 'sink' ? 30 : 0);
-      if (s > worst) { worst = s; pick = e; }
+      const d = metres(e.up, pip), s = d - 40 * tierOf(e.order.usd);
+      if (e.mode !== 'run' || d < 9 || tierOf(e.order.usd) > tierOf(order.usd)) continue;
+      if (d < 120 && frustum.intersectsSphere(ball.set(surfacePoint(e.up, e.alt + e.size, spot), e.size * 1.4 + 1.5))) continue;
+      if (!pick || s > best) { best = s; pick = e; }
     }
     return pick;
   }
 
-  // again: one who was here already and has dug his way to a better spot
-  function rise(order, pip, heading, again = null) {
-    const e = again || spare(pip, heading);
-    if (!again && e.mode !== 'off') clear(e);
-    const who = again ? e.who : draw(TIERS[tierOf(order.usd)].who), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
+  function rise(e, order, pip, heading) {
+    if (e.mode !== 'off') clear(e);
+    const who = draw(TIERS[tierOf(order.usd)].who), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
     e.zombie = BEASTS[who] ? e.beast : e.man;
-    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, bulk: BEASTS[who] ? 1 : TALL, size: sizeOf(order.usd) * (BEASTS[who] ? 1 : TALL), haste: haste(order.usd) * (again ? 1.35 : 1), dives: again ? e.dives - 1 : who.startsWith('anon') || who === 'king' ? 2 : 0 });
+    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, bulk: BEASTS[who] ? 1 : TALL, size: sizeOf(order.usd) * (BEASTS[who] ? 1 : TALL), haste: haste(order.usd) });
     Object.assign(e, { way: wayOf(who), alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
@@ -256,7 +260,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       if (head < -0.25) { e.blocked = true; e.wall.copy(push); if (e.way === WALK || e.stall > 0.5) e.heading.addScaledVector(side.crossVectors(push, next), (e.heading.dot(side) >= 0 ? 3.2 : -3.2) * dt); }
     }
     for (const o of pool) {
-      if (o === e || (o.mode !== 'run' && o.mode !== 'tired') || Math.abs(o.alt - e.alt) > 1.5) continue;
+      if (o === e || o.mode !== 'run' || Math.abs(o.alt - e.alt) > 1.5) continue;
       const min = 0.4 * (o.size + e.size), d = metres(o.up, next);
       if (d < min && d > 1e-3) next.addScaledVector(flatten(push.copy(next).sub(o.up), next), ((min - d) * 0.5) / R).normalize();
     }
@@ -285,8 +289,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     }
   }
 
-  // --- Between crawling out and coming for Pip, the animals have other things
-  // on their mind. e.plan: { act, other, spot, at }. They walk up ('go'), do it,
+  // --- While Pip is in the water, where nobody can get at him, the animals find
+  // other things to do. e.plan: { act, other, spot, at }. They walk up ('go'), do it,
   // and then remember Pip.
   const TURN = new THREE.Vector3();
   const face = (e, target, rate, dt) => { flatten(TURN.copy(target).sub(e.up), e.up); e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, TURN, e.up), -rate * dt, rate * dt)); flatten(e.heading, e.up); };
@@ -299,7 +303,6 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     flatten(aim.copy(e.up).sub(t.dir), t.dir);
     start(e, 'go', { act: 'pee', at: t, spot: walk(t.dir, aim, t.r + 0.5 * e.size) });
   }
-  // Fresh out of his tree: straight at Pip, or first things first?
   function mischief(e, pip) {
     if (e.who === 'kira') { lurk(e, pip); return; }
     if (e.who !== 'ninja' || places.find(e.up) || metres(e.up, pip) < 9 || Math.random() < 0.4) return;
@@ -489,7 +492,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       settle(e, walk(e.up, e.heading, e.leap * dt, next), dt); feet(e, dt);
       if (e.ground || e.fly < -1) { e.fly = 0; e.rest = 0.45; }
       e.how = 'pounce';
-    } else if (pip.safe && gap < 0.8 + (pool.indexOf(e) % 6) * 0.6) { // none of them can swim: they line up along the edge and stare
+    } else if (pip.safe && gap < (pip.ring || 0.8) + (pool.indexOf(e) % 6) * 0.6) { // none of them can swim: they line up along the edge and stare. Or round his grave
       e.still = true; e.slash = e.fire = e.lunge = e.stall = 0; e.act2 = Math.max(e.act2, 0.6); e.zombie.lunge = 0; e.zombie.close = 0.6; e.now = 0;
       face(e, pip.at, 3, dt); settle(e, next.copy(e.up), dt); feet(e, dt);
     } else {
@@ -508,7 +511,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       const leap = e.lunge > 0 ? Math.sin((Math.PI * e.lunge) / 0.55) : 0;
       e.zombie.lunge = e.ground ? leap : 0.5; e.zombie.close = smoothstep(7.5 - gap, 0, 3);
       e.rest -= dt;
-      const pace = e.speed * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
+      // However far behind, he never loses Pip: out of sight he keeps up
+      const base = Math.max(e.t > e.life ? Math.min(e.speed, STEADY) : e.speed, gap > 34 ? Math.min(STEADY, pip.speed * 0.97) : 0);
+      const pace = base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
       e.now = pace;
       if (e.scaling === null) { const from = tmp.copy(e.up).clone(); settle(e, walk(e.up, e.heading, pace * dt, next), dt); e.stall = metres(from, e.up) < pace * dt * 0.3 && e.fire <= 0 ? e.stall + dt : Math.max(0, e.stall - dt * 2); }
       feet(e, dt);
@@ -541,9 +546,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
     // An order just landed on the chain
     offer(order) {
       if (!hunting) return;
-      rise(order, prey.up, prey.speed < 2 ? prey.view : prey.heading);
-      // More of them live round Choice than anywhere else
-      if (places.find(prey.up)?.id === 'choice' && Math.random() < 0.4 && pool.filter((e) => e.mode !== 'off').length < 13) rise(order, prey.up, prey.view);
+      queue.push(order);
     },
     // Draw everyone once while loading, so the first zombie doesn't stall the game.
     warm(draw) {
@@ -561,12 +564,19 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
       meshes.forEach((o) => { o.frustumCulled = true; });
       pool.forEach(clear);
     },
-    reset() { pool.forEach(clear); props.reset(); weapons.reset(); },
+    reset() { queue.length = 0; pool.forEach(clear); props.reset(); weapons.reset(); },
     // pip: { up, heading, view, speed, alt, floor, grounded }; with safe, up is as
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
     update(dt, time, pip, { playing, alt, distance }) {
       prey = pip; hunting = playing;
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
+      if (!playing) queue.length = 0;
+      while (queue.length) { // the most expensive first
+        const order = queue.reduce((a, b) => (b.usd > a.usd ? b : a)), e = spare(order, pip.up);
+        if (!e) break;
+        queue.splice(queue.indexOf(order), 1);
+        rise(e, order, pip.up, pip.speed < 2 ? pip.view : pip.heading);
+      }
 
       nearest = 99;
       for (const e of pool) {
@@ -583,7 +593,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
           if (k >= 1) {
             e.speed = speedOf(e.order.usd, distance, e.who); start(e, 'run');
             settle(e, walk(e.up, e.heading, LEAP, next), dt); dig(e.up, 6, 0.6);
-            if (playing) mischief(e, pip.up);
+            if (pip.safe) mischief(e, pip.up);
           }
         } else if (e.mode === 'climb') {
           // Bursts out, hauls himself over the edge and comes up running
@@ -609,30 +619,16 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
             e.t = 0; e.mode = 'run';
             e.speed = speedOf(e.order.usd, distance, e.who);
             settle(e, walk(e.up, e.heading, OUT * e.size, next), dt); // he is standing in front of the hole now
-            if (playing) mischief(e, pip.up);
+            if (pip.safe) mischief(e, pip.up);
           }
         } else if (e.mode === 'run') {
           if ((e.moan -= dt) <= 0) { e.moan = 2.6 + Math.random() * 4.5; noise('groan', e); }
-          if (playing && chase(e, dt, pip, alt)) {
-            take(e, pip);
-          } else if (playing && e.dives > 0 && e.alt === 0 && e.t > 2 && pip.speed > 5 && metres(e.up, pip.up) > 10 && facing(e, pip) * pip.speed > 0 && tmp.copy(e.up).sub(pip.up).dot(pip.heading) < 0 && places.open(e.up, 1.2)) {
-            // Too far behind: under, and up again in front of him
-            e.mode = 'sink'; e.t = 0; e.dive = true; noise('dig', e, 1, 1); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; lay(e); e.pit.visible = true;
-          } else if (!playing || e.t > e.life || metres(e.up, pip.up) > 45 || lost(e, pip)) { e.mode = 'tired'; e.t = 0; }
-          else quarrel(e, pip.up);
+          if (chase(e, dt, pip, alt)) take(e, pip);
+          else if (pip.safe) quarrel(e, pip.up);
         } else if (e.plan) {
-          if (!playing || metres(e.up, pip.up) > 45) release(e); else act(e, dt, pip);
+          if (!pip.safe) release(e); else act(e, dt, pip);
           k = e.t;
         } else if (e.mode === 'gloat') k = e.t;
-        else if (e.mode === 'tired') { feet(e, dt); k = e.t / TIRED; if (k >= 1 && (e.alt || !places.open(e.up, 0.9))) { dig(e.up, 14, 0.8, surfacePoint(e.up, e.alt + 0.6, spot)); noise('dig', e, 0.7, 0.85); clear(e); continue; } if (k >= 1) { e.mode = 'sink'; e.t = 0; e.tree = null; noise('dig', e, 0.7, 0.85); e.exit.copy(e.up); e.face.copy(e.heading); e.grow = 0; lay(e); e.hole.visible = false; e.pit.visible = true; } }
-        else if (e.mode === 'sink') {
-          k = e.t / (SINK * (e.dive ? 0.62 : 1));
-          if (Math.random() < dt * 22) dig(e.up, 1, 0.7);
-          if ((e.t - dt) / SINK < 0.45 && k >= 0.45) noise('scrape', e);
-          if ((e.t - dt) / SINK < 1 && k >= 1) { dig(e.up, 10, 0.6); noise('dig', e, 0.6, 0.8); }
-          if (k >= 1.25) { if (e.dive && playing) { e.dive = false; rise(e.order, pip.up, pip.heading, e); continue; } e.dive = false; clear(e); continue; }
-          k = Math.min(1, k);
-        }
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
@@ -656,10 +652,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
         } else m.makeBasis(right, e.up, e.heading);
         e.zombie.root.quaternion.setFromRotationMatrix(m);
         e.grow = Math.min(1, e.grow + dt * 5);
-        // How wide the mouth stands open: bursts when he climbs, gives way and
-        // falls shut again when he sinks
-        const sinking = e.mode === 'sink', shut = sinking ? smoothstep(e.t / SINK, 0.95, 1.22) : 0;
-        const g = Math.max(0.01, (sinking ? smoothstep(e.t / SINK, 0, 0.22) * (1 - 0.97 * shut) : 1) * 0.98 * e.size);
+        // How wide the mouth stands open
+        const g = 0.98 * e.size;
         let cut = g;
         if (e.tree) { // a hollow in the trunk
           side.crossVectors(e.exit, e.face);
@@ -668,8 +662,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
         } else {
           const swell = e.mode === 'climb' ? smoothstep(k, 0, 0.045) : 1; // the turf lifts and shakes before it goes
           e.open.uOpen.value = e.mode === 'climb' ? clamp((k - 0.04) / 0.2, 0, 1) : 1;
-          e.open.uTurf.value = sinking ? 0 : 1;
-          e.open.uGlow.value = e.mode === 'climb' ? 1.5 * (1 - smoothstep(k, 0.12, 0.6)) : sinking ? 0.5 * (1 - shut) : 0;
+          e.open.uGlow.value = e.mode === 'climb' ? 1.5 * (1 - smoothstep(k, 0.12, 0.6)) : 0;
           e.pit.matrix.copy(e.lie).scale(one.set(g, g * (0.25 + 0.75 * swell), g));
           if (e.mode === 'climb' && k < 0.06) e.pit.matrix.multiply(m.makeRotationY(Math.sin(time * 70) * 0.02));
           e.pit.matrixWorldNeedsUpdate = true;

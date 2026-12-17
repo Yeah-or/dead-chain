@@ -115,38 +115,14 @@ const input = createInput($('view'), { onPause: () => state.mode === 'run' && se
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
-const enemies = createEnemies(scene, world, { sound, eye: camera.position, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-let replay = 0, quiet = 0, reused = null;
+const enemies = createEnemies(scene, world, { sound, camera, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+let replay = 0;
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
-// Orders waiting to rise: { order, in: seconds }
-const waiting = [];
-// One order as several smaller ones. Each remembers the whole it came from.
-function split(order, n, gap) {
-  const share = Array.from({ length: n }, () => 0.6 + Math.random() * 0.8), sum = share.reduce((a, b) => a + b);
-  share.forEach((w, i) => waiting.push({ order: { ...order, usd: (order.usd * w) / sum, whole: order.usd, parts: n }, in: i * gap }));
-}
-// Big money comes as a gang: $1,000 → 3, $10,000 → 5, never more than 7
-const BIG = 1000;
-function arrive(order) {
-  if (state.mode !== 'run' || tour) return;
-  if (order.usd >= BIG) split(order, Math.min(7, Math.round(3 + 2 * Math.log10(order.usd / BIG))), 0.16);
-  else enemies.offer(order);
-}
-// When nothing has landed for a while, the latest order comes back in pieces.
-function fill(dt) {
-  if (state.mode !== 'run' || tour) { waiting.length = quiet = 0; return; }
-  for (let i = waiting.length - 1; i >= 0; i--) if ((waiting[i].in -= dt) <= 0) enemies.offer(waiting.splice(i, 1)[0].order);
-  if (burial.busy) return; // while he plants the stone, silence is silence
-  quiet += dt;
-  if (!chain.live || quiet < 2.2 || waiting.length || !chain.last.length) return;
-  const pick = chain.last.findLast((o) => o !== reused) || chain.last.at(-1);
-  reused = pick; quiet = 0;
-  split(pick, pick.usd >= BIG ? 5 : 3, 0.6);
-}
+function arrive(order) { if (state.mode === 'run' && !tour) enemies.offer(order); }
 const chain = connectChain({
   onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
-  onOrder: (order) => { quiet = 0; burial.order(order); world.sites.live.order(order); arrive(order); },
+  onOrder: (order) => { burial.order(order); world.sites.live.order(order); arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -175,11 +151,11 @@ function die(order, who, from = null, how = '') {
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
   $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${HOW[how] || 'got you'}`;
-  $('amount').textContent = dollars(order.whole || order.usd);
+  $('amount').textContent = dollars(order.usd);
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
   $('ticker').textContent = order.ticker;
-  $('details').textContent = `${order.whole ? `It came for Pip in ${order.parts} pieces. This one was worth ${dollars(order.usd)}. ` : ''}Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
+  $('details').textContent = `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
   $('proof').href = explorerLink(order.hash);
@@ -369,8 +345,10 @@ function step(dt) {
   moves.update(dt, up, heading, state, running && !stuck && !water.busy);
 
   if (state.mode === 'dead') state.dead += dt;
-  haunt(dt); fill(dt);
-  const safe = running && water.safe(up), prey = safe
+  haunt(dt);
+  const safe = running && water.safe(up), prey = state.mode === 'dead'
+    ? { up, at: up, safe: true, ring: 6.8, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true } // they gather round the grave
+    : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
     : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded };
   enemies.update(dt, uniforms.uTime.value, prey, { playing: running, alt: state.alt, distance: state.distance });

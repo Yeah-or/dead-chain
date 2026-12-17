@@ -448,7 +448,7 @@ export function createZombie(clothes) {
     close: 0, // 1 within reach of Pip
     wear(name) { who = name; held.wear(who); this.detail(level); },
     detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
-    // mode: 'climb' (k 0..1), 'run', 'gloat', 'tired', 'sink' (k 0..1)
+    // mode: 'climb' (k 0..1), 'run', 'gloat'
     update(dt, mode, k, speed, time) {
       if (mode !== from.mode) {
         if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); if (from.mode === 'climb') from.p.z -= OUT; from.t = 0; }
@@ -458,7 +458,7 @@ export function createZombie(clothes) {
       run = damp(run, running ? 1 : 0, 9, dt);
       phase += dt * lerp(2.1 + speed * 0.95, 3.2 + speed * 0.92, fast) * run;
       const sw = Math.sin(phase), hop = Math.abs(Math.cos(phase)), slow = (1 - fast) * run;
-      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || mode === 'tired' || (mode === 'climb' && k > 0.3);
+      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || (mode === 'climb' && k > 0.3);
       B.pout.scale.setScalar(loud ? 1e-4 : 1); B.scream.scale.setScalar(loud ? 1 : 1e-4);
 
       rig.position.y = 0; rig.rotation.set(0, 0, 0);
@@ -583,26 +583,6 @@ export function createZombie(clothes) {
         B.neck.rotation.set(0.3 * t, Math.sin(time * 0.9) * 0.14, 0);
         B.skull.rotation.set(0, 0, 0.16 * t);
         B.hips.rotation.y = 0.12 * t;
-      } else if (mode === 'tired' || mode === 'sink') {
-        // Out of breath, hands on knees, then the ground takes him back
-        const t = mode === 'sink' ? 1 : smoothstep(k, 0, 0.3), puff = Math.sin(time * 8) * 0.05;
-        B.chest.rotation.x = (0.42 + puff) * t; B.upper.rotation.x = 0.1 + 0.32 * t; B.neck.rotation.x = (-0.4 - puff) * t;
-        arms.forEach((a) => { a.up.rotation.set(-0.95 * t, 0, a.s * 0.18); a.low.rotation.x = -0.2 * t; a.hand.rotation.x = 0; });
-        legs.forEach((l) => { l.up.rotation.x = -0.4 * t; l.low.rotation.x = 0.7 * t; l.foot.rotation.x = -0.3 * t; });
-        B.hips.position.y = HIP - 0.05 * t;
-        if (mode === 'sink') {
-          // Goes down in jerks, clawing at the edge, and his hands go last
-          const down = 2.75 * keys(k, [[0, 0], [0.16, 0.15], [0.26, 0.17], [0.42, 0.42], [0.56, 0.47], [0.72, 0.68], [1, 1]]), hold = smoothstep(k, 0.12, 0.3);
-          rig.position.y = -down * rig.scale.y;
-          B.hips.rotation.y = Math.sin(time * 9) * 0.16; B.chest.rotation.x *= 1 - hold; B.upper.rotation.x = 0.1; B.neck.rotation.x = -0.5 * hold; B.skull.rotation.set(-0.25 * hold, Math.sin(time * 11) * 0.2, 0);
-          legs.forEach((l, i) => { l.up.rotation.x = -0.3 + Math.sin(time * 17 + i * Math.PI) * 0.4; });
-          arms.forEach((a, i) => {
-            const claw = Math.sin(time * 12 + i * 2.4), slide = smoothstep(k, 0.3, 0.8);
-            a.hand.rotation.set(claw * 0.4, 0, 0);
-            reachFor(a.up, a.low, UPPER, FORE, a.s * (0.4 - 0.06 * slide), down + 0.16 + 0.1 * Math.max(0, claw) * (1 - slide), lerp(0.76, 0.56, slide) + 0.06 * claw, a.s, 0.5, -0.5, hold, false);
-            flat(a, hold * (1 - smoothstep(k, 0.78, 0.92)), 0.5 + 0.3 * claw);
-          });
-        }
       }
       // Swords: dragged behind, trailed at a sprint, raised when it matters
       const out = swordsman(who) && (running || (mode === 'gloat' && (this.slash > 0 || who !== 'nonja')));

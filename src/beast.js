@@ -91,8 +91,8 @@ export function createBeast(clothes) {
     reset() { this.lunge = this.close = run = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
     wear(name) { who = name; this.detail(level); },
     detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
-    // mode: climb, tree, run, go, pee, sniff, greet, spat, brawl, gloat, tired, sink.
-    // k: 0..1 for climb, tree and sink, otherwise how long it has been going on
+    // mode: climb, tree, run, go, pee, sniff, greet, spat, brawl, gloat.
+    // k: 0..1 for climb and tree, otherwise how long it has been going on
     update(dt, mode, k, speed, time) {
       const cat = who === 'kira';
       if (mode !== from.mode) {
@@ -191,12 +191,6 @@ export function createBeast(clothes) {
           front[1].up.rotation.set(lerp(0, -1.0, t), 0, -0.25 * t); front[1].low.rotation.x = -1.55 * t + lick; front[1].end.rotation.x = -0.5 * t;
           B.neck.rotation.x += 0.12 * t; B.skull.rotation.set(0.28 * t + lick * 0.5, 0.18 * t, 0.12 * t);
         } else { B.skull.rotation.z = 0.28 * Math.sign(Math.sin(time * 0.9)) * smoothstep(Math.abs(Math.sin(time * 0.9)), 0, 0.3) * t; tail(0.1, wag * 0.6, 0); }
-      } else if (mode === 'tired' || mode === 'sink') {
-        const t = mode === 'sink' ? 1 : smoothstep(k, 0, 0.3), pant = Math.sin(time * 14) * 0.04;
-        B.hips.position.y -= 0.1 * t; B.chest.rotation.x = (0.1 + pant) * t; B.neck.rotation.x = (0.5 + pant) * t; B.skull.rotation.x = -0.25 * t;
-        all.forEach((l) => { l.up.rotation.x = -0.5 * t; l.low.rotation.x = 1.0 * t; l.end.rotation.x = -0.5 * t; });
-        tail(-0.8 * t); loud = true;
-        if (mode === 'sink') { rig.position.y = -1.7 * k * k * rig.scale.y; front.forEach((l, i) => { l.up.rotation.x = -0.5 - 1.1 * smoothstep(k, 0.1, 0.5) + Math.sin(time * 18 + i * 3) * 0.3; }); }
       }
       // Arms-length from Pip: claws out
       if (mode === 'run' && this.lunge > 0) front.forEach((l) => { l.up.rotation.x = lerp(l.up.rotation.x, -1.25, this.lunge); l.low.rotation.x *= 1 - this.lunge; });
