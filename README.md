@@ -37,6 +37,7 @@ Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-cha
 
 - A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead
 - **It is winter** (`src/snow.js`). Snow lies on everything that faces the sky, from headstones to taxi roofs, and keeps falling. The glowing veins of the chain are warm and melt it back. Pip and everyone after him leave tracks
+- **New Year trees** (`src/firs.js`), one of each kind by the start and by every place, and more among the graves. The lovely ones have baubles, a garland, twinkling lights and presents; the dreadful ones have skulls, eyes and bones, bad wiring, a coffin with a ribbon, and a face
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
 - Sprouts everywhere: small ones, giants beside the trees, and a grove straight ahead of the start. About a third outside the grove are withered
 - Golden spotted mushrooms in scattered rings, some nearly Pip's size
@@ -113,6 +114,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/benny.js` | Benny's model |
 | `src/nonja.js` | Nonja's model |
 | `src/xiii.js` | XIII's model |
+| `src/firs.js`, `src/snow.js` | New Year trees; falling snow and tracks |
 | `src/anons.js` | Four from Cult of Anons |
 | `src/blocks.js` | The Premier Ninjas, in cubes |
 | `src/beast.js` | Four-legged zombies: skeleton, shared pieces, every movement |

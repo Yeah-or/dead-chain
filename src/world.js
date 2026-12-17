@@ -8,6 +8,7 @@ import { makePerch, isFree, createBirds } from './birds.js';
 import { location, LOCATIONS } from './locations.js';
 import { Hash, createPlaces } from './places.js';
 import { createSites } from './sites/index.js';
+import { fir, lightsMaterial, FIR } from './firs.js';
 import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
 const EPITAPHS = [
@@ -271,6 +272,24 @@ export function createWorld(scene, sound, renderer) {
       seats.push({ perch, halfDead: rand() < chance });
     }
   };
+  // New Year trees, the lovely and the dreadful. One of each close to the start, and more on the way to every place
+  const bulbs = lightsMaterial(uniforms), boughs = weathered({ bump: 0.02, scale: 7, moss: 0, snow: -0.06 }), toys = enamel({ glow: 0.12 });
+  const firs = [false, false, true, true].map((scary) => { const g = fir(rand, scary); return { scary, parts: [batch(g.tree, boughs), batch(g.hung, toys), batch(g.lit, bulbs, { cast: false, receive: false, distant: g.lit })] }; });
+  let dressed = 0;
+  const growFir = (dir, s, scary, forward = turn(dir, rand() * 6.28)) => {
+    if (!free(dir, 1.9 * s)) return false;
+    const m = standMatrix(dir, forward, s, -0.04);
+    for (const add of firs[(scary ? 2 : 0) + (dressed++ % 2)].parts) add(dir, m);
+    block(dir, 1.05 * s, FIR * s); claim(dir, 1.9 * s);
+    lanterns.push({ p: new THREE.Vector3(0, 1.5, 2.5).applyMatrix4(m), color: new THREE.Color(scary ? '#ff3a1c' : '#ffb866'), power: scary ? 13 : 15 });
+    return true;
+  };
+  const ahead = anyTangent(SPAWN), beside = (a, d) => walk(SPAWN, ahead.clone().applyAxisAngle(SPAWN, a), d);
+  const facing = (dir) => flatten(SPAWN.clone().sub(dir), dir);
+  for (const [a, d, s, scary] of [[0.42, 22, 1.5, false], [-0.75, 20, 1.25, true]]) for (let k = 0; k < 14; k++) { const dir = beside(a + k * 0.05 * Math.sign(a), d + k); if (growFir(dir, s, scary, facing(dir))) break; }
+  for (const l of LOCATIONS) if (l.built) for (const scary of [false, true]) for (let k = 0; k < 20; k++) if (growFir(walk(l.dir, turn(l.dir, rand() * 6.28), l.radius + 4 + rand() * 9), 1 + rand() * 0.5, scary)) break;
+  for (let i = 0, t = 0; i < 34 * AREA && t < 900 * AREA; t++) if (growFir(randomDir(), 0.8 + rand() * 0.65, rand() < 0.5)) i++;
+
   const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
   const trees = treeShapes.map((g) => batch(g, wood));
