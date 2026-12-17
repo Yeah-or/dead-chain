@@ -32,8 +32,6 @@ const CLIMB = 2.05, DESCENT = 1.9;
 const STEADY = 9.7; // what the fast ones settle down to in the long run, a little slower than Pip
 
 const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
-export const sizeOf = (usd) => (usd < 1 ? lerp(0.72, 0.88, usd) : Math.min(2, 0.88 + 0.2 * power(usd)));
-const TALL = 1.35; // everyone on two legs towers over Pip; the cat and the dog keep their size
 // Getting out is hard work, a little less so for the big ones
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance, who) => (who === 'ninja' ? 10.6 + Math.min(1.5, 0.35 * power(usd)) * clamp(distance / 400, 0.2, 1) : Math.min(11.2, (4 + 2 * power(usd)) * lerp(0.74, 1, clamp(distance / 350, 0, 1)) + Math.min(2.4, distance / 450)));
@@ -45,10 +43,16 @@ const CAST = {
   small: ['kira', 'xiii'], anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], ninjas: ['ninja', 'nonja', 'block'],
   benny: ['benny'], any: ['benny', 'ninjas', 'anon'], dread: ['blockSkull', 'king', 'anonRed'],
 };
+// size: the smallest and the biggest of them. One is two metres for a man, and half of that for a dog
 export const TIERS = [
-  { from: 0, who: 'small' }, { from: 50, who: 'anon' }, { from: 100, who: 'ninjas' }, { from: 300, who: 'benny' }, { from: 1000, who: 'any' }, { from: 5000, who: 'dread' },
+  { from: 0, who: 'small', size: [0.95, 1.6] }, { from: 50, who: 'anon', size: [2, 2.2] }, { from: 100, who: 'ninjas', size: [2.2, 2.45] },
+  { from: 300, who: 'benny', size: [2.5, 2.85] }, { from: 1000, who: 'any', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
 ];
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
+export function sizeOf(usd, who) {
+  const i = tierOf(usd), { from, size: [a, b] } = TIERS[i], to = TIERS[i + 1]?.from || 50000;
+  return lerp(a, b, clamp(power(usd / Math.max(from, 0.5)) / power(to / Math.max(from, 0.5)), 0, 1)) * (who === 'kira' ? 0.76 : who === 'ninja' ? 0.95 : 1);
+}
 // Everybody gets a turn before anybody comes twice
 const bags = {};
 const draw = (from) => {
@@ -93,7 +97,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
     const mats = pitMaterials(), pit = new THREE.Mesh(pits[n % 2][0], mats.soil);
     pit.customDepthMaterial = mats.shadow; pit.castShadow = pit.receiveShadow = true; pit.matrixAutoUpdate = false;
     scene.add(zombie.root, beast.root, hole, pit);
-    return { zombie, man: zombie, beast, hole, pit, open: mats.own, lie: new THREE.Matrix4(), tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, bulk: 1, speed: 9, life: 0, grow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, wall: new THREE.Vector3(), blocked: false };
+    return { zombie, man: zombie, beast, hole, pit, open: mats.own, lie: new THREE.Matrix4(), tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, wall: new THREE.Vector3(), blocked: false };
   });
   const clear = (e) => { e.mode = 'off'; e.plan = e.tree = null; uniforms.uPits.value[pool.indexOf(e)].w = 0; e.man.root.visible = e.beast.root.visible = e.hole.visible = e.pit.visible = false; };
   pool.forEach(clear);
@@ -142,7 +146,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
   let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
   const side = new THREE.Vector3(), aim = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3(), tmp = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
   // Sounds come from where he is; bigger ones are deeper and carry further
-  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(VOICE[e.who]?.[kind] || kind, { at: spot, gain, rate: rate * (PITCH[e.who] || 1) * lerp(1.14, 0.7, clamp((e.size / e.bulk - 0.72) / 1.2, 0, 1)), reach: 7 + 4 * e.size }); };
+  const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(VOICE[e.who]?.[kind] || kind, { at: spot, gain, rate: rate * (PITCH[e.who] || 1) * lerp(1.14, 0.7, clamp((e.size - 1) / 2.6, 0, 1)), reach: 7 + 4 * e.size }); };
   const spot = new THREE.Vector3(), body3 = new THREE.Vector3();
   const metres = (a, b) => a.distanceTo(b) * R;
 
@@ -151,12 +155,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
-  function findExit(pip, heading) {
+  function findExit(pip, heading, room) {
     const still = prey.speed < 2, close = still ? 19 : near, far = still ? 35 : 44, spread = still ? 1.5 : 1;
     let best = null, score = Infinity;
     if (Math.random() < 0.5) for (const g of world.tombs) {
       const d = metres(g.dir, pip);
-      if (d < close || d > far || !places.open(g.dir, 1.2)) continue;
+      if (d < close || d > far || !places.open(g.dir, room)) continue;
       flatten(tmp.copy(g.dir).sub(pip), pip);
       const a = Math.abs(signedAngle(heading, tmp, pip));
       if (a > 0.9 * spread || !free(g.dir)) continue;
@@ -168,7 +172,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
     for (let i = 0; i < 16; i++) {
       tmp.copy(heading).applyAxisAngle(pip, (Math.random() - 0.5) * 2 * ((still ? 1.35 : 1) + i * 0.03));
       dir = walk(pip, tmp, close + Math.random() * (far - close));
-      if (free(dir) && places.open(dir, 1.2) && world.solids.near(dir).every((c) => metres(c.dir, dir) > c.r + 1.1)) break;
+      if (free(dir) && places.open(dir, room) && world.solids.near(dir).every((c) => metres(c.dir, dir) > c.r + room - 0.1)) break;
     }
     return dir;
   }
@@ -216,9 +220,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
 
   function rise(e, order, pip, heading) {
     if (e.mode !== 'off') clear(e);
-    const who = draw(TIERS[tierOf(order.usd)].who), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
+    const who = draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size));
     e.zombie = BEASTS[who] ? e.beast : e.man;
-    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, bulk: BEASTS[who] ? 1 : TALL, size: sizeOf(order.usd) * (BEASTS[who] ? 1 : TALL), haste: haste(order.usd) });
+    Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
     Object.assign(e, { way: wayOf(who), alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
@@ -500,7 +504,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
       const off = Math.abs(signedAngle(e.heading, aim, e.up)), dog = e.who === 'ninja';
       // Fast ones can't turn on a coin, and the dog least of all: he overshoots and has to skid round
       const wild = dog && off > 0.8 && gap < 11;
-      const turn = e.path && !e.sees ? 8 : (dog ? (wild ? 2.6 : gap < 5 ? 0.4 : 0.95) : e.speed < 5.5 ? 1.5 : lerp(2.3, 1.5, clamp((e.size / e.bulk - 0.88) / 1.1, 0, 1)) * (gap < 4 ? 0.7 : 1)) * (e.fire > 0 ? 2.5 : 1);
+      const turn = e.path && !e.sees ? 8 : (dog ? (wild ? 2.6 : gap < 5 ? 0.4 : 0.95) : e.speed < 5.5 ? 1.5 : lerp(2.3, 1.5, clamp((e.size - 1.2) / 2, 0, 1)) * (gap < 4 ? 0.7 : 1)) * (e.fire > 0 ? 2.5 : 1);
       if (e.scaling === null) e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -turn * dt, turn * dt));
       const trick = pip.safe ? 1 : tricks(e, dt, pip, gap, alt);
       if (trick < 0) return true;
@@ -632,14 +636,18 @@ export function createEnemies(scene, world, { onCatch, onPaid, camera, sound }) 
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
-        const seen = eye.distanceTo(body.parent.position) / e.bulk;
+        const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
         e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
-        body.castShadow = away < 15;
+        body.castShadow = away < 12 + 4 * e.size;
+        // The camera looks past those who run through it, not at their insides
+        tmp.copy(eye).sub(e.zombie.root.position); const tall = tmp.dot(e.up);
+        body.visible = e.mode === 'climb' || tall > e.zombie.height * e.size || tmp.addScaledVector(e.up, -tall).length() > 0.36 * e.size;
         const up = e.scaling !== null && e.zombie === e.beast;
         if (e.mode !== 'cling') e.tilt = clamp(e.tilt + (up ? 8 : -9) * dt, 0, 1);
         e.zombie.slash = e.mode === 'run' || e.mode === 'gloat' ? e.slash : 0; e.zombie.aim = e.mode === 'run' && e.fire > 0 ? 1 : 0;
         if (e.mode === 'gloat' && e.slash > 0) { e.slash += dt / STRIKE; if (e.slash < 0.66) weapons.streak(e, e.zombie.sword); if (e.slash >= 1) e.slash = 0; }
-        e.zombie.update(dt, up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
+        // Long legs take long strides
+        e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
           surfacePoint(e.up, e.alt, pos).addScaledVector(right, x).addScaledVector(e.heading, z - r + 0.2 * e.size);
