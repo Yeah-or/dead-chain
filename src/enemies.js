@@ -1,5 +1,5 @@
-// Every order on the chain raises a zombie the moment it arrives. Buy and sell
-// orders have their own cast, see CAST. The bigger the order, the bigger,
+// Every order on the chain raises a zombie the moment it arrives. How much
+// money it is decides who comes, see TIERS. The bigger the order, the bigger,
 // faster and more tireless he is. They find their way round walls, change their
 // minds about how to come at Pip, and each kind has tricks of its own:
 //   Nonja, Premier Ninjas   swords; Nonja also clears walls the way Pip does
@@ -37,16 +37,23 @@ const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance, who) => (who === 'ninja' ? 10.6 + Math.min(1.5, 0.35 * power(usd)) * clamp(distance / 400, 0.2, 1) : Math.min(11.2, (4 + 2 * power(usd)) * lerp(0.74, 1, clamp(distance / 350, 0, 1)) + Math.min(2.4, distance / 450)));
 const G = 27, STRIKE = 0.74; // gravity, as for Pip; how long a stroke of the sword takes
 const wayOf = (who) => (who === 'kira' ? ANYWHERE : who === 'nonja' ? JUMP : WALK);
-const CAST = { sell: ['nonja', 'ninja', 'xiii', 'block'], buy: ['benny', 'kira', 'anon'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'] }, BEASTS = { ninja, kira };
+const BEASTS = { ninja, kira };
+// Who comes for how many dollars. A name that is itself a key here stands for one of that group
+const CAST = {
+  small: ['kira', 'xiii'], anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], ninjas: ['ninja', 'nonja', 'block'],
+  benny: ['benny'], any: ['benny', 'ninjas', 'anon'], dread: ['blockSkull', 'king', 'anonRed'],
+};
+export const TIERS = [
+  { from: 0, who: 'small' }, { from: 50, who: 'anon' }, { from: 100, who: 'ninjas' }, { from: 300, who: 'benny' }, { from: 1000, who: 'any' }, { from: 5000, who: 'dread' },
+];
+export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 // Everybody gets a turn before anybody comes twice
 const bags = {};
 const draw = (from) => {
   if (!bags[from]?.length) bags[from] = [...CAST[from]].sort(() => Math.random() - 0.5);
   const who = bags[from].pop();
-  return CAST[who] ? draw(who) : who;
+  return CAST[who] && who !== from ? draw(who) : who;
 };
-// Choice has its regulars: Premier Ninjas and Benny
-export const whoFor = (order, place) => (place === 'choice' && Math.random() < 0.72 ? (order.side === 'sell' ? draw('block') : 'benny') : draw(order.side === 'sell' ? 'sell' : 'buy'));
 // What each of them says when the others groan, and how high
 const VOICE = { ninja: { groan: 'bark', strain: 'growl' }, kira: { groan: 'meow', strain: 'hiss' } }, PITCH = { nonja: 1.16, xiii: 0.9 };
 export const dollars = (usd) => (usd < 10 ? '$' + usd.toFixed(2) : '$' + Math.round(usd).toLocaleString('en-US'));
@@ -205,7 +212,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, eye, sound }) {
   function rise(order, pip, heading, again = null) {
     const e = again || spare(pip, heading);
     if (!again && e.mode !== 'off') clear(e);
-    const who = again ? e.who : whoFor(order, places.find(pip)?.id), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
+    const who = again ? e.who : draw(TIERS[tierOf(order.usd)].who), tree = who === 'ninja' ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, bulk: BEASTS[who] ? 1 : TALL, size: sizeOf(order.usd) * (BEASTS[who] ? 1 : TALL), haste: haste(order.usd) * (again ? 1.35 : 1), dives: again ? e.dives - 1 : who.startsWith('anon') || who === 'king' ? 2 : 0 });
     Object.assign(e, { way: wayOf(who), alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
