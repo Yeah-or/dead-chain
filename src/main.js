@@ -311,7 +311,7 @@ function step(dt) {
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
-    let hit = false;
+    let hit = false; const meant = next.clone();
     for (const c of world.solids.near(next)) {
       const min = c.r + BODY;
       if (2 - 2 * c.dir.dot(next) > (min * min) / (R * R) || state.alt > c.h - 0.15) continue;
@@ -333,6 +333,8 @@ function step(dt) {
       if (head < 0) { heading.addScaledVector(push, -head * 0.5); if (head < -0.97) heading.addScaledVector(side.crossVectors(push, next), 0.2); flatten(heading, next); if (head < -0.5) hit = true; }
     }
     if (hit) state.speed = Math.min(state.speed, Math.max(3.5, state.speed * Math.exp(-dt * 9)));
+    // Out of something he came down on he slides, rather than jumps
+    const shoved = meant.distanceTo(next) * R; if (shoved > 0.3) next.lerpVectors(meant, next, 0.3 / shoved).normalize();
     const moved = up.angleTo(next) * R;
     state.distance += moved;
 
@@ -349,7 +351,7 @@ function step(dt) {
     if (!state.grounded) {
       state.vy = moves.fall(state.vy, dt);
       state.alt += state.vy * dt - rise;
-      const roof = world.places.ceiling(up, state.alt - 0.3) - TALL;
+      const roof = world.places.ceiling(up, state.alt - 0.3) - TALL - 0.03;
       if (state.alt > roof && state.vy > 0) { state.alt = roof; state.vy = 0; }
       if (state.alt <= floor && state.vy <= 0) { state.alt = floor; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); }
     }
