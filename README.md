@@ -33,6 +33,8 @@ npm run dev
 
 Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-chain/?tour): no zombies, and N (or the button) moves on to the next place.
 
+Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?parade): sample orders of every size, one after another, from a small one to one of about $9,000. They are made up, and the game says so on screen.
+
 ## What works
 
 - A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead

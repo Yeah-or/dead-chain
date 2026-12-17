@@ -137,18 +137,29 @@ function weather(dt) {
   scene.fog.color.copy(FOG.lerpColors(DAY.fog, DREAD.fog, d));
   moonLight.color.lerpColors(DAY.moon, DREAD.moon, d); moonLight.intensity = lerp(3.1, 1.5, d); hemi.intensity = lerp(1.15, 0.6, d);
 }
+// ?parade: made-up orders of every size in turn, to see who comes for how much. The chain is left out of it
+const parade = new URLSearchParams(location.search).has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
+const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
+label('Looking for the chain');
+function march(dt) {
+  if (state.mode !== 'run' || (parade.in -= dt) > 0) return;
+  const i = parade.n++ % parade.usd.length;
+  parade.in = i === 5 ? 14 : 6;
+  arrive({ usd: parade.usd[i] * (0.9 + Math.random() * 0.2), side: i % 2 ? 'sell' : 'buy', ticker: 'Sample', sample: true });
+}
 function arrive(order) { if (state.mode === 'run' && !tour) enemies.offer(order); }
 const chain = connectChain({
-  onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); $('block').textContent = `Block ${height.toLocaleString('en-US')}`; },
-  onOrder: (order) => { burial.order(order); world.sites.live.order(order); arrive(order); },
+  onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
+  onOrder: (order) => { burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
-    if (!live) $('block').textContent = chain?.last.length ? 'Chain out of reach. Replaying the last orders' : 'Looking for the chain';
+    if (!live) label(chain?.last.length ? 'Chain out of reach. Replaying the last orders' : 'Looking for the chain');
   },
 });
 // With no connection, the last real orders seen rise again.
 function haunt(dt) {
+  if (parade) { march(dt); return; }
   if (chain.live || !chain.last.length || (replay -= dt) > 0) return;
   replay = 0.55;
   const order = chain.last[Math.floor(Math.random() * chain.last.length)];
@@ -173,10 +184,10 @@ function die(order, who, from = null, how = '') {
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
   $('ticker').textContent = order.ticker;
-  $('details').textContent = `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
+  $('details').textContent = order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
-  $('proof').href = explorerLink(order.hash);
+  $('proof').hidden = !!order.sample; if (!order.sample) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
 }
