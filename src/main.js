@@ -111,7 +111,11 @@ const heart = createHeartbeat(() => {
   const fear = state.mode === 'run' && !water.safe(up) ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
   sound.play('heart', { gain: state.mode === 'dead' ? 0.35 : lerp(0.4, 1.3, fear), rate: lerp(0.95, 1.12, fear) });
 });
-const input = createInput($('view'), { onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+// Whose camera it is: his own to turn, or one that swings in behind him by itself (and is in the way more often)
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
+function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
+const input = createInput($('view'), { free: () => freeCam && state.mode === 'run' && !state.paused, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused) setPaused(true); }, onPause: () => state.mode === 'run' && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
     if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
@@ -181,7 +185,7 @@ function die(order, who, from = null, how = '') {
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
-  state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset();
+  state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   dust(12, 1.6);
   sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
@@ -218,6 +222,7 @@ function start() {
   state.mode = 'run';
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire();
   hint = 9;
+  if (freeCam) input.lock();
   document.body.classList.add('running');
   $('start').blur();
   sound.wake();
@@ -225,11 +230,14 @@ function start() {
 function setPaused(p) {
   state.paused = p;
   $('paused').hidden = !p;
+  if (p) input.unlock(); else if (freeCam) input.lock();
   if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
   redraw = true;
   if (p) sound.sleep(); else sound.wake();
 }
 $('start').addEventListener('click', start);
+for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
+setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
   redraw = true;
@@ -302,7 +310,7 @@ function step(dt) {
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
     world.places.update(dt, water.shore(up), water.rim); visit();
     view.applyAxisAngle(up, -input.takeLook());
-    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
+    if (!freeCam && s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
   } else if (running && moves.busy) { // over a wall or up on to one
     const old = was.copy(heading), s = input.steer(); next.copy(up); input.takeJump();
     moves.move(dt, { up, heading, state });
@@ -311,7 +319,7 @@ function step(dt) {
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3); state.boost = Math.max(0, state.boost - dt); state.stuck = Math.max(0, state.stuck - dt);
     state.floor = world.places.floor(up, state.alt, 0.1, GRIP); world.places.update(dt, up, state.alt); visit();
     view.applyAxisAngle(up, -input.takeLook());
-    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
+    if (!freeCam && s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
   } else if (running) {
     const s = input.steer();
     const old = was.copy(heading);
@@ -383,7 +391,7 @@ function step(dt) {
     // The camera swings in behind him as he runs. While he runs at the camera,
     // stands still or the player is looking around, it stays where it was put.
     view.applyAxisAngle(up, -input.takeLook());
-    if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
+    if (!freeCam && s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
     }
   }
   moves.update(dt, up, heading, state, running && !stuck && !water.busy);
@@ -484,7 +492,10 @@ function place(dt) {
   reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
-  camB.addScaledVector(view, -reach).addScaledVector(up, rise);
+  // His own camera also tips: up over his head to look down, or low behind him to look up
+  tilt = freeCam ? clamp(tilt + input.takeTilt(), -0.4, 0.8) : damp(tilt + 0 * input.takeTilt(), 0, 6, dt);
+  lookB.addScaledVector(up, -tilt * 2.4);
+  camB.addScaledVector(view, -reach * Math.cos(tilt)).addScaledVector(up, Math.max(0.7, Math.min(rise + reach * Math.sin(tilt), roof - 0.9)));
   if (burial.focus > 0.001) {
     // Swings round in front of him while he works: his face, the stone, and
     // whoever is coming up behind his back
@@ -558,7 +569,6 @@ function act() {
   if (moves.busy || state.paused) return;
   if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
-const TOUCH = matchMedia('(pointer: coarse)').matches;
 let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
 function teach(bit, ...words) { if (!(taught & bit)) { taught |= bit; lesson = { t: 4.5, words }; hint = 0; } }

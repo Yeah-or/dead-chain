@@ -5,9 +5,14 @@ const KEYS = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createInput(surface, { onPause, onMute, onTap = () => false }) {
+export function createInput(surface, { onPause, onMute, onTap = () => false, free = () => false, onUnlock = () => {} }) {
   const down = new Set();
-  let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, turn = 0;
+  let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, turn = 0, tilt = 0;
+  const locked = () => document.pointerLockElement === surface;
+  const lock = () => { if (!locked() && matchMedia('(pointer: fine)').matches) surface.requestPointerLock?.()?.catch?.(() => {}); };
+  // With the camera his own, the mouse turns it without a button held, and a click is a click on whatever is in the middle
+  document.addEventListener('mousemove', (e) => { if (locked()) { turn += e.movementX * 0.0026; tilt += e.movementY * 0.002; } });
+  document.addEventListener('pointerlockchange', () => { if (!locked()) onUnlock(); });
   const out = { x: 0, y: 0, active: false };
 
   addEventListener('keydown', (e) => {
@@ -24,13 +29,14 @@ export function createInput(surface, { onPause, onMute, onTap = () => false }) {
   addEventListener('blur', () => { down.clear(); drag = look = null; });
 
   surface.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && free()) { if (locked()) onTap(innerWidth / 2, innerHeight / 2, true); else lock(); return; }
     surface.setPointerCapture(e.pointerId);
-    // The mouse looks around, and so does a second finger
-    if (e.pointerType === 'mouse' || drag) { look = { id: e.pointerId, x: e.clientX, from: e.clientX, y: e.clientY }; return; }
+    // The mouse looks around, and so does a second finger, or any finger on the right of the screen when the camera is his own
+    if (e.pointerType === 'mouse' || drag || (free() && e.clientX > innerWidth * 0.55)) { look = { id: e.pointerId, x: e.clientX, from: e.clientX, y: e.clientY }; return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false };
   });
   surface.addEventListener('pointermove', (e) => {
-    if (look?.id === e.pointerId) { turn += (e.clientX - look.x) / Math.min(innerWidth, 900) * 3.4; look.x = e.clientX; return; }
+    if (look?.id === e.pointerId) { turn += (e.clientX - look.x) / Math.min(innerWidth, 900) * 3.4; if (free()) tilt += (e.clientY - (look.ly ?? look.y)) / Math.min(innerHeight, 900) * 2; look.ly = e.clientY; look.x = e.clientX; return; }
     if (!drag && e.pointerType === 'mouse') surface.style.cursor = onTap(e.clientX, e.clientY, false) ? 'pointer' : '';
     if (!drag || drag.id !== e.pointerId) return;
     drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
@@ -60,7 +66,10 @@ export function createInput(surface, { onPause, onMute, onTap = () => false }) {
     },
     // Radians to swing the camera by since last asked
     takeLook() { const t = turn; turn = 0; return t; },
+    // And how far to tip it up or down
+    takeTilt() { const t = tilt; tilt = 0; return t; },
     get looking() { return !!look; },
+    lock, unlock() { if (locked()) document.exitPointerLock(); },
     takeAct() { const a = act; act = false; return a; },
     takeFire() { const f = fire; fire = false; return f; },
     takeLeaf() { const l = leaf; leaf = false; return l; },
