@@ -77,9 +77,9 @@ for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir
 // Small yards for climbing, on level ground of their own: one not far from where Pip starts,
 // the rest in the widest stretches of graveyard between the places
 export const PARKS = (() => {
-  const built = LOCATIONS.filter((l) => l.built), out = [], NAMES = ['Candle Climb', 'The Mast', 'Dead Freight'], RADIUS = 8;
+  const built = LOCATIONS.filter((l) => l.built), out = [], NAMES = ['Candle Climb', 'The Ledger', 'The Crypt', 'Fallen Gates', 'The Mast', 'Dead Freight'], KIND = [0, 3, 4, 5, 1, 2], RADIUS = 8;
   const fits = (d) => d.angleTo(SPAWN) * R > 30 && built.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + 10) && out.every((p) => d.angleTo(p.dir) * R > 70);
-  const add = (d) => { if (out.length < 7 && fits(d)) out.push({ id: 'park' + out.length, name: NAMES[out.length % 3], kind: out.length % 3, dir: d, radius: RADIUS }); };
+  const add = (d) => { if (out.length < 7 && fits(d)) out.push({ id: 'park' + out.length, name: NAMES[out.length % 6], kind: KIND[out.length % 6], dir: d, radius: RADIUS }); };
   for (let i = 0; i < 12 && !out.length; i++) add(walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 2.2 + i * 0.52), 40));
   const pairs = [];
   for (const a of built) for (const b of built) if (a.id < b.id) { const far = a.dir.angleTo(b.dir) * R, gap = far - a.radius - b.radius; if (gap > 2 * RADIUS + 20 && gap < 130) pairs.push({ a, b, far, gap, near: Math.min(a.dir.angleTo(SPAWN), b.dir.angleTo(SPAWN)) }); }

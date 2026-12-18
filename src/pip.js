@@ -456,7 +456,7 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null }) {
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0 }) {
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
       const before = Math.floor(phase / Math.PI);
@@ -513,6 +513,10 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves, time);
+      if (duck > 0.01) { // head down, leaves laid back, scuttling
+        body.scale.y *= 1 - 0.36 * duck; body.scale.x *= 1 + 0.1 * duck; body.scale.z *= 1 + 0.1 * duck; body.position.y -= 0.34 * duck; body.rotation.x += 0.42 * duck;
+        sprout.rotation.x -= 1.25 * duck; legs.forEach((hip) => { hip.position.y += 0.2 * duck; }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 1.5, duck * 0.7); });
+      }
       if (!stone && !moves?.vault && !moves?.climb && swim + sit < 0.3) hands(dt, time);
 
       blink -= dt;

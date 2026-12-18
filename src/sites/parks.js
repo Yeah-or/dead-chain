@@ -1,14 +1,13 @@
-// Small yards out among the graves, for climbing: up by jumps, off the top on his leaves.
+// Small yards out among the graves: things to climb, to go over, to duck under and to get lost in.
 import * as THREE from 'three';
-import { Build, fit, SLIM, tower, hurdle, candle } from './kit.js';
+import { Build, tower, hurdle, candle } from './kit.js';
 
-const sign = (b, x, z, ry, text, sub, color) => {
-  b.art('sign', 440, 150, (c, w, h) => { c.fillStyle = '#14161b'; c.fillRect(0, 0, w, h); c.strokeStyle = color; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12); fit(c, text, w / 2, 72, w * 0.86, 58, `700 %px ${SLIM}`, '#fff', 'center'); fit(c, sub, w / 2, 120, w * 0.86, 30, `500 %px ${SLIM}`, color, 'center'); });
-  const s = Math.sin(ry), c = Math.cos(ry);
-  for (const k of [-1, 1]) b.at('wood', new THREE.BoxGeometry(0.1, 1.3, 0.1), '#5d4029', { x: x + c * k * 0.85, y: 0.65, z: z - s * k * 0.85 });
-  b.box(x, z, 2.2, 0.08, 0.78, { y: 1.2, ry, mat: 'plain', color: '#14161b', solid: false, soft: 0 });
-  for (const k of [-1, 1]) b.hang('sign', x + s * k * 0.045, 1.59, z + c * k * 0.045, 2.2, 0.75, { ry: k > 0 ? ry : ry + Math.PI, lit: 0.85 });
-  b.site.solid(x, z, 2.2, 0.2, 2, { ry });
+// A slab on two posts, low enough that he has to duck under it and thick enough to run along the top of
+const lintel = (b, x, z, { w = 2.6, d = 1, ry = 0, y = 0.72, h = 0.32, color = '#3a3f48', trim = null, mat = 'stone' } = {}) => {
+  const c = Math.cos(ry), s = Math.sin(ry);
+  b.box(x, z, w, d, h, { y, ry, mat, color, soft: 0.03 });
+  for (const k of [-1, 1]) b.box(x + c * k * (w / 2 - 0.16), z - s * k * (w / 2 - 0.16), 0.32, d * 0.8, y, { ry, mat, color, soft: 0.03 });
+  if (trim) b.at('glow', new THREE.BoxGeometry(w * 0.9, 0.05, d + 0.04), trim, { x, y: y + 0.04, z, ry }, 0.9);
 };
 const yard = (b, colors) => b.pave(0, 0, 14.5, 14.5, { tile: 1.8, color: colors, ragged: 0.9, miss: 0.12 });
 
@@ -20,7 +19,8 @@ function candles(b) {
   candle(b, 0, 0, { h: 1.2 + n * 1.45, w: 2.3, up: true, wick: 1.4 });
   b.lamp(0, 13.4, 0, '#1fd68a', 20);
   hurdle(b, 4.6, -4.9, { ry: 0.75, trim: '#1fd68a' }); hurdle(b, -5.6, 3.2, { ry: 1.4, trim: '#ff4a56' });
-  sign(b, -4.4, -5.6, 0.5, 'CANDLE CLIMB', 'Buy the top. Then jump off it.', '#1fd68a');
+  // Resistance: a red line across the chart at head height, and support to go over
+  lintel(b, -4.6, -4.8, { w: 3.2, d: 0.7, ry: 0.5, mat: 'lume', color: '#a52834', trim: '#ff4a56' }); lintel(b, 5.2, 3.4, { w: 3, d: 0.7, ry: -0.9, mat: 'lume', color: '#a52834', trim: '#ff4a56' });
 }
 
 // One mast with steps round it, and a plank out over the edge
@@ -33,7 +33,8 @@ function mast(b) {
   b.at('iron', new THREE.CylinderGeometry(0.05, 0.08, 3, 6), '#8e959e', { x: 0, y: h + 1.8, z: -1 }); b.at('glow', new THREE.SphereGeometry(0.16, 10, 8), '#ff4038', { x: 0, y: h + 3.35, z: -1 }, 2.2);
   hurdle(b, -4.8, -2.2, { ry: 1.2 }); hurdle(b, -5.4, 1.6, { ry: 1.75, h: 1.3 }); hurdle(b, 4.9, 3.6, { ry: -0.7 });
   b.box(4.6, -3.6, 1.6, 1.6, 0.8, { mat: 'stone', color: '#4a4f59' }); b.box(5.4, -1.9, 1.2, 1.2, 1.5, { mat: 'stone', color: '#565c68', ry: 0.3 });
-  sign(b, 3.6, -6, -0.4, 'THE MAST', 'Open your leaves on the way down', '#fbbf12');
+  // Stays from the mast to the ground, and the spar that came down
+  lintel(b, 3.4, -5.6, { w: 3.4, d: 0.8, ry: -0.4, mat: 'wood', color: '#6d4c30', trim: '#fbbf12' }); lintel(b, -3.2, 5.4, { w: 3, d: 0.8, ry: 0.3, mat: 'wood', color: '#6d4c30' });
 }
 
 // Freight that never left: three boxes stacked crosswise, a crate up to each
@@ -53,8 +54,68 @@ function freight(b) {
   b.lamp(3, 10.8, 0, '#ff8a3a', 20); b.at('iron', new THREE.CylinderGeometry(0.04, 0.06, 2.2, 6), '#8e959e', { x: 3, y: 8.9, z: -2.8 }); b.at('glow', new THREE.SphereGeometry(0.14, 10, 8), '#ff8a3a', { x: 3, y: 10.05, z: -2.8 }, 2.2);
   crate(-3.6, -3.4, 0, 0.5); crate(-4.6, -2.2, 0, -0.2); b.box(-4.2, -3.1, 1, 1, 1, { y: 1.3, ry: 0.3, mat: 'wood', color: '#6d4c30' });
   hurdle(b, -4.8, 3.4, { ry: 1.2, trim: '#ff8a3a' });
-  sign(b, -2.6, 6, 2.9, 'DEAD FREIGHT', 'Stack it. Climb it. Leap.', '#ff8a3a');
+  // A pallet rack with nothing on it but the top shelf
+  lintel(b, -2.6, 5.6, { w: 3.6, d: 1.3, ry: 0.15, mat: 'iron', color: '#2b5682', trim: '#ff8a3a' }); lintel(b, 5.6, -4.6, { w: 3, d: 1.1, ry: 1.2, mat: 'iron', color: '#a23a28' });
 }
 
-const KINDS = [candles, mast, freight];
+// Blocks of a chain that stopped: each stacked a little off the last, round and up to the one nobody built on
+function ledger(b) {
+  yard(b, ['#1d2230', '#232a3a', '#191d29']);
+  const HUES = ['#19c2ff', '#3b8bff', '#6a6dff', '#9a58ff', '#c44dff', '#e04fd0', '#ff5fa8'];
+  const blocks = [[-3.6, -3.4, 4, 4, 1.2, 0.1], [-0.4, -4.2, 3, 3.4, 2.3, -0.08], [2.9, -3, 3.2, 4.2, 3.0, 0.12], [3.7, 1.1, 3.4, 3.4, 4.6, -0.1], [0.6, 2.8, 3, 3.2, 5.1, 0.06], [-2.7, 2.3, 3, 3, 6.9, -0.12], [-1.1, -0.5, 2.6, 2.6, 9.1, 0.2]];
+  blocks.forEach(([x, z, w, d, h, ry], i) => {
+    b.box(x, z, w, d, h, { ry, mat: 'plain', color: i % 2 ? '#262c3c' : '#1f2432', soft: 0.08 });
+    b.at('glow', new THREE.BoxGeometry(w + 0.04, 0.07, d + 0.04), HUES[i], { x, y: h - 0.16, z, ry }, 1.1); b.at('glow', new THREE.BoxGeometry(w * 0.5, 0.02, d * 0.5), HUES[i], { x, y: h + 0.006, z, ry }, 0.5);
+    for (let k = 0; k < 3; k++) b.at('glow', new THREE.BoxGeometry(0.16, 0.16, 0.03), HUES[i], { x: x + Math.sin(ry) * (d / 2 + 0.01) + Math.cos(ry) * (k - 1) * 0.3, y: h - 0.55, z: z + Math.cos(ry) * (d / 2 + 0.01) - Math.sin(ry) * (k - 1) * 0.3, ry }, 0.8); // its hash, in three lights
+  });
+  // The links between them, and the mempool underneath: slabs waiting on posts
+  for (const [x, y, z, ry] of [[-2, 1.75, -4, 1.5], [1.4, 2.7, -3.8, 1.4], [3.6, 3.8, -0.9, 0], [2.2, 4.9, 2.3, 1.5], [-1, 6, 2.7, 1.6]]) for (const k of [0, 1]) b.at('iron', new THREE.TorusGeometry(0.3, 0.07, 6, 14).rotateX(k ? Math.PI / 2 : 0), '#8e959e', { x: x + Math.sin(ry) * k * 0.4, y, z: z + Math.cos(ry) * k * 0.4, ry });
+  lintel(b, -5.6, 2.6, { w: 3, d: 1.2, ry: 1.2, mat: 'plain', color: '#262c3c', trim: '#19c2ff' }); lintel(b, 5.9, -4.6, { w: 2.8, d: 1.2, ry: 0.5, mat: 'plain', color: '#262c3c', trim: '#c44dff' }); lintel(b, 0.4, 6.2, { w: 3.4, d: 1.1, ry: -0.1, mat: 'plain', color: '#262c3c', trim: '#6a6dff' });
+  hurdle(b, -5.8, -1.4, { ry: 1.5, trim: '#19c2ff' }); hurdle(b, 6.4, 3.6, { ry: -0.6, trim: '#ff5fa8' });
+  b.lamp(-1.1, 11.4, -0.5, '#9a58ff', 22); b.lamp(4.5, 2.2, -6, '#19c2ff', 26);
+}
+
+// A crypt with its roof gone: passages to get lost in, doorways to stoop through, and the tops of the walls to run along
+function crypt(b) {
+  yard(b, ['#2a2e2c', '#303532', '#242826']);
+  const CELL = 2.1, T = 0.62, TOP = 1.7, LOW = 0.72, STONE = ['#4c534f', '#565d58', '#454b47'];
+  const H = [[1, 1, 0, 1, 1], [0, 1, 0, 0, 1], [1, 0, 1, 2, 0], [0, 1, 0, 1, 0], [1, 0, 2, 0, 1], [1, 2, 1, 1, 1]], V = [[1, 0, 1, 0, 1, 1], [1, 1, 0, 1, 0, 1], [1, 0, 1, 0, 1, 0], [1, 1, 0, 1, 0, 1], [1, 0, 1, 0, 0, 1]];
+  const wall = (x, z, w, d, kind, n) => {
+    const y = kind === 2 ? LOW : 0;
+    b.box(x, z, w, d, TOP - y, { y, color: STONE[n % 3], soft: 0.05 });
+    b.at('plain', new THREE.BoxGeometry(w - 0.08, 0.06, d - 0.08), '#e9eef5', { x, y: TOP + 0.03, z }); // snow lying on top
+    if (kind === 2) b.at('glow', new THREE.BoxGeometry(w > d ? w * 0.7 : 0.05, 0.04, w > d ? 0.05 : d * 0.7), '#ffb057', { x, y: LOW - 0.02, z }, 0.9); // a line of light under the lintel
+  };
+  H.forEach((row, r) => row.forEach((k, c) => { if (k) wall((c - 2) * CELL, (r - 2.5) * CELL, CELL + T, T, k, r + c); }));
+  V.forEach((row, r) => row.forEach((k, c) => { if (k) wall((c - 2.5) * CELL, (r - 2) * CELL, T, CELL + T, k, r * 2 + c); }));
+  // What they were keeping in the middle, and a few candles to see the way by
+  b.box(0, 0, 0.9, 0.9, 0.6, { color: '#5d635f' }); b.drum(0, 0, 0.28, 0.55, { y: 0.6, top: 0.2, mat: 'iron', color: '#b08a3a', sides: 14, solid: false }); b.at('glow', new THREE.SphereGeometry(0.16, 12, 9), '#7dffa0', { x: 0, y: 1.36, z: 0 }, 2.2); b.lamp(0, 1.6, 0, '#7dffa0', 24);
+  for (const [c, r] of [[-2.5, -2.5], [2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [0.5, -0.5], [-1.5, 1.5]]) { const x = c * CELL, z = r * CELL; b.at('plaster', new THREE.CylinderGeometry(0.06, 0.07, 0.3, 8), '#f3ead2', { x, y: TOP + 0.2, z }); b.at('glow', new THREE.SphereGeometry(0.05, 8, 6).scale(1, 1.9, 1), '#ffd27a', { x, y: TOP + 0.43, z }, 2.2); }
+  b.lamp(-3, 2.6, -3, '#ffb057', 20); b.lamp(3.2, 2.6, 3, '#ffb057', 20);
+  // A way up for whoever would rather not jump: a slab that slid off, and the urn it broke
+  b.box(-6.6, 1.4, 1.5, 1.3, 0.85, { color: '#565d58', ry: 0.2 }); b.box(6.7, -3.4, 1.3, 1.6, 0.9, { color: '#4c534f', ry: -0.3 });
+}
+
+// Gates that came down, and what was left standing: under one, over the next, along a fallen post and up
+function gates(b) {
+  yard(b, ['#2c2726', '#332d2b', '#262120']);
+  const RED = '#b02415', SOOT = '#1d1a1c', beam = (x, z, o) => lintel(b, x, z, { mat: 'paint', color: RED, ...o });
+  // A ring of them to run: duck, vault, duck, vault
+  for (let i = 0; i < 8; i++) {
+    const a = i * 0.785 + 0.2, x = Math.sin(a) * 5.9, z = Math.cos(a) * 5.9, ry = a + Math.PI / 2;
+    if (i % 2) { b.box(x, z, 2.6, 0.4, 0.95 + (i % 3) * 0.12, { ry, mat: 'paint', color: RED, soft: 0.04 }); b.at('paint', new THREE.BoxGeometry(2.9, 0.1, 0.5), SOOT, { x, y: 1 + (i % 3) * 0.12, z, ry }); }
+    else { beam(x, z, { w: 3, d: 0.8 + (i % 4) * 0.25, ry }); b.at('paint', new THREE.BoxGeometry(3.5, 0.12, 1.2 + (i % 4) * 0.25), SOOT, { x, y: 1.1, z, ry }); }
+  }
+  // The long one: a roof on six posts, low all the way through
+  b.box(0, -0.4, 2.2, 5.2, 0.3, { y: 0.72, mat: 'paint', color: RED, soft: 0.03 }); b.at('paint', new THREE.BoxGeometry(2.7, 0.12, 5.6), SOOT, { x: 0, y: 1.08, z: -0.4 });
+  for (const kx of [-1, 1]) for (const kz of [-1, 0, 1]) b.drum(kx * 0.95, -0.4 + kz * 2.3, 0.15, 0.72, { mat: 'paint', color: RED, sides: 10 });
+  // A post leaning on what is left of the tallest gate, and the way on up from it
+  b.at('paint', new THREE.CylinderGeometry(0.26, 0.3, 6.2, 14).rotateX(Math.PI / 2 - 0.42), RED, { x: 2.6, y: 1.5, z: 1.6, ry: 0.5 }); b.site.solid(2.6, 1.6, 0.8, 5.6, 1.78, { ry: 0.5, slope: 0.44 });
+  for (const [x, z, h] of [[4.1, 3.9, 3.0], [1.4, 4.4, 4.3]]) { b.drum(x, z, 0.3, h, { mat: 'paint', color: RED, sides: 14 }); b.drum(x, z, 0.42, 0.16, { mat: 'iron', color: '#b08a3a', solid: false }); }
+  b.box(2.75, 4.15, 4.6, 0.8, 0.4, { y: 4.3, ry: 0.18, mat: 'paint', color: RED, soft: 0.03 }); b.at('paint', new THREE.BoxGeometry(5.6, 0.14, 1.1), SOOT, { x: 2.75, y: 4.74, z: 4.15, ry: 0.18 }); b.site.solid(2.75, 4.15, 5.4, 1.1, 4.81, { ry: 0.18, y0: 4.3 });
+  b.box(4.1, 3.9, 1.3, 1.3, 0.3, { y: 2.7, mat: 'paint', color: SOOT, soft: 0 });
+  b.lamp(2.7, 6.4, 4.1, '#ff6a3a', 26); b.lamp(0, 2.2, -0.4, '#ffb057', 20); b.lamp(-5, 2.4, 3, '#ff6a3a', 20);
+}
+
+const KINDS = [candles, mast, freight, ledger, crypt, gates];
 export function park(p, api) { const b = new Build(p, api, { sheet: [512, 256] }); KINDS[p.kind](b); return b; }

@@ -84,7 +84,7 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, boost: 0, dead: 0, orbit: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, boost: 0, dead: 0, orbit: 0, duck: 0 };
 
 const burial = createBurial(scene, world, {
   pip, scale: PIP, sound, say,
@@ -290,9 +290,9 @@ function dust(n, power = 1, color = '#75727c') {
 }
 
 // --- Simulation -------------------------------------------------------------
-const STEP = 0.5, TALL = 0.95; // what he walks up without jumping, and how tall he is
+const STEP = 0.5, TALL = 0.95, SQUAT = 0.5; // what he walks up without jumping, how tall he is, and how low he can make himself
 const was = new THREE.Vector3(), meant = new THREE.Vector3(), spray = new THREE.Vector3(), titleT = new THREE.Vector3(), titleR = new THREE.Vector3(), orbit = new THREE.Vector3(); // scratch
-const back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
+const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
 function step(dt) {
   const running = state.mode === 'run';
@@ -331,13 +331,16 @@ function step(dt) {
       const a = signedAngle(heading, want, up);
       heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
     }
-    const pressed = input.takeJump();
+    // Something low overhead, here or a step ahead: he ducks and goes under without being asked
+    const head = Math.min(world.places.ceiling(up, state.alt), world.places.ceiling(walk(up, heading, 0.7, probe), state.alt), world.places.ceiling(walk(up, heading, -0.45, probe), state.alt)) - state.alt;
+    const low = state.grounded && head < TALL + 0.14 && head > SQUAT + 0.04, tall = low ? SQUAT : TALL; state.duck = damp(state.duck, low ? 1 : 0, 16, dt);
+    const pressed = input.takeJump() && !low;
     if (pressed && !state.grounded) moves.press(up, heading, state);
     else if (state.grounded && (pressed || moves.queued()) && !moves.over(up, heading, state)) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1) * (low ? 0.72 : 1), state.stuck > 0 || low ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -357,7 +360,7 @@ function step(dt) {
       next.copy(c.dir).multiplyScalar(R).addScaledVector(push, min).normalize();
     }
     // Walls in the themed places. In the air he can still pull himself on to an edge
-    if (world.places.push(next, state.alt, BODY, state.grounded ? STEP : 0.4, TALL, push, true)) {
+    if (world.places.push(next, state.alt, BODY, state.grounded ? STEP : 0.4, tall, push, true)) {
       flatten(push, next);
       const head = heading.dot(push);
       if (head < 0) { heading.addScaledVector(push, -head * 0.5); if (head < -0.97) heading.addScaledVector(side.crossVectors(push, next), 0.2); flatten(heading, next); if (head < -0.5) hit = true; }
@@ -397,6 +400,7 @@ function step(dt) {
     }
   }
   moves.update(dt, up, heading, state, running && !stuck && !water.busy);
+  if (!running || stuck || water.busy || moves.busy || !state.grounded) state.duck = damp(state.duck, 0, 16, dt);
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); weather(dt);
@@ -412,7 +416,7 @@ function step(dt) {
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, moves: moves.pose });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, moves: moves.pose, duck: state.duck });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
