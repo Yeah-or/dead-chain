@@ -273,13 +273,14 @@ function dust(n, power = 1, color = '#75727c') {
     const p = puffs[puffAt++ % puffs.length];
     surfacePoint(up, 0.12 + Math.max(state.alt, -0.05), p.position); p.material.color.set(color);
     p.userData.v.copy(heading).multiplyScalar(-1.4 * power).addScaledVector(up, 1 + Math.random())
-      .add(new THREE.Vector3().randomDirection().multiplyScalar(1.1 * power));
+      .add(spray.randomDirection().multiplyScalar(1.1 * power));
     p.userData.life = 1; p.visible = true;
   }
 }
 
 // --- Simulation -------------------------------------------------------------
 const STEP = 0.5, TALL = 0.95; // what he walks up without jumping, and how tall he is
+const was = new THREE.Vector3(), meant = new THREE.Vector3(), spray = new THREE.Vector3(), titleT = new THREE.Vector3(), titleR = new THREE.Vector3(), orbit = new THREE.Vector3(); // scratch
 const back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
 function step(dt) {
@@ -293,7 +294,7 @@ function step(dt) {
   doings.update(dt, running, up);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
-    const old = heading.clone(), s = input.steer();
+    const old = was.copy(heading), s = input.steer();
     water.move(dt, { up, heading, view, state, s, jump: input.takeJump() });
     flatten(moonDir, up); flatten(old, up); state.stuck = 0;
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
@@ -301,7 +302,7 @@ function step(dt) {
     view.applyAxisAngle(up, -input.takeLook());
     if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
   } else if (running && moves.busy) { // over a wall or up on to one
-    const old = heading.clone(), s = input.steer(); next.copy(up); input.takeJump();
+    const old = was.copy(heading), s = input.steer(); next.copy(up); input.takeJump();
     moves.move(dt, { up, heading, state });
     state.distance += up.angleTo(next) * R; gates(next, up);
     flatten(view, up); flatten(moonDir, up); flatten(old, up);
@@ -311,7 +312,7 @@ function step(dt) {
     if (s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.5 * dt)));
   } else if (running) {
     const s = input.steer();
-    const old = heading.clone();
+    const old = was.copy(heading);
     if (s.active) {
       side.crossVectors(view, up);
       want.copy(view).multiplyScalar(s.y).addScaledVector(side, s.x).normalize();
@@ -328,7 +329,7 @@ function step(dt) {
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
-    let hit = false; const meant = next.clone();
+    let hit = false; meant.copy(next);
     for (const c of world.solids.near(next)) {
       const min = c.r + BODY;
       if (2 - 2 * c.dir.dot(next) > (min * min) / (R * R) || state.alt > c.h - 0.15) continue;
@@ -469,7 +470,7 @@ function place(dt) {
 
   // Title: in front of Pip, drifting gently, with room for the title on the left.
   const a = Math.sin(uniforms.uTime.value * 0.22) * 0.22 - 0.35;
-  const t = heading.clone().applyAxisAngle(up, a), tr = new THREE.Vector3().crossVectors(t, up);
+  const t = titleT.copy(heading).applyAxisAngle(up, a), tr = titleR.crossVectors(t, up);
   const square = smoothstep(camera.aspect, 0.5, 1); // lift Pip clear of the title below him
   camA.copy(pos).addScaledVector(t, (wide ? 4.3 : lerp(5.4, 6.4, square)) * PIP).addScaledVector(up, 1.45 * PIP);
   lookA.copy(pos).addScaledVector(up, (wide ? 1.35 : lerp(0.55, -0.55, square)) * PIP).addScaledVector(tr, wide ? 1.35 * PIP : 0);
@@ -490,7 +491,7 @@ function place(dt) {
     surfacePoint(up, camAlt, lookB).addScaledVector(view, lerp(5.5, 0.25, d)).addScaledVector(up, lerp(1.25, 0.5, d));
   }
   if (state.dead) { // drift round the grave, close and low
-    const d = smoothstep(state.dead, 0, 1.6), orbit = view.clone().applyAxisAngle(up, state.orbit - state.dead * 0.05);
+    const d = smoothstep(state.dead, 0, 1.6); orbit.copy(view).applyAxisAngle(up, state.orbit - state.dead * 0.05);
     const near = world.places.room(up, back.copy(orbit).negate(), state.floor, 5.6, 2.1);
     surfacePoint(up, state.floor, camA).addScaledVector(orbit, near).addScaledVector(up, 2.1);
     surfacePoint(up, state.floor, lookA).addScaledVector(up, wide ? 0.95 : 0.1).addScaledVector(side.crossVectors(orbit, up), wide ? 1.7 : 0);
