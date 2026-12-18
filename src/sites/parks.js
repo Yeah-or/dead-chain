@@ -117,10 +117,10 @@ function gates(b) {
   b.lamp(2.7, 6.4, 4.1, '#ff6a3a', 26); b.lamp(0, 2.2, -0.4, '#ffb057', 20); b.lamp(-5, 2.4, 3, '#ff6a3a', 20);
 }
 
-// The big one: nine cells by nine, no two alike, with walls too high to jump but not too high to climb.
+// The big one: eleven cells by eleven where there is room, no two alike, with walls twice his height and more.
 // Four ways in, a gate in the middle, a tower with a fire on it at each corner so it can be found
-function maze(b) {
-  const N = 9, CELL = 2.5, T = 0.6, TOP = 2.4, LOW = 0.72, HALF = N * CELL / 2, MID = (N - 1) / 2, STONE = ['#4a5150', '#545b59', '#434a48', '#5b6260'];
+function maze(b, p) {
+  const N = p.cells || 9, CELL = 2.7, T = 0.6, TOP = 3.4, LOW = 0.72, HALF = N * CELL / 2, MID = (N - 1) / 2, STONE = ['#4a5150', '#545b59', '#434a48', '#5b6260'];
   b.pave(0, 0, N * CELL + 4, N * CELL + 4, { tile: 1.8, color: ['#262a2a', '#2c3130', '#212525'], ragged: 0.9, miss: 0.1 });
   const H = Array.from({ length: N + 1 }, () => Array(N).fill(1)), V = Array.from({ length: N }, () => Array(N + 1).fill(1)), seen = new Set([MID * N + MID]), stack = [[MID, MID]];
   const open = (c, r, dc, dr) => { if (dc) V[r][c + (dc > 0 ? 1 : 0)] = 0; else H[r + (dr > 0 ? 1 : 0)][c] = 0; };
@@ -129,7 +129,7 @@ function maze(b) {
     if (!ways.length) { stack.pop(); continue; }
     const [dc, dr] = ways[Math.floor(b.r(ways.length))]; open(c, r, dc, dr); seen.add((r + dr) * N + c + dc); stack.push([c + dc, r + dr]);
   }
-  for (let i = 0; i < 12; i++) { const c = 1 + Math.floor(b.r(N - 2)), r = 1 + Math.floor(b.r(N - 2)); if (i % 2) H[r][c] = H[r][c] ? (i % 4 === 1 ? 2 : 0) : 0; else V[r][c] = V[r][c] ? (i % 4 === 0 ? 2 : 0) : 0; } // a few short cuts, some of them to stoop through
+  for (let i = 0; i < N + 5; i++) { const c = 1 + Math.floor(b.r(N - 2)), r = 1 + Math.floor(b.r(N - 2)); if (i % 2) H[r][c] = H[r][c] ? (i % 4 === 1 ? 2 : 0) : 0; else V[r][c] = V[r][c] ? (i % 4 === 0 ? 2 : 0) : 0; } // a few short cuts, some of them to stoop through
   H[0][MID] = H[N][MID] = V[MID][0] = V[MID][N] = 0;
   const wall = (x, z, w, d, kind, n) => {
     const y = kind === 2 ? LOW : 0;
@@ -142,11 +142,11 @@ function maze(b) {
   // The middle: a small red gate that gives him wings, under a green light
   torii(b, 0, 0, { w: 1.5, h: 2.3, solid: false }); b.at('glow', new THREE.SphereGeometry(0.2, 12, 9), '#7dffa0', { x: 0, y: 3.3, z: 0 }, 2.4); b.lamp(0, 3.4, 0, '#7dffa0', 26);
   for (const kx of [-1, 1]) for (const kz of [-1, 1]) { // corner towers, and by two of them the steps up on to the walls
-    const x = kx * HALF, z = kz * HALF; b.box(x, z, 1.3, 1.3, 5.2, { color: STONE[3], soft: 0.06 }); b.drum(x, z, 0.5, 0.3, { y: 5.2, mat: 'iron', color: '#2a2c33', solid: false }); b.at('glow', new THREE.SphereGeometry(0.34, 12, 9).scale(1, 1.4, 1), '#ff9a3a', { x, y: 5.85, z }, 2.6); b.lamp(x, 6.2, z, '#ff8a3a', 34);
-    if (kx === kz) { b.box(x + kx * 1.25, z - kz * 1.3, 1.2, 1.2, 0.8, { color: STONE[0] }); b.box(x + kx * 1.25, z - kz * 2.5, 1.2, 1.2, 1.6, { color: STONE[1] }); }
+    const x = kx * HALF, z = kz * HALF; b.box(x, z, 1.4, 1.4, 6.6, { color: STONE[3], soft: 0.06 }); b.drum(x, z, 0.5, 0.3, { y: 6.6, mat: 'iron', color: '#2a2c33', solid: false }); b.at('glow', new THREE.SphereGeometry(0.38, 12, 9).scale(1, 1.4, 1), '#ff9a3a', { x, y: 7.25, z }, 2.6); b.lamp(x, 7.6, z, '#ff8a3a', 36);
+    if (kx === kz) [0.85, 1.7, 2.55].forEach((h, i) => b.box(x + kx * 1.3, z - kz * (4.1 - i * 1.25), 1.2, 1.2, h, { color: STONE[i % 3] })); // steps up on to the walls, for whoever would rather look down on it
   }
-  for (let i = 0; i < 10; i++) { const c = Math.floor(b.r(N)), r = Math.floor(b.r(N)); b.lamp((c - MID) * CELL, 2.0, (r - MID) * CELL, i % 2 ? '#ffb057' : '#8fb4ff', 12); } // enough light to see a corner by
+  for (let i = 0; i < 12; i++) { const c = Math.floor(b.r(N)), r = Math.floor(b.r(N)); b.lamp((c - MID) * CELL, 2.4, (r - MID) * CELL, i % 2 ? '#ffb057' : '#8fb4ff', 12); } // enough light to see a corner by
 }
 
 const KINDS = [candles, mast, freight, ledger, crypt, gates, maze];
-export function park(p, api) { const b = new Build(p, api, { sheet: [512, 256] }); KINDS[p.kind](b); return b; }
+export function park(p, api) { const b = new Build(p, api, { sheet: [512, 256] }); KINDS[p.kind](b, p); return b; }

@@ -87,15 +87,16 @@ export const PARKS = (() => {
   for (const { a, b, far, gap } of pairs) add(a.dir.clone().lerp(b.dir, (a.radius + gap / 2) / far).normalize());
   return out;
 })();
-// Two labyrinths, big ones, in the widest gaps left: one of them within a short run of the start
-for (const [near, far] of [[55, 115], [120, 999]]) {
-  const n = 4000, radius = 16; let best = null, room = -Infinity;
+// Four labyrinths in the widest gaps left, the first within a short run of the start. As big as the gap allows
+for (const [near, far] of [[55, 115], [120, 999], [70, 999], [70, 999]]) {
+  const n = 4000; let best = null, room = -Infinity;
   for (let i = 0; i < n; i++) {
     const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, s = Math.sqrt(1 - y * y), d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)), away = d.angleTo(SPAWN) * R;
     if (away < near || away > far) continue;
     const free = Math.min(...LOCATIONS.filter((l) => l.built).map((l) => d.angleTo(l.dir) * R - l.radius), ...PARKS.map((p) => d.angleTo(p.dir) * R - p.radius));
     if (free > room) { room = free; best = d; }
   }
-  if (best && room > radius + 4) PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius });
+  const cells = room > 27 ? 13 : room > 24 ? 11 : room > 20 ? 9 : room > 17 ? 7 : 0;
+  if (best && cells) PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius: Math.ceil(cells * 1.35 + 3.5), cells });
 }
 for (const p of PARKS) flattenGround(p.dir, p.radius, 9);
