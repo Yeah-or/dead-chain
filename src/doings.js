@@ -93,6 +93,36 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     });
   }
 
+  // --- The pagoda: a fan in the floor and a hole in every floor above it ------
+  const pagoda = site('pagoda'), fan = pagoda?.spots?.fan;
+  if (fan) {
+    const base = frame(pagoda, fan.x, fan.y + 0.14, fan.z), spin = new THREE.Matrix4(), blades = new THREE.Group();
+    for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.03, 0.42), new THREE.MeshStandardMaterial({ color: '#3a4046', metalness: 0.7, roughness: 0.4 })); m.rotation.set(0.35, (i * Math.PI) / 2, 0, 'YXZ'); m.position.set(Math.cos((i * Math.PI) / 2) * 0.6, 0, -Math.sin((i * Math.PI) / 2) * 0.6); blades.add(m); }
+    blades.matrixAutoUpdate = false; blades.matrix.copy(base); scene.add(blades);
+    const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d');
+    for (let i = 0; i < 26; i++) { const px = Math.random() * 64, py = Math.random() * 256, len = 40 + Math.random() * 90, g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.25 + Math.random() * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; for (const o of [0, -256]) x.fillRect(px, py + o, 1.5 + Math.random() * 2, len); }
+    const wind = new THREE.CanvasTexture(c); wind.wrapS = wind.wrapT = THREE.RepeatWrapping; wind.repeat.set(3, 1.5);
+    const H = fan.top - fan.y, draught = fixed(new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.1, H, 20, 1, true).translate(0, H / 2, 0), new THREE.MeshBasicMaterial({ map: wind, color: '#8fe4ff', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), base);
+    scene.add(draught);
+    const centre = pagoda.at(fan.x, fan.z);
+    let lift = 0, cool = 0, turn = 0;
+    things.push({
+      site: pagoda,
+      reset() { lift = cool = 0; },
+      update(dt, l, inside, up) {
+        blades.visible = draught.visible = inside;
+        if (!inside) return;
+        turn += dt * 15; blades.matrix.copy(base).multiply(spin.makeRotationY(turn)); blades.matrixWorldNeedsUpdate = true; wind.offset.y -= dt * 1.3;
+        cool -= dt;
+        if (lift > 0) { lift -= dt; up.lerp(centre, 1 - Math.exp(-dt * 7)).normalize(); state.speed = Math.min(state.speed, 1.5); } // straight up the middle
+        else if (cool <= 0 && Math.hypot(l.x - fan.x, l.z - fan.z) < fan.r - 0.15 && state.alt < fan.y + 1.7 && state.alt > fan.y - 0.4) {
+          state.vy = 33.5; state.grounded = false; state.alt = Math.max(state.alt, fan.y + 0.06); lift = 0.62; cool = 1.2;
+          sound.play('unfurl'); sound.play('wings', { gain: 1, rate: 0.8 }); sound.play('gate', { gain: 0.5, rate: 1.5 }); dust(14, 1.8, '#9fe8ff');
+        }
+      },
+    });
+  }
+
   return {
     get busy() { return !!hold; },
     get safe() { return calm; },
