@@ -24,7 +24,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   let hold = null, calm = null; // what has hold of Pip, and where nobody can follow him
 
   // One thing to get done in each place. What is done stays done, whatever becomes of Pip
-  const DEEDS = ['metro', 'choice', 'wall-street', 'times-square', 'pagoda', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
+  const DEEDS = ['choice', 'wall-street', 'times-square', 'pagoda', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
   const done = new Set(); // every run starts with none of them done
   // Once he has taken the slingshot the canary comes first: nothing else can be begun or finished till it is caged
   let quest = () => false, nagged = -1e9;
@@ -318,12 +318,12 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
 
   // --- The subway: in at one end of the train and out at the other -------------
   const metro = site('metro'), train = metro?.spots?.train;
-  if (train) { let a = false, b = false; things.push({ site: metro, reset() { a = b = false; },
+  if (train) { let a = false, b = false, rode = false; things.push({ site: metro, reset() { a = b = rode = false; },
     update(dt, l, inside) {
       if (!inside) { a = b = false; return; }
       if (l.x < train.x0 || l.x > train.x1 || state.alt > train.top) return;
       if (l.z < -train.far) a = true; if (l.z > train.far) b = true;
-      if (a && b) deed('metro', 'One ticket to the Moon');
+      if (a && b && !rode) { rode = true; announce('One ticket to the Moon'); } // not asked of him: the underpass is there for whoever wants it
     } }); }
 
   // --- The old shrine: a fox fire that has to be caught, and then walks with him ---

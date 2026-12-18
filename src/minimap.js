@@ -43,8 +43,9 @@ export function createMinimap(canvas, sites) {
       for (const p of yards) { put(up, view, p.dir); const s = signs[p.name]; if (s) x.drawImage(s, Math.round(at.x - 15), Math.round(at.y - 15)); else { x.beginPath(); x.arc(at.x, at.y, 5, 0, 7); x.fillStyle = 'rgba(232, 226, 208, 0.45)'; x.fill(); } }
       for (const m of marks) {
         put(up, view, m.s.dir); const size = m.s === here ? 58 : 44;
-        x.drawImage(m.s === here ? m.near : m.icon, Math.round(at.x - size / 2), Math.round(at.y - size / 2));
-        if (done(m.s.id)) { x.beginPath(); x.arc(at.x + size * 0.32, at.y - size * 0.32, 7, 0, 7); x.fillStyle = '#7dffa0'; x.fill(); x.strokeStyle = '#0a1524'; x.lineWidth = 2; x.stroke(); }
+        const over = done(m.s.id); x.globalAlpha = over ? 0.28 : 1; // what is done with has gone out
+        x.drawImage(m.s === here ? m.near : m.icon, Math.round(at.x - size / 2), Math.round(at.y - size / 2)); x.globalAlpha = 1;
+        if (over) { x.beginPath(); x.arc(at.x + size * 0.32, at.y - size * 0.32, 6, 0, 7); x.fillStyle = 'rgba(125,255,160,0.55)'; x.fill(); x.strokeStyle = '#0a1524'; x.lineWidth = 2; x.stroke(); }
       }
       // Pip, and which way is ahead
       x.fillStyle = '#7dffa0'; x.strokeStyle = '#0a1524'; x.lineWidth = 3; x.beginPath(); x.moveTo(c, c - 15); x.lineTo(c + 10, c + 11); x.lineTo(c, c + 5); x.lineTo(c - 10, c + 11); x.closePath(); x.fill(); x.stroke();
