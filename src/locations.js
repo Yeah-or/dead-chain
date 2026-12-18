@@ -96,7 +96,8 @@ for (const [near, far] of [[55, 115], [120, 999], [70, 999], [70, 999]]) {
     const free = Math.min(...LOCATIONS.filter((l) => l.built).map((l) => d.angleTo(l.dir) * R - l.radius), ...PARKS.map((p) => d.angleTo(p.dir) * R - p.radius));
     if (free > room) { room = free; best = d; }
   }
-  const cells = room > 27 ? 13 : room > 24 ? 11 : room > 20 ? 9 : room > 17 ? 7 : 0;
-  if (best && cells) PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius: Math.ceil(cells * 1.35 + 3.5), cells });
+  // Every cell is 4.2 m across: as many of them as the gap will hold, an odd number so there is a middle
+  let cells = Math.min(13, Math.floor((room - 1.5) / 2.1)); if (cells % 2 === 0) cells--;
+  if (best && cells >= 5) PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius: Math.ceil(cells * 2.1 + 1.5), cells });
 }
 for (const p of PARKS) flattenGround(p.dir, p.radius, 9);
