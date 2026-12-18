@@ -61,6 +61,8 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
 - **Planting the stone** (`src/burial.js`). Open graves stand under beams of light, visible over the horizon. At the head of each, Pip can swing the headstone off his back and drive it into the ground. It takes six seconds of silence. Every real order pushes it back up, and even if it goes all the way in, the next block throws it out. He can tear it out and run at any moment: the stone flips back over his head while he is already on the move. Replayed orders never count against him, and with no connection nothing moves at all
+- **Long or short, with his life as margin** (`src/doings.js`). At Choice there is a room with two gates. Walk through one, and Pip is held in front of the chart while it moves for six seconds. Right, and he is withdrawn to a place he has not seen yet. Wrong, and he is liquidated: more zombies than usual rise all round him, one of them huge. Hard to get away from, not impossible
+- **Towers to leap from**: ledges wind round a pillar up to a deck, and from there the leaves carry him a long way
 - **The liquidity pool** by Choice, the one safe place on the planet. It is deep enough to swim in, with two rings to climb into and float about. Zombies line up along the edge and stare. Metres don't count while Pip is in the water
 - **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
@@ -85,7 +87,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Subway | A real station under the ground: down one side, over the turnstiles, up the other |
 | Times Square | A street corner and the INJC tower |
 | Helix | Its logo, scratched and sunk into the ground, and steps to climb |
-| Choice | Its logo, the liquidity pool, and a staircase of trading candles. Premier Ninjas and Benny come here most |
+| Choice | Its logo, the liquidity pool, the long-or-short room, two towers and a staircase of trading candles. Premier Ninjas and Benny come here most |
 | Hydro | A DeFi place with tiles to climb |
 | A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |
 | Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere. The shrine keeps a portrait of a Premier Ninja |
@@ -116,6 +118,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/benny.js` | Benny's model |
 | `src/nonja.js` | Nonja's model |
 | `src/xiii.js` | XIII's model |
+| `src/doings.js` | What there is to do in the places: the bet, the bell, the fan, the can |
 | `src/firs.js`, `src/snow.js` | New Year trees; falling snow and tracks |
 | `src/anons.js` | Four from Cult of Anons |
 | `src/blocks.js` | The Premier Ninjas, in cubes |

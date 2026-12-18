@@ -240,6 +240,29 @@ export function torii(b, x, z, { w = 4.4, h = 5, ry = 0, tilt = 0, broken = fals
   side(0, h * 0.88, new THREE.BoxGeometry(0.46 * k, h * 0.2, 0.2 * k), RED);
   return b;
 }
+// A tower to climb and leap from: ledges wind round a pillar, each one a jump
+// above the last, up to a deck. h: how high the deck is
+export function tower(b, x, z, { h = 11, w = 2.2, mat = 'stone', color = '#565c68', trim = '#fbbf12', turn = 0, lamp = true } = {}) {
+  b.box(x, z, w, w, h, { mat, color });
+  const n = Math.ceil(h / 1.6), rise = h / n, out = w / 2 + 0.78;
+  for (let i = 1; i < n; i++) {
+    const a = turn + i * Math.PI / 2, lx = x + Math.sin(a) * out, lz = z + Math.cos(a) * out, y = i * rise;
+    b.box(lx, lz, 1.75, 1.75, 0.3, { y: y - 0.3, mat: 'iron', color: '#23272f', ry: a, soft: 0 });
+    b.at('glow', new THREE.BoxGeometry(1.79, 0.06, 1.79), trim, { x: lx, y: y - 0.03, z: lz, ry: a }, 0.9);
+    b.at('iron', new THREE.BoxGeometry(0.12, 0.12, out), '#23272f', { x: x + Math.sin(a) * out / 2, y: y - 0.36, z: z + Math.cos(a) * out / 2, ry: a });
+  }
+  b.box(x, z, w + 0.9, w + 0.9, 0.34, { y: h, mat: 'iron', color: '#23272f', soft: 0 });
+  b.at('glow', new THREE.BoxGeometry(w + 0.96, 0.07, w + 0.96), trim, { x, y: h + 0.3, z }, 1.1);
+  for (let i = 0; i < Math.floor(h / 2.6); i++) b.at('glow', new THREE.BoxGeometry(w + 0.04, 0.05, w + 0.04), trim, { x, y: 1.3 + i * 2.6, z }, 0.5);
+  if (lamp) b.lamp(x, h + 1.6, z, trim, 34);
+  return b;
+}
+// Something low to go over without stopping
+export function hurdle(b, x, z, { w = 2.6, h = 1, ry = 0, color = '#2a2e36', trim = '#fbbf12' } = {}) {
+  b.box(x, z, w, 0.42, h, { ry, mat: 'iron', color, soft: 0.04 });
+  b.at('glow', new THREE.BoxGeometry(w * 0.86, 0.07, 0.46), trim, { x, y: h * 0.72, z, ry }, 0.9);
+  return b;
+}
 // One candle of a chart, big enough to stand on
 export function candle(b, x, z, { h = 1, y = 0, w = 1.5, up = true, wick = 0.5, solid = true, ry = 0, glow = 0.9 } = {}) {
   const color = up ? '#1fd68a' : '#ff4a56';

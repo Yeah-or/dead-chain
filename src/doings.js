@@ -1,0 +1,107 @@
+// Things to do in the places: bet his life on a chart, ring a bell, drink what
+// the trader left on his desk. Each place says where its things stand
+// (site.spots); this file makes the parts that move and decides what happens.
+import * as THREE from 'three';
+import { R } from './sphere.js';
+
+const { clamp, lerp, damp } = THREE.MathUtils;
+const SANS = "'Barlow Condensed', sans-serif";
+
+// A spot on a site's own map as a matrix: x right, y up, z ahead, turned by ry
+function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
+  const d = site.at(x, z);
+  return out.makeBasis(site.facing(x, z, ry + Math.PI / 2), d, site.facing(x, z, ry)).setPosition(d.clone().multiplyScalar(R + y));
+}
+const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
+
+export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view }) {
+  const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
+  const been = new Set(), here = { x: 0, z: 0 };
+  const things = [];
+  let hold = null, calm = null; // what has hold of Pip, and where nobody can follow him
+
+  // --- Choice: long or short, with his life as the stake ---------------------
+  const choice = site('choice'), booth = choice?.spots?.booth;
+  if (booth) {
+    const W = 640, H = 320, c = document.createElement('canvas'); c.width = W; c.height = H;
+    const x = c.getContext('2d'), tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+    const s = booth.screen, screen = fixed(new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), frame(choice, s.x, s.y, s.z, s.ry));
+    screen.material.color.setScalar(1.25); scene.add(screen);
+    const middle = choice.at((booth.x0 + booth.x1) / 2, (booth.z0 + booth.z1) / 2);
+    const T = 6.2, N = 96;
+    let phase = 'idle', t = 0, cool = 0, pick = '', won = false, path = [], drawn = -1, idle = 0, seat = null, ahead = null;
+    const text = (str, px, py, size, color, align = 'left', weight = 700) => { x.font = `${weight} ${size}px ${SANS}`; x.textAlign = align; x.fillStyle = color; x.fillText(str, px, py); };
+    function paint(k) {
+      x.fillStyle = '#0d0b07'; x.fillRect(0, 0, W, H);
+      x.strokeStyle = 'rgba(251,191,18,.1)'; x.lineWidth = 1; for (let i = 1; i < 8; i++) { x.beginPath(); x.moveTo(0, (H * i) / 8); x.lineTo(W, (H * i) / 8); x.stroke(); x.beginPath(); x.moveTo((W * i) / 8, 0); x.lineTo((W * i) / 8, H); x.stroke(); }
+      if (phase === 'idle') {
+        text('PIP / LIFE', 24, 44, 30, '#fbbf12'); text('perpetual', 162, 44, 22, '#8a7a4c', 'left', 500);
+        text('SHORT', W * 0.27, 168, 84, '#ff4757', 'center'); text('LONG', W * 0.73, 168, 84, '#19d68b', 'center'); text('or', W / 2, 160, 34, '#b9a877', 'center', 500);
+        text('Walk through a gate to open the position', W / 2, 232, 28, '#f4ecd6', 'center', 500); text('Margin: one life. No stop loss.', W / 2, 274, 24, '#8a7a4c', 'center', 500);
+        return;
+      }
+      const long = pick === 'long', n = Math.max(2, Math.round(k * N)), y = (v) => H / 2 - v * 105, up = path[n - 1] > 0, good = up === long;
+      x.setLineDash([8, 8]); x.strokeStyle = '#b9a877'; x.beginPath(); x.moveTo(0, H / 2); x.lineTo(W, H / 2); x.stroke(); x.setLineDash([]);
+      text('entry', W - 12, H / 2 - 8, 20, '#b9a877', 'right', 500);
+      const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, up ? 'rgba(25,214,139,.35)' : 'rgba(255,71,87,0)'); g.addColorStop(0.5, 'rgba(0,0,0,0)'); g.addColorStop(1, up ? 'rgba(25,214,139,0)' : 'rgba(255,71,87,.35)');
+      x.beginPath(); x.moveTo(0, H / 2); for (let i = 0; i < n; i++) x.lineTo((i / (N - 1)) * W * 0.94, y(path[i])); x.lineTo(((n - 1) / (N - 1)) * W * 0.94, H / 2); x.fillStyle = g; x.fill();
+      x.beginPath(); for (let i = 0; i < n; i++) x[i ? 'lineTo' : 'moveTo']((i / (N - 1)) * W * 0.94, y(path[i])); x.strokeStyle = up ? '#19d68b' : '#ff4757'; x.lineWidth = 4; x.lineJoin = 'round'; x.stroke();
+      x.beginPath(); x.arc(((n - 1) / (N - 1)) * W * 0.94, y(path[n - 1]), 7, 0, 7); x.fillStyle = '#fff'; x.fill();
+      text(long ? 'LONG' : 'SHORT', 22, 46, 40, long ? '#19d68b' : '#ff4757'); text('PIP / LIFE   100x', 22, 76, 22, '#b9a877', 'left', 500);
+      const pnl = (long ? 1 : -1) * path[n - 1] * 100 * 9;
+      text((pnl >= 0 ? '+' : '') + pnl.toFixed(0) + '%', W - 22, 48, 44, good ? '#19d68b' : '#ff4757', 'right');
+      if (phase === 'bet') text(Math.max(0, T * (1 - k)).toFixed(1) + ' s', W - 22, 80, 24, '#f4ecd6', 'right', 500);
+      else { x.fillStyle = won ? 'rgba(10,60,40,.82)' : 'rgba(80,10,16,.82)'; x.fillRect(0, H - 96, W, 96); text(won ? 'TAKE PROFIT' : 'LIQUIDATED', W / 2, H - 46, 58, '#fff', 'center'); text(won ? 'Withdrawing Pip to somewhere new' : 'They heard that. Run.', W / 2, H - 14, 24, won ? '#9af0c8' : '#ffb3b8', 'center', 500); }
+    }
+    paint(0); tex.needsUpdate = true;
+    things.push({
+      site: choice,
+      reset() { phase = 'idle'; cool = t = 0; drawn = -1; paint(0); tex.needsUpdate = true; if (hold === this) hold = null; if (calm?.by === this) calm = null; },
+      update(dt, l, inside, up) {
+        cool = Math.max(0, cool - dt);
+        if (phase === 'idle') {
+          if ((idle += dt) > 0.5 && drawn !== -1) { drawn = -1; paint(0); tex.needsUpdate = true; }
+          if (!inside || cool > 0 || state.alt > 1.2 || l.x < booth.x0 || l.x > booth.x1 || l.z < booth.z0 || l.z > booth.z1) return;
+          pick = l.x < booth.mid ? 'long' : 'short'; won = Math.random() < 0.5; phase = 'bet'; t = 0; hold = this; calm = { by: this, up: middle, ring: 8.5 };
+          // A walk that wanders, and ends well clear of where it began
+          const end = (won === (pick === 'long') ? 1 : -1) * (0.5 + Math.random() * 0.4); let v = 0, wob = 0; path = [];
+          for (let i = 0; i < N; i++) { const k = i / (N - 1); wob = wob * 0.86 + (Math.random() - 0.5) * 0.3; v = end * k ** 2.2 * (k > 0.72 ? 1 : 0.35) + wob * (1 - k * 0.75) + 0.34 * Math.sin(k * 9 + end * 3) * (1 - k); path.push(clamp(v, -1.3, 1.3)); }
+          seat = choice.at(booth.mid + (pick === 'long' ? -1.9 : 1.9), booth.z0 + 2.2); ahead = choice.facing(booth.mid, booth.z0 + 2.2, 0);
+          path[0] = 0; sound.play('notes', { gain: 0.8 }); announce(pick === 'long' ? 'Long' : 'Short');
+          return;
+        }
+        t += dt;
+        // Drawn in to where he can see it, and held there
+        const k = 1 - Math.exp(-dt * 3.5); up.lerp(seat, k).normalize();
+        for (const v of [heading, view]) v.lerp(ahead, k).addScaledVector(up, -v.dot(up)).normalize();
+        if (phase === 'bet') {
+          const n = Math.round(clamp(t / T, 0, 1) * N);
+          if (n !== drawn) { drawn = n; paint(t / T); tex.needsUpdate = true; if (n % 12 === 0) sound.play('step', { gain: 0.5, rate: 1.6 }); }
+          if (t >= T) { phase = 'result'; t = 0; paint(1); tex.needsUpdate = true; sound.play(won ? 'gate' : 'slab'); }
+        } else if (t > 1.5) {
+          phase = 'idle'; idle = 0; cool = 14; hold = null; calm = null;
+          if (won) {
+            const fresh = sites.filter((s) => !been.has(s.id) && s !== choice), to = (fresh.length ? fresh : sites.filter((s) => s !== choice))[Math.floor(Math.random() * (fresh.length || sites.length - 1))];
+            enemies.reset(); jumpTo(to); dust(14, 1.8, '#fbbf12');
+          } else { // more of them than usual, and one very big one
+            for (let i = 0; i < 7; i++) enemies.offer({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
+            enemies.offer({ usd: 2600, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
+            announce('Liquidated', 'omen');
+          }
+        }
+      },
+    });
+  }
+
+  return {
+    get busy() { return !!hold; },
+    get safe() { return calm; },
+    reset() { been.clear(); hold = calm = null; for (const t of things) t.reset(); },
+    offer(up, st) { for (const t of things) { const o = t.offer?.(up, st); if (o) return o; } return ''; },
+    act(up, st) { for (const t of things) if (t.offer?.(up, st)) { t.act(up, st); return; } },
+    update(dt, running, up) {
+      const at = world.places.find(up); if (at && running) been.add(at.id);
+      for (const t of things) { const inside = running && t.site === at; if (inside) t.site.local(up, here); t.update(dt, here, inside, up); }
+    },
+  };
+}

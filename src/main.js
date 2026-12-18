@@ -13,6 +13,7 @@ import { createInput } from './input.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
 import { createEnemies, dollars } from './enemies.js';
+import { createDoings } from './doings.js';
 import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
 import { createPool } from './pool.js';
@@ -119,6 +120,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view });
 let replay = 0, omen = 0, tremor = 0;
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
@@ -185,10 +187,10 @@ function die(order, who, from = null, how = '') {
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
   $('ticker').textContent = order.ticker;
-  $('details').textContent = order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
+  $('details').textContent = order.note ? order.note : order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
-  $('proof').hidden = !!order.sample; if (!order.sample) $('proof').href = explorerLink(order.hash);
+  $('proof').hidden = !!(order.sample || order.note); if (!order.sample && !order.note) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
 }
@@ -197,7 +199,7 @@ function again() {
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
   omen = tremor = 0; water.reset(); moves.reset(); visited = null;
-  enemies.reset(); burial.reset();
+  enemies.reset(); burial.reset(); doings.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
@@ -277,9 +279,10 @@ function step(dt) {
   const running = state.mode === 'run';
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
-  const stuck = running && burial.busy;
+  const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
   burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
+  doings.update(dt, running, up);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
     const old = heading.clone(), s = input.steer();
@@ -379,6 +382,8 @@ function step(dt) {
   snow.update(dt, up, world.places.ceiling(up, state.alt) > 40, renderer.domElement.height * 1.2);
   const safe = running && water.safe(up), prey = state.mode === 'dead'
     ? { up, at: up, safe: true, ring: 6.8, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true } // they gather round the grave
+    : running && doings.safe // shut in somewhere: they stand round it and wait
+    ? { up: doings.safe.up, at: up, safe: true, ring: doings.safe.ring, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true }
     : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
     : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded };
@@ -414,6 +419,13 @@ function gates(a, b) {
   }
 }
 
+// Somewhere else, all at once
+function jumpTo(s) {
+  const z = -s.radius + 2;
+  up.copy(s.at(0, z)); heading.copy(flatten(s.facing(0, z, 0).clone(), up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
+  Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
+  water.reset(); moves.reset(); sound.play('gate');
+}
 // Say where he is when he comes upon one of the places
 let visited = null;
 function visit() {
@@ -457,7 +469,7 @@ function place(dt) {
   // Run: behind and above. The camera only half-follows jumps.
   // Jumps count for half, floors in full. Indoors and against walls it comes closer.
   camAlt = damp(camAlt, state.floor > state.alt - 2.3 ? state.floor + (state.alt - state.floor) * 0.45 : state.alt - 1.2, 8, dt);
-  const roof = world.places.ceiling(up, state.alt) - camAlt, room = world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95));
+  const roof = world.places.ceiling(up, state.alt) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95)));
   reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
@@ -533,7 +545,7 @@ function frame(now) {
 // The button: whatever can be done right here
 function act() {
   if (moves.busy) return;
-  if (burial.busy) burial.grab(); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
+  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
 let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
@@ -559,7 +571,7 @@ function hud(dt) {
   if (word) say(...word, 'low'); else if (told) say(null);
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
-  const offer = running && !burial.busy ? water.offer(up, state) : '';
+  const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';
   const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const f = burial.phase === 'work' ? Math.round(burial.depth * 200) / 2 : -1;

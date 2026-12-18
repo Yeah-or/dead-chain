@@ -2,7 +2,7 @@
 // somebody who trades on all of them. Each mark stands there for real, scratched
 // and leaning, where it fell.
 import * as THREE from 'three';
-import { Build, V, SANS, SLIM, SERIF, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
+import { Build, tower, hurdle, V, SANS, SLIM, SERIF, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
 import { nft, nameOf, PIP } from './nft.js';
 import { wallOf } from './prices.js';
 import { CHOICE, HELIX, HYDRO, TALIS } from './logos.js';
@@ -130,9 +130,39 @@ export function choice(loc, api) {
   stand(b, 'pool', px + 0.4, pz + 8.2, 4.2, 1.15, 0.05, 1.2, 1);
   for (const k of [-1, 1]) b.put('iron', pipe([[px + pr + 0.75, 0.25, pz + k * 0.34], [px + pr + 0.7, 1.15, pz + k * 0.34], [px + pr + 0.1, 1.2, pz + k * 0.34], [px + pr - 0.14, 0.7, pz + k * 0.34], [px + pr - 0.16, -1.3, pz + k * 0.34]], 0.045, 34, 10), '#dfe6ec');
   for (let i = 0; i < 4; i++) b.at('iron', new THREE.BoxGeometry(0.14, 0.05, 0.68), '#dfe6ec', { x: px + pr - 0.16, y: -0.1 - i * 0.34, z: pz });
-  // Pick one
-  for (const [k, n, c] of [[-1, 'long', '#19d68b'], [1, 'short', '#ff4757']]) { const x = 14.5 + k * 1.9, z = 10; for (const e of [-1, 1]) b.box(x + e * 1.55, z, 0.45, 0.8, 3.4, { mat: 'wood', color: '#4a3526' }); b.box(x, z, 3.6, 0.9, 0.5, { y: 3.4, mat: 'wood', color: '#4a3526' }); for (const q of [0, Math.PI]) b.hang(n, x, 3.66, z + (q ? -0.48 : 0.48), 1.5, 0.56, { ry: q, lit: 1.2 }); b.at('glow', new THREE.BoxGeometry(2.6, 0.05, 0.1), c, { x, y: 3.36, z }, 2); b.lamp(x, 2.6, z - 1, c, 26); }
-  b.box(16.4, 10, 2.6, 0.5, 1.4, { mat: 'wood', color: '#5a4230' }); b.box(9.2, 13.5, 4, 0.6, 1.3, { ry: 0.6, mat: 'plain', color: '#3a3324' });
+  // Pick one: a room with two ways in, and a screen that settles it
+  const BX = 16.2, GZ = 10, BZ = 16.9, DARK = '#1b1710';
+  for (const [k, n, c] of [[-1, 'long', '#19d68b'], [1, 'short', '#ff4757']]) {
+    const x = BX + k * 1.9;
+    for (const e of [-1, 1]) b.box(x + e * 1.55, GZ, 0.45, 0.8, 3.6, { mat: 'iron', color: '#2a2418' });
+    b.box(x, GZ, 3.6, 0.9, 0.6, { y: 3.6, mat: 'iron', color: '#2a2418' });
+    for (const q of [0, Math.PI]) b.hang(n, x, 3.9, GZ + (q ? -0.48 : 0.48), 1.6, 0.6, { ry: q, lit: 1.3 });
+    b.at('glow', new THREE.BoxGeometry(2.66, 0.07, 0.5), c, { x, y: 3.56, z: GZ }, 1.5);
+    for (const e of [-1, 1]) b.at('glow', new THREE.BoxGeometry(0.07, 3.5, 0.5), c, { x: x + e * 1.3, y: 1.75, z: GZ }, 1.1);
+    b.mark(x, GZ + 3, 2.4, 5.4, k < 0 ? '#0d3a2a' : '#3d1218', { lift: 0.07 });
+    for (let i = 0; i < 4; i++) b.at('glow', new THREE.PlaneGeometry(1.1, 0.5).rotateX(-Math.PI / 2), c, { x, y: 0.09, z: GZ + 1 + i * 1.3 }, 0.55); // the way in, lit on the floor
+    b.lamp(x, 3, GZ + 0.2, c, 26);
+  }
+  b.pave(BX, (GZ + BZ) / 2, 8, 7.4, { tile: 1.24, color: ['#1d1a14', '#221e16'], miss: 0, ragged: 0, gap: 0.02, lift: 0.05 });
+  for (const k of [-1, 1]) { // side walls, a ticker along the top of each
+    b.box(BX + k * 3.72, (GZ + BZ) / 2, 0.5, BZ - GZ + 0.8, 4.2, { mat: 'plain', color: DARK });
+    b.tape(BX + k * 3.44, 3.75, (GZ + BZ) / 2, BZ - GZ - 0.4, 0.34, { ry: -k * Math.PI / 2 });
+    b.at('glow', new THREE.BoxGeometry(0.56, 0.08, BZ - GZ + 0.86), GOLD, { x: BX + k * 3.72, y: 4.2, z: (GZ + BZ) / 2 }, 1);
+    b.box(BX + k * 3.0, BZ - 1.2, 0.9, 1.5, 1.05, { mat: 'iron', color: '#2a2418' }); // a desk with keys nobody may press
+    for (let i = 0; i < 6; i++) b.at('glow', new THREE.BoxGeometry(0.16, 0.05, 0.16), i % 2 ? '#19d68b' : '#ff4757', { x: BX + k * (2.86 + (i % 2) * 0.28), y: 1.08, z: BZ - 1.7 + Math.floor(i / 2) * 0.42 }, 1.2);
+  }
+  b.box(BX, GZ + 0.9, 0.5, 2.6, 4.2, { mat: 'plain', color: DARK }); // what keeps the two ways apart
+  b.box(BX, BZ + 0.25, 7.94, 0.5, 5.4, { mat: 'plain', color: DARK });
+  b.at('iron', new THREE.BoxGeometry(6.9, 3.6, 0.16), '#0a0907', { x: BX, y: 2.75, z: BZ - 0.06 });
+  b.at('glow', new THREE.BoxGeometry(7.02, 0.07, 0.2), GOLD, { x: BX, y: 4.6, z: BZ - 0.06 }, 1.4); b.at('glow', new THREE.BoxGeometry(7.02, 0.07, 0.2), GOLD, { x: BX, y: 0.9, z: BZ - 0.06 }, 1.4);
+  b.hang('ch', BX, 2.9, BZ + 0.52, 5.4, 3.1, { ry: 0, lit: 0.9 }); // the back of it, for whoever comes the long way round
+  b.lamp(BX, 3.4, BZ - 2.2, '#ffd27a', 60);
+  b.site.spots = { booth: { x0: BX - 3.3, x1: BX + 3.3, z0: GZ + 0.75, z1: BZ - 0.3, mid: BX, screen: { x: BX, y: 2.75, z: BZ - 0.16, w: 6.6, h: 3.3, ry: Math.PI } } };
+  b.box(7.6, 13.5, 4, 0.6, 1.3, { ry: 0.6, mat: 'plain', color: '#3a3324' });
+  // Two more tops to leap from, and low things to go over on the way
+  tower(b, -9.5, 18.5, { h: 12, color: '#4a4234', turn: 1 }); tower(b, 21, -10.5, { h: 14.5, color: '#4a4234' });
+  for (const [x, z, ry, w] of [[-6, -2.5, 0.3, 2.8], [5.5, -3, -0.25, 2.6], [-12.5, 1.5, 1.2, 2.4], [-2, 8.5, 1.57, 2.2], [9, -1.5, 0.9, 2.4], [-15, -3.5, 0.5, 2.6], [1, -4.2, 0, 3]]) hurdle(b, x, z, { ry, w, h: 0.95 + b.r(0.25) });
+  for (const [x, z, h] of [[-13.6, 15.6, 1.5], [-12.2, 17.3, 3], [16.6, -9.4, 1.6], [18.4, -8, 3.2]]) { b.drum(x, z, 0.9, h, { mat: 'iron', color: '#e0a628', sides: 28 }); b.at('iron', new THREE.TorusGeometry(0.72, 0.05, 6, 28).rotateX(Math.PI / 2), '#f4cf5e', { x, y: h + 0.02, z }); } // stacks of coins, a step up to each tower
   stand(b, 'swap', 11, 1.5, 2.6, 3.0, -0.6, 0.7); stand(b, 'route', -7, -15, 3.6, 2.5, 0.2); stand(b, 'ch', 6.5, -16.5, 4.6, 2.7, -0.25);
   // Coins that fell over, big as tables
   for (const [x, z, y, rx] of [[-3.4, -14.6, 0.2, 0.04], [-0.3, -13.2, 0.2, 0.03], [19.5, 4.4, 0.2, 0.03], [-21.5, -2, 0.2, -0.04]]) { b.at('iron', new THREE.CylinderGeometry(1.15, 1.15, 0.34, 36), '#e0a628', { x, y, z, rx }); b.at('iron', new THREE.TorusGeometry(0.95, 0.06, 6, 36).rotateX(Math.PI / 2), '#f4cf5e', { x, y: y + 0.18, z, rx }); b.site.drum(x, z, 1.1, y + 0.2); }

@@ -159,8 +159,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
-  function findExit(pip, heading, room) {
-    const still = prey.speed < 2, close = still ? 19 : near, far = still ? 35 : 44, spread = still ? 1.5 : 1;
+  function findExit(pip, heading, room, tight) { // tight: all round him, and close
+    const still = prey.speed < 2, close = tight ? 9 : still ? 19 : near, far = tight ? 17 : still ? 35 : 44, spread = tight ? 3.5 : still ? 1.5 : 1;
     let best = null, score = Infinity;
     if (Math.random() < 0.5) for (const g of world.tombs) {
       const d = metres(g.dir, pip);
@@ -224,10 +224,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
 
   function rise(e, order, pip, heading) {
     if (e.mode !== 'off') clear(e);
-    const who = draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size));
+    const who = draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, daze: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -573,6 +573,16 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       meshes.forEach((o) => { o.frustumCulled = true; });
       pool.forEach(clear);
     },
+    // Something very loud at `at`: of those within reach some fall to pieces, the rest stand dazed
+    shock(at, reach, share, secs) {
+      let n = 0;
+      for (const e of pool) {
+        if (e.mode === 'off' || metres(e.up, at) > reach) continue;
+        n++;
+        if (e.size < 3 && Math.random() < share) { dig(e.up, 16, 0.9, surfacePoint(e.up, e.alt + e.size, spot)); clear(e); } else { e.daze = secs * (0.85 + Math.random() * 0.3); e.slash = e.fire = 0; e.scaling = null; }
+      }
+      return n;
+    },
     reset() { queue.length = 0; pool.forEach(clear); props.reset(); weapons.reset(); },
     // pip: { up, heading, view, speed, alt, floor, grounded }; with safe, up is as
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
@@ -632,7 +642,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           }
         } else if (e.mode === 'run') {
           if ((e.moan -= dt) <= 0) { e.moan = 2.6 + Math.random() * 4.5; noise('groan', e); }
-          if (chase(e, dt, pip, alt)) take(e, pip);
+          if (e.daze > 0) { e.daze -= dt; e.still = true; e.zombie.lunge = 0; e.heading.applyAxisAngle(e.up, Math.sin(time * 9 + e.size * 7) * 1.4 * dt); } // seeing stars
+          else if (chase(e, dt, pip, alt)) take(e, pip);
           else if (pip.safe) quarrel(e, pip.up);
         } else if (e.plan) {
           if (!pip.safe) release(e); else act(e, dt, pip);
