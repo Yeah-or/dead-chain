@@ -17,7 +17,7 @@ export function createMoves(world, { sound, dust }) {
   const { places, solids } = world;
   const p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   let now = null, last = -1, used = false, want = 0, queue = 0, flip = 0, open = false, aloft = 0, leaves = 0;
-  const pose = { vault: null, climb: null, flip: 0, breath: 0, leaves: 0 };
+  const pose = { vault: null, climb: null, flip: 0, trick: 0, breath: 0, leaves: 0 };
 
   // The top of everything in the way at a point, seen from a height
   function top(at, alt, pad) {
@@ -94,7 +94,8 @@ export function createMoves(world, { sound, dust }) {
       if (open) { open = false; return; }
       if (state.vy < 0 && state.alt - state.floor < 0.9) { queue = 0.16; return; }
       if (used) return;
-      used = true; want = 0.5; flip = 1e-4; state.vy = Math.max(state.vy, 5.2); sound.play('jump', { rate: 1.3 }); sound.play('wings', { gain: 0.5, rate: 1.4 });
+      used = true; want = 0.5; flip = 1e-4; pose.trick = (pose.trick + 1 + Math.floor(Math.random() * 3)) % 4; // never the same one twice running
+      state.vy = Math.max(state.vy, 5.2); sound.play('jump', { rate: 1.3 }); sound.play('wings', { gain: 0.5, rate: 1.4 });
     },
     // Pressed a moment too early: he jumps as soon as he lands
     queued() { if (queue <= 0) return false; queue = 0; return true; },

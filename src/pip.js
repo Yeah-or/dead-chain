@@ -362,16 +362,20 @@ export function createPip() {
   }
   // The same for a point next to his feet
   function touch(a, x, y, z, w) { body.updateMatrix(); hand(a, grip.set(x, y, z).applyMatrix4(inv.copy(body.matrix).invert()), w); }
-  function stunt({ vault, climb, flip, breath, leaves: full }, time) {
+  function stunt({ vault, climb, flip, trick, breath, leaves: full }, time) {
     const b = body.rotation, S = root.scale.x || 1;
     gasp = 1 + 0.14 * breath;
     if (spread) { spread = false; legs.forEach((hip) => { hip.rotation.z = 0; }); for (const l of leaves) { l.blade.scale.setScalar(1); l.blade.rotation.x = 0; l.tilt.rotation.z = l.s * l.lift; } }
     if (!vault && !climb && !flip && full < 0.003 && breath < 0.01) return;
     spread = true;
     const tuck = (x, w, z = 0) => legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, x, w); hip.rotation.z = lerp(0, (i ? -1 : 1) * z, w); });
-    if (flip) { // the second jump, head over heels
-      const w = Math.sin(Math.PI * flip) ** 0.6; b.x += Math.PI * 2 * ss(flip, 0, 1); tuck(-1.35, w, 0.1);
-      arms.forEach(({ shoulder, swing: g, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 0.5, w); g.rotation.x = lerp(g.rotation.x, -1.2, w); });
+    if (flip) { // the second jump: head over heels, backwards, a corkscrew or a cartwheel in the air
+      const w = Math.sin(Math.PI * flip) ** 0.6, turn = Math.PI * 2 * ss(flip, 0, 1);
+      if (trick === 1) { b.x -= turn; tuck(-1.5, w, 0.05); }
+      else if (trick === 2) { b.y += turn * 1.5; b.x += 0.35 * w; tuck(-0.5, w, 0.02); }
+      else if (trick === 3) { b.z += turn; tuck(0.1, w, 0.75); }
+      else { b.x += turn; tuck(-1.35, w, 0.1); }
+      arms.forEach(({ shoulder, swing: g, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (trick === 3 ? 1.9 : trick === 2 ? 0.15 : 0.5), w); g.rotation.x = lerp(g.rotation.x, trick === 3 ? 0 : -1.2, w); });
     }
     if (vault) {
       const { k, way, side, ahead, high } = vault, on = ss(ahead, -0.85, -0.45) * (1 - ss(ahead, 0.55, 0.95)), mid = ss(k, 0, 0.28) * (1 - ss(k, 0.72, 1));
