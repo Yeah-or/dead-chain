@@ -618,6 +618,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
     update(dt, time, pip, { playing, alt, distance }) {
       prey = pip; hunting = playing;
+      let open = 0; // one past the last hole in the ground, so the shaders needn't look at all of them
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
       if (!playing) queue.length = 0;
       while (queue.length) { // the most expensive first
@@ -734,8 +735,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           cut = g * swell;
         }
         surfacePoint(e.exit, 0, spot);
-        uniforms.uPits.value[e.n].set(spot.x, spot.y, spot.z, e.mode === 'off' || e.tree ? 0 : (0.95 * cut) ** 2);
+        const mouth = e.tree ? 0 : (0.95 * cut) ** 2;
+        uniforms.uPits.value[e.n].set(spot.x, spot.y, spot.z, mouth);
+        if (mouth > 0) open = e.n + 1;
       }
+      uniforms.uPitN.value = open;
 
       props.update(dt, time);
       weapons.update(dt, time, playing && !pip.safe ? surfacePoint(pip.up, alt + 0.6, body3) : null, (at) => { sound.play('slap', { at }); onPaid?.(); });

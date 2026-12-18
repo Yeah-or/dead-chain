@@ -100,7 +100,7 @@ const base = (y) => (y > 0.6 ? y : y < 0 ? y - 0.5 : -0.5); // how far down a so
 // --- The builder ------------------------------------------------------------
 export class Build {
   constructor(location, api, { turn = 0, sheet = [1024, 1024] } = {}) {
-    this.site = new Site(location, turn); this.api = api; this.parts = {}; this.sheet = new Sheet(...sheet); this.moving = [];
+    this.site = new Site(location, turn); this.api = api; this.parts = {}; this.sheet = new Sheet(...sheet);
     this.rand = rng([...location.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   }
   r(a = 1, b = 0) { return b + (a - b) * this.rand(); }

@@ -108,20 +108,21 @@ function epitaphTexture() {
 
 export function createWorld(scene, sound, renderer) {
   const rand = rng(2024);
-  const colliders = [], solids = new Hash(4, 1.3); // { dir, r, h }
+  const solids = new Hash(4, 1.3); // { dir, r, h }
   const taken = [], crowd = new Hash(5, 1.7); // { dir, r } keeps props apart
   const lanterns = [];
   const graves = [];
   const tombs = []; // the soil in front of each headstone, where things climb out
-  const chunks = new Map();
+  const chunks = new Map(), seen = new THREE.Vector3();
+  // All the ground and what stands on it never moves: three need not work out ten thousand matrices a frame
+  const land = new THREE.Group(); land.updateMatrixWorld = () => {}; scene.add(land);
 
   const soil = groundMaterial(bakeGround(renderer));
   for (const { geometry, center } of groundPatches()) {
     const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
-    ground.renderOrder = 1; // after all that stands on it, so hidden ground is never shaded
     ground.receiveShadow = true;
     ground.renderOrder = 1; // last, so its costly shader only runs where ground shows
-    group.add(ground); scene.add(group);
+    group.add(ground); land.add(group);
     chunks.set(chunkOf(center), { group, center });
   }
 
@@ -138,7 +139,7 @@ export function createWorld(scene, sound, renderer) {
     return true;
   };
   const claim = (dir, r) => { const t = { dir, r }; taken.push(t); crowd.add(t); };
-  const block = (dir, r, h) => { const c = { dir, r, h }; colliders.push(c); solids.add(c); };
+  const block = (dir, r, h) => { solids.add({ dir, r, h }); };
   const turn = (dir, a) => anyTangent(dir).applyAxisAngle(dir, a);
 
   // Collect placements, then emit one instanced mesh per chunk so everything
@@ -452,7 +453,7 @@ export function createWorld(scene, sound, renderer) {
 
   return {
     trees: treeSpots, sprouts: sproutSpots,
-    colliders, solids, places, sites: built, graves, tombs, flock, meadow,
+    solids, places, sites: built, graves, tombs, flock, meadow,
     models,
     // Show the graphics card every part of the planet once while loading, a few
     // at a time, so nothing is met for the first time in the middle of a run
@@ -477,7 +478,7 @@ export function createWorld(scene, sound, renderer) {
         l.color.copy(lamps[i].color);
         l.intensity = lamps[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (lamps[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
       });
-      const cd = camPos.clone().normalize();
+      const cd = seen.copy(camPos).normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
       for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
       for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;

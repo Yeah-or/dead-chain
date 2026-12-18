@@ -61,7 +61,6 @@ export function createPool(scene, world, { sound, splash }) {
   return {
     site,
     get busy() { return wet || !!rider || !!hop; },
-    get floating() { return rider ? 1 : 0; },
     pose: { swim: 0, sit: 0 },
     // Out of everybody's reach: in the water, over it, or on the way into a ring
     safe(up) { return !!hop || (close(up) && local(up) < o.r); },

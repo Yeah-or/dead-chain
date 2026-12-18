@@ -16,7 +16,7 @@ const OVER = [0.02, 0.06, 0.3]; // how far over the top each way takes him: thro
 export function createMoves(world, { sound, dust }) {
   const { places, solids } = world;
   const p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
-  let now = null, last = -1, from = 0, used = false, want = 0, queue = 0, flip = 0, open = false, folded = false, aloft = 0, leaves = 0, opened = 0;
+  let now = null, last = -1, used = false, want = 0, queue = 0, flip = 0, open = false, folded = false, aloft = 0, leaves = 0;
   const pose = { vault: null, climb: null, flip: 0, breath: 0, leaves: 0 };
 
   // The top of everything in the way at a point, seen from a height
@@ -76,8 +76,7 @@ export function createMoves(world, { sound, dust }) {
     pose,
     get busy() { return !!now; },
     get gliding() { return open && leaves > 0.4; },
-    get opened() { return opened; }, // how many times this run
-    reset() { now = null; used = open = folded = false; want = queue = flip = leaves = aloft = opened = 0; from = 0; },
+    reset() { now = null; used = open = folded = false; want = queue = flip = leaves = aloft = 0; },
     // Space with his feet on the ground. True if he went over something
     over: vault,
     // Space in the air
@@ -107,7 +106,7 @@ export function createMoves(world, { sound, dust }) {
         if (!m.touched && d > m.hand - 0.45) { m.touched = true; sound.play('slap', { gain: 0.55, rate: 1.25 }); dust(3, 0.8); }
         pose.vault = { k, way: m.way, side: m.side, ahead: m.hand - d, high: m.high - state.alt };
         if (k < 1) return;
-        now = pose.vault = null; from = m.base; state.vy = 0;
+        now = pose.vault = null; state.vy = 0;
         if (m.to > m.base - 0.6) { state.alt = m.to; state.grounded = true; dust(5, 1.2); sound.play('land', { gain: 0.8 }); } else state.vy = -2;
       } else {
         const hang = Math.max(Math.min(m.edge - 0.44, 0.9), -0.3), hold = Math.max(m.base, m.top - 1.32);
@@ -118,7 +117,7 @@ export function createMoves(world, { sound, dust }) {
         if (!m.touched && k > 0.14) { m.touched = true; sound.play('slap', { gain: 0.7 }); sound.play('scrape', { gain: 0.7, rate: 1.3 }); dust(3, 0.6); }
         pose.climb = { k, ahead: m.edge - d, high: m.top - state.alt };
         if (k < 1) return;
-        now = pose.climb = null; from = state.alt = m.top; state.vy = 0; state.grounded = true; state.speed = 4; dust(3, 0.7); sound.play('land', { gain: 0.45, rate: 1.2 });
+        now = pose.climb = null; state.alt = m.top; state.vy = 0; state.grounded = true; state.speed = 4; dust(3, 0.7); sound.play('land', { gain: 0.45, rate: 1.2 });
       }
     },
     // How fast he is falling a moment later
@@ -130,13 +129,13 @@ export function createMoves(world, { sound, dust }) {
     // Every step that nothing else has hold of him
     update(dt, up, heading, state, free) {
       queue = Math.max(0, queue - dt);
-      if (!free) { open = false; used = folded = false; want = 0; from = state.alt; }
+      if (!free) { open = false; used = folded = false; want = 0; }
       else if (!now) {
-        if (state.grounded) { if (open) dust(6, 1); open = used = folded = false; want = 0; from = state.alt; }
+        if (state.grounded) { if (open) dust(6, 1); open = used = folded = false; want = 0; }
         else {
           if (want > 0) { want -= dt; grab(up, heading, state); }
           const high = state.alt - state.floor;
-          if (!now && !open && !folded && !flip && state.vy < -0.5 && high > HIGH && places.ceiling(up, state.alt) - state.alt > 2.8) { open = true; aloft = 0; opened++; sound.play('breath'); }
+          if (!now && !open && !folded && !flip && state.vy < -0.5 && high > HIGH && places.ceiling(up, state.alt) - state.alt > 2.8) { open = true; aloft = 0; sound.play('breath'); }
         }
       }
       if (flip) { flip += dt / 0.44; if (flip >= 1 || now || state.grounded) flip = 0; }
