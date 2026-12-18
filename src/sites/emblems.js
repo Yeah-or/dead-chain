@@ -7,7 +7,8 @@ const P = (x, pts, close = true) => { x.beginPath(); pts.forEach(([a, b], i) => 
 const GLYPHS = {
   lounge(x) { x.lineWidth = 0.11; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#fff'; P(x, [[-0.62, -0.5], [0.62, -0.5], [0, 0.16]]); x.stroke(); P(x, [[0, 0.16], [0, 0.66]], false); x.stroke(); P(x, [[-0.34, 0.68], [0.34, 0.68]], false); x.stroke(); x.fillStyle = '#ff4fa8'; P(x, [[-0.4, -0.3], [0.4, -0.3], [0, 0.12]]); x.fill(); x.fillStyle = '#ffd24a'; x.beginPath(); x.arc(0.5, -0.62, 0.17, 0, 7); x.fill(); },
   metro(x) { x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, 0.8, 0, 7); x.fill(); x.fillStyle = '#1d3fbf'; x.font = '700 0.86px Barlow Condensed, Arial Narrow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('42', 0, 0.05); },
-  'times-square'(x) { x.fillStyle = '#fff'; const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.36 : 0.86; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } P(x, pts); x.fill(); },
+  'times-square'(x) { L.injective(x, 0, 0, 1.75, '#fff'); },
+  sprout(x) { x.fillStyle = '#7dffa0'; for (const k of [-1, 1]) { x.beginPath(); x.ellipse(k * 0.4, -0.3, 0.46, 0.24, k * -0.5, 0, 7); x.fill(); } x.strokeStyle = '#7dffa0'; x.lineWidth = 0.13; x.lineCap = 'round'; x.beginPath(); x.moveTo(0, -0.12); x.quadraticCurveTo(-0.08, 0.4, 0, 0.82); x.stroke(); },
   'wall-street'(x) { x.strokeStyle = '#fff'; x.lineWidth = 0.15; x.lineJoin = x.lineCap = 'round'; P(x, [[-0.78, 0.5], [-0.3, 0], [0.02, 0.28], [0.6, -0.42]], false); x.stroke(); x.fillStyle = '#fff'; P(x, [[0.82, -0.7], [0.3, -0.56], [0.7, -0.18]]); x.fill(); },
   canary(x) { L.canary(x, 0, 0, 1.7, '#fff'); },
   helix(x) { L.helix(x, 0, 0, 2.05); },
