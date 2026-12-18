@@ -236,7 +236,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: ANYWHERE, cut: false, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, cut: false, faint: 0, tired: 0, place: -1, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -615,6 +615,20 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       }
       return best;
     },
+    // A dance floor with places on it: whoever on two legs is nearest takes each empty one. How many are dancing
+    dance(spots, at) {
+      let n = 0;
+      spots.forEach((s, i) => {
+        let e = pool.find((o) => o.mode === 'dance' && o.place === i);
+        if (!e) { let best = 60; for (const o of pool) { if (o.mode !== 'run' || o.zombie !== o.man || o.size > 2.4 || o.daze > 0 || o.fly > 0 || o.scaling !== null) continue; const d = metres(o.up, at); if (d < best) { best = d; e = o; } }
+          if (e) { e.mode = 'dance'; e.t = 0; e.place = i; e.spot = s; e.here = false; e.tired = 0; e.slash = e.fire = e.lunge = 0; e.cut = false; e.path = null; } }
+        if (e) n++;
+      });
+      return n;
+    },
+    tire(k) { for (const e of pool) if (e.mode === 'dance') e.tired = k; },
+    // Enough: down they go. Or, if `up`, back to what they were doing
+    drop(up = false) { let n = 0; for (const e of pool) if (e.mode === 'dance') { n++; e.place = -1; if (up || !e.here) { e.mode = 'run'; e.daze = 0.6; } else { e.mode = 'faint'; e.t = 0; e.faint = 0.001; noise('groan', e, 1.3, 0.8); dig(e.up, 10, 0.9); } } return n; },
     chest(e, out) { return surfacePoint(e.up, e.alt + e.size * 1.15, out); },
     // A stone drops the small ones and staggers the big; a snowball only slows whoever it lands on
     strike(e, how) {
@@ -698,6 +712,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           if (e.daze > 0) { e.daze -= dt; e.still = true; e.zombie.lunge = 0; if (e.scaling === null) { e.fly = 0; feet(e, dt); } e.heading.applyAxisAngle(e.up, Math.sin(time * 9 + e.size * 7) * 1.4 * dt); } // seeing stars
           else if (chase(e, dt, pip, alt)) take(e, pip);
           else if (pip.safe) quarrel(e, pip.up);
+        } else if (e.mode === 'dance') { // to his place on the floor, then whatever the music says
+          const far = metres(e.up, e.spot); e.here = far < 0.4 || (e.here && far < 1.2);
+          if (!e.here) { flatten(aim.copy(e.spot).sub(e.up), e.up); e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -7 * dt, 7 * dt)); settle(e, walk(e.up, e.heading, Math.min(5.5, far * 2.5 + 1) * dt, next), dt); e.still = false; }
+          else { e.still = true; face(e, pip.at || pip.up, 4, dt); }
+          if (!e.here && e.t > 5) { dig(e.up, 8, 0.8); e.up.copy(e.spot); e.alt = 0.2; e.here = true; dig(e.up, 8, 0.8); } // could not find the door: the music found him anyway
+          feet(e, dt); k = e.tired; e.zombie.lunge = 0;
+        } else if (e.mode === 'faint') { // flat on his back
+          e.faint = Math.min(1, e.faint + dt / 0.75); e.still = true; feet(e, dt); k = 2;
+          if (e.t > 10) { e.mode = 'run'; e.faint = 0; e.daze = 2; e.t = 1; }
         } else if (e.plan) {
           if (!pip.safe) release(e); else act(e, dt, pip);
           k = e.t;
@@ -723,15 +746,16 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         e.zombie.slash = e.mode === 'run' || e.mode === 'gloat' ? e.slash : 0; e.zombie.aim = e.mode === 'run' && e.fire > 0 ? 1 : 0;
         if (e.mode === 'gloat' && e.slash > 0) { e.slash += dt / STRIKE; if (e.slash < 0.66) weapons.streak(e, e.zombie.sword); if (e.slash >= 1) e.slash = 0; }
         // Long legs take long strides
-        e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
+        e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
           surfacePoint(e.up, e.alt, pos).addScaledVector(right, x).addScaledVector(e.heading, z - r + 0.2 * e.size);
         } else { surfacePoint(e.up, e.alt, pos); if (e.tilt > 0) pos.addScaledVector(e.heading, 0.3 * e.tilt); }
         right.crossVectors(e.up, e.heading);
         e.zombie.root.position.copy(pos);
-        if (e.tilt > 0 || e.fly > 0) { // up a wall, or nose first through the air
-          const a = e.fly > 0 ? clamp(Math.atan2(e.vy, e.leap), -0.9, 0.8) : smoothstep(e.tilt, 0, 1) * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+        if (e.faint > 0) pos.addScaledVector(e.up, 0.16 * e.size * e.faint);
+        if (e.tilt > 0 || e.fly > 0 || e.faint > 0) { // up a wall, nose first through the air, or flat on his back
+          const a = e.faint > 0 ? smoothstep(e.faint, 0, 1) ** 2 * 1.5 : e.fly > 0 ? clamp(Math.atan2(e.vy, e.leap), -0.9, 0.8) : smoothstep(e.tilt, 0, 1) * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
           m.makeBasis(right, spot.copy(e.up).multiplyScalar(c).addScaledVector(e.heading, -s), tmp.copy(e.heading).multiplyScalar(c).addScaledVector(e.up, s));
         } else m.makeBasis(right, e.up, e.heading);
         e.zombie.root.quaternion.setFromRotationMatrix(m);

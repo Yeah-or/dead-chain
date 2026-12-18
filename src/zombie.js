@@ -557,6 +557,13 @@ export function createZombie(clothes) {
           qc.setFromAxisAngle(E.set(1, 0, 0), i ? 0.1 : 0.55).premultiply(qb).premultiply(qa.invert());
           l.foot.quaternion.slerp(qc, m);
         });
+      } else if (mode === 'dance') {
+        // The one dance everybody knows: side to side, one fist up and then the other. Tired, he is late for every beat and looks at his feet
+        const tired = Math.min(1, k), limp = k > 1.5 ? 1 : 0, w = 1 - limp, beat = time * 7.14 - tired * (1.2 + 0.9 * Math.sin(time * 1.7 + gait)), amp = (1 - 0.55 * tired) * w, sw2 = Math.sin(beat), hit = Math.sign(sw2) * Math.abs(sw2) ** (0.5 + tired);
+        B.hips.position.x = hit * 0.09 * amp; B.hips.position.y = HIP - (0.07 + 0.05 * Math.abs(Math.cos(beat)) + 0.09 * tired) * w; B.hips.rotation.set(0, hit * 0.3 * amp, 0);
+        B.upper.rotation.set(0.08 + 0.34 * tired * w, hit * 0.2 * amp, -hit * 0.16 * amp); B.skull.rotation.z = hit * 0.14 * amp; B.neck.rotation.x = 0.45 * tired * w;
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.27, 0.05 + 0.12 * Math.max(0, l.s * hit) * amp, 0.02, l.s * 0.6, 0.1, 0.8, w, true));
+        arms.forEach((a) => { const high = 0.5 + 0.5 * a.s * hit; reachFor(a.up, a.low, UPPER, FORE, a.s * lerp(0.5, 0.3, high), lerp(0.95, 1.72 - 0.55 * tired, high), 0.22, a.s, -0.1, -0.3, w, false); a.hand.rotation.set(0, 0, -a.s * 0.3 * high * w); });
       } else if (mode === 'gloat' && who === 'nonja') {
         // Palms together, a slow and not very sincere bow
         const t = smoothstep(k, 0, 0.45), bow = smoothstep(Math.sin(time * 1.3), -0.2, 0.9) * t;
