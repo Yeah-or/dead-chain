@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { R, SPAWN, height, walk, anyTangent, flatten, signedAngle } from '../sphere.js';
 import { uniforms } from '../materials.js';
-import { Build, torii, label } from './kit.js';
+import { Build, torii, label, fit, GOTHIC, SLIM } from './kit.js';
 import { createLive } from './live.js';
 import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
@@ -42,6 +42,26 @@ export function createSites(scene, locations, api) {
     if (id.startsWith('park')) sites.push(built[built.length - 1].site); // something to climb: it has floors and edges of its own
   };
   const spot = (from, min, max, r) => { for (let i = 0; i < 60; i++) { const a = api.rand() * 6.283, d = walk(from, anyTangent(from).applyAxisAngle(from, a), min + api.rand() * (max - min)); if (api.free(d, r)) return d; } return null; };
+  // The board at the start: the whole planet on it, him in the middle, and every place where it really is
+  { const ahead = anyTangent(SPAWN), spot = walk(walk(SPAWN, ahead, 10.5), ahead.clone().applyAxisAngle(SPAWN, Math.PI / 2), 5.5), back = flatten(SPAWN.clone().sub(spot), spot);
+    small('board-start', spot, back, [1536, 1100], (b) => {
+      b.art('map', 1500, 1060, (x, w, h) => {
+        x.fillStyle = '#0b1220'; x.fillRect(0, 0, w, h); x.strokeStyle = '#e8e2d0'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20);
+        fit(x, 'WHERE EVERYTHING IS', w / 2, 92, w * 0.8, 74, `700 %px ${GOTHIC}`, '#e8e2d0', 'center'); fit(x, 'Up is straight ahead of you. Follow the beam of the same colour', w / 2, 140, w * 0.8, 32, `500 %px ${SLIM}`, '#9fb0c8', 'center');
+        const cx = w / 2, cy = 610, far = Math.max(...locations.filter((l) => l.dir).map((l) => SPAWN.angleTo(l.dir) * R)), S = 1, px0 = (m) => 425 * Math.sqrt(m / far); // near things spread out, far things drawn in
+        for (const r of [100, 200, 300, 400, 500, 600]) { if (r > far + 40) break; x.strokeStyle = 'rgba(159,176,200,.22)'; x.lineWidth = 2; x.beginPath(); x.ellipse(cx, cy, px0(r) * 1.55, px0(r), 0, 0, 7); x.stroke(); fit(x, `${r} m`, cx + 6, cy - px0(r) + 26, 90, 22, `500 %px ${SLIM}`, 'rgba(159,176,200,.6)'); }
+        const places = locations.filter((l) => l.dir).map((l) => { const a = signedAngle(ahead, flatten(l.dir.clone().sub(SPAWN), SPAWN), SPAWN), m = SPAWN.angleTo(l.dir) * R; return { l, m, px: cx - Math.sin(a) * px0(m) * 1.55, py: cy - Math.cos(a) * px0(m) * S }; }).sort((p, q) => q.m - p.m);
+        for (const { l, m, px, py } of places) {
+          const col = BEACONS[l.id] || '#7dffa0'; x.strokeStyle = col; x.globalAlpha = 0.35; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, cy); x.lineTo(px, py); x.stroke(); x.globalAlpha = 1;
+          x.fillStyle = '#0b1220'; x.beginPath(); x.arc(px, py, 46, 0, 7); x.fill(); x.strokeStyle = col; x.lineWidth = 5; x.stroke(); x.drawImage(emblem(l.id, col).image, px - 58, py - 58, 116, 116);
+          x.lineWidth = 7; x.strokeStyle = '#0b1220'; x.font = `700 34px ${SLIM}`; x.textAlign = 'center'; const t = `${l.name.replace('Times Square, 42 St Station', '42 St Station').replace('Canary Capital at Nasdaq', 'Canary Capital')}  ${Math.round(m)} m`; x.strokeText(t, px, py + 80); x.fillStyle = '#f2eee0'; x.fillText(t, px, py + 80);
+        }
+        x.fillStyle = '#7dffa0'; x.strokeStyle = '#0b1220'; x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy - 30); x.lineTo(cx + 20, cy + 22); x.lineTo(cx, cy + 10); x.lineTo(cx - 20, cy + 22); x.closePath(); x.fill(); x.stroke(); fit(x, 'YOU', cx, cy + 58, 120, 30, `700 %px ${SLIM}`, '#7dffa0', 'center');
+      });
+      b.hang('map', 0, 4.1, 0, 8.4, 5.94, { lit: 1.25, back: { mat: 'wood', color: '#2a1d14' }, depth: 0.16 });
+      for (const k of [-1, 1]) b.box(k * 3.6, -0.12, 0.26, 0.26, 7.3, { mat: 'wood', color: '#3a281b' });
+      b.box(0, -0.12, 9, 0.3, 0.26, { y: 7.2, mat: 'wood', color: '#3a281b', solid: false }); for (const k of [-1, 0, 1]) b.lamp(k * 3, 7.6, 1.6, '#ffe2b0', 30);
+    }, 6, ''); }
   locations.forEach((l, i) => { // a gate on the way to every other place or so
     const d = i % 3 === 2 ? null : spot(l.dir, l.radius + 12, l.radius + 34, 3.4);
     if (d) small('gate' + i, d, flatten(l.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4 + b.r(1.4), h: 4.6 + b.r(1.6), tilt: b.r(0.12, -0.12), broken: b.r() < 0.4 }); });
@@ -55,6 +75,13 @@ export function createSites(scene, locations, api) {
   // Nobody simply runs up to Helix or to Hydro: there is a ring of things in the way, to be gone over
   for (const id of ['hydro', 'helix']) { const s = sites.find((o) => o.id === id); if (!s) continue; const t = anyTangent(s.dir);
     for (let i = 0, n = 0; i < 40 && n < 13; i++) { const a = i * 0.471 + api.rand() * 0.2, d = walk(s.dir, t.clone().applyAxisAngle(s.dir, a), s.radius + 6 + (i % 3) * 4.5 + api.rand() * 2); if (!api.free(d, 3.6)) continue; n++; small(`park-thing-${id}${i}`, d, flatten(s.dir.clone().sub(d), d), [8, 8], BARRIERS[i % BARRIERS.length], 4.5); } }
+  // Red gates on the way from every place to the two nearest it: go through, and the next one is not far
+  { const built = locations.filter((l) => l.dir), seen = new Set();
+    for (const a of built) for (const o of built.filter((o) => o !== a).sort((p, q) => a.dir.angleTo(p.dir) - a.dir.angleTo(q.dir)).slice(0, 2)) {
+      const key = [a.id, o.id].sort().join('>'); if (seen.has(key)) continue; seen.add(key);
+      const gap = a.dir.angleTo(o.dir) * R - a.radius - o.radius, n = gap > 90 ? 3 : gap > 45 ? 2 : 1, along = flatten(o.dir.clone().sub(a.dir), a.dir);
+      for (let i = 1; i <= n; i++) { const d = walk(a.dir, along, a.radius + (gap * i) / (n + 1)); if (!api.free(d, 4)) continue; small(`gate-way-${key}-${i}`, d, flatten(o.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4.8 + b.r(1), h: 5 + b.r(1), tilt: b.r(0.06, -0.06) }); }); }
+    } }
   // Signposts: near the start, and on the edge of each place
   const post = (id, dir, to) => small(id, dir, anyTangent(dir), [512, 512], (b) => {
     b.drum(0, 0, 0.09, 1.2 + to.length * 0.44, { mat: 'wood', color: '#5d4029', sides: 8 });
