@@ -54,10 +54,12 @@ export function createSound() {
   const api = {
     // Must first be called from a click or a tap
     wake() {
-      if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; wire(new C()); }
-      if (ctx.state !== 'running') ctx.resume?.();
+      try {
+        if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; wire(new C()); }
+        if (ctx.state !== 'running') ctx.resume?.()?.catch(() => {});
+      } catch { /* no sound today; the game goes on */ }
     },
-    sleep() { if (ctx?.state === 'running') ctx.suspend(); },
+    sleep() { if (ctx?.state === 'running') ctx.suspend().catch(() => {}); },
     get muted() { return muted; },
     mute(on) {
       muted = on;

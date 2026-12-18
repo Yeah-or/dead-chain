@@ -75,6 +75,7 @@ function resize() {
   pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
 }
 addEventListener('resize', resize);
+addEventListener('resize', () => { redraw = true; });
 resize();
 
 // --- Player state -----------------------------------------------------------
@@ -152,10 +153,10 @@ function march(dt) {
   parade.in = i === 5 ? 14 : 6;
   arrive({ usd: parade.usd[i] * (0.9 + Math.random() * 0.2), side: i % 2 ? 'sell' : 'buy', ticker: 'Sample', sample: true });
 }
-function arrive(order) { if (state.mode === 'run' && !tour) enemies.offer(order); }
+function arrive(order) { if (state.mode === 'run' && !state.paused && !tour) enemies.offer(order); }
 const chain = connectChain({
-  onBlock(height) { heart.beat(); burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
-  onOrder: (order) => { burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
+  onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
+  onOrder: (order) => { if (!state.paused) burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -220,13 +221,15 @@ function start() {
 }
 function setPaused(p) {
   state.paused = p;
-  if (p) sound.sleep(); else sound.wake();
   $('paused').hidden = !p;
-  if (p) $('resume').focus(); else $('resume').blur();
+  if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
+  redraw = true;
+  if (p) sound.sleep(); else sound.wake();
 }
 $('start').addEventListener('click', start);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
+  redraw = true;
   if (document.hidden && state.mode === 'run') setPaused(true);
   else if (document.hidden) sound.sleep();
   else if (state.mode === 'dead') sound.wake();
@@ -524,7 +527,7 @@ function place(dt) {
 
 // --- Loop -------------------------------------------------------------------
 const ahead = new THREE.Vector3();
-let last = performance.now(), shown = -1;
+let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
@@ -536,10 +539,10 @@ function frame(now) {
     world.update(uniforms.uTime.value, pos, camera.position);
     world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
   }
-  pipeline.render(scene, camera);
+  if (!state.paused || redraw) { pipeline.render(scene, camera); redraw = false; }
 
   const d = Math.floor(state.distance);
-  hud(dt);
+  hud(state.paused ? 0 : dt);
   if (d !== shown) $('distance').textContent = shown = d;
 
   tune(raw);
@@ -547,7 +550,7 @@ function frame(now) {
 
 // The button: whatever can be done right here
 function act() {
-  if (moves.busy) return;
+  if (moves.busy || state.paused) return;
   if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
 let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
@@ -581,7 +584,7 @@ function hud(dt) {
   if (f !== filled) { filled = f; $('depth').hidden = f < 0; $('fill').style.transform = `scaleX(${Math.max(0, f) / 100})`; $('percent').textContent = `${Math.max(0, Math.floor(f))}%`; }
 }
 $('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
-$('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !burial.busy) doings.fire(up); });
+$('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy) doings.fire(up); });
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
