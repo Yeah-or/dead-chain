@@ -13,6 +13,7 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
   const d = site.at(x, z);
   return out.makeBasis(site.facing(x, z, ry + Math.PI / 2), d, site.facing(x, z, ry)).setPosition(d.clone().multiplyScalar(R + y));
 }
+const here3 = new THREE.Vector3();
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
 export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, onMap, feet, pip, peace = false }) {
@@ -388,12 +389,43 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     for (const m of [plume, core, drops, boil]) { m.frustumCulled = false; m.renderOrder = 9; gush.add(m); }
     gush.matrixAutoUpdate = false; gush.matrix.copy(at); gush.visible = false; scene.add(gush);
     const centre = hydro.at(vent.x, vent.z); let open = [false, false, false], flow = 0, lift = 0, cool = 0, clock = 0;
+    // The works: valve wheels that turn when they are opened, needles that will not keep still, steam at the joints, a light on every gauge
+    const spots = hydro.spots, rot = new THREE.Matrix4(), mv = new THREE.Matrix4(), red = new THREE.MeshStandardMaterial({ color: '#c22a17', roughness: 0.45, metalness: 0.35 });
+    const wheels = (spots.wheels || []).map(([x, y, z, ry]) => {
+      const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.07, 10, 28), red));
+      for (let i = 0; i < 3; i++) g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1, 8).rotateZ(i * 1.047), red));
+      g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 12).rotateX(Math.PI / 2), red)); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), new THREE.MeshStandardMaterial({ color: '#efe8da', roughness: 0.4 })); knob.position.set(0.5, 0, 0.07); g.add(knob);
+      g.matrixAutoUpdate = false; g.traverse((o) => { o.frustumCulled = false; }); scene.add(g);
+      return { g, at: frame(hydro, x, y, z, ry), a: 0, to: 0 };
+    });
+    const needleGeo = new THREE.BoxGeometry(0.035, 0.42, 0.012).translate(0, 0.15, 0), ink = new THREE.MeshBasicMaterial({ color: '#16161a' }), bulb = new THREE.MeshBasicMaterial({ color: '#2aa568' }), GREEN = new THREE.Color('#2aa568'), HOT = new THREE.Color('#ff3b24');
+    const needles = (spots.gauges || []).map(([x, y, z, s], i) => {
+      const n = fixed(new THREE.Mesh(needleGeo, ink), mv), at = frame(hydro, x, y, z - 0.135, Math.PI).scale(new THREE.Vector3(s, s, s)), lamp = fixed(new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), bulb), frame(hydro, x, y + s * 0.62, z - 0.12)); scene.add(n, lamp);
+      return { n, at, a: 0, i };
+    });
+    const PUFFS = 20, puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ color: '#ffd9bd', transparent: true, opacity: 0.13, depthWrite: false }), PUFFS), vents = (spots.steam || []).map(([x, y, z]) => frame(hydro, x, y, z)); puffs.frustumCulled = false; puffs.visible = false; scene.add(puffs);
+    let hum = 0;
+    function works(dt, seen) {
+      puffs.visible = seen && vents.length > 0; for (const w of wheels) w.g.visible = seen; for (const n of needles) n.n.visible = seen; if (!seen) return;
+      hum += dt; const hot = flow > 0 ? 1 : 0;
+      wheels.forEach((w, i) => { w.to = open[i] ? Math.PI * 5 : 0; w.a = THREE.MathUtils.damp(w.a, w.to, 2.6, dt); w.g.matrix.copy(w.at).multiply(rot.makeRotationZ(-w.a + hot * 0.025 * Math.sin(hum * 31 + i * 2))); w.g.matrixWorldNeedsUpdate = true; });
+      for (const n of needles) { const want = hot ? -1.25 + 0.1 * Math.sin(hum * 23 + n.i) : 0.55 - open.filter(Boolean).length * 0.4 + 0.16 * Math.sin(hum * (1.3 + n.i * 0.4) + n.i * 2) + 0.04 * Math.sin(hum * 11 + n.i); n.a = THREE.MathUtils.damp(n.a, want, 5, dt); n.n.matrix.copy(n.at).multiply(rot.makeRotationZ(-n.a)); n.n.matrixWorldNeedsUpdate = true; }
+      bulb.color.copy(hot ? (Math.sin(hum * 14) > 0 ? HOT : GREEN) : GREEN).multiplyScalar(hot ? 1.6 : 0.75 + 0.25 * Math.sin(hum * 2.4));
+      if (!vents.length) return;
+      const life = hot ? 1.2 : 2.6;
+      for (let i = 0; i < PUFFS; i++) { // each joint lets go of a puff in its turn; with the valves open, all of them at once
+        const k = ((hum + i * 1.37) / life) % 1, v = vents[i % vents.length], on = hot || Math.sin(hum * 0.5 + (i % vents.length) * 1.9) > 0.1 ? 1 : 0, s = on * (0.1 + k * (hot ? 0.75 : 0.5)) * Math.min(1, (1 - k) * 4);
+        puffs.setMatrixAt(i, mv.copy(v).multiply(rot.makeTranslation(Math.sin(i * 3.1) * 0.25 * k + 0.3 * k * k, k * (hot ? 3.4 : 2.1), Math.cos(i * 1.7) * 0.25 * k)).scale(here3.set(s, s * 1.15, s)));
+      }
+      puffs.instanceMatrix.needsUpdate = true;
+    }
     const which = (l) => valves.findIndex((v, i) => !open[i] && Math.hypot(l.x - v.x, l.z - v.z) < v.near);
     things.push({ site: hydro, reset() { open = [false, false, false]; flow = lift = cool = 0; rise.value = 0; gush.visible = false; },
       offer(up) { return flow <= 0 && state.alt < 1.6 && world.places.find(up) === hydro && which(hydro.local(up, here)) >= 0 ? 'Open the valve' : ''; },
       act(up) { const i = which(hydro.local(up, here)); if (i < 0) return; open[i] = true; const n = open.filter(Boolean).length; sound.play('scrape'); sound.play('trickle', { gain: 1, rate: 0.8 + n * 0.2 }); dust(10, 1.5, '#ff9a45');
         if (n < 3) announce(`Valve ${n} of 3`); else { flow = 40; announce('The yield is flowing. Stand on the outlet'); sound.play('quake', { gain: 0.6 }); shake?.(0.35); } },
-      update(dt, l, inside, up) {
+      update(dt, l, inside, up, seen) {
+        works(dt, seen);
         if (flow > 0 && (flow -= dt) <= 0) open = [false, false, false];
         const on = flow > 0 && world.places.find(up) === hydro; rise.value = THREE.MathUtils.damp(rise.value, on ? 1 : 0, on ? 3.2 : 5, dt); gush.visible = rise.value > 0.01;
         if (gush.visible) { const t = (clock += dt); for (const m of [core, plume, drops, boil]) m.material.uniforms.uTime.value = t; drops.material.uniforms.uSize.value = innerHeight * 0.55; }
