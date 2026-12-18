@@ -415,7 +415,7 @@ function gates(a, b) {
     const t = uniforms.uTime.value, streak = t - chime < 1.4; chime = t;
     sound.play('gate', { gain: streak ? 0.45 : 1, rate: streak ? 1.12 : 1 });
     if (state.boost <= 0) { dust(10, 1.6, '#ff7a4a'); blessed = 2.4; }
-    state.boost = SWIFTLY;
+    state.boost = Math.max(state.boost, SWIFTLY);
   }
 }
 

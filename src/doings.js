@@ -175,6 +175,23 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     things.push(quiet);
   }
 
+  // --- A trader's room: what keeps him awake ---------------------------------
+  const den = site('room'), cans = den?.spots?.cans;
+  if (cans) {
+    const BUZZ = 15; let sip = 0, cool = 0;
+    const which = (l) => cans.find((c) => Math.hypot(l.x - c.x, l.z - c.z) < c.near);
+    const drink = { site: den, reset() { sip = cool = 0; if (hold === drink) hold = null; },
+      offer(up) { return cool <= 0 && !sip && state.alt < 0.6 && world.places.find(up) === den && which(den.local(up, here)) ? 'Drink' : ''; },
+      act() { sip = 0.7; hold = drink; sound.play('trickle', { gain: 1, rate: 1.5 }); },
+      update(dt) {
+        cool -= dt;
+        if (!sip) return;
+        if ((sip -= dt) > 0) return;
+        sip = 0; hold = null; cool = 6; state.boost = BUZZ; sound.play('gate', { rate: 1.3 }); sound.play('breath'); dust(14, 1.8, '#ff5fb0'); announce('No sleep');
+      } };
+    things.push(drink);
+  }
+
   return {
     get busy() { return !!hold; },
     get safe() { return calm; },

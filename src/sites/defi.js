@@ -295,6 +295,11 @@ export function room(loc, api) {
     b.at('iron', tin.clone(), '#d3d8e0', o); b.at('iron', new THREE.CylinderGeometry(0.075, 0.075, 0.02, 14).scale(1, 1, 1.5).translate(0, 0.7, 0.05), '#f2c94c', o); const q = ry + Math.PI / 2; if (fall) b.hang('can', x + Math.sin(ry) * r, Y, z + Math.cos(ry) * r, Math.PI * 2 * r, 1.18, { ry, rz, lit: 0.55, curve: r }); else b.hang('can', x + Math.sin(q) * r, Y, z + Math.cos(q) * r, Math.PI * 2 * r, 1.18, { ry: q, lit: 0.55, curve: r });
     if (!fall) b.site.drum(x, z, r, y + h, y > 0.6 ? y : -0.5); else b.site.drum(x, z, 0.6, y + 0.74, y > 0.6 ? y : -0.5); };
   can(-9.1, 11.3, top); can(-8.2, 10.95, top); can(3, 11.95, top); can(5.6, 9.2); can(6.5, 8.6); can(-10.8, 7.6, 0, true); can(8.5, -2.6, 0, true); can(4.2, -8.8);
+  // Two of them are open, with a straw bent down to where a seedling can reach it
+  b.site.spots = { cans: [[5.6, 9.2, -2.2], [4.2, -8.8, 0.7]].map(([x, z, a]) => { const dx = Math.sin(a), dz = Math.cos(a), pts = [[x + dx * 0.12, 0.9, z + dz * 0.12], [x + dx * 0.16, 1.5, z + dz * 0.16], [x + dx * 0.24, 1.86, z + dz * 0.24], [x + dx * 0.5, 1.98, z + dz * 0.5], [x + dx * 0.78, 1.8, z + dz * 0.78], [x + dx * 0.9, 1.3, z + dz * 0.9], [x + dx * 0.93, 0.92, z + dz * 0.93]];
+    b.put('glow', pipe(pts, 0.045, 28, 8, false), '#ff5fb0', 0.85); for (let i = 0; i < 5; i++) b.at('glow', new THREE.TorusGeometry(0.05, 0.012, 5, 10).rotateX(Math.PI / 2), '#fff3da', { x: x + dx * 0.915, y: 1.02 + i * 0.07, z: z + dz * 0.915 }, 0.9);
+    b.at('iron', new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2), '#0a0a0c', { x: x + dx * 0.12, y: 1.462, z: z + dz * 0.12 }); b.at('glow', new THREE.RingGeometry(0.62, 0.7, 36).rotateX(-Math.PI / 2), '#ff5fb0', { x, y: 0.05, z }, 0.7); b.lamp(x + dx * 0.9, 1.2, z + dz * 0.9, '#ff5fb0', 10);
+    return { x: x + dx * 0.93, z: z + dz * 0.93, near: 1.5 }; }) };
   // Toilet paper, for the days that went the other way
   const paper = (x, z, { y = 0, r = 0.62, h = 1.06, lie = false, ry = 0, band = true, solid = true } = {}) => { const rz = lie ? Math.PI / 2 : 0, Y = y + (lie ? r : h / 2), core = r * 0.36, o = { x, y: Y, z, ry, rz };
     const ends = []; for (let i = 0; i <= 12; i++) ends.push(new THREE.Vector2(core + ((r - 0.012 - core) * i) / 12, h / 2 - (i === 12 ? 0.03 : i % 2 ? 0.012 : 0)));
