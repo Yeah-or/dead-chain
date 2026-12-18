@@ -112,7 +112,6 @@ export function choice(loc, api) {
   });
   b.art('route', 480, 330, (x, w, h) => { x.fillStyle = '#16130d'; x.fillRect(0, 0, w, h); fit(x, 'Best route found', 22, 52, 300, 42, `700 %px ${SANS}`, GOLD); ['1. Run', '2. Run faster', '3. Do not look back'].forEach((t, i) => fit(x, t, 22, 122 + i * 72, w - 44, 48, `500 %px ${SANS}`, '#fff')); });
   b.art('ch', 560, 330, (x, w, h) => { chart(x, 0, 0, w, h, b.rand, { n: 32, start: 0.12, back: '#14110a' }); L.choice(x, 40, 40, 46); });
-  epitaph(b, 'e1', ['MADE A', 'CHOICE', 'WRONG ONE']);
   b.pave(0, 0, 54, 54, { tile: 1.8, round: true, color: ['#4a4234', '#544a38', '#40392e'], miss: 0.08 });
   // The mark: parts of one slab, a corner in the ground
   raise(b, CHOICE.shapes().map((s) => [slabOf(s, 1.5, { bevel: 0.12, curve: 18 }), (x, y, z, c) => CHOICE.ramp(-x / 1.12, c)]), { x: 0, y: 4.6, z: 20.5, ry: Math.PI, rz: -0.2, rx: 0.1, s: 1.12 });
@@ -135,11 +134,11 @@ export function choice(loc, api) {
   const BX = 16.2, GZ = 10, BZ = 16.9, DARK = '#1b1710';
   for (const [k, n, c] of [[-1, 'long', '#19d68b'], [1, 'short', '#ff4757']]) {
     const x = BX + k * 1.9;
-    for (const e of [-1, 1]) b.box(x + e * 1.55, GZ, 0.45, 0.8, 3.6, { mat: 'iron', color: '#2a2418' });
+    b.box(x + k * 1.55, GZ, 0.45, 0.8, 3.6, { mat: 'iron', color: '#2a2418' }); // a post on the outside only: the middle is left open for the view
     b.box(x, GZ, 3.6, 0.9, 0.6, { y: 3.6, mat: 'iron', color: '#2a2418' });
     for (const q of [0, Math.PI]) b.hang(n, x, 3.9, GZ + (q ? -0.48 : 0.48), 1.6, 0.6, { ry: q, lit: 1.3 });
     b.at('glow', new THREE.BoxGeometry(2.66, 0.07, 0.5), c, { x, y: 3.56, z: GZ }, 1.5);
-    for (const e of [-1, 1]) b.at('glow', new THREE.BoxGeometry(0.07, 3.5, 0.5), c, { x: x + e * 1.3, y: 1.75, z: GZ }, 1.1);
+    b.at('glow', new THREE.BoxGeometry(0.07, 3.5, 0.5), c, { x: x + k * 1.3, y: 1.75, z: GZ }, 1.1);
     b.mark(x, GZ + 3, 2.4, 5.4, k < 0 ? '#0d3a2a' : '#3d1218', { lift: 0.07 });
     for (let i = 0; i < 4; i++) b.at('glow', new THREE.PlaneGeometry(1.1, 0.5).rotateX(-Math.PI / 2), c, { x, y: 0.09, z: GZ + 1 + i * 1.3 }, 0.55); // the way in, lit on the floor
     b.lamp(x, 3, GZ + 0.2, c, 26);
@@ -149,10 +148,7 @@ export function choice(loc, api) {
     b.box(BX + k * 3.72, (GZ + BZ) / 2, 0.5, BZ - GZ + 0.8, 4.2, { mat: 'plain', color: DARK });
     b.tape(BX + k * 3.44, 3.75, (GZ + BZ) / 2, BZ - GZ - 0.4, 0.34, { ry: -k * Math.PI / 2 });
     b.at('glow', new THREE.BoxGeometry(0.56, 0.08, BZ - GZ + 0.86), GOLD, { x: BX + k * 3.72, y: 4.2, z: (GZ + BZ) / 2 }, 1);
-    b.box(BX + k * 3.0, BZ - 1.2, 0.9, 1.5, 1.05, { mat: 'iron', color: '#2a2418' }); // a desk with keys nobody may press
-    for (let i = 0; i < 6; i++) b.at('glow', new THREE.BoxGeometry(0.16, 0.05, 0.16), i % 2 ? '#19d68b' : '#ff4757', { x: BX + k * (2.86 + (i % 2) * 0.28), y: 1.08, z: BZ - 1.7 + Math.floor(i / 2) * 0.42 }, 1.2);
   }
-  b.box(BX, GZ + 0.9, 0.5, 2.6, 4.2, { mat: 'plain', color: DARK }); // what keeps the two ways apart
   b.box(BX, BZ + 0.25, 7.94, 0.5, 5.4, { mat: 'plain', color: DARK });
   b.at('iron', new THREE.BoxGeometry(6.9, 3.6, 0.16), '#0a0907', { x: BX, y: 2.75, z: BZ - 0.06 });
   b.at('glow', new THREE.BoxGeometry(7.02, 0.07, 0.2), GOLD, { x: BX, y: 4.6, z: BZ - 0.06 }, 1.4); b.at('glow', new THREE.BoxGeometry(7.02, 0.07, 0.2), GOLD, { x: BX, y: 0.9, z: BZ - 0.06 }, 1.4);
@@ -167,7 +163,7 @@ export function choice(loc, api) {
   stand(b, 'swap', 11, 1.5, 2.6, 3.0, -0.6, 0.7); stand(b, 'route', -7, -15, 3.6, 2.5, 0.2); stand(b, 'ch', 6.5, -16.5, 4.6, 2.7, -0.25);
   // Coins that fell over, big as tables
   for (const [x, z, y, rx] of [[-3.4, -14.6, 0.2, 0.04], [-0.3, -13.2, 0.2, 0.03], [19.5, 4.4, 0.2, 0.03], [-21.5, -2, 0.2, -0.04]]) { b.at('iron', new THREE.CylinderGeometry(1.15, 1.15, 0.34, 36), '#e0a628', { x, y, z, rx }); b.at('iron', new THREE.TorusGeometry(0.95, 0.06, 6, 36).rotateX(Math.PI / 2), '#f4cf5e', { x, y: y + 0.18, z, rx }); b.site.drum(x, z, 1.1, y + 0.2); }
-  barrier(b, -12, -18, 5, 1.3, { ry: 0.4, color: '#4b3d22' }); barrier(b, 12.5, -13, 5, 1.3, { ry: -0.5, color: '#4b3d22' }); barrier(b, -5.5, 14, 4.4, 1.3, { ry: -0.5, color: '#4b3d22' }); grave(b, 2.2, -20.5, 'e1', 3);
+  barrier(b, -12, -18, 5, 1.3, { ry: 0.4, color: '#4b3d22' }); barrier(b, 12.5, -13, 5, 1.3, { ry: -0.5, color: '#4b3d22' }); barrier(b, -5.5, 14, 4.4, 1.3, { ry: -0.5, color: '#4b3d22' });
   return b;
 }
 

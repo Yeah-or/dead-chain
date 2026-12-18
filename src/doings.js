@@ -143,7 +143,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           // A walk that wanders, and ends well clear of where it began
           const end = (won === (pick === 'long') ? 1 : -1) * (0.5 + Math.random() * 0.4); let v = 0, wob = 0; path = [];
           for (let i = 0; i < N; i++) { const k = i / (N - 1); wob = wob * 0.86 + (Math.random() - 0.5) * 0.3; v = end * k ** 2.2 * (k > 0.72 ? 1 : 0.35) + wob * (1 - k * 0.75) + 0.34 * Math.sin(k * 9 + end * 3) * (1 - k); path.push(clamp(v, -1.3, 1.3)); }
-          seat = choice.at(booth.mid + (pick === 'long' ? -1.9 : 1.9), booth.z0 + 2.2); ahead = choice.facing(booth.mid, booth.z0 + 2.2, 0);
+          seat = choice.at(booth.mid, booth.z0 + 3.3); ahead = choice.facing(booth.mid, booth.z0 + 3.3, 0); // the middle of the room, square on to the screen
           path[0] = 0; sound.play('notes', { gain: 0.8 }); announce(pick === 'long' ? 'Long' : 'Short');
           return;
         }
