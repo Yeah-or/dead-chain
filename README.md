@@ -89,7 +89,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Wall Street | A trading floor full of screens. Every price on the planet's screens is made up, and only ever goes up |
 | The canary lectern | A lectern in front of the big Nasdaq screen |
 | Subway | A real station under the ground: down one side, over the turnstiles, up the other |
-| Times Square | A street corner and the INJC tower |
+| Times Square | A street corner and the INJC tower. The windows at street level carry the news (the chain has been pronounced dead for the 14th time) and a word from the neighbours. Scaffolding goes up both sides of the tower to its top; from there the leaves carry Pip to any roof. The roofs are all one height, walled with lights and hoardings, so there is no way from one to the next or over the street: everything goes by the tower |
 | Helix | Its logo, scratched and sunk into the ground, and steps to climb |
 | Choice | Its logo, the liquidity pool, the long-or-short room, two towers and a staircase of trading candles. Premier Ninjas and Benny come here most |
 | Hydro | A DeFi place with tiles to climb |
