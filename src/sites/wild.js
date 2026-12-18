@@ -1,7 +1,8 @@
 // Things out among the graves that belong to no place: woods of giant sprouts to climb,
 // and whatever was left lying about, to go over, up, along or under.
 import * as THREE from 'three';
-import { pipe } from './kit.js';
+import { pipe, slabOf } from './kit.js';
+import { SWIRL_PATH } from './logos.js';
 
 const GREENS = ['#1f9d55', '#25b565', '#1b8a4b', '#2cc474'], STONE = ['#4c534f', '#565d58', '#454b47', '#5d635f'];
 
@@ -57,4 +58,54 @@ export const CLUTTER = [
   (b) => { // a fallen obelisk: up the length of it, and off the high end
     b.at('stone', new THREE.BoxGeometry(0.95, 0.9, 5.4).rotateX(-0.3), STONE[1], { x: 0, y: 0.72, z: 0 }); b.site.solid(0, 0, 0.95, 5.2, 1.98, { slope: 0.31 }); b.box(0, -3.2, 1.5, 1.5, 0.45, { color: STONE[0] }); b.box(0.2, 3.3, 1.1, 1.0, 1.1, { color: STONE[2], ry: 0.3 });
   },
+  (b) => coin(b, true), (b) => fallen(b), (b) => oldMark(b), (b) => coin(b, false), (b) => fallen(b, 0.8),
 ];
+
+// --- What the chain left behind it: its old marks, and sprouts that did not make it ------------------------
+// A path of M, C and Z, as their own files have it, turned into shapes a unit across
+const shapesOf = (d) => {
+  const out = [], n = d.match(/[MCZ]|-?\d*\.?\d+/g); let s = null, i = 0;
+  while (i < n.length) { const c = n[i++]; if (c === 'M') { s = new THREE.Shape(); out.push(s); s.moveTo(n[i++] / 100, -n[i++] / 100); } else if (c === 'C') { while (i < n.length && !/[MCZ]/.test(n[i])) { s.bezierCurveTo(n[i] / 100, -n[i + 1] / 100, n[i + 2] / 100, -n[i + 3] / 100, n[i + 4] / 100, -n[i + 5] / 100); i += 6; } } }
+  return out;
+};
+let swirls = null;
+// A band of some width along a line: how both of the old marks were drawn
+const ribbon = (pts, wide) => {
+  const c = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0))), N = 30, L = [], Rt = [], s = new THREE.Shape();
+  for (let i = 0; i <= N; i++) { const t = i / N, p = c.getPoint(t), q = c.getTangent(t), w = wide(t) / 2; L.push([p.x - q.y * w, p.y + q.x * w]); Rt.push([p.x + q.y * w, p.y - q.x * w]); }
+  [...L, ...Rt.reverse()].forEach(([x, y], i) => s[i ? 'lineTo' : 'moveTo'](x, y)); return s;
+};
+const TEAL = ['#2c8ea3', '#226f86', '#35a3b3', '#1c5a6e'], MOSS = '#55664a';
+// The mark as it is on the coin: the disc, a dark rim, the two swirls. Standing with a third of it in the ground, or flat on its back
+function coin(b, standing) {
+  swirls ||= shapesOf(SWIRL_PATH);
+  const r = standing ? 1.25 + b.r(0.75) : 1.7 + b.r(0.7), T = 0.42, tilt = standing ? b.r(0.3, -0.3) : 0, sink = standing ? r * (0.25 + b.r(0.3)) : 0, parts = [];
+  parts.push(['stone', new THREE.CylinderGeometry(r, r, T, 36).rotateX(Math.PI / 2), '#b9bdc0'], ['iron', new THREE.TorusGeometry(r, 0.11, 8, 36), '#2a3f73']);
+  for (const side of [1, -1]) for (const turn of [0, Math.PI]) swirls.forEach((s, n) => parts.push(['paint', slabOf(s, 0.1, { bevel: 0.02, curve: 6 }).scale(r * 0.74, r * 0.74, 1).rotateZ(turn).rotateY(side > 0 ? 0 : Math.PI).translate(0, 0, side * (T / 2 + 0.03)), TEAL[(n + (turn ? 1 : 0)) % 2]]));
+  for (let i = 0; i < 5; i++) { const a = b.r(6.283), d = b.r(r * 0.8); parts.push(['stone', new THREE.CircleGeometry(0.12 + b.r(0.25), 7).translate(Math.cos(a) * d, Math.sin(a) * d, T / 2 + 0.012), MOSS]); } // what grows on it now
+  for (const [mat, g, color] of parts) {
+    if (standing) g.rotateZ(tilt).translate(0, r - sink, 0); else g.rotateX(-Math.PI / 2).rotateZ(0.09).translate(0, T / 2 + 0.12, 0);
+    b.put(mat, g, color);
+  }
+  if (standing) { const top = 2 * r - sink; b.site.solid(0, 0, 2 * Math.sqrt(Math.max(0.2, r * r - (r - sink) ** 2)) + 0.5, 0.75, Math.min(top, 0.9)); b.site.solid(0, 0, 1.7 * r, 0.6, top - 0.25, { y0: 0.9 }); b.at('plain', new THREE.SphereGeometry(0.5, 10, 6).scale(1.6, 0.3, 1), '#e9eef5', { x: 0.2, y: 0.05, z: 0.5 }); }
+  else { b.site.drum(0, 0, r * 0.94, T + 0.2); b.box(r + 0.7, 0.4, 0.9, 0.8, 0.5, { color: '#565d58', ry: 0.4 }); }
+}
+// The old mark, from before anybody had heard of them: two hooks round each other. One still stands; the other came off and lies where it fell
+function oldMark(b) {
+  const S = 1.9 + b.r(0.5), T = 0.46, band = ribbon([[-0.5, 0.74], [-0.36, 0.34], [-0.5, -0.12], [-0.3, -0.56], [0.28, -0.92]], (t) => 0.4 * (1 - t ** 2.4) + 0.02), moon = ribbon(Array.from({ length: 7 }, (_, i) => { const a = 2.5 + i * 0.27; return [Math.cos(a) * 0.94, Math.sin(a) * 0.94]; }), (t) => 0.13 * Math.sin(Math.PI * t) + 0.01);
+  const half = (i) => [band, moon].map((s, n) => [slabOf(s, T, { bevel: 0.03, curve: 4 }).scale(S, S, 1), TEAL[(i * 2 + n) % 4]]), sink = S * 0.38, lean = b.r(0.24, -0.24);
+  for (const [g, color] of half(0)) b.put('paint', g.rotateZ(lean).translate(0, S * 0.94 - sink, 0), color);
+  for (const [g, color] of half(1)) b.put('paint', g.rotateZ(Math.PI).rotateX(-Math.PI / 2).rotateY(0.5).rotateZ(0.07).translate(S * 1.25, T / 2 + 0.1, 1.2), color);
+  const top = S * 1.68 - sink; b.site.solid(-S * 0.42, 0, S * 0.95, 0.8, top - 0.2); b.site.solid(S * 1.25, 1.2, S * 1.2, S * 1.7, T + 0.16, { ry: 0.5 });
+  for (let i = 0; i < 4; i++) b.at('stone', new THREE.DodecahedronGeometry(0.16 + b.r(0.2)), i % 2 ? '#4a5350' : '#3e4644', { x: b.r(2.4, -1.4), y: 0.1, z: b.r(1.2, -0.8), ry: i });
+}
+// A giant sprout that dried where it stood and came down: its stem across the way, what is left of the leaves at one end and the root at the other
+function fallen(b, k = 1) {
+  const L = (5.4 + b.r(2)) * k, R0 = 0.36 * (0.85 + 0.3 * k), DRY = ['#8b7a45', '#7a6a38', '#96844c'], bend = b.r(0.6, -0.6);
+  b.put('wood', pipe([[-L / 2, R0 * 1.05, 0], [-L / 6, R0 * 1.15, bend * 0.5], [L / 6, R0 * 1.05, bend], [L / 2, R0 * 0.8, bend * 0.4]], R0, 14, 9), DRY[0]);
+  for (let i = 0; i < 5; i++) { const x = -L / 2 + (i + 0.5) * L / 5, z = bend * [0.1, 0.4, 0.85, 0.9, 0.5][i]; b.site.solid(x, z, L / 5 + 0.1, R0 * 2, R0 * 2.05); if (i % 2) b.at('wood', new THREE.TorusGeometry(R0 * 1.03, 0.035, 5, 12).rotateY(Math.PI / 2), '#5f5230', { x, y: R0 * 1.08, z }); }
+  for (const [s, rz] of [[1, 0.25], [-1, -0.2]]) { const lx = L / 2 + 1.0, lz = bend * 0.4 + s * 0.85; b.at('wood', new THREE.SphereGeometry(1, 14, 8).scale(1.5 * k, 0.07, 0.72 * k), DRY[s > 0 ? 1 : 2], { x: lx, y: 0.16, z: lz, ry: s * 0.6, rz }); b.at('wood', new THREE.CylinderGeometry(0.03, 0.045, 2.6 * k, 5).rotateZ(Math.PI / 2), '#5f5230', { x: lx, y: 0.22, z: lz, ry: s * 0.6 }); }
+  b.at('stone', new THREE.DodecahedronGeometry(0.75 * k, 1).scale(1, 0.8, 1), '#4a3b2a', { x: -L / 2 - 0.35, y: 0.42 * k, z: 0 }); b.site.drum(-L / 2 - 0.35, 0, 0.7 * k, 0.85 * k);
+  for (let i = 0; i < 5; i++) b.at('wood', new THREE.CylinderGeometry(0.02, 0.05, 0.9, 4), '#3d3022', { x: -L / 2 - 0.6 - b.r(0.5), y: 0.4 + b.r(0.5), z: b.r(0.7, -0.7), rz: b.r(1.6, 0.6), ry: b.r(3) });
+}
+export const BARRIERS = [(b) => fallen(b), (b) => coin(b, true), CLUTTER[2], (b) => oldMark(b), (b) => fallen(b, 0.8), CLUTTER[5], (b) => coin(b, false)];
