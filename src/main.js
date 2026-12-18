@@ -67,9 +67,9 @@ const pipeline = createPipeline(renderer);
 // Render as sharp as the screen allows, within a sane pixel budget.
 const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (innerWidth * innerHeight)));
 const softest = () => Math.min(sharpest(), 1);
-let quality = 1; // 1 = sharpest, 0 = softest
+let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below one pixel to the pixel, when nothing else is enough
 function resize() {
-  const ratio = lerp(softest(), sharpest(), quality);
+  const ratio = lerp(softest(), sharpest(), quality) * under;
   camera.aspect = innerWidth / innerHeight;
   camera.fov = camera.aspect < 1 ? 72 : 58;
   camera.updateProjectionMatrix();
@@ -580,15 +580,17 @@ function place(dt) {
 }
 
 // --- Loop -------------------------------------------------------------------
-const ahead = new THREE.Vector3();
+const ahead = new THREE.Vector3(), broke = new Set();
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
-  const dt = clamp(raw, 0, 0.05); // the first frame can be older than `last`
+  const dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
   if (!state.paused) {
     uniforms.uTime.value += dt;
-    step(dt);
+    // However slow the picture comes, the world moves in small steps: nobody goes through a wall, or stands on air, because a frame was late
+    const n = Math.max(1, Math.ceil(dt / 0.0175));
+    try { for (let i = 0; i < n; i++) step(dt / n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     place(dt); fates.update(dt, pip.root.position); doings.late(up);
     world.update(uniforms.uTime.value, pos, camera.position);
     world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
@@ -652,23 +654,23 @@ const tuner = { n: 0, sum: 0, before: 0, step: 0, judge: false, done: false };
 let lean = false, shade = false;
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
 function slim(pixels) { lean = true; world.lean = 1; enemies.lean = true; if (pixels) pipeline.smooth(false); }
-// What was settled on is good for a day: the next run starts from it instead of finding it out again
-const settle = (pixels) => { try { localStorage.setItem('dead-chain:pace', JSON.stringify({ at: Date.now(), quality, lean, pixels })); } catch { /* private mode */ } };
-try { const was = JSON.parse(localStorage.getItem('dead-chain:pace') || 'null'); if (was && Date.now() - was.at < 864e5) { quality = was.quality; if (was.lean) slim(was.pixels); tuner.done = was.lean; tuner.step = was.lean ? 3 : was.quality < 0.4 ? 2 : was.quality < 0.9 ? 1 : 0; resize(); } } catch { /* nothing kept */ }
+// Seven rungs, each drawing less than the one before. It only ever goes down while the page is open, and it never stops watching:
+// a machine that was fast for three runs and then got hot is caught on the fourth
+const RUNGS = [[1, 1], [0.5, 1], [0, 1], [0, 1], [0, 0.82], [0, 0.66], [0, 0.52]];
+function rung(k) { tuner.step = k; [quality, under] = RUNGS[k]; if (k >= 3 && !lean) slim(true); resize(); }
+// What was settled on is kept for a day, but the next visit starts one rung better, in case it was only a bad hour
+const settle = () => { try { localStorage.setItem('dead-chain:pace', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
+try { const was = JSON.parse(localStorage.getItem('dead-chain:pace') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
 function tune(raw) {
-  if (raw > 0.2 || state.paused || tuner.done) { tuner.n = tuner.sum = 0; return; }
+  if (raw > 0.25 || state.paused || state.mode !== 'run') { tuner.n = tuner.sum = 0; return; }
   if (++tuner.n <= 30) return; // let things settle
   tuner.sum += raw;
   if (tuner.n < 120) return;
   const avg = tuner.sum / 90;
   tuner.n = tuner.sum = 0;
-  // Softer made nothing faster: it is not the pixels that cost here (or the window is being held back). Sharp again, and draw less instead
-  if (tuner.judge && tuner.step < 3 && avg > tuner.before * 0.92) { tuner.judge = false; quality = 1; resize(); slim(false); tuner.step = 3; tuner.done = true; settle(false); return; }
-  tuner.judge = false;
-  if (avg <= 0.0195) return;
-  tuner.before = avg; tuner.judge = true; tuner.step++;
-  if (tuner.step < 3) { quality = tuner.step === 1 ? 0.5 : 0; resize(); } else { slim(true); tuner.done = true; }
-  settle(true);
+  if (avg <= 0.0205 || tuner.step >= RUNGS.length - 1) return;
+  rung(tuner.step + (avg > 0.04 ? 2 : 1) > RUNGS.length - 1 ? RUNGS.length - 1 : tuner.step + (avg > 0.04 ? 2 : 1));
+  settle();
 }
 place(0);
 world.warm(() => pipeline.render(scene, camera));

@@ -20,7 +20,7 @@ const KEY = 'dead-chain:muted';
 export function createSound() {
   let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
-  const busy = {}, buffers = {}; let tune = null, song = null;
+  const busy = {}, buffers = {}; let tune = null, song = null, nudged = 0;
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
 
@@ -55,12 +55,14 @@ export function createSound() {
   const api = {
     // Must first be called from a click or a tap
     wake() {
+      api.asleep = false;
       try {
         if (!ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return; wire(new C()); }
         if (ctx.state !== 'running') ctx.resume?.()?.catch(() => {});
       } catch { /* no sound today; the game goes on */ }
     },
-    sleep() { if (ctx?.state === 'running') ctx.suspend().catch(() => {}); },
+    asleep: false,
+    sleep() { api.asleep = true; if (ctx?.state === 'running') ctx.suspend().catch(() => {}); },
     get muted() { return muted; },
     mute(on) {
       muted = on;
@@ -76,8 +78,10 @@ export function createSound() {
     // Where the listener is, and which way is right
     listen(position, side) { ear = position; right = side; },
     play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {
-      if (!buffers[kind] || ctx.state !== 'running') return;
+      if (!buffers[kind] || !Number.isFinite(gain) || !Number.isFinite(rate) || rate <= 0) return;
+      if (ctx.state !== 'running') { if (!api.asleep && performance.now() - nudged > 1500) { nudged = performance.now(); ctx.resume?.()?.catch(() => {}); } return; } // put to sleep by the browser, not by us: wake it
       const [level, send, gap, most] = KINDS[kind], now = ctx.currentTime, b = (busy[kind] ||= { last: -9, n: 0 });
+      if (now - b.last > 6) b.n = 0; // whatever was counted as still sounding is long over
       if (now - b.last < gap || b.n >= most) return;
       let pan = 0;
       if (at && ear) {
@@ -97,6 +101,7 @@ export function createSound() {
       let s = null;
       if (send) { s = ctx.createGain(); s.gain.value = send; end.connect(s); s.connect(wet); }
       b.last = now; b.n++;
+      if (at && !Number.isFinite(g.gain.value)) g.gain.value = 0;
       src.onended = () => { b.n--; for (const n of [src, g, end, s]) n?.disconnect(); };
       src.start();
     },
