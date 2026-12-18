@@ -11,9 +11,10 @@ import { zen, shrine, pagoda } from './japan.js';
 import { park } from './parks.js';
 import { PARKS } from '../locations.js';
 import { lounge } from './lounge.js';
+import { emblem } from './emblems.js';
 
 const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
-const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#2f6bff', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
+const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
 
 export function createSites(scene, locations, api) {
   const live = createLive();
@@ -57,17 +58,20 @@ export function createSites(scene, locations, api) {
   const first = walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 0.5), 9); post('post', first, nearest(SPAWN, 5));
   for (const l of locations) { const d = spot(l.dir, l.radius + 3, l.radius + 6, 1); if (d) post('post-' + l.id, d, nearest(l.dir, 3, l)); }
 
-  // One thin light over each place
+  // A light over each place in its own colour, and at the top of it what the place is
+  const TALL = 36;
   const beams = locations.map((l) => {
-    const g = new THREE.CylinderGeometry(1.5, 0.35, 90, 14, 1, true).translate(0, 45, 0);
+    const color = new THREE.Color(BEACONS[l.id] || '#ffffff'), g = new THREE.CylinderGeometry(1.7, 0.35, TALL, 14, 1, true).translate(0, TALL / 2, 0);
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uTime: uniforms.uTime, uColor: { value: new THREE.Color(BEACONS[l.id]) }, uSeen: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'varying float vY, vF; void main(){ vY = position.y / 90.; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }',
-      fragmentShader: 'uniform vec3 uColor; uniform float uTime, uSeen; varying float vY, vF; void main(){ float a = pow(vF, 2.) * pow(1. - vY, 1.6) * (.85 + .15 * sin(uTime * 1.3 + vY * 9.)) * uSeen; gl_FragColor = vec4(uColor * a * .5, 1.); }',
+      uniforms: { uTime: uniforms.uTime, uColor: { value: color }, uSeen: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `varying float vY, vF; void main(){ vY = position.y / ${TALL}.; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: 'uniform vec3 uColor; uniform float uTime, uSeen; varying float vY, vF; void main(){ float a = pow(vF, 2.) * (.22 + .78 * pow(1. - vY, 1.6)) * (.85 + .15 * sin(uTime * 1.3 + vY * 9.)) * uSeen; gl_FragColor = vec4(uColor * a * .5, 1.); }',
     }));
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), l.dir); m.position.copy(l.dir).multiplyScalar(R + 9);
     m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
-    return { m, dir: l.dir };
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: emblem(l.id, color), transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 }));
+    sign.position.copy(l.dir).multiplyScalar(R + 9 + TALL + 5); sign.scale.setScalar(16); sign.renderOrder = 12; scene.add(sign);
+    return { m, sign, dir: l.dir };
   });
   let last = 0;
   return {
@@ -79,7 +83,7 @@ export function createSites(scene, locations, api) {
     },
     update(time, dir) {
       for (const b of built) b.group.visible = dir.dot(b.center) > b.reach;
-      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250; b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * (1 - THREE.MathUtils.smoothstep(d, 170, 250)); }
+      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250; const far = 1 - THREE.MathUtils.smoothstep(d, 170, 250); b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * far; b.sign.visible = b.m.visible; b.sign.material.opacity = 0.92 * far; }
       live.update(Math.min(0.1, time - last), sites.some((s) => dir.dot(s.dir) > Math.cos(70 / R))); last = time;
     },
   };

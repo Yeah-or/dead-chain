@@ -1,0 +1,30 @@
+// What hangs at the top of each place's light: its logo, or something that says what it is.
+import * as THREE from 'three';
+import * as L from './logos.js';
+
+const P = (x, pts, close = true) => { x.beginPath(); pts.forEach(([a, b], i) => x[i ? 'lineTo' : 'moveTo'](a, b)); if (close) x.closePath(); };
+// Each draws inside a square from -1 to 1, y down, in white or its own colours
+const GLYPHS = {
+  lounge(x) { x.lineWidth = 0.11; x.lineJoin = x.lineCap = 'round'; x.strokeStyle = '#fff'; P(x, [[-0.62, -0.5], [0.62, -0.5], [0, 0.16]]); x.stroke(); P(x, [[0, 0.16], [0, 0.66]], false); x.stroke(); P(x, [[-0.34, 0.68], [0.34, 0.68]], false); x.stroke(); x.fillStyle = '#ff4fa8'; P(x, [[-0.4, -0.3], [0.4, -0.3], [0, 0.12]]); x.fill(); x.fillStyle = '#ffd24a'; x.beginPath(); x.arc(0.5, -0.62, 0.17, 0, 7); x.fill(); },
+  metro(x) { x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, 0.8, 0, 7); x.fill(); x.fillStyle = '#1d3fbf'; x.font = '700 0.86px Barlow Condensed, Arial Narrow, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('42', 0, 0.05); },
+  'times-square'(x) { x.fillStyle = '#fff'; const pts = []; for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, r = i % 2 ? 0.36 : 0.86; pts.push([Math.cos(a) * r, Math.sin(a) * r]); } P(x, pts); x.fill(); },
+  'wall-street'(x) { x.strokeStyle = '#fff'; x.lineWidth = 0.15; x.lineJoin = x.lineCap = 'round'; P(x, [[-0.78, 0.5], [-0.3, 0], [0.02, 0.28], [0.6, -0.42]], false); x.stroke(); x.fillStyle = '#fff'; P(x, [[0.82, -0.7], [0.3, -0.56], [0.7, -0.18]]); x.fill(); },
+  canary(x) { L.canary(x, 0, 0, 1.7, '#fff'); },
+  helix(x) { L.helix(x, 0, 0, 2.05); },
+  choice(x) { L.choice(x, 0, 0, 1.7); },
+  hydro(x) { L.hydro(x, 0, 0, 1.7); },
+  talis(x) { L.talis(x, 0, 0, 1.7); },
+  room(x) { x.fillStyle = '#fff'; P(x, [[0.22, -0.9], [-0.5, 0.1], [-0.04, 0.1], [-0.26, 0.9], [0.52, -0.16], [0.06, -0.16]]); x.fill(); },
+  zen(x) { x.strokeStyle = '#fff'; x.lineCap = 'round'; for (let i = 0; i < 40; i++) { const a = 0.5 + (i / 40) * 5.5; x.lineWidth = 0.12 + 0.2 * Math.sin((i / 40) * Math.PI) ** 0.7; x.beginPath(); x.arc(0, 0, 0.66, a, a + 0.16); x.stroke(); } },
+  shrine(x) { x.fillStyle = '#fff'; P(x, [[-0.92, -0.62], [0.92, -0.62], [0.8, -0.42], [-0.8, -0.42]]); x.fill(); x.fillRect(-0.66, -0.2, 1.32, 0.14); x.fillRect(-0.52, -0.44, 0.16, 1.24); x.fillRect(0.36, -0.44, 0.16, 1.24); },
+  pagoda(x) { x.fillStyle = '#fff'; for (let i = 0; i < 3; i++) { const y = -0.5 + i * 0.44, w = 0.44 + i * 0.22; P(x, [[-w - 0.14, y + 0.14], [-w * 0.5, y - 0.06], [0, y - 0.14], [w * 0.5, y - 0.06], [w + 0.14, y + 0.14]]); x.fill(); x.fillRect(-w * 0.55, y + 0.14, w * 1.1, 0.2); } x.fillRect(-0.035, -0.92, 0.07, 0.34); },
+};
+
+export function emblem(id, color) {
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), col = new THREE.Color(color), css = (k, a) => `rgba(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)},${a})`;
+  const halo = x.createRadialGradient(S / 2, S / 2, S * 0.2, S / 2, S / 2, S / 2); halo.addColorStop(0, css(1, 0.55)); halo.addColorStop(0.62, css(1, 0.22)); halo.addColorStop(1, css(1, 0)); x.fillStyle = halo; x.fillRect(0, 0, S, S);
+  x.fillStyle = css(0.2, 0.86); x.beginPath(); x.arc(S / 2, S / 2, S * 0.34, 0, 7); x.fill(); x.strokeStyle = css(1, 1); x.lineWidth = 7; x.stroke();
+  x.save(); x.translate(S / 2, S / 2); x.scale(S * 0.21, S * 0.21); (GLYPHS[id] || GLYPHS['times-square'])(x); x.restore();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
