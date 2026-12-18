@@ -316,3 +316,49 @@ export function king(raw) {
   add(tint(g, (x, y, z, c) => c.copy(velvet).lerp(wine, 0.65 * smoothstep(Math.sin(x * 28), -0.4, 1)).lerp(col.soil, 0.6 * smoothstep(-y, 0.8, 1.12)), CLOTH), 'tie');
 }
 king.far = [0.3, 0.03];
+
+// --- Santa: the red coat, the fur, the beard down to his belt. He brought nothing --------
+const SANTA = { ...BASE, skin: '#9fb08e', skinDark: '#55654f', hair: '#e9e7df', hairLight: '#ffffff', lip: '#7d6a72', iris: '#bfe3ff', suit: '#b3161b', suitDark: '#5e080d', lapel: '#c21d22', shirt: '#b3161b', shirtDark: '#5e080d', shoe: '#101012' };
+export function santa(raw) {
+  const add = fresh(raw);
+  const col = palette(SANTA), snow = new THREE.Color('#f3f1ea'), shade = new THREE.Color('#aeb0ba'), red = new THREE.Color('#bb1a1f'), deep = new THREE.Color('#5e080d'), put = (g) => add(g, 'chest', spine);
+  const fur = (x, y, z, c) => c.copy(snow).lerp(shade, 0.4 * smoothstep(Math.sin(x * 90 + y * 70 + z * 60), 0.1, 1)).lerp(col.soil, 0.25 * smoothstep(Math.sin(x * 31 + y * 47), 0.75, 1));
+  const fluff = (k) => (v) => { const j = k * Math.sin(v.x * 80 + v.y * 60) * Math.sin(v.z * 70 + v.y * 95); v.x *= 1 + j; v.z *= 1 + j; };
+  suited(add, SANTA, { tie: false, lapels: false, buttons: false });
+  head(add, SANTA, { beard: 1, brow: 0.5, crop: true });
+  // The beard: a great bib of it, and a moustache that hides his mouth
+  whiskers(add, col, 560, 0.05, 0.0058, 0.012, 21);
+  const rand = rng(77), N = q(70, 26);
+  for (let i = 0; i < N; i++) {
+    const u = (i / (N - 1)) * 2 - 1, x = u * 0.105, y0 = -0.1 - 0.05 * (1 - u * u), long = 0.13 + 0.12 * (1 - u * u) + 0.04 * rand(), z = (yy) => face(x, Math.max(-0.2, yy)) + 0.012;
+    add(sweep(curve([V(x, y0, z(y0)), V(x * 1.06, y0 - long * 0.4, z(y0 - 0.04) + 0.03), V(x * 0.9, y0 - long * 0.8, z(-0.2) + 0.035), V(x * 0.7 + 0.01 * Math.sin(i * 2.3), y0 - long, z(-0.2) + 0.012)], 9), (t) => (Q < 1 ? 0.024 : 0.015) * Math.sin(Math.PI * clamp(0.2 + t * 0.78, 0, 1)), { sides: 5, flat: 0.6, color: (t, j, c) => c.copy(col.hair).lerp(shade, 0.35 * (j % 2) + 0.25 * t), kind: HAIR }), 'skull');
+  }
+  for (const s of [-1, 1]) add(sweep(curve([V(0, -0.082, face(0, -0.082) + 0.014), V(s * 0.032, -0.086, face(0.032, -0.086) + 0.018), V(s * 0.066, -0.104, face(0.066, -0.104) + 0.014), V(s * 0.092, -0.094, face(0.092, -0.094) + 0.012)], 12), (t) => 0.016 * (1 - t) ** 0.6 + 0.001, { sides: 7, color: (t, j, c) => c.copy(col.hairLight).lerp(shade, 0.3 * (j % 2)), kind: HAIR }), 'skull');
+  for (const s of [-1, 1]) add(sweep(curve([-1, 0, 1].map((u) => V(s * (0.062 + u * 0.034), 0.058 + 0.008 * (1 - u * u) - s * u * 0.004, face(0.062 + u * 0.034, 0.058) + 0.01)), 8), (t) => 0.009 * Math.sin(Math.PI * clamp(0.15 + t * 0.7, 0, 1)), { sides: 5, color: '#f3f1ea', kind: HAIR }), 'skull'); // brows
+  // The hat: fur round the brow, the red of it falling over behind, a ball of fur on the end
+  const W = 0.156, D = 0.178, tilt = (g) => add(g.rotateZ(-0.09).translate(0, 0.002, -0.01), 'skull');
+  tilt(loft([[0.085, W - 0.004, D - 0.004, -0.01], [0.09, W + 0.022, D + 0.022, -0.01], [0.125, W + 0.026, D + 0.026, -0.012], [0.155, W + 0.02, D + 0.02, -0.014], [0.16, W - 0.006, D - 0.006, -0.014]], fur, FUR, { seg: 60, rows: 12, n: 2.1, rag: 0.012, shape: fluff(0.03) }));
+  tilt(loft([[0.15, W + 0.004, D + 0.004, -0.014], [0.21, W - 0.012, D - 0.016, -0.03], [0.262, W * 0.74, D * 0.7, -0.065], [0.3, W * 0.5, D * 0.46, -0.115], [0.318, W * 0.3, D * 0.28, -0.17], [0.31, W * 0.17, D * 0.16, -0.215], [0.29, 0.012, 0.012, -0.24]], (x, y, z, c) => c.copy(red).lerp(deep, 0.5 * smoothstep(Math.sin(Math.atan2(x, z + 0.06) * 7 + y * 30), 0, 1) + 0.25 * smoothstep(-z, 0.05, 0.25)), FINE, { seg: 44, rows: 22, n: 2.1 }));
+  tilt(place(ball(12, 9), '#f3f1ea', FUR, 0, 0.268, -0.262, 0.045));
+  // Fur at the throat and down the front of the coat, and round the hem
+  // He has kept his figure, whatever else he lost
+  const BELLY = [[-0.13, 0.214, 0.16, 0.004], [-0.06, 0.236, 0.205, 0.03], [0.04, 0.246, 0.232, 0.05], [0.15, 0.24, 0.226, 0.048], [0.26, 0.226, 0.19, 0.03], [0.36, 0.226, 0.15, 0.006]], paunch = surface(BELLY, 2.3), shirt = surface(TORSO, 2.5);
+  put(loft(BELLY, (x, y, z, c) => c.copy(red).lerp(deep, 0.35 * smoothstep(Math.sin(x * 26 + y * 9), 0.2, 1) + 0.3 * smoothstep(-y, -0.02, 0.13)).lerp(col.soil, 0.2 * smoothstep(Math.sin(x * 41 + y * 57), 0.8, 1)), CLOTH, { seg: 56, rows: 20, n: 2.3 }));
+  const coat = (x, y) => (y > -0.13 && y < 0.36 ? Math.max(shirt(x, y), paunch(x, y)) : shirt(x, y)), strip = (x0, y0, x1, y1, r) => put(sweep(curve([0, 0.25, 0.5, 0.75, 1].map((t) => { const x = lerp(x0, x1, t), y = lerp(y0, y1, t); return V(x, y, coat(x, y) + 0.004); }), 14), () => r, { sides: 7, flat: 0.55, color: (t, j, c) => c.copy(snow).lerp(shade, 0.3 * (j % 2)), kind: FUR }));
+  strip(0, 0.5, 0, 0.0, 0.03); strip(0, -0.085, 0, -0.2, 0.03);
+  add(loft([[0.5, 0.142, 0.135, -0.012], [0.535, 0.158, 0.156, -0.014], [0.575, 0.15, 0.152, -0.016], [0.61, 0.126, 0.132, -0.018], [0.62, 0.1, 0.108, -0.018]], fur, FUR, { seg: 54, rows: 10, n: 2.05, shape: fluff(0.025) }), 'chest', 'upper');
+  add(loft([[-0.27, 0.236, 0.17, 0], [-0.262, 0.262, 0.196, 0], [-0.215, 0.266, 0.2, 0], [-0.17, 0.25, 0.186, 0], [-0.165, 0.226, 0.16, 0]], fur, FUR, { seg: 60, rows: 10, n: 2.4, rag: 0.014, shape: fluff(0.02) }), 'hips');
+  // The belt, and a buckle that has seen better winters
+  const BELT = [[-0.075, 0.232, 0.19, 0.022], [-0.07, 0.242, 0.206, 0.028], [-0.015, 0.246, 0.222, 0.04], [-0.01, 0.238, 0.21, 0.04]];
+  put(loft(BELT, (x, y, z, c) => c.set('#131316').lerp(col.soil, 0.25 * smoothstep(Math.sin(x * 60 + z * 45), 0.6, 1)), PLAIN, { seg: 56, rows: 6, n: 2.5 }));
+  const bz = surface(BELT, 2.5)(0, -0.042) + 0.004;
+  for (const [x, y, w, h] of [[0, -0.008, 0.062, 0.012], [0, -0.076, 0.062, 0.012], [-0.031, -0.042, 0.012, 0.08], [0.031, -0.042, 0.012, 0.08]]) put(place(new THREE.BoxGeometry(1, 1, 1), '#d9ab12', PLAIN, x, y, bz + 0.004, w + 0.012, h, 0.014));
+  put(place(new THREE.BoxGeometry(1, 1, 1), '#8f6a08', PLAIN, 0.008, -0.042, bz + 0.006, 0.03, 0.008, 0.01));
+  // Cuffs of fur at the wrists and the boot tops
+  for (const [n, s] of [['L', -1], ['R', 1]]) {
+    add(place(new THREE.TorusGeometry(1, 0.42, q(8, 5), q(18, 9)), '#f3f1ea', FUR, 0, -FORE + 0.045, 0, 0.042, 0.047, 0.042, Math.PI / 2), 'fore' + n);
+    add(place(new THREE.TorusGeometry(1, 0.4, q(8, 5), q(18, 9)), '#f3f1ea', FUR, 0, -0.17, 0, 0.066, 0.07, 0.066, Math.PI / 2), 'shin' + n);
+    if (s > 0) add(place(new THREE.BoxGeometry(1, 1, 1), '#131316', PLAIN, 0, -0.3, 0.02, 0.105, 0.24, 0.12), 'shin' + n); // one boot left; the other foot is bare bone and cloth
+  }
+}
+santa.far = [0.3, 0.03];

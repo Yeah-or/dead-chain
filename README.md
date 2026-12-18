@@ -69,6 +69,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - **Towers to leap from**: ledges wind round a pillar up to a deck, and from there the leaves carry him a long way
 - **The liquidity pool** by Choice, the one safe place on the planet. It is deep enough to swim in, with two rings to climb into and float about. Zombies line up along the edge and stare. Metres don't count while Pip is in the water
 - **Proofs of life** (`src/doings.js`). Every place has one thing to get done, and a row of marks in the corner counts them; they stay done between runs. Run the whole INJ Express from one end to the other; call the market right at Choice; ring the bell on Wall Street; reach the top of the INJC tower and the top of the Helix strands; go up through the pagoda roof; sit still for three seconds among the team in the Dry Garden; drink a NO SLEEP and then press BUY INJ in the trader's room; open all three valves at Hydro and stand on the outlet when the yield comes up; steal Pip #1 from Talis and get out with the alarm ringing; take the slingshot from the cage at Canary, shoot the canary down while it sits, and put it back; leave something in the offering box at the shrine, which also gives a charm that turns one zombie aside
+- **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
@@ -127,7 +128,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/doings.js` | What there is to do in the places, one deed each, and the count of them |
 | `src/sites/parks.js` | The climbing yards out among the graves |
 | `src/firs.js`, `src/snow.js` | New Year trees; falling snow and tracks |
-| `src/anons.js` | Four from Cult of Anons |
+| `src/anons.js` | Four from Cult of Anons, and Santa |
 | `src/blocks.js` | The Premier Ninjas, in cubes |
 | `src/beast.js` | Four-legged zombies: skeleton, shared pieces, every movement |
 | `src/ninja.js`, `src/kira.js` | Ninja's and Kira's models |

@@ -612,7 +612,7 @@ export function createZombie(clothes) {
         reachFor(arms[0].up, arms[0].low, UPPER, FORE, -0.26, 0.93, 0.02, -1, 0, -0.5, gun, false);
       }
       // Nonja carries his head far out in front, cocked to one side
-      const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
+      const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who === 'santa' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
       B.skull.position.set(0, 0.28 + 0.05 * ninja - (human ? 0.018 : 0), 0.035 * ninja); B.skull.scale.setScalar(human ? 0.86 : 1);
       if (ninja) {
         B.neck.rotation.x += peer; B.skull.rotation.x -= peer * 0.95;

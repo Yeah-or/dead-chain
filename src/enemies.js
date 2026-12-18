@@ -19,7 +19,7 @@ import { xiii } from './xiii.js';
 import { createBeast, BONES as BEAST_BONES, LEAP } from './beast.js';
 import { ninja } from './ninja.js';
 import { kira } from './kira.js';
-import { anonRed, anonDenim, anonBeanie, king } from './anons.js';
+import { anonRed, anonDenim, anonBeanie, king, santa } from './anons.js';
 import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { createWeapons } from './weapons.js';
@@ -43,7 +43,7 @@ const scaleOf = (who) => (PETS[who] ? [2.7, 0.3] : who === 'nonja' ? [2.1, 0.45]
 const BEASTS = { ninja, kira };
 // Who comes for how many dollars. A name that is itself a key here stands for one of that group
 const CAST = {
-  all: ['benny', 'benny', 'nonja', 'nonja', 'anon', 'anon', 'anon', 'block', 'block', 'block', 'xiii', 'xiii', 'pet'], pet: ['kira', 'ninja'],
+  all: ['benny', 'benny', 'nonja', 'nonja', 'anon', 'anon', 'anon', 'block', 'block', 'block', 'xiii', 'xiii', 'pet', 'santa'], pet: ['kira', 'ninja'],
   anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], dread: ['blockSkull', 'king', 'anonRed'],
 };
 // size: the smallest and the biggest of them. One is two metres for a man, and half of that for a dog
@@ -91,7 +91,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   for (const g of pits.flat()) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.6, 0), 2.2);
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
-  const clothes = wardrobe({ benny, nonja, xiii, anonRed, anonDenim, anonBeanie, king, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
+  const clothes = wardrobe({ benny, nonja, xiii, anonRed, anonDenim, anonBeanie, king, santa, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
   const props = createProps(scene);
   const pool = Array.from({ length: POOL }, (_, n) => {
     const zombie = createZombie(clothes), beast = createBeast(furs), hole = new THREE.Group();
