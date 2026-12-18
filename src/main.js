@@ -120,7 +120,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => die(e.order, e.who, e.up, e.how), onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); } });
 let replay = 0, omen = 0, tremor = 0;
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 

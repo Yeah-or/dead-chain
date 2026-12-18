@@ -177,6 +177,8 @@ export function synthesize() {
     let drops = 0; for (let i = 0; i < 4; i++) { const s = t - 0.16 - i * 0.115 - v * 0.02; if (s > 0) drops += Math.sin(TAU * (430 + i * 170 + v * 60 + s * 2600) * s) * Math.exp(-s * 34) * 0.2; }
     return slap + spray + drops + o(noise(), 180, 0.8).lo * Math.exp(-t * 9) * 0.5;
   }); });
+  // A very big bell, struck once
+  const bell = [(() => { const f = filter(); return make(4.6, 0.95, (t) => { const tone = [[98, 1, 0.55], [196, 0.9, 0.8], [233.1, 0.55, 1], [293.7, 0.4, 1.3], [392, 0.7, 1.1], [588, 0.3, 1.9], [784, 0.22, 2.6], [1178, 0.1, 4]].reduce((s, [hz, a, d], i) => s + Math.sin(TAU * hz * t * (1 + 0.0025 * Math.sin(TAU * (0.7 + i * 0.13) * t))) * a * Math.exp(-t * d), 0); return tone * Math.min(1, t * 400) * 0.3 + f(noise(), 2600, 1.2).bd * Math.exp(-t * 60) * 0.5 + Math.sin(TAU * 49 * t) * Math.exp(-t * 3) * 0.35; }); })()];
   // Through a red gate: a struck bowl and a rush of wind at his back
   const gate = [(() => { const f = filter(); return make(1.5, 0.7, (t, u) => [[587, 1, 3], [880, 0.6, 3.6], [1174.7, 0.5, 4.4], [1765, 0.22, 6]].reduce((s, [hz, a, d]) => s + Math.sin(TAU * hz * t) * a * Math.exp(-t * d), 0) * 0.34 * Math.min(1, t * 160) + f(noise(), path(u, [[0, 350], [0.22, 2400], [1, 500]]), 1.3).bd * Math.sin(Math.PI * Math.min(1, u * 1.5) ** 0.6) ** 2 * 0.85); })()];
   // A deep breath in, and two big leaves catching the air
@@ -216,7 +218,7 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  return { bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

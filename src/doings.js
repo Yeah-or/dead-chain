@@ -14,7 +14,7 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
 }
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
-export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view }) {
+export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake }) {
   const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
   const been = new Set(), here = { x: 0, z: 0 };
   const things = [];
@@ -119,6 +119,45 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           state.vy = 33.5; state.grounded = false; state.alt = Math.max(state.alt, fan.y + 0.06); lift = 0.62; cool = 1.2;
           sound.play('unfurl'); sound.play('wings', { gain: 1, rate: 0.8 }); sound.play('gate', { gain: 0.5, rate: 1.5 }); dust(14, 1.8, '#9fe8ff');
         }
+      },
+    });
+  }
+
+  // --- Wall Street: the opening bell ------------------------------------------
+  const street = site('wall-street'), bell = street?.spots?.bell;
+  if (bell) {
+    const hang = frame(street, bell.x, bell.y, bell.z), swing = new THREE.Matrix4(), body = new THREE.Group();
+    const brass = new THREE.MeshStandardMaterial({ color: '#d9a63a', metalness: 0.55, roughness: 0.36, emissive: '#3a2606', side: THREE.DoubleSide }), dark = new THREE.MeshStandardMaterial({ color: '#2b2f36', metalness: 0.6, roughness: 0.5 });
+    const shape = new THREE.Mesh(new THREE.LatheGeometry([[0.03, 0], [0.38, -0.05], [0.62, -0.3], [0.74, -0.8], [0.86, -1.45], [1.12, -2.0], [1.5, -2.38], [1.42, -2.42], [1.05, -2.02], [0.78, -1.45]].map(([x, y]) => new THREE.Vector2(x, y)), 40), brass);
+    body.add(shape);
+    for (const y of [-0.34, -1.5, -2.3]) { const r = y < -2 ? 1.47 : y < -1 ? 0.9 : 0.66, band = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 6, 40).rotateX(Math.PI / 2), brass); band.position.y = y; body.add(band); }
+    const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.36, 1.5), dark); yoke.position.y = 0.12; body.add(yoke);
+    const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.26, 14, 10), dark); clapper.position.y = -2.15; body.add(clapper);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 2.1, 8), dark); rod.position.y = -1.1; body.add(rod);
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 1.2, 6), new THREE.MeshStandardMaterial({ color: '#cdb98a', roughness: 0.9 })); rope.position.y = -2.95; body.add(rope);
+    body.matrixAutoUpdate = false; body.matrix.copy(hang); scene.add(body);
+    const wave = fixed(new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ffd98a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), frame(street, bell.x, bell.deck + 0.5, bell.z));
+    const flat = wave.matrix.clone(), grow = new THREE.Matrix4(); wave.visible = false; scene.add(wave);
+    const where = street.at(bell.x, bell.z), ORDER = (usd) => ({ usd, side: 'buy', ticker: 'Opening bell', note: 'They were waiting on the floor for the opening bell.', tight: where });
+    let rung = 9, cool = 0, sprung = false, away = 0;
+    const near = (l) => Math.hypot(l.x - bell.x, l.z - bell.z);
+    things.push({
+      site: street,
+      reset() { rung = 9; cool = 0; sprung = false; wave.visible = false; body.matrix.copy(hang); },
+      offer(up) { return cool <= 0 && state.alt > bell.deck - 0.4 && world.places.find(up) === street && near(street.local(up, here)) < bell.near ? 'Ring the bell' : ''; },
+      act() {
+        rung = 0; cool = 5; sound.play('bell'); shake?.(0.5); dust(16, 2, '#ffd98a');
+        const n = enemies.shock(where, 80, 0.72, 3.5);
+        announce(n ? 'Market open' : 'Nobody came');
+      },
+      update(dt, l, inside) {
+        cool -= dt; rung += dt;
+        if (rung < 8) { body.matrix.copy(hang).multiply(swing.makeRotationZ(0.3 * Math.sin(rung * 4.4) * Math.exp(-rung * 0.55))); body.matrixWorldNeedsUpdate = true; }
+        if (rung < 1.1) { const s = 1 + rung * 62; wave.visible = true; wave.matrix.copy(flat).multiply(grow.makeScale(s, 1, s)); wave.matrixWorldNeedsUpdate = true; wave.material.opacity = 0.75 * (1 - rung / 1.1) ** 1.5; } else wave.visible = false;
+        if (!inside) { if ((away += dt) > 25) sprung = false; return; }
+        away = 0;
+        // Coming up to it, they all get up at once
+        if (!sprung && near(l) < 12.5) { sprung = true; for (let i = 0; i < 11; i++) enemies.offer(ORDER(3 + Math.random() ** 2 * 400)); enemies.offer(ORDER(1400)); announce('The floor is waking', 'omen'); }
       },
     });
   }

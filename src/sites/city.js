@@ -208,6 +208,7 @@ export function wallStreet(loc, api) {
   b.art('nyse', 520, 230, (x, w, h) => { x.fillStyle = '#0c2a52'; x.fillRect(0, 0, w, h); fit(x, 'NYSE', w / 2, h * 0.78, w * 0.9, 190, `700 %px ${SERIF}`, '#fff', 'center'); });
   b.art('frieze', 900, 100, (x, w, h) => { x.fillStyle = '#a9a496'; x.fillRect(0, 0, w, h); fit(x, 'DEAD STOCK EXCHANGE', w / 2, 74, w * 0.94, 78, `700 %px ${SERIF}`, '#3a362e', 'center'); });
   b.art('clock', 300, 100, (x, w, h) => { x.fillStyle = '#060606'; x.fillRect(0, 0, w, h); fit(x, '9:52:38', w / 2, 78, w * 0.9, 86, `700 %px ${SLIM}`, '#ff3a2c', 'center'); });
+  b.art('bell', 460, 220, (x, w, h) => { x.fillStyle = '#1a1408'; x.fillRect(0, 0, w, h); x.strokeStyle = '#d9a63a'; x.lineWidth = 6; x.strokeRect(10, 10, w - 20, h - 20); fit(x, 'THE OPENING BELL', w / 2, 84, w * 0.84, 62, `700 %px ${SERIF}`, '#f0cf7a', 'center'); fit(x, 'Ring it and see who is still standing', w / 2, 140, w * 0.82, 34, `500 %px ${SLIM}`, '#d8c9a0', 'center'); fit(x, 'Markets open at 9:30. They never closed.', w / 2, 182, w * 0.8, 26, `500 %px ${SLIM}`, '#8f8160', 'center'); });
   b.art('closed', 420, 160, (x, w, h) => { x.fillStyle = '#f2ead6'; x.fillRect(0, 0, w, h); fit(x, 'MARKET CLOSED', w / 2, 70, w * 0.9, 64, `700 %px ${SLIM}`, '#a1221b', 'center'); fit(x, 'Try a chain that is open', w / 2, 126, w * 0.9, 40, `500 %px ${SLIM}`, '#28241c', 'center'); });
   const screens = ['heat1', 'chart1', 'heat2', 'chart2', 'chart3'];
   b.pave(0, 0, 46, 46, { tile: 1.6, round: true, color: ['#4d4a48', '#5a5653', '#3f3d3e'], miss: 0.06 });
@@ -236,7 +237,15 @@ export function wallStreet(loc, api) {
   b.hang('nyse', 0, 4.8, z + 1.06, 5.6, 2.5, { ry: Math.PI, lit: 0.9 }); b.hang('closed', 0, 2.7, z + 1.05, 2.6, 1, { ry: Math.PI, lit: 0.35, rz: 0.06 }); b.hang('clock', -5, 5.8, z + 1.05, 2.2, 0.75, { ry: Math.PI, lit: 1.5 }); b.lamp(0, 4.5, z - 3, '#ffd9a0', 70);
   // The bell, on its balcony: up by the desks at the side
   b.box(-17.5, -2, 3.6, 7, 2.4, { mat: 'wood', color: '#5c3c28' }); b.box(-14.9, -2, 1.6, 2.4, 1.2, { mat: 'wood', color: '#6a4830' }); for (const k of [-1, 1]) b.box(-17.5, -2 + k * 3.4, 3.6, 0.12, 0.9, { y: 2.4, mat: 'iron', color: '#b08a3a' });
-  b.at('iron', new THREE.LatheGeometry([[0.02, 0.9], [0.2, 0.88], [0.34, 0.6], [0.4, 0.3], [0.62, 0], [0.56, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 24), '#d9a63a', { x: -18.2, y: 3.3, z: -2 }); b.at('iron', pipe([[-18.2, 2.4, -2.9], [-18.2, 4.5, -2.9], [-18.2, 4.5, -1.1], [-18.2, 2.4, -1.1]], 0.06, 12, 8, false), '#4a3a20'); b.lamp(-16.8, 4.6, -2, '#ffd27a', 26);
+  // It hangs in a frame of its own now, far too big for the balcony (the bell itself swings: see doings.js)
+  { const X = -18.1, Z = -2, Y = 2.4, TOP = 6.9;
+    b.box(-17.5, Z, 3.3, 6.6, 0.05, { y: Y, mat: 'paint', color: '#7a1620', solid: false, soft: 0 }); for (const k of [-1, 1]) b.at('iron', new THREE.BoxGeometry(3.3, 0.03, 0.12), '#d9a63a', { x: -17.5, y: Y + 0.06, z: Z + k * 3.1 });
+    for (const k of [-1, 1]) { b.box(X, Z + k * 2.7, 0.5, 0.5, TOP - Y, { y: Y, mat: 'iron', color: '#2b2f36' }); b.box(X, Z + k * 2.7, 0.8, 0.8, 0.3, { y: Y, mat: 'iron', color: '#b08a3a', solid: false }); b.at('iron', new THREE.SphereGeometry(0.3, 14, 10), '#d9a63a', { x: X, y: TOP + 0.62, z: Z + k * 2.7 }); b.at('iron', new THREE.BoxGeometry(0.2, 1.9, 0.2), '#2b2f36', { x: X, y: TOP - 0.75, z: Z + k * 2.05, rx: k * 0.75 }); }
+    b.at('iron', new THREE.BoxGeometry(0.55, 0.55, 6.4), '#2b2f36', { x: X, y: TOP + 0.1, z: Z }); for (const k of [-1, 0, 1]) b.at('iron', new THREE.BoxGeometry(0.62, 0.62, 0.16), '#b08a3a', { x: X, y: TOP + 0.1, z: Z + k * 1.1 });
+    b.box(-19.25, Z, 0.12, 6.8, 0.9, { y: Y, mat: 'iron', color: '#b08a3a' }); for (const k of [-1, 1]) b.lamp(X + 1.6, 5.4, Z + k * 2.2, '#ffd27a', 30);
+    b.hang('bell', -15.68, 1.45, Z + 2.2, 2.3, 1.1, { ry: Math.PI / 2, lit: 0.7, back: { mat: 'iron', color: '#b08a3a' } });
+    b.box(-14.9, Z - 2.3, 1.4, 1.4, 0.9, { mat: 'wood', color: '#6a4830' }); // another step, for whoever comes from that end
+    b.site.spots = { bell: { x: X, y: TOP - 0.2, z: Z, deck: Y, near: 3.6 } }; }
   // Rows of desks: hop over, they have to go round
   const desk = (x, z, w, ry = 0) => { b.box(x, z, w, 1.1, 1.0, { ry, mat: 'wood', color: '#4c3426' }); const n = Math.round(w / 1.1), c = Math.cos(ry), s = Math.sin(ry); for (let i = 0; i < n; i++) { const o = (i - (n - 1) / 2) * 1.1, X = x + o * c, Z = z - o * s; b.hang(b.pick(screens), X + 0.2 * s, 1.36, Z + 0.2 * c, 0.95, 0.6, { ry: ry + b.r(0.2, -0.2), rx: -0.08, back: {}, lit: b.r() < 0.2 ? 0.08 : 1.1, depth: 0.06 }); } };
   desk(-5, -11, 5.5); desk(4.8, -11.3, 5.5); desk(0, -18, 7); desk(-13, 9.5, 5.5, 0.5); desk(12.6, 8.6, 5.5, -0.6); desk(17.6, -1, 6.6, Math.PI / 2); desk(-9, 14.5, 4.4, 0.1); desk(8.8, 15, 4.4, -0.1); desk(-1, -6, 4.4, 1.45); desk(0, -22, 4, 0.1);

@@ -162,6 +162,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   function findExit(pip, heading, room, tight) { // tight: all round him, and close
     const still = prey.speed < 2, close = tight ? 9 : still ? 19 : near, far = tight ? 17 : still ? 35 : 44, spread = tight ? 3.5 : still ? 1.5 : 1;
     let best = null, score = Infinity;
+    if (tight?.isVector3) { // round a place, and not on top of him
+      let dir;
+      for (let i = 0; i < 24; i++) {
+        flatten(tmp.copy(heading), tight).applyAxisAngle(tight, Math.random() * 6.2832);
+        dir = walk(tight, tmp, 6 + Math.random() * 10);
+        if (metres(dir, pip) > 8.5 && free(dir) && places.open(dir, room)) break;
+      }
+      return dir;
+    }
     if (Math.random() < 0.5) for (const g of world.tombs) {
       const d = metres(g.dir, pip);
       if (d < close || d > far || !places.open(g.dir, room)) continue;
