@@ -28,7 +28,7 @@ const NOWHERE = -60;
 
 export class Site {
   constructor({ id, name, dir, radius }, turn = 0) {
-    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [], pools: [], gates: [] });
+    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [], pools: [], gates: [], wards: [] }); // wards: rooms only Pip may go into
     this.forward = anyTangent(dir).applyAxisAngle(dir, turn);
     this.right = new THREE.Vector3().crossVectors(dir, this.forward);
     this.fields = [0, 1, 2].map(() => ({ at: -1, dist: null }));
@@ -107,6 +107,11 @@ export class Site {
       const dx = p.x - o.x, dz = p.z - o.z, l = Math.hypot(dx, dz) || 1e-4, at = swims ? (alt + step < o.rim && l > o.r - body && l < o.r + RIM ? o.r - body : 0) : l < o.r + 0.85 ? o.r + 0.85 : 0;
       if (at) { p.x = o.x + (dx / l) * at; p.z = o.z + (dz / l) * at; const k = swims ? -1 : 1; hit = { x: (dx / l) * k, z: (dz / l) * k }; }
     }
+    if (!swims) for (const w of this.wards) { // something keeps everybody else out
+      const dx = p.x - w.x, dz = p.z - w.z, ex = w.hw + body - Math.abs(dx), ez = w.hd + body - Math.abs(dz);
+      if (ex <= 0 || ez <= 0) continue;
+      if (ex < ez) { const k = Math.sign(dx) || 1; p.x = w.x + k * (w.hw + body); hit = { x: k, z: 0 }; } else { const k = Math.sign(dz) || 1; p.z = w.z + k * (w.hd + body); hit = { x: 0, z: k }; }
+    }
     for (let pass = 0; pass < 2; pass++) for (const s of this.solids) {
       const dx = p.x - s.x, dz = p.z - s.z, reach = s.hw + s.hd + body;
       if (Math.abs(dx) > reach || Math.abs(dz) > reach || s.y0 > alt + tall) continue;
@@ -150,6 +155,7 @@ export class Site {
         if (s.y1 < -0.2 && s.y0 < -3.4 && !Number.isNaN(deep) && !s.slope) deep = top > -1.5 ? NaN : Math.max(deep, top); // walls and trains
       }
       for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r + 0.5) y = NaN; else if (l < p.r + RIM) y = p.rim; }
+      if (this.wards.some((w) => inside(w, x, z, 0.5))) y = NaN;
       h[j * n + i] = y; h[n * n + j * n + i] = deep;
     }
     this.map = { half, n, h };
@@ -292,7 +298,7 @@ export function createPlaces(sites) {
       return out.copy(s.right).multiplyScalar(hit.x).addScaledVector(s.forward, hit.z);
     },
     // Nothing built within r metres, and not over a stairwell
-    open(dir, r) { const s = this.find(dir); if (!s) return true; s.local(dir, p); return !s.solids.some((o) => o.y0 < 2 && inside(o, p.x, p.z, r)) && !s.wells.some((o) => inside(o, p.x, p.z, r)) && !s.halls.some((o) => inside(o, p.x, p.z, r)) && !s.pools.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + RIM + r); },
+    open(dir, r) { const s = this.find(dir); if (!s) return true; s.local(dir, p); return !s.wards.some((o) => inside(o, p.x, p.z, r)) && !s.solids.some((o) => o.y0 < 2 && inside(o, p.x, p.z, r)) && !s.wells.some((o) => inside(o, p.x, p.z, r)) && !s.halls.some((o) => inside(o, p.x, p.z, r)) && !s.pools.some((o) => Math.hypot(p.x - o.x, p.z - o.z) < o.r + RIM + r); },
     ledge(dir, alt) { const s = this.find(dir); if (!s) return 99; s.local(dir, p); return s.ledge(p.x, p.z, alt); },
     get clock() { return clock; },
     bare(dir, pad = 0) { const s = this.find(dir); if (!s) return false; s.local(dir, p); return s.bare(p.x, p.z, pad); },

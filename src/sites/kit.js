@@ -24,6 +24,8 @@ const MATERIALS = {
   logo: () => weathered({ bump: 0.012, scale: 0.9, moss: 0, roughness: 0.42, worn: 1, glow: 0.42 }),
   leaf: () => weathered({ bump: 0, scale: 3, moss: 0, roughness: 0.8, glow: 0.1, side: THREE.DoubleSide }),
   floor: () => floorOf({ bump: 0.03, scale: 1.6, moss: 0.22 }),
+  indoor: () => weathered({ bump: 0.008, scale: 1.3, moss: 0, roughness: 0.62, snow: -2 }), // under a roof: no snow settles on it
+  mats: () => floorOf({ bump: 0.02, scale: 1.6, moss: 0, snow: -2 }),
   sand: () => floorOf({ bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }),
   glow: () => signal(null),
   water,

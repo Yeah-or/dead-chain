@@ -162,6 +162,19 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     });
   }
 
+  // --- The dry garden: the room where the team sits, and nothing dead may go -
+  const zen = site('zen'), hush = zen?.spots?.hush;
+  if (hush) {
+    const middle = zen.at(hush.x, hush.z); let told = false;
+    const quiet = { site: zen, reset() { told = false; if (calm?.by === quiet) calm = null; },
+      update(dt, l, inside) {
+        const within = inside && Math.abs(l.x - hush.x) < hush.hw && Math.abs(l.z - hush.z) < hush.hd && state.alt < hush.top;
+        if (within && !calm) { calm = { by: quiet, up: middle, ring: hush.ring }; if (!told) { told = true; announce('They cannot follow you in here'); } }
+        else if (!within && calm?.by === quiet) calm = null;
+      } };
+    things.push(quiet);
+  }
+
   return {
     get busy() { return !!hold; },
     get safe() { return calm; },
