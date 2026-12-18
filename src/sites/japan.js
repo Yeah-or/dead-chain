@@ -95,7 +95,7 @@ export function zen(loc, api) {
   for (let i = 0; i < 2; i++) b.box(-13.1 + i * 0.5, -2.4, 0.5, 2.2, 0.72 - i * 0.36, { mat: 'wood', color: '#8a6340' }); b.box(-12, 8.6, 1.8, 1.6, 1.5, { mat: 'wood', color: '#6d4c30' }); b.box(-12.9, 10.6, 1.8, 1.6, 2.9, { mat: 'wood', color: '#5d4029' });
   // Nothing dead gets past the door: a rope, paper, and a line on the sill
   { const z0 = 0.3, z1 = 2.8, zm = (z0 + z1) / 2; b.put('wood', pipe([[WALL + 0.12, fl + 2.75, z0 - 0.2], [WALL + 0.16, fl + 2.45, zm - 0.5], [WALL + 0.16, fl + 2.45, zm + 0.5], [WALL + 0.12, fl + 2.75, z1 + 0.2]], 0.1, 24, 8), '#cdb98a');
-    for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) b.box(WALL + 0.16, z0 + 0.4 + i * 0.57 + (k % 2) * 0.1, 0.02, 0.17, 0.2, { y: fl + 2.18 - k * 0.19, mat: 'glow', color: '#efeadb', solid: false, soft: 0, bright: 0.6 });
+    for (let i = 2; i < 4; i++) for (let k = 0; k < 3; k++) b.box(WALL + 0.16, z0 + 0.4 + i * 0.57 + (k % 2) * 0.1, 0.02, 0.17, 0.2, { y: fl + 2.18 - k * 0.19, mat: 'glow', color: '#efeadb', solid: false, soft: 0, bright: 0.6 });
     b.at('glow', new THREE.BoxGeometry(0.16, 0.03, z1 - z0), '#35d6e8', { x: WALL, y: fl + 0.03, z: zm }, 1.6); b.lamp(WALL + 0.4, fl + 0.5, zm, '#35d6e8', 14);
     b.hang('ward', WALL + 0.17, fl + 1.5, z1 + 0.95, 1.25, 0.8, { ry: Math.PI / 2, lit: 0.5, back: { mat: 'wood', color: BEAM } });
     for (let i = 0; i < 6; i++) { const z = -1.6 - i * 0.62, c = ['#e8e4da', '#1c1c20', '#e8e4da', '#5a3a22', '#19b8cc', '#1c1c20'][i]; for (const k of [-1, 1]) { b.at('indoor', new THREE.CapsuleGeometry(0.07, 0.17, 3, 8).rotateZ(Math.PI / 2), c, { x: WALL + 0.62, y: fl + 0.075, z: z + k * 0.1, ry: b.r(0.16, -0.08) }); b.at('indoor', new THREE.BoxGeometry(0.3, 0.025, 0.15), '#f2efe6', { x: WALL + 0.62, y: fl + 0.012, z: z + k * 0.1 }); } } } // their shoes
@@ -104,28 +104,38 @@ export function zen(loc, api) {
     // Cloth gets darker in its folds and towards the floor, so nobody looks moulded out of one lump
     const shade = (color, lo = 0.62) => (px, py, pz, c) => c.set(color).multiplyScalar(lo + (1 - lo) * Math.min(1, Math.max(0, (py - fl) / (0.95 * s))) + 0.05 * Math.sin(px * 37 + pz * 41 + py * 23));
     const part = (mat, g, color, lx, ly, lz, bright) => b.at(mat, g.translate(lx, ly, lz).scale(s, s, s), mat === 'cloth' ? shade(color) : color, { x, y: fl, z, ry }, bright), cap = (r, l, n = 14) => new THREE.CapsuleGeometry(r, l, 6, n), ball = (r) => new THREE.SphereGeometry(r, 20, 14), limb = (r0, r1, l) => new THREE.CylinderGeometry(r1, r0, l, 14, 3);
+    // One smooth shape along a path, as thick at each point as it is told to be, closed with a round end
+    const flesh = (pts, radii, sides = 14, steps = 20) => { const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), g = new THREE.TubeGeometry(curve, steps, 1, sides), at = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
+      for (let i = 0; i <= steps; i++) { const u = i / steps, f = u * (radii.length - 1), a = Math.min(radii.length - 2, Math.floor(f)), r = radii[a] + (radii[a + 1] - radii[a]) * (f - a); curve.getPointAt(u, c);
+        for (let j = 0; j <= sides; j++) { const n = i * (sides + 1) + j; v.fromBufferAttribute(at, n).sub(c).multiplyScalar(r).add(c); at.setXYZ(n, v.x, v.y, v.z); } }
+      g.computeVertexNormals(); return g; };
     const INK = '#17171c', SOLE = suit ? '#15151a' : '#ece8dd';
     // The cushion: stitched edge, a button, a tassel at each corner
     part('cloth', new THREE.CylinderGeometry(0.47, 0.5, 0.1, 28), pad, 0, 0.05, 0.05); part('cloth', new THREE.TorusGeometry(0.47, 0.022, 6, 32).rotateX(Math.PI / 2), '#d9b45a', 0, 0.1, 0.05);
     for (let i = 0; i < 4; i++) { const a = i * 1.5708 + 0.785; part('cloth', new THREE.ConeGeometry(0.022, 0.09, 6).rotateZ(Math.PI / 2).rotateY(-a), '#d9b45a', Math.cos(a) * 0.53, 0.05, 0.05 + Math.sin(a) * 0.53); }
-    // Legs crossed: thigh out to the knee, shin back across, a foot tucked under the other knee
+    // Legs crossed, each one a single shape from hip to ankle: thick in the thigh, a knee, a calf, and it narrows
     for (const k of [-1, 1]) {
-      part('cloth', limb(0.115, 0.095, 0.42).rotateZ(Math.PI / 2).rotateY(k * 0.62), legs, k * 0.2, 0.25, 0.19); part('cloth', ball(0.1).scale(1, 0.92, 1), legs, k * 0.37, 0.25, 0.32);
-      part('cloth', limb(0.09, 0.07, 0.36).rotateZ(Math.PI / 2).rotateY(-k * 0.42), legs, k * 0.12, 0.2, 0.39); part('cloth', new THREE.TorusGeometry(0.072, 0.012, 5, 14).rotateY(Math.PI / 2 - k * 0.42), '#0e0e12', -k * 0.05, 0.2, 0.46);
-      part('skin', ball(0.07).scale(1.45, 0.62, 0.95), SOLE, -k * 0.17, 0.185, 0.47); if (!suit) part('cloth', new THREE.BoxGeometry(0.012, 0.05, 0.13), '#8a6a4a', -k * 0.2, 0.2, 0.47);
-      for (let f = 0; f < 3; f++) part('cloth', new THREE.BoxGeometry(0.3, 0.006, 0.012).rotateY(k * 0.62), '#0b0b0f', k * 0.2, 0.345 - f * 0.004, 0.14 + f * 0.05); // creases along the thigh
+      part('cloth', flesh([[k * 0.1, 0.27, 0.0], [k * 0.27, 0.27, 0.17], [k * 0.4, 0.25, 0.33], [k * 0.3, 0.21, 0.42], [k * 0.1, 0.19, 0.45], [-k * 0.07, 0.185, 0.45]], [0.13, 0.125, 0.105, 0.098, 0.082, 0.058]), legs, 0, 0, 0);
+      part('cloth', new THREE.TorusGeometry(0.06, 0.011, 5, 14).rotateY(Math.PI / 2), '#0e0e12', -k * 0.07, 0.185, 0.45); // the hem, tied at the ankle
+      // A foot lying on its side, sole up: heel, arch, the ball of it and toes. The ones in gi wear split-toed socks
+      part('skin', flesh([[-k * 0.07, 0.185, 0.45], [-k * 0.13, 0.175, 0.47], [-k * 0.2, 0.17, 0.475], [-k * 0.26, 0.168, 0.465]], [0.05, 0.047, 0.052, 0.038]).scale(1, 0.72, 1), SOLE, 0, 0.05, 0);
+      part('skin', ball(0.045).scale(1, 0.8, 0.95), SOLE, -k * 0.065, 0.185, 0.445); part('skin', ball(0.03).scale(1.2, 0.75, 1), SOLE, -k * 0.285, 0.171, 0.478); part('skin', ball(0.026).scale(1.3, 0.75, 1), SOLE, -k * 0.283, 0.17, 0.446);
+      if (!suit) part('cloth', new THREE.BoxGeometry(0.03, 0.004, 0.006), '#b9b3a4', -k * 0.283, 0.189, 0.462);
+      for (let f = 0; f < 3; f++) part('cloth', new THREE.BoxGeometry(0.26, 0.006, 0.012).rotateY(-k * 0.78), '#0b0b0f', k * 0.21, 0.385 - f * 0.012, 0.13 + f * 0.05); // creases along the thigh
     }
     part('cloth', ball(0.2).scale(1.38, 0.78, 1.12), legs, 0, 0.26, -0.01);
     // A body with a waist and shoulders, turned on a lathe and pressed flat front to back
     const prof = [[0.01, 0.3], [0.2, 0.31], [0.215, 0.4], [0.2, 0.5], [0.21, 0.6], [0.235, 0.72], [0.245, 0.8], [0.22, 0.87], [0.14, 0.915], [0.075, 0.93], [0.01, 0.93]].map(([r, y]) => new THREE.Vector2(r, y));
     part('cloth', new THREE.LatheGeometry(prof, 24).scale(1.12, 1, 0.74), top, 0, 0, 0);
-    for (const k of [-1, 1]) part('cloth', ball(0.085).scale(1.15, 0.85, 1), top, k * 0.255, 0.83, 0); // shoulders
-    // Arms: down from the shoulder, forearm out along the thigh, a cuff, and a hand with fingers laid on the knee
+    // Arms in one piece: a shoulder, down to the elbow, the forearm out along the thigh, a cuff, and a hand laid open on the knee
     for (const k of [-1, 1]) {
-      part('cloth', limb(0.078, 0.07, 0.3).rotateZ(k * 0.22).rotateX(-0.2), top, k * 0.3, 0.68, 0.035); part('cloth', ball(0.074), top, k * 0.33, 0.54, 0.07);
-      part('cloth', limb(0.074, 0.062, 0.27).rotateX(1.2).rotateY(-k * 0.08), top, k * 0.335, 0.47, 0.2); part('cloth', new THREE.CylinderGeometry(0.072, 0.066, 0.045, 14).rotateX(1.2), suit ? '#f1efe9' : top, k * 0.34, 0.415, 0.325);
-      part('skin', ball(0.05).scale(1.05, 0.5, 1.2), skin, k * 0.345, 0.385, 0.385); part('skin', cap(0.016, 0.04, 6).rotateX(Math.PI / 2).rotateY(-k * 0.9), skin, k * 0.3, 0.385, 0.385);
-      for (let f = 0; f < 4; f++) part('skin', cap(0.013, 0.05, 6).rotateX(1.35), skin, k * 0.345 + (f - 1.5) * 0.024, 0.373, 0.445 - Math.abs(f - 1.5) * 0.008);
+      part('cloth', flesh([[k * 0.2, 0.86, -0.01], [k * 0.275, 0.82, 0.0], [k * 0.325, 0.69, 0.02], [k * 0.35, 0.56, 0.07], [k * 0.35, 0.47, 0.2], [k * 0.345, 0.425, 0.31]], [0.075, 0.09, 0.082, 0.074, 0.066, 0.058]), top, 0, 0, 0);
+      part('cloth', new THREE.CylinderGeometry(0.061, 0.058, 0.04, 14).rotateX(1.2), suit ? '#f1efe9' : top, k * 0.344, 0.418, 0.326);
+      part('skin', flesh([[k * 0.344, 0.412, 0.335], [k * 0.345, 0.398, 0.365]], [0.036, 0.04]), skin, 0, 0, 0); // the wrist
+      part('skin', ball(0.05).scale(1, 0.4, 1.12), skin, k * 0.345, 0.392, 0.405); // the palm, turned up
+      part('skin', flesh([[k * 0.31, 0.39, 0.385], [k * 0.285, 0.392, 0.415], [k * 0.275, 0.398, 0.448]], [0.017, 0.015, 0.012]), skin, 0, 0, 0); // the thumb
+      for (let f = 0; f < 4; f++) { const fx = k * (0.312 + f * 0.023) + (f - 1.5) * 0.002, len = [0.052, 0.062, 0.058, 0.044][f]; // four fingers, each bent a little at two joints
+        part('skin', flesh([[fx, 0.393, 0.445], [fx, 0.397, 0.445 + len * 0.55], [fx, 0.389, 0.445 + len * 0.95], [fx, 0.372, 0.445 + len * 1.2]], [0.0135, 0.0125, 0.0115, 0.0095]), skin, 0, 0, 0); part('skin', ball(0.0098), skin, fx, 0.37, 0.445 + len * 1.22); }
     }
     // Head: a face under the cloth, eyes shut, one brow each, and the strip of skin the mask leaves
     part('skin', new THREE.CylinderGeometry(0.07, 0.08, 0.1, 14), skin, 0, 0.95, 0); part('skin', ball(0.185).scale(1, 1.04, 1), skin, 0, 1.1, 0);
@@ -143,20 +153,22 @@ export function zen(loc, api) {
     else { // a gi: one side folded over the other, and a belt knotted in front
       for (const k of [-1, 1]) part('cloth', new THREE.BoxGeometry(0.1, 0.44, 0.02).rotateZ(-k * 0.42), k > 0 ? top : top, k * 0.07, 0.72, 0.158 + (k > 0 ? 0.006 : 0)); part('cloth', new THREE.BoxGeometry(0.03, 0.44, 0.012).rotateZ(-0.42), '#ffffff', 0.108, 0.735, 0.172); part('cloth', new THREE.BoxGeometry(0.07, 0.07, 0.016).rotateZ(0.785), '#e9e6de', 0, 0.87, 0.146);
       part('cloth', new THREE.CylinderGeometry(0.218, 0.222, 0.06, 24, 1, true).scale(1.12, 1, 0.76), '#15151a', 0, 0.46, 0); part('cloth', new THREE.BoxGeometry(0.06, 0.05, 0.03), '#15151a', 0, 0.46, 0.172); for (const k of [-1, 1]) part('cloth', new THREE.BoxGeometry(0.035, 0.14, 0.012).rotateZ(k * 0.3), '#15151a', k * 0.03, 0.38, 0.178); }
-    // The pass they all wear: a ribbon round the neck, a clip, a card with some thickness
-    for (const k of [-1, 1]) part('cloth', new THREE.BoxGeometry(0.014, 0.33, 0.006).rotateZ(k * 0.3), '#19b8cc', k * 0.05, 0.755, 0.176); part('iron', new THREE.BoxGeometry(0.03, 0.03, 0.012), '#c9d2dc', 0, 0.6, 0.18);
+    // The pass they all wear: one ribbon, down from the clip, up over each shoulder and round the back of the neck
+    part('cloth', pipe([[0.012, 0.6, 0.182], [0.06, 0.76, 0.178], [0.105, 0.885, 0.135], [0.135, 0.945, 0.04], [0.11, 0.965, -0.085], [0, 0.972, -0.135], [-0.11, 0.965, -0.085], [-0.135, 0.945, 0.04], [-0.105, 0.885, 0.135], [-0.06, 0.76, 0.178], [-0.012, 0.6, 0.182]], 0.0075, 40, 5).scale(1, 1, 1), '#19b8cc', 0, 0, 0);
+    part('iron', new THREE.BoxGeometry(0.03, 0.03, 0.012), '#c9d2dc', 0, 0.6, 0.18);
     part('skin', new THREE.BoxGeometry(0.118, 0.152, 0.008), '#dfe6ee', 0, 0.51, 0.181);
     const bx = 0.187 * s; b.hang('badge', x + Math.sin(ry) * bx, fl + 0.51 * s, z + Math.cos(ry) * bx, 0.112 * s, 0.146 * s, { ry, lit: 0.7 });
   };
   const TEAM = [[-4.6, { top: '#2b2f3a', suit: true, tie: '#19b8cc', band: '#19b8cc' }], [-2.8, { top: '#c9d6e8', legs: '#34537f', band: '#f2f2f2', skin: '#c79673' }], [-0.9, { top: '#141a2e', suit: true, tie: null, band: '#ffffff', skin: '#e0b48f', s: 1.27, pad: '#7a1f2a' }], [1.7, { top: '#f4f4f1', legs: '#2c4a78', band: '#ffffff', skin: '#b98a63', s: 1.27, pad: '#7a1f2a' }], [3.6, { top: '#19a3b8', legs: '#34537f', hood: true, band: '#f2f2f2' }], [5.4, { top: '#101014', suit: true, tie: '#b3262b', band: '#b3262b', skin: '#e3bd9c' }]];
   TEAM.forEach(([z, o], i) => sitter(-21.9 + Math.abs(i - 2.5) * 0.32, z, Math.PI / 2 + (2.5 - i) * 0.07, o));
+  const team = TEAM.map(([z, o], i) => ({ x: -21.9 + Math.abs(i - 2.5) * 0.32, z, y: fl + 0.8 * (o.s || 1.2) })); // where a snowball would land
   // What they are looking at, if their eyes were open
   b.box(-19.6, 0.4, 0.9, 3.4, 0.34, { y: fl, mat: 'indoor', color: '#2b1a12' }); b.drum(-19.6, 0.4, 0.2, 0.14, { y: fl + 0.34, mat: 'iron', color: '#b08a3a', solid: false, sides: 16 }); for (let i = 0; i < 3; i++) b.at('indoor', new THREE.CylinderGeometry(0.008, 0.008, 0.34, 5), '#7a5a3a', { x: -19.6 + (i - 1) * 0.05, y: fl + 0.62, z: 0.4 + (i - 1) * 0.04, rz: (i - 1) * 0.12 }); b.at('glow', new THREE.SphereGeometry(0.014, 6, 5), '#ff7a3a', { x: -19.6, y: fl + 0.8, z: 0.4 }, 2);
   for (const [z, c] of [[-0.9, '#9aa0a8'], [1.5, '#2a2c33']]) { b.at('indoor', new THREE.BoxGeometry(0.5, 0.03, 0.36), c, { x: -19.6, y: fl + 0.36, z, ry: 0.1 }); b.hang('badge', -19.6, fl + 0.378, z, 0.12, 0.15, { rx: -Math.PI / 2, lit: 0.3 }); } // laptops, shut for once
   for (const z of [-0.2, 0.9, -1.4]) { b.drum(-19.35, z, 0.055, 0.09, { y: fl + 0.34, mat: 'plaster', color: '#e9e2cf', solid: false, sides: 12 }); } b.drum(-19.7, -0.35, 0.13, 0.17, { y: fl + 0.34, mat: 'iron', color: '#3a3f46', solid: false, sides: 14 });
-  b.box(X0 + 0.42, 0.4, 0.14, 2.3, 3.1, { y: fl + 0.5, mat: 'wood', color: '#2b1a12', solid: false, soft: 0 }); b.hang('scroll', X0 + 0.5, fl + 2.05, 0.4, 1.9, 2.9, { ry: Math.PI / 2, lit: 0.75 }); for (const k of [-1, 1]) { b.box(X0 + 0.8, 0.4 + k * 2.2, 0.5, 0.5, 0.5, { y: fl, mat: 'indoor', color: '#2b1a12', solid: false }); b.drum(X0 + 0.8, 0.4 + k * 2.2, 0.07, 0.3, { y: fl + 0.5, mat: 'plaster', color: '#f3ead6', solid: false, sides: 10 }); b.at('glow', new THREE.SphereGeometry(0.035, 8, 6).scale(1, 1.7, 1), '#ffb25a', { x: X0 + 0.8, y: fl + 0.88, z: 0.4 + k * 2.2 }, 2.2); b.lamp(X0 + 1, fl + 1, 0.4 + k * 2.2, '#ffb25a', 6); }
+  b.box(X0 + 0.42, 0.4, 0.14, 1.82, 2.5, { y: fl + 0.3, mat: 'wood', color: '#2b1a12', solid: false, soft: 0 }); b.hang('scroll', X0 + 0.5, fl + 1.55, 0.4, 1.5, 2.29, { ry: Math.PI / 2, lit: 0.75 }); // low enough that the rope over the door never hangs across it for (const k of [-1, 1]) { b.box(X0 + 0.8, 0.4 + k * 2.2, 0.5, 0.5, 0.5, { y: fl, mat: 'indoor', color: '#2b1a12', solid: false }); b.drum(X0 + 0.8, 0.4 + k * 2.2, 0.07, 0.3, { y: fl + 0.5, mat: 'plaster', color: '#f3ead6', solid: false, sides: 10 }); b.at('glow', new THREE.SphereGeometry(0.035, 8, 6).scale(1, 1.7, 1), '#ffb25a', { x: X0 + 0.8, y: fl + 0.88, z: 0.4 + k * 2.2 }, 2.2); b.lamp(X0 + 1, fl + 1, 0.4 + k * 2.2, '#ffb25a', 6); }
   for (const [x, z] of [[-18, -5.2], [-22.6, -3.6], [-18, 6], [-22.6, 4.4]]) paperLantern(b, x, 3.35, z, 0.9); for (const [x, z, s] of [[-17.4, -6], [-17.3, 6.7]]) { b.drum(x, z, 0.3, 0.5, { y: fl, top: 0.36, mat: 'plaster', color: '#3b4a5a', solid: false, sides: 14 }); for (let i = 0; i < 5; i++) b.at('wood', new THREE.CylinderGeometry(0.012, 0.018, 1.5 + b.r(0.8), 5), '#6f8f3a', { x: x + b.r(0.2, -0.2), y: fl + 1.2, z: z + b.r(0.2, -0.2), rz: b.r(0.2, -0.2), rx: b.r(0.2, -0.2) }); }
-  b.site.wards.push({ x: (X0 + WALL) / 2 + 0.05, z: 0.4, hw: (WALL - X0) / 2 - 0.3, hd: 7.0, c: 1, s: 0 }); b.site.spots = { hush: { x: (X0 + WALL) / 2, z: 0.4, hw: (WALL - X0) / 2 - 0.25, hd: 7.05, ring: 11.5, top: 3.6 } };
+  b.site.wards.push({ x: (X0 + WALL) / 2 + 0.05, z: 0.4, hw: (WALL - X0) / 2 - 0.3, hd: 7.0, c: 1, s: 0 }); b.site.spots = { team, hush: { x: (X0 + WALL) / 2, z: 0.4, hw: (WALL - X0) / 2 - 0.25, hd: 7.05, ring: 11.5, top: 3.6 } };
   // Stepping stones past the sand, green all round
   for (let i = 0; i < 11; i++) b.drum(-10 + i * 2.1 + b.r(0.3), -10.2 + Math.sin(i) * 0.5, 0.62, 0.1, { color: '#7b8183', sides: 9, solid: false });
   for (const [x, z, s, c] of [[-6.5, 10.6, 1.2], [-3, 11, 0.9, '#57902f'], [0.5, 10.7, 1.1], [8, 10.5, 1.3, '#6b9a35'], [11, 10.8, 0.9], [15, 2.4, 1.3, '#7fa53a'], [15.2, -1, 0.9], [14.8, 10, 1.2, '#57902f'], [-11.6, -12, 1.2], [0, -14.5, 1.1, '#6b9a35'], [13, -15, 1.3]]) bush(b, x, z, s, c);

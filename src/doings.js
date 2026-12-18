@@ -55,7 +55,11 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   const own = (v, out, point = true) => { if (point) out.copy(v).sub(feet); else out.copy(v); left.crossVectors(up0, heading); out.set(out.dot(left), out.dot(up0), out.dot(heading)); return point ? out.divideScalar(SIZE) : out; };
   const up0 = new THREE.Vector3();
   let fired = 0;
-  const loose = (how, e, up, from) => { const mesh = (how === 'snow' ? balls : stones)[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how, e, t: 0, from: from.clone(), arc: how === 'snow' ? 1.6 : 0.5 }); };
+  const loose = (how, e, up, from, at = null) => { const mesh = (how === 'snow' ? balls : stones)[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how, e, at, t: 0, from: from.clone(), arc: how === 'snow' ? 1.6 : 0.5 }); };
+  // The team in the dry garden can be thrown at too. They have sat through worse
+  const dojo = site('zen'), team = dojo?.spots?.team, seat = new THREE.Vector3(), SHRUGS = ['Not a blink', 'He ships on', 'Still breathing in', 'Nobody looks up']; let pelted = 0;
+  const sitter = (up) => { if (!team || world.places.find(up) !== dojo) return null; let best = null, most = 0.55;
+    for (const m of team) { dojo.at(m.x, m.z, seat).multiplyScalar(R + m.y); const d = side.copy(seat).sub(feet).normalize().dot(view); if (d > most) { most = d; best = seat.clone(); } } return best; };
   // The band comes back to his cheek, and only then does the stone go
   function shoot(target) { arm.pull = { t: 0, target, let: false }; arm.cool = 1; sound.play('heave', { gain: 0.3, rate: 2.4 }); }
   function fire(up) {
@@ -66,8 +70,9 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       arm.ammo--; shoot({ e });
       if (!arm.ammo) announce('Out of stones. There are more at the cage');
     } else if (arm.ball) {
-      if (!e) { announce('Nobody to throw at'); arm.cool = 0.4; return; }
-      arm.ball = false; held.visible = false; arm.cool = 0.5; loose('snow', e, up, pip.palm(1, palm)); sound.play('slap', { gain: 0.6, rate: 1.1 });
+      const mark = e ? null : sitter(up);
+      if (!e && !mark) { announce('Nobody to throw at'); arm.cool = 0.4; return; }
+      arm.ball = false; held.visible = false; arm.cool = 0.5; loose('snow', e, up, pip.palm(1, palm), mark); sound.play('slap', { gain: 0.6, rate: 1.1 });
     } else if (state.grounded) { arm.scoop = 1; state.stuck = Math.max(state.stuck, 1); sound.play('tamp', { gain: 0.7, rate: 1.4 }); dust(6, 1, '#ffffff'); }
     told();
   }
@@ -87,9 +92,10 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     gear.aim = arm.pull ? own(aimW, ownAim, false) : null; gear.draw = p && !p.let ? THREE.MathUtils.smoothstep(p.t / DRAW, 0, 1) : 0;
     for (let i = arm.shots.length - 1; i >= 0; i--) {
       const s = arm.shots[i]; s.t += dt / 0.3; const k = Math.min(1, s.t);
-      enemies.chest(s.e, goal); side.lerpVectors(s.from, goal, k).addScaledVector(up, Math.sin(k * Math.PI) * s.arc); s.mesh.matrix.compose(side, tumble.setFromAxisAngle(SPIN, s.t * 9), grow.set(1, 1, 1)); s.mesh.matrixWorldNeedsUpdate = true;
+      if (s.e) enemies.chest(s.e, goal); else goal.copy(s.at); side.lerpVectors(s.from, goal, k).addScaledVector(up, Math.sin(k * Math.PI) * s.arc); s.mesh.matrix.compose(side, tumble.setFromAxisAngle(SPIN, s.t * 9), grow.set(1, 1, 1)); s.mesh.matrixWorldNeedsUpdate = true;
       if (k < 1) continue;
       s.mesh.visible = false; arm.shots.splice(i, 1);
+      if (!s.e) { sound.play('burst', { gain: 0.6, rate: 1.5 }); sound.play('slap', { gain: 0.4, rate: 0.8 }); announce(SHRUGS[pelted++ % SHRUGS.length]); continue; }
       const got = enemies.strike(s.e, s.how);
       if (got) sound.play(got === 'slow' ? 'splash' : 'burst', { gain: got === 'slow' ? 0.5 : 0.7, rate: got === 'slow' ? 1.6 : 1.2 });
       if (got === 'dazed') announce('Too big to drop. He is seeing stars'); else if (got === 'slow') announce('Slowed');
