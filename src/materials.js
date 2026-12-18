@@ -110,7 +110,7 @@ export const snowed = (lots = 0, extra = '') => /* glsl */ `
 // Fades anything that comes between the camera and Pip.
 export const CUTOUT = /* glsl */ `
           if (vViewPosition.z < mix(3.3, 6.9, uCut)) {
-            float open = smoothstep(.9, 2.5, length(vViewPosition.xy));
+            float open = smoothstep(.5, 1.15, length(vViewPosition.xy - vec2(0., -.35))); // only what really stands between the camera and him
             open = max(open, smoothstep(mix(2.3, 5.5, uCut), mix(3.3, 6.9, uCut), vViewPosition.z));
             if (open < .02) discard;
             diffuseColor.a *= open; // resolved by MSAA coverage, so it fades without speckle

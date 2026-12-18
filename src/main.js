@@ -494,7 +494,8 @@ function place(dt) {
   // Run: behind and above. The camera only half-follows jumps.
   // Jumps count for half, floors in full. Indoors and against walls it comes closer.
   camAlt = damp(camAlt, state.floor > state.alt - 2.3 ? state.floor + (state.alt - state.floor) * 0.45 : state.alt - 1.2, 8, dt);
-  const roof = world.places.ceiling(up, state.alt) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95)));
+  // A beam low enough to duck under is not a room: the camera stays outside and above it
+  const over = world.places.ceiling(up, state.alt), roof = (over - state.alt < 1.7 ? 99 : over) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95)));
   reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
