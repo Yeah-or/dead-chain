@@ -111,6 +111,9 @@ export function createBeast(clothes) {
       B.chest.rotation.set(-run * fast * 0.2 * Math.cos(phase + 0.2) - this.lunge * 0.2, 0, -run * (1 - fast) * sw * 0.06);
       B.neck.rotation.set(run * lerp(0.05, 0.3 - 0.1 * Math.cos(phase), fast) + breathe * 0.02, 0, 0);
       B.skull.rotation.set(-run * lerp(0.05, 0.26, fast), 0, 0.07 * Math.sin(time * 1.1 + gait) + (1 - fast) * run * sw * 0.05);
+      // The head stays on what it is after while the body works under it, and the back end follows the front a moment late
+      B.neck.rotation.x += run * Math.sin(phase * (fast > 0.5 ? 1 : 2) - 0.6) * lerp(0.04, 0.09, fast); B.skull.rotation.x -= run * Math.sin(phase * (fast > 0.5 ? 1 : 2) - 0.6) * lerp(0.03, 0.08, fast);
+      B.hips.rotation.y = run * (1 - fast) * Math.sin(phase - 0.7) * 0.09; B.chest.rotation.y = -run * (1 - fast) * Math.sin(phase - 0.2) * 0.08;
       const offset = [0, Math.PI, Math.PI, 0], bound = [0, 0.5, 2.5, 3.0];
       all.forEach((l, i) => {
         const p = phase + lerp(offset[i], bound[i], fast), f = Math.sin(p), limp = (i === 1 ? 0.35 : 0) * (1 - fast);
@@ -120,7 +123,7 @@ export function createBeast(clothes) {
       });
       const tail = (x, y = 0, z = 0) => B.tail.rotation.set(x, y, z);
       let puff = 1, ears = 0, loud = mode === 'run' && (fast > 0.5 || Math.sin(time * 2 + gait) > 0.2);
-      if (cat) tail(0.25 * breathe - run * 0.5 * fast, Math.sin(time * 1.7 + gait) * 0.35, Math.sin(time * 2.6) * 0.2); else tail(-0.12 * run, wag * 0.25, 0);
+      if (cat) tail(0.25 * breathe - run * 0.5 * fast + run * Math.sin(phase - 1.4) * 0.14, Math.sin(time * 1.7 + gait) * 0.35 + run * Math.sin(phase - 1.1) * 0.22 * (1 - fast), Math.sin(time * 2.6) * 0.2); else tail(-0.12 * run + run * Math.sin(phase - 1.4) * 0.2, wag * 0.25 + run * Math.sin(phase - 1.1) * 0.18, 0); // the tail streams out behind and whips with every stride
       const sit = (w) => {
         B.hips.position.y -= 0.3 * w; B.hips.position.z += 0.06 * w; B.hips.rotation.x -= 0.62 * w; B.chest.rotation.x += 0.16 * w; B.neck.rotation.x += 0.3 * w; B.skull.rotation.x += 0.12 * w;
         front.forEach((l) => { l.up.rotation.x += 0.46 * w; });

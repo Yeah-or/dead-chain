@@ -284,7 +284,7 @@ export function createPip() {
   };
   const arms = [arm(1), arm(-1)], legs = [leg(1), leg(-1)];
 
-  let phase = 0, run = 0, lean = 0, blink = 2, air = 0, wasAir = false, stroke = 0, wasIn = false;
+  let was = 0, surge = 0, phase = 0, run = 0, lean = 0, blink = 2, air = 0, wasAir = false, stroke = 0, wasIn = false;
   // Springs: `sq` squashes the body on landing, `flop` drags the leaves behind.
   const sq = { x: 0, v: 0 }, flop = { x: 0, v: 0 }, sway = { x: 0, v: 0 };
   const spring = (s, target, k, d, dt) => { s.v += ((target - s.x) * k - s.v * d) * dt; s.x += s.v * dt; };
@@ -502,16 +502,18 @@ export function createPip() {
       arms.forEach(({ shoulder, swing: g, k }, i) => {
         const p = phase + i * Math.PI;
         g.rotation.x = lerp(Math.sin(p) * 1.15 * run + 0.25 * run, -0.3, air);
-        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35)); if (!stone) g.scale.y = 1;
+        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35 + Math.max(0, -k * lean) * 0.9 + Math.abs(surge) * 0.5)); // an arm flung out on the outside of a turn if (!stone) g.scale.y = 1;
       });
 
       lean = damp(lean, clamp(turn * 0.09, -0.42, 0.42), 9, dt);
+      // He throws himself forward to get going and sits back on his heels to stop
+      const push = clamp((speed - was) / Math.max(dt, 1e-3) * 0.014, -0.3, 0.3); was = speed; surge = damp(surge, airborne ? 0 : push, 7, dt);
       const hop = Math.abs(Math.sin(phase + 0.5));
       spring(sq, 0, 260, 17, dt);
       const stretch = clamp(sq.x + (hop - 0.5) * 0.09 * run + idle * 0.012 * (1 - run) + beat * 0.012, -0.28, 0.28);
       body.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
       body.position.y = BASE + run * hop * 0.12 + Math.min(0, stretch) * 0.75;
-      body.rotation.set(run * 0.2 - air * 0.12, swing * 0.2 * run + (1 - run) * Math.sin(time * 0.6) * 0.16, lean + swing * 0.085 * run + (1 - run) * Math.sin(time * 1.05) * 0.035);
+      body.rotation.set(run * 0.2 - air * 0.12 + surge, swing * 0.2 * run + (1 - run) * Math.sin(time * 0.6) * 0.16, lean + swing * 0.085 * run + (1 - run) * Math.sin(time * 1.05) * 0.035);
 
       spring(flop, -run * 0.3 - (hop - 0.5) * 0.5 * run + (airborne ? 0.2 : 0), 150, 11, dt);
       spring(sway, -lean * 1.1 - swing * 0.12 * run + Math.sin(time * 1.4) * 0.05, 120, 10, dt);

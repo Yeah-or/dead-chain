@@ -465,6 +465,8 @@ export function createZombie(clothes) {
       rig.position.y = 0; rig.rotation.set(0, 0, 0);
       B.hips.position.set(sw * 0.045 * slow, HIP + run * (hop * lerp(0.025, 0.07, fast) - 0.05), 0);
       B.hips.rotation.set(0, sw * 0.16 * run, sw * 0.07 * slow);
+      // Each foot that comes down takes his weight: the hips sink on to it and ride forward over it
+      const land = Math.max(0, Math.sin(phase * 2 + 0.7)); B.hips.position.y -= land * lerp(0.018, 0.035, fast) * run; B.hips.position.z = Math.sin(phase * 2 - 0.4) * lerp(0.012, 0.03, fast) * run; B.hips.rotation.z += -sw * 0.05 * fast * run;
       legs.forEach((l, i) => {
         // Slow ones drag the barefoot leg behind them
         const p = phase + i * Math.PI, f = Math.sin(p), drag = i ? slow : 0;
@@ -484,7 +486,12 @@ export function createZombie(clothes) {
         a.up.rotation.set(lerp(0.05, lerp(-1.42 + paw * 0.12 - i * 0.14, -1.2 + f * 0.5, fast), now.reach), 0, a.s * lerp(0.1, lerp(0.03, 0.2, fast), now.reach));
         a.low.rotation.set(lerp(-0.18, lerp(-0.22 + paw * 0.12, -0.55 + f * 0.25, fast), now.reach), 0, 0);
         a.hand.rotation.set(lerp(0.05, lerp(0.35 + paw * 0.3, -0.2 + f * 0.3, fast), now.reach), 0, 0);
+        // What hangs off him arrives late: elbows and wrists a beat behind the shoulders, more the faster he goes
+        const late = Math.sin(phase + i * Math.PI - 0.9), later = Math.sin(phase + i * Math.PI - 1.7);
+        a.low.rotation.x += late * lerp(0.07, 0.2, fast) * run; a.hand.rotation.x += later * lerp(0.16, 0.34, fast) * run; a.hand.rotation.z = a.s * later * 0.12 * run; a.up.rotation.z += a.s * Math.max(0, late) * 0.06 * run;
       });
+      // and the head, which the body carries along and which nods as each foot lands
+      B.neck.rotation.x += Math.sin(phase * 2 - 0.5) * lerp(0.025, 0.06, fast) * run; B.skull.rotation.x += Math.sin(phase * 2 - 1.3) * 0.04 * run; B.upper.rotation.z += -sw * 0.045 * fast * run;
 
       if (who === 'nonja' && running) {
         // Small orders swagger with their arms swinging wide; big ones sprint
