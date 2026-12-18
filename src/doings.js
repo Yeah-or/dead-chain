@@ -15,7 +15,8 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
 }
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
-export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, feet }) {
+export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, feet, peace = false }) {
+  const raise = (order) => { if (!peace) enemies.offer(order); }; // ?tour: nobody rises, whatever Pip does
   const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
   const been = new Set(), here = { x: 0, z: 0 };
   const things = [];
@@ -137,8 +138,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
             const big = sites.filter((s) => s !== choice && !s.id.startsWith('park')), fresh = big.filter((s) => !been.has(s.id)), from = fresh.length ? fresh : big, to = from[Math.floor(Math.random() * from.length)];
             enemies.reset(); jumpTo(to); dust(14, 1.8, '#fbbf12');
           } else { // more of them than usual, and one very big one
-            for (let i = 0; i < 7; i++) enemies.offer({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
-            enemies.offer({ usd: 2600, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
+            for (let i = 0; i < 7; i++) raise({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
+            raise({ usd: 2600, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
             announce('Liquidated', 'omen');
           }
         }
@@ -162,8 +163,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     things.push({
       site: pagoda,
       reset() { lift = cool = 0; },
-      update(dt, l, inside, up) {
-        blades.visible = draught.visible = inside;
+      update(dt, l, inside, up, seen) {
+        blades.visible = draught.visible = seen;
         if (!inside) return;
         turn += dt * 15; blades.matrix.copy(base).multiply(spin.makeRotationY(turn)); blades.matrixWorldNeedsUpdate = true; wind.offset.y -= dt * 1.3;
         cool -= dt;
@@ -196,7 +197,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const near = (l) => Math.hypot(l.x - bell.x, l.z - bell.z);
     things.push({
       site: street,
-      reset() { rung = 9; cool = 0; sprung = false; wave.visible = false; body.matrix.copy(hang); },
+      reset() { rung = 9; cool = 0; sprung = false; wave.visible = false; body.matrix.copy(hang); body.matrixWorldNeedsUpdate = true; },
       offer(up) { return cool <= 0 && state.alt > bell.deck - 0.4 && world.places.find(up) === street && near(street.local(up, here)) < bell.near ? 'Ring the bell' : ''; },
       act() {
         rung = 0; cool = 5; sound.play('bell'); shake?.(0.5); dust(16, 2, '#ffd98a');
@@ -210,7 +211,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         if (!inside) { if ((away += dt) > 25) sprung = false; return; }
         away = 0;
         // Coming up to it, they all get up at once
-        if (!sprung && near(l) < 12.5) { sprung = true; for (let i = 0; i < 11; i++) enemies.offer(ORDER(3 + Math.random() ** 2 * 400)); enemies.offer(ORDER(1400)); announce('The floor is waking', 'omen'); }
+        if (!sprung && near(l) < 12.5) { sprung = true; for (let i = 0; i < 11; i++) raise(ORDER(3 + Math.random() ** 2 * 400)); raise(ORDER(1400)); announce('The floor is waking', 'omen'); }
       },
     });
   }
@@ -287,7 +288,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         if (n < 3) announce(`Valve ${n} of 3`); else { flow = 40; announce('The yield is flowing. Stand on the outlet'); sound.play('quake', { gain: 0.6 }); shake?.(0.35); } },
       update(dt, l, inside, up) {
         if (flow > 0 && (flow -= dt) <= 0) open = [false, false, false];
-        gush.visible = flow > 0 && inside; if (!gush.visible) return;
+        gush.visible = flow > 0 && world.places.find(up) === hydro; if (!gush.visible || !inside) return;
         wind.offset.y -= dt * 1.6; cool -= dt;
         if (lift > 0) { lift -= dt; up.lerp(centre, 1 - Math.exp(-dt * 7)).normalize(); state.speed = Math.min(state.speed, 1.5); }
         else if (cool <= 0 && Math.hypot(l.x - vent.x, l.z - vent.z) < vent.r && state.alt < vent.y + 1.6) {
@@ -308,11 +309,11 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     let has = false, gone = done.has('talis'); art.visible = !gone; home();
     things.push({ site: talis, reset() { has = false; gone = done.has('talis'); art.visible = !gone; home(); },
       offer(up) { if (has || gone || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
-      act() { has = true; sound.play('slab'); sound.play('bell', { gain: 0.5, rate: 2.2 }); shake?.(0.3); announce('Alarm. Get it out of here', 'omen'); for (let i = 0; i < 6; i++) enemies.offer(GUARD(20 + Math.random() * 260)); },
+      act() { has = true; sound.play('slab'); sound.play('bell', { gain: 0.5, rate: 2.2 }); shake?.(0.3); announce('Alarm. Get it out of here', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); },
       update(dt, l, inside, up) {
         if (!has) return;
         carry(art, up, 2.3, 0.1, 0.78, 0.7, Math.PI); // over his head, face to whoever is behind him
-        if (!inside && world.places.find(up) !== talis) { has = false; gone = true; art.visible = false; if (!deed('talis', 'Stolen: Pip #1')) announce('Stolen again'); }
+        if (!inside && world.places.find(up) !== talis) { has = false; gone = true; art.visible = false; deed('talis', 'Stolen: Pip #1'); }
       } });
   }
 
@@ -342,7 +343,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         if (world.places.find(up) !== canary) return ''; const l = canary.local(up, here);
         if (!has && mode !== 'held' && mode !== 'down' && inCage(l)) return 'Take the slingshot';
         if (has && mode === 'caged' && arm.ammo < 3 && inCage(l)) return 'Take three stones';
-        if (has && shot <= 0 && (mode === 'perch' || mode === 'fly') && flat(l, mode === 'fly' ? perches[to] : perches[at]) < 16) return 'Shoot';
+        if (has && shot <= 0 && arm.cool <= 0 && (mode === 'perch' || mode === 'fly') && flat(l, mode === 'fly' ? perches[to] : perches[at]) < 16) return 'Shoot';
         if (mode === 'down' && Math.hypot(l.x - lay.x, l.z - lay.z) < 2.2) return 'Pick it up';
         return mode === 'held' && inCage(l) ? 'Put it back' : '';
       },
@@ -352,7 +353,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         if (has && mode === 'caged' && arm.ammo < 3 && inCage(l)) { give(3); sound.play('heave', { gain: 0.6, rate: 1.5 }); announce('Three stones'); return; }
         if (has && shot <= 0 && arm.cool <= 0 && (mode === 'perch' || mode === 'fly')) { shot = 0.32; arm.cool = 1; from.copy(up).multiplyScalar(R + state.alt + 1.2); aim.copy(pos); stone.visible = true; sound.play('slap', { gain: 0.8, rate: 1.7 }); this.hit = mode === 'perch'; return; }
         if (mode === 'down') { mode = 'held'; has = false; give(0, false); sling.visible = false; sound.play('chirp'); announce('Back to the cage with it'); return; }
-        if (mode === 'held') { mode = 'caged'; has = true; sling.visible = true; give(3); put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); if (!deed('canary', 'Caged. The canary sings again')) announce('Caged'); }
+        if (mode === 'held') { mode = 'caged'; has = true; sling.visible = true; give(3); put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); deed('canary', 'Caged. The canary sings again'); }
       },
       update(dt, l, inside, up) {
         if (has) carry(sling, up, 1.5, -0.15, 0.9, 0.3 - 0.9 * Math.max(0, arm.cool - 0.75) * 4);
@@ -380,9 +381,9 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     things.push({ site: lounge, reset() { party = cool = 0; met = false; },
       offer(up) { if (cool > 0 || world.places.find(up) !== lounge) return ''; const l = lounge.local(up, here); return Math.hypot(l.x - deck.x, l.z - deck.z) < deck.near ? 'Play the record' : ''; },
       act() { party = 7; cool = 16; beat = 0; enemies.shock(middle, 45, 0, 7); sound.play('scrape', { gain: 0.5, rate: 2 }); if (!deed('lounge', 'Everybody dance')) announce('Everybody dance'); },
-      update(dt, l, inside) {
-        globe.visible = disc.visible = inside; cool -= dt; if (!inside) return;
-        if (!met) { met = true; enemies.offer({ usd: 240, who: 'santa', side: 'buy', ticker: 'Gift', note: 'Santa was at the Inj Lounge. He brought nothing.', tight: lounge.at(0, 9) }); }
+      update(dt, l, inside, up, seen) {
+        globe.visible = disc.visible = seen; cool -= dt; if (!inside) return;
+        if (!met) { met = true; raise({ usd: 240, who: 'santa', side: 'buy', ticker: 'Gift', note: 'Santa was at the Inj Lounge. He brought nothing.', tight: lounge.at(0, 9) }); }
         spin += dt * (party > 0 ? 3.2 : 0.5); globe.matrix.copy(hangs).multiply(turn.makeRotationY(spin)); globe.matrixWorldNeedsUpdate = true; rays.visible = party > 0;
         disc.matrix.copy(plate).multiply(turn.makeRotationY(-spin * (party > 0 ? 2.2 : 0))); disc.matrixWorldNeedsUpdate = true;
         if (party > 0) { party -= dt; if ((beat -= dt) <= 0) { beat = 0.44; sound.play('notes', { gain: 0.75, rate: [1, 1.19, 1.5, 1.19][Math.floor(party / 0.44) % 4] }); sound.play('step', { gain: 0.9, rate: 0.6 }); } }
@@ -401,7 +402,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     update(dt, running, up) {
       if (running) arms(dt, up);
       const at = world.places.find(up); if (at && running) been.add(at.id);
-      for (const t of things) { const inside = running && t.site === at; if (inside) t.site.local(up, here); t.update(dt, here, inside, up); }
+      for (const t of things) { const inside = running && t.site === at; if (inside) t.site.local(up, here); t.update(dt, here, inside, up, t.site === at); } // the last: Pip is here, running or lying dead
     },
   };
 }

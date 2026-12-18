@@ -121,11 +121,11 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
 function showDeeds(n, of) { const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
+const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, feet: pip.root.position });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, feet: pip.root.position, peace: tour });
 showDeeds(...doings.deeds);
 let replay = 0, omen = 0, tremor = 0;
-const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 
 // The biggest ones darken the sky and shake the ground on their way up
 function onDread(order) {
@@ -288,7 +288,7 @@ function step(dt) {
   const running = state.mode === 'run';
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
-  if (input.takeFire() && running && !burial.busy) doings.fire(up);
+  if (input.takeFire() && running && !burial.busy && !water.busy) doings.fire(up);
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
   burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
@@ -589,7 +589,7 @@ function hud(dt) {
   if (f !== filled) { filled = f; $('depth').hidden = f < 0; $('fill').style.transform = `scaleX(${Math.max(0, f) / 100})`; $('percent').textContent = `${Math.max(0, Math.floor(f))}%`; }
 }
 $('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
-$('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy) doings.fire(up); });
+$('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !water.busy) doings.fire(up); });
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
