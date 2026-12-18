@@ -31,7 +31,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   const nag = () => { const now = performance.now(); if (now - nagged > 7000) { nagged = now; announce('The canary first'); } };
   const deed = (id, text) => {
     if (done.has(id)) return false;
-    if (id !== 'canary' && quest()) { nag(); return false; }
+    if (id !== 'canary' && id !== 'lounge' && quest()) { nag(); return false; } // the dance is done when it is done, canary or no canary
     done.add(id);
     announce(text, 'deed'); sound.play('notes', { gain: 0.9, rate: 1.25 }); dust(18, 2, '#9dffb0'); onDeed?.(done.size, DEEDS.length, id);
     return true;
@@ -599,7 +599,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const middle = lounge.at(0, 0); let party = 0, cool = 0, spin = 0, beat = 0, met = false, show = 0, told = 0;
     // The floor of light, and three places on it for whoever comes in after him
     const FLOOR = { x: 0, z: -1, half: 4.2 }, floor = lounge.at(FLOOR.x, FLOOR.z), places = [[-2.7, -0.4], [2.7, -0.4], [0, -3.6]].map(([x, z]) => lounge.at(x, z)), ring = { by: null, up: floor, ring: 7.2 };
-    let laugh = 0;
+    let laugh = 0, air = 0;
     const stop = (ran) => { if (calm === ring && (ran || laugh <= 0)) calm = null; enemies.drop(ran); show = told = 0; };
     things.push({ site: lounge, reset() { party = cool = laugh = 0; met = false; stop(true); sound.music(false); },
       offer(up) { if (cool > 0 || world.places.find(up) !== lounge) return ''; const l = lounge.local(up, here); return Math.hypot(l.x - deck.x, l.z - deck.z) < deck.near ? 'Play the record' : ''; },
@@ -607,7 +607,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       update(dt, l, inside, up, seen) {
         globe.visible = disc.visible = seen; cool -= dt;
         // On the floor with the music on, everybody dances the same dance. Ten seconds in they start to miss the beat; ten more and they are on their backs
-        const on = inside && party > 1.6 && state.grounded && Math.abs(l.x - FLOOR.x) < FLOOR.half && Math.abs(l.z - FLOOR.z) < FLOOR.half;
+        const over = inside && party > 1.6 && Math.abs(l.x - FLOOR.x) < FLOOR.half && Math.abs(l.z - FLOOR.z) < FLOOR.half; air = state.grounded ? 0 : air + dt;
+        const on = over && air < 0.9; // a hop on the floor is still dancing
         if (on) {
           if (show <= 0) { ring.by = this; calm = ring; announce('Dance off. Stay on the floor'); }
           show += dt; party = Math.max(party, 2); enemies.dance(places, floor); enemies.tire(THREE.MathUtils.smoothstep(show, 10, 19));
