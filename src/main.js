@@ -177,6 +177,7 @@ try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* 
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
 const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
 function die(order, who, from = null, how = '') {
+  if (state.mode !== 'run') return; // two of them in one frame: the first one has him
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
