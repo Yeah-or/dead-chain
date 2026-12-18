@@ -92,3 +92,9 @@ body:not(.running) #place, .dead #place { display: none; }
 body:not(.running) #deeds, .dead #deeds { display: none; }
 #place.deed { color: #8dffb4; }
 @media (max-width: 640px) { #deeds span { display: none; } #deeds { bottom: max(46px, env(safe-area-inset-bottom)); } }
+
+/* What Pip has to fight back with. Also the button for it on a phone */
+#arm { position: fixed; z-index: 4; right: max(22px, env(safe-area-inset-right)); bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px)); margin: 0; padding: 5px 16px 7px; font-size: 20px; display: flex; align-items: center; gap: 9px; white-space: nowrap; touch-action: none; opacity: .92; }
+#arm kbd { font: 700 16px/1 'Barlow Condensed', sans-serif; padding: 3px 8px 4px; border-radius: 5px; background: var(--night); color: var(--bone); }
+body:not(.running) #arm, .dead #arm { display: none; }
+@media (max-width: 640px) { #arm { bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px)); font-size: 18px; } }

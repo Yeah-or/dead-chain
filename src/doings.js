@@ -15,7 +15,7 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
 }
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
-export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed }) {
+export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, feet }) {
   const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
   const been = new Set(), here = { x: 0, z: 0 };
   const things = [];
@@ -31,11 +31,46 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     return true;
   };
   let charm = false; // from the shrine: turns one of them aside, once
+  // What he can fight back with: the slingshot from the cage, or failing that a handful of snow
+  const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, shots: [] };
+  const told = () => onArm?.(arm.sling && arm.ammo > 0 ? `Slingshot  ${arm.ammo === Infinity ? '\u221e' : arm.ammo}` : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'F: snowball');
+  const give = (n, sling = true) => { arm.sling = sling; arm.ammo = n; told(); };
+  const pellet = (color, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
+  const stones = [pellet('#fff3c8', 0.1), pellet('#fff3c8', 0.1)], balls = [pellet('#f4f8ff', 0.17), pellet('#f4f8ff', 0.17)], held = pellet('#f4f8ff', 0.17), goal = new THREE.Vector3();
+  let fired = 0;
+  const loose = (how, e, up) => { const mesh = (how === 'snow' ? balls : stones)[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how, e, t: 0, from: new THREE.Vector3().copy(feet).addScaledVector(up, 1.3), arc: how === 'snow' ? 1.6 : 0.5 }); };
+  function fire(up) {
+    if (hold || arm.cool > 0 || arm.scoop > 0) return;
+    const armed = arm.sling && arm.ammo > 0, e = (armed || arm.ball) && enemies.aim(up, view, armed ? 34 : 28);
+    if (armed) {
+      if (!e) { announce('Nobody to shoot at'); arm.cool = 0.4; return; }
+      arm.cool = 1; arm.ammo--; loose('stone', e, up); sound.play('slap', { gain: 0.8, rate: 1.7 });
+      if (!arm.ammo) announce('Out of stones. There are more at the cage');
+    } else if (arm.ball) {
+      if (!e) { announce('Nobody to throw at'); arm.cool = 0.4; return; }
+      arm.ball = false; held.visible = false; arm.cool = 0.5; loose('snow', e, up); sound.play('slap', { gain: 0.6, rate: 1.1 });
+    } else if (state.grounded) { arm.scoop = 1; state.stuck = Math.max(state.stuck, 1); sound.play('tamp', { gain: 0.7, rate: 1.4 }); dust(6, 1, '#ffffff'); }
+    told();
+  }
+  function arms(dt, up) {
+    arm.cool -= dt;
+    if (arm.scoop > 0 && (arm.scoop -= dt) <= 0) { arm.ball = true; sound.play('tamp', { gain: 0.6, rate: 1.9 }); told(); }
+    held.visible = arm.ball && !arm.sling; if (arm.ball) carry(held, up, 1.25, -0.42, 1);
+    for (let i = arm.shots.length - 1; i >= 0; i--) {
+      const s = arm.shots[i]; s.t += dt / 0.3; const k = Math.min(1, s.t);
+      enemies.chest(s.e, goal); side.lerpVectors(s.from, goal, k).addScaledVector(up, Math.sin(k * Math.PI) * s.arc); s.mesh.matrix.makeTranslation(side.x, side.y, side.z); s.mesh.matrixWorldNeedsUpdate = true;
+      if (k < 1) continue;
+      s.mesh.visible = false; arm.shots.splice(i, 1);
+      const got = enemies.strike(s.e, s.how);
+      if (got) sound.play(got === 'slow' ? 'splash' : 'burst', { gain: got === 'slow' ? 0.5 : 0.7, rate: got === 'slow' ? 1.6 : 1.2 });
+      if (got === 'dazed') announce('Too big to drop. He is seeing stars'); else if (got === 'slow') announce('Slowed');
+    }
+  }
   // Streaks going up, for anything that blows or gushes
   const streaks = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const px = Math.random() * 64, py = Math.random() * 256, len = 40 + Math.random() * 90, g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.25 + Math.random() * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px, py, 2 + Math.random() * 4, len); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); return t; };
   // Something Pip has with him: where it sits on him, by how far up, back and how big
-  const side = new THREE.Vector3(), carried = new THREE.Matrix4(), offset = new THREE.Matrix4(), sized = new THREE.Vector3();
-  const yaw = new THREE.Matrix4(), carry = (mesh, up, lift, back, size, tilt = 0, turn = 0) => { side.crossVectors(up, heading).normalize(); carried.makeBasis(side, up, heading).setPosition(side.copy(up).multiplyScalar(R + state.alt + lift).addScaledVector(heading, -back)); mesh.matrix.copy(carried).multiply(yaw.makeRotationY(turn)).multiply(offset.makeRotationX(tilt)).scale(sized.setScalar(size)); mesh.matrixWorldNeedsUpdate = true; };
+  const hand = new THREE.Vector3(), side = new THREE.Vector3(), carried = new THREE.Matrix4(), offset = new THREE.Matrix4(), sized = new THREE.Vector3();
+  const yaw = new THREE.Matrix4(), carry = (mesh, up, lift, back, size, tilt = 0, turn = 0) => { side.crossVectors(up, heading).normalize(); carried.makeBasis(side, up, heading).setPosition(hand.copy(feet).addScaledVector(up, lift).addScaledVector(heading, -back)); mesh.matrix.copy(carried).multiply(yaw.makeRotationY(turn)).multiply(offset.makeRotationX(tilt)).scale(sized.setScalar(size)); mesh.matrixWorldNeedsUpdate = true; };
 
   // --- Choice: long or short, with his life as the stake ---------------------
   const choice = site('choice'), booth = choice?.spots?.booth;
@@ -299,28 +334,30 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const P = (p) => canary.at(p[0], p[2]).multiplyScalar(R + p[1]), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), spin = new THREE.Matrix4();
     const put = (pos, turn = 0, roll = 0) => { c.copy(pos).normalize(); a.crossVectors(c, canary.forward).normalize(); b.crossVectors(a, c); m.makeBasis(a, c, b).setPosition(pos).multiply(spin.makeRotationY(turn)).multiply(offset.makeRotationZ(roll)).scale(sized.setScalar(1.4)); bird.matrix.copy(m); bird.matrixWorldNeedsUpdate = true; };
     let mode, at, to, t, wait, has, shot, from = new THREE.Vector3(), aim = new THREE.Vector3(), down = new THREE.Vector3(), pos = new THREE.Vector3(), flap = 0; const lay = { x: 0, z: 0 };
-    const start = () => { has = false; shot = 0; stone.visible = false; sling.visible = true; sling.matrix.copy(rest).scale(sized.setScalar(1.6)); sling.matrixWorldNeedsUpdate = true; if (done.has('canary')) { mode = 'caged'; put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); } else { mode = 'perch'; at = 0; wait = 3; put(pos.copy(P(perches[0])), Math.PI); } };
+    const start = () => { has = false; arm.sling = false; arm.ammo = 0; shot = 0; stone.visible = false; sling.visible = true; sling.matrix.copy(rest).scale(sized.setScalar(1.6)); sling.matrixWorldNeedsUpdate = true; if (done.has('canary')) { mode = 'caged'; put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); } else { mode = 'perch'; at = 0; wait = 3; put(pos.copy(P(perches[0])), Math.PI); } };
     start();
     const flat = (l, p) => Math.hypot(l.x - p[0], l.z - p[2]), inCage = (l) => Math.hypot(l.x - cage.x, l.z - cage.z) < cage.r;
     things.push({ site: canary, reset: start,
       offer(up) {
         if (world.places.find(up) !== canary) return ''; const l = canary.local(up, here);
-        if (!has && mode !== 'held' && mode !== 'caged' && mode !== 'down' && inCage(l)) return 'Take the slingshot';
+        if (!has && mode !== 'held' && mode !== 'down' && inCage(l)) return 'Take the slingshot';
+        if (has && mode === 'caged' && arm.ammo < 3 && inCage(l)) return 'Take three stones';
         if (has && shot <= 0 && (mode === 'perch' || mode === 'fly') && flat(l, mode === 'fly' ? perches[to] : perches[at]) < 16) return 'Shoot';
         if (mode === 'down' && Math.hypot(l.x - lay.x, l.z - lay.z) < 2.2) return 'Pick it up';
         return mode === 'held' && inCage(l) ? 'Put it back' : '';
       },
       act(up) {
         const l = canary.local(up, here);
-        if (!has && mode !== 'held' && mode !== 'down' && inCage(l)) { has = true; sound.play('heave', { gain: 0.6, rate: 1.5 }); announce('It sits up in the lights. Get under it and shoot'); return; }
-        if (has && shot <= 0 && (mode === 'perch' || mode === 'fly')) { shot = 0.32; from.copy(up).multiplyScalar(R + state.alt + 1.2); aim.copy(pos); stone.visible = true; sound.play('slap', { gain: 0.8, rate: 1.7 }); this.hit = mode === 'perch'; return; }
-        if (mode === 'down') { mode = 'held'; has = false; sling.visible = false; sound.play('chirp'); announce('Back to the cage with it'); return; }
-        if (mode === 'held') { mode = 'caged'; put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); if (!deed('canary', 'Caged. The canary sings again')) announce('Caged'); }
+        if (!has && mode !== 'held' && mode !== 'down' && inCage(l)) { has = true; give(mode === 'caged' ? 3 : Infinity); sound.play('heave', { gain: 0.6, rate: 1.5 }); announce(mode === 'caged' ? 'Three stones. F to shoot' : 'F shoots the dead. E, under the canary, shoots it down'); return; }
+        if (has && mode === 'caged' && arm.ammo < 3 && inCage(l)) { give(3); sound.play('heave', { gain: 0.6, rate: 1.5 }); announce('Three stones'); return; }
+        if (has && shot <= 0 && arm.cool <= 0 && (mode === 'perch' || mode === 'fly')) { shot = 0.32; arm.cool = 1; from.copy(up).multiplyScalar(R + state.alt + 1.2); aim.copy(pos); stone.visible = true; sound.play('slap', { gain: 0.8, rate: 1.7 }); this.hit = mode === 'perch'; return; }
+        if (mode === 'down') { mode = 'held'; has = false; give(0, false); sling.visible = false; sound.play('chirp'); announce('Back to the cage with it'); return; }
+        if (mode === 'held') { mode = 'caged'; has = true; sling.visible = true; give(3); put(pos.copy(P([cage.x + 0.5, 0.1, cage.z + 0.4])), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); if (!deed('canary', 'Caged. The canary sings again')) announce('Caged'); }
       },
       update(dt, l, inside, up) {
+        if (has) carry(sling, up, 1.5, -0.15, 0.9, 0.3 - 0.9 * Math.max(0, arm.cool - 0.75) * 4);
         if (!inside && mode !== 'held') return;
         flap += dt * 26;
-        if (has) carry(sling, up, 1.55, -0.1, 1, 0.3);
         if (shot > 0) { shot -= dt; const k = 1 - Math.max(0, shot) / 0.32; side.lerpVectors(from, aim, k); stone.matrix.makeTranslation(side.x, side.y, side.z); stone.matrixWorldNeedsUpdate = true;
           if (shot <= 0) { stone.visible = false; if (this.hit && mode === 'perch') { mode = 'fall'; t = 0; from.copy(pos); const p = perches[at]; lay.x = p[0] + 0.6; lay.z = p[2] - 1.6; down.copy(canary.at(lay.x, lay.z)); to = down.clone().multiplyScalar(R + (p[2] > 2 ? 0.6 : 0.16)); sound.play('chirp', { rate: 0.7 }); sound.play('burst', { gain: 0.5 }); } else { announce('Missed. Wait till it sits'); } } }
         const still = mode === 'perch' || mode === 'down' || mode === 'caged';
@@ -357,10 +394,12 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get safe() { return calm; },
     get deeds() { return [done.size, DEEDS.length]; },
     spare() { if (!charm) return false; charm = false; sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#ffd98a'); announce('The charm broke. Run', 'omen'); return true; },
-    reset() { been.clear(); hold = calm = null; for (const t of things) t.reset(); },
+    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { for (const t of things) { const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { for (const t of things) if (t.offer?.(up, st)) { t.act(up, st); return; } },
+    fire(up) { fire(up); },
     update(dt, running, up) {
+      if (running) arms(dt, up);
       const at = world.places.find(up); if (at && running) been.add(at.id);
       for (const t of things) { const inside = running && t.site === at; if (inside) t.site.local(up, here); t.update(dt, here, inside, up); }
     },

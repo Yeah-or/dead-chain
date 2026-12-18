@@ -7,7 +7,7 @@ const KEYS = {
 
 export function createInput(surface, { onPause, onMute, onTap = () => false }) {
   const down = new Set();
-  let drag = null, look = null, jump = false, act = false, turn = 0;
+  let drag = null, look = null, jump = false, act = false, fire = false, turn = 0;
   const out = { x: 0, y: 0, active: false };
 
   addEventListener('keydown', (e) => {
@@ -15,6 +15,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false }) {
     if (e.repeat) return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { jump = true; e.preventDefault(); }
     if (e.code === 'KeyE') act = true;
+    if (e.code === 'KeyF') fire = true;
     if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
@@ -60,6 +61,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false }) {
     takeLook() { const t = turn; turn = 0; return t; },
     get looking() { return !!look; },
     takeAct() { const a = act; act = false; return a; },
+    takeFire() { const f = fire; fire = false; return f; },
     takeJump() { const j = jump; jump = false; return j; },
   };
 }

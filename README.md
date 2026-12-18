@@ -29,6 +29,7 @@ npm run dev
 | Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
 | Climb into a ring in the pool | Click it, or E | Tap it |
 | Pause | P or Esc | |
+| Shoot the slingshot, or make and throw a snowball | F | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |
 
 Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-chain/?tour): no zombies, and N (or the button) moves on to the next place.
@@ -71,6 +72,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - **Proofs of life** (`src/doings.js`). Every place has one thing to get done, and a row of marks in the corner counts them; they stay done between runs. Run the whole INJ Express from one end to the other; call the market right at Choice; ring the bell on Wall Street; reach the top of the INJC tower and the top of the Helix strands; go up through the pagoda roof; sit still for three seconds among the team in the Dry Garden; drink a NO SLEEP and then press BUY INJ in the trader's room; open all three valves at Hydro and stand on the outlet when the yield comes up; steal Pip #1 from Talis and get out with the alarm ringing; take the slingshot from the cage at Canary, shoot the canary down while it sits, and put it back; play the record at the Inj Lounge; leave something in the offering box at the shrine, which also gives a charm that turns one zombie aside
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **A light over every place** in its own colour, with its logo or sign in a ring at the top: the Helix wave, the Choice mark, a torii over the shrine, a cocktail over the Inj Lounge. They show over the horizon, so there is always somewhere to run to
+- **Pip can fight back, a little** (F). The slingshot from the cage at Canary drops a small zombie and leaves a big one seeing stars; it takes a second to draw between shots. Until the canary is back in its cage the stones never run out; after that he gets three, and more only at the cage. Without it he packs a snowball in one second, slowed while he does, and whoever it hits runs at under half speed for five seconds
 - **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever

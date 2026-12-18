@@ -236,7 +236,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, daze: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -530,7 +530,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       e.zombie.lunge = e.ground ? leap : 0.5; e.zombie.close = smoothstep(7.5 - gap, 0, 3);
       e.rest -= dt;
       // However far behind, he never loses Pip: out of sight he keeps up
-      const base = Math.max(e.t > e.life ? Math.min(e.speed, STEADY) : e.speed, gap > 34 ? Math.min(STEADY, pip.speed * 0.97) : 0);
+      const cold = e.slow > 0 ? 0.42 : 1, base = cold * Math.max(e.t > e.life ? Math.min(e.speed, STEADY) : e.speed, gap > 34 ? Math.min(STEADY, pip.speed * 0.97) : 0);
       const pace = base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
       e.now = pace;
       if (e.scaling === null) { const from = tmp.copy(e.up).clone(); settle(e, walk(e.up, e.heading, pace * dt, next), dt); e.stall = metres(from, e.up) < pace * dt * 0.3 && e.fire <= 0 ? e.stall + dt : Math.max(0, e.stall - dt * 2); }
@@ -581,6 +581,25 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       props.warm(false); weapons.warm(false);
       meshes.forEach((o) => { o.frustumCulled = true; });
       pool.forEach(clear);
+    },
+    // Whoever Pip would shoot at: on his feet, within reach, and rather in front of him than behind
+    aim(from, facing, reach = 30) {
+      let best = null, least = Infinity;
+      for (const e of pool) {
+        if (e.mode !== 'run') continue;
+        const far = metres(e.up, from); if (far > reach) continue;
+        const score = far * (tmp.copy(e.up).sub(from).dot(facing) > 0 ? 1 : 2.4) * (e.daze > 0 || e.slow > 0 ? 3 : 1); // not the one already dealt with
+        if (score < least) { least = score; best = e; }
+      }
+      return best;
+    },
+    chest(e, out) { return surfacePoint(e.up, e.alt + e.size * 1.15, out); },
+    // A stone drops the small ones and staggers the big; a snowball only slows whoever it lands on
+    strike(e, how) {
+      if (e.mode !== 'run') return '';
+      if (how === 'snow') { e.slow = 5; dig(e.up, 6, 0.5, surfacePoint(e.up, e.alt + e.size, spot)); return 'slow'; }
+      if (e.size < 3) { dig(e.up, 16, 0.9, surfacePoint(e.up, e.alt + e.size, spot)); clear(e); return 'down'; }
+      e.daze = 2.5; e.slash = e.fire = 0; e.scaling = null; return 'dazed';
     },
     // Something very loud at `at`: of those within reach some fall to pieces, the rest stand dazed
     shock(at, reach, share, secs) {
@@ -651,6 +670,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           }
         } else if (e.mode === 'run') {
           if ((e.moan -= dt) <= 0) { e.moan = 2.6 + Math.random() * 4.5; noise('groan', e); }
+          if (e.slow > 0) e.slow -= dt;
           if (e.daze > 0) { e.daze -= dt; e.still = true; e.zombie.lunge = 0; e.heading.applyAxisAngle(e.up, Math.sin(time * 9 + e.size * 7) * 1.4 * dt); } // seeing stars
           else if (chase(e, dt, pip, alt)) take(e, pip);
           else if (pip.safe) quarrel(e, pip.up);
