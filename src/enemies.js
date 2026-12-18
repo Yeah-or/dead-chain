@@ -24,6 +24,7 @@ import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { createWeapons } from './weapons.js';
 import { CLIMB as ANYWHERE } from './places.js';
+import { malletSwing } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 
@@ -39,7 +40,7 @@ const speedOf = (usd, distance, who) => (who === 'ninja' ? 10.6 + Math.min(1.5, 
 const G = 27, STRIKE = 0.74; // gravity, as for Pip; how long a stroke of the sword takes
 const PETS = { kira: 1, ninja: 1 }, HOPS = { kira: 1, ninja: 1, nonja: 1 }; // who goes on four legs, and who clears a low thing in one jump
 // Everybody gets up a wall in the end, hand over hand. Metres a second, and how long he stands in front of it first
-const scaleOf = (who) => (PETS[who] ? [2.7, 0.3] : who === 'nonja' ? [2.1, 0.45] : [1.35, 0.7]);
+const scaleOf = (who) => (PETS[who] ? [1.7, 0.4] : who === 'nonja' ? [1.3, 0.6] : [0.85, 0.9]); // they come up after him, but it is slow work
 const BEASTS = { ninja, kira };
 // Who comes for how many dollars. A name that is itself a key here stands for one of that group
 const CAST = {
@@ -303,7 +304,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     if (e.blocked && e.ground && e.fly <= 0) {
       const top = places.ledge(walk(e.up, tmp.copy(e.wall).negate(), 0.85, body3), e.alt), up = top - e.alt;
       if (up < 1.95 && e.hops) hopOver(e, up);
-      else if (top < 90 && up < 14 && (e.grip += dt) > scaleOf(e.who)[1]) { e.grip = 0; e.scaling = top; e.heading.copy(e.wall).negate(); noise('scrape', e); }
+      else if (top < 90 && up < 19 && (e.grip += dt) > scaleOf(e.who)[1]) { e.grip = 0; e.scaling = top; e.heading.copy(e.wall).negate(); noise('scrape', e); }
     } else if (!e.blocked) e.grip = 0;
   }
 
@@ -730,7 +731,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         } else if (e.plan) {
           if (!pip.safe) release(e); else act(e, dt, pip);
           k = e.t;
-        } else if (e.mode === 'gloat') k = e.t;
+        } else if (e.mode === 'gloat') { k = e.t; if (e.who === 'xiii') e.zombie.grip = e.t < 1.42 ? malletSwing(e.t) : null; }
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;

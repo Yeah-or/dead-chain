@@ -16,6 +16,13 @@ export const SAID = { dice: 'diced Pip', claw: 'clawed Pip to ribbons', bite: 'b
 const LONG = { dice: 1.95, claw: 1.9, bite: 2.05, dig: 2.1, cash: 1.85, sack: 1.9, mallet: 1.95 };
 const BITS = 48, GRAVITY = 15, EARTH = '#4a3a2e';
 
+// XIII's mallet: three blows. How high it is raised (0 down on him, 1 back over the bandit's head), and where his hands are, in his own measure
+const BLOWS = [0.3, 0.66, 1.02], ss0 = THREE.MathUtils.smoothstep;
+export function malletSwing(t) {
+  const n = BLOWS.findLastIndex((a) => t >= a), nextAt = BLOWS[n + 1], since = n < 0 ? 9 : t - BLOWS[n];
+  let u = n < 0 ? ss0(t, 0, 0.16) : ss0(since, 0.03, 0.2); if (nextAt !== undefined) u *= 1 - ss0(t, nextAt - 0.1, nextAt); else u *= 0.25;
+  return { u, n, since, y: 1.0 + 0.85 * u, z: 0.44 - 0.36 * u };
+}
 export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
   const stage = new THREE.Group(); stage.visible = false; scene.add(stage); // stands where he stood: y up, z towards the one who has him
   const solid = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, emissive: color, emissiveIntensity: 0.14, ...o });
@@ -25,7 +32,7 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
 
   // What is left at the end of every one of them
   const mound = add(new THREE.IcosahedronGeometry(1, 2), solid(EARTH, { flatShading: true })); mound.castShadow = true;
-  const stone = pip.tomb.clone(); stone.visible = false; stage.add(stone);
+  const stone = pip.epitaph('Pip'); stone.visible = false; stage.add(stone); // his own name on it, this time
   const pit = add(new THREE.CircleGeometry(0.46, 22).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#07060a' }));
   const rim = add(new THREE.TorusGeometry(0.47, 0.06, 5, 18).rotateX(Math.PI / 2), solid(EARTH, { flatShading: true }));
 
@@ -71,7 +78,7 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
 
   const P = { x: 0, y: 0, z: 0, spin: 0, tip: 0, roll: 0, sx: 1, sy: 1, hide: false, bald: false, stretch: 1 }; // what is being done to him
   const upv = new THREE.Vector3(), xw = new THREE.Vector3(), zw = new THREE.Vector3(), basis = new THREE.Matrix4(), done = new Set(), spot = new THREE.Vector3();
-  let kind = '', t = 0, seed = 0, yaw = 0;
+  let kind = '', t = 0, seed = 0, yaw = 0, big = 1;
   const once = (key) => (done.has(key) ? false : (done.add(key), true));
   const rnd = (a, b) => a + (b - a) * Math.random();
   const face = (o) => { o.quaternion.copy(stage.quaternion).invert().multiply(camera.quaternion); o.position.copy(camera.position).sub(stage.position).applyQuaternion(q.copy(stage.quaternion).invert()).setY(0).normalize().multiplyScalar(0.62 * size / 0.74).setY(0.62); }; // turned to whoever is watching, and on their side of him
@@ -179,12 +186,11 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       grave(1.22, 0.12);
     },
     mallet() {
-      const at = [0.3, 0.66, 1.02]; mallet.visible = t < 1.5; mallet.position.set(0, 1.15, 1.5); mallet.scale.setScalar((size / 0.74) * (1 - ss(t, 1.3, 1.5)) + 0.001);
-      const n = at.findLastIndex((a) => t >= a), nextAt = at[n + 1], since = n < 0 ? 9 : t - at[n];
-      // Up, hang there, down: each one lands lower than the last
-      const low = (k) => 0.02 - 0.25 * k; let swing = n < 0 ? 1.15 : lerp(low(n), 1.15, ss(since, 0.03, 0.2));
-      if (nextAt !== undefined) swing = lerp(swing, low(n + 1), ss(t, nextAt - 0.09, nextAt));
-      mallet.rotation.x = swing;
+      // In the bandit's two hands the whole time: back over his head, then down on Pip, and each blow lands lower than the last
+      const at = BLOWS, { u, n, since, y, z } = malletSwing(t), far = 1.15 + 0.35 * big, hy = y * big, hz = far - z * big;
+      const reach = Math.hypot(far - 0.44 * big, big - 0.78 * size / 0.74), top = Math.max(0.06, (0.78 - 0.3 * Math.max(0, n + (since < 0.2 ? 0 : 1))) * size / 0.74);
+      mallet.visible = t < 1.5; mallet.position.set(0, hy, hz); mallet.scale.setScalar((reach / 1.5) * (1 - ss(t, 1.3, 1.5)) + 0.001);
+      mallet.rotation.x = lerp(Math.asin(clamp((top - hy) / reach, -1, 1)), 1.95, u);
       at.forEach((a, i) => { if (t >= a && once('hit' + i)) { sound.play('slab', { rate: 1.25 - i * 0.12, gain: 1.2 }); sound.play('tamp', { rate: 0.8 }); shake(0.3 + i * 0.06); dust(9, 1.6, i < 2 ? '#d8dbe6' : '#6b5443'); for (let k = 0; k < 5; k++) toss('#ffe58a', 0.07, 0.07, 0.02, 0, 0.9 - i * 0.3, 0, rnd(-3, 3), rnd(2, 4), rnd(-3, 3), { spin: 14 }).shrink = 3.5; } });
       const hits = n + 1, jolt = n < 0 ? 0 : Math.exp(-since * 13); P.y -= 0.37 * (hits - jolt * 0.25); P.sy = 1 - 0.34 * jolt; P.sx = 1 + 0.2 * jolt; P.spin = 0.1 * Math.sin(t * 60) * jolt; // driven in like a tent peg
       if (hits >= 3 && since > 0.12) P.hide = true;
@@ -196,8 +202,8 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
     get on() { return !!kind; },
     get long() { return LONG[kind] || 1.3; },
     // from: where on the planet the one who caught him is standing
-    start(who, up, heading, from) {
-      this.reset(); kind = fateOf(who); t = 0; seed = kind === 'cash' ? 0 : Math.random() * 6;
+    start(who, up, heading, from, by = 1) {
+      this.reset(); big = by; kind = fateOf(who); t = 0; seed = kind === 'cash' ? 0 : Math.random() * 6;
       upv.copy(up); zw.copy(from || heading).sub(up); zw.addScaledVector(up, -zw.dot(up)); if (zw.lengthSq() < 1e-9) zw.copy(heading); zw.normalize(); xw.crossVectors(upv, zw).normalize();
       stage.quaternion.setFromRotationMatrix(basis.makeBasis(xw, upv, zw)); stage.visible = bits.visible = true;
       return kind;

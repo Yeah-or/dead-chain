@@ -128,7 +128,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 // --- The chain --------------------------------------------------------------
 function showDeeds(n, of) { const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
-const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
@@ -184,14 +184,14 @@ let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
 const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
-function die(order, who, from = null, how = '') {
+function die(order, who, from = null, how = '', by = 1) {
   if (state.mode !== 'run') return; // two of them in one frame: the first one has him
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   dust(6, 1.2);
-  const fate = fates.start(who, up, heading, from);
+  const fate = fates.start(who, up, heading, from, by);
   sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
@@ -539,7 +539,7 @@ function place(dt) {
     // whoever is coming up behind his back
     const d = smoothstep(burial.focus, 0, 1), round = side.copy(view).applyAxisAngle(up, -lerp(Math.PI, 0.78, d));
     surfacePoint(up, camAlt, camB).addScaledVector(round, lerp(7.3, wide ? 4.9 : 6.6, d)).addScaledVector(up, lerp(3.85, 1.75, d));
-    surfacePoint(up, camAlt, lookB).addScaledVector(view, lerp(5.5, 0.25, d)).addScaledVector(up, lerp(1.25, 0.5, d));
+    surfacePoint(up, camAlt, lookB).addScaledVector(view, lerp(5.5, 0.25, smoothstep(burial.focus, 0, 0.22))).addScaledVector(up, lerp(1.25, 0.5, d)); // on him from the first moment, so he never slides to the edge of the picture
   }
   if (state.dead) { // drift round the grave, close and low
     const d = smoothstep(state.dead, 0, 1.6); orbit.copy(view).applyAxisAngle(up, state.orbit - state.dead * 0.05);

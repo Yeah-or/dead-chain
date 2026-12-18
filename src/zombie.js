@@ -587,6 +587,12 @@ export function createZombie(clothes) {
           reachFor(a.up, a.low, UPPER, FORE, a.s * 0.045, 1.2 - 0.1 * bow, 0.4 + 0.14 * bow, a.s, -0.35, -0.2, t, false);
           a.hand.rotation.set(-1.0 * t, 0, 0);
         });
+      } else if (mode === 'gloat' && who === 'xiii' && this.grip) {
+        // Both hands on the end of the mallet: up over his head, and down with his whole back in it
+        const g = this.grip, u = g.u;
+        B.hips.position.y = HIP - 0.12 * (1 - u); B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(lerp(0.5, -0.28, u), 0, 0); B.chest.rotation.x = lerp(0.2, -0.15, u); B.skull.rotation.set(lerp(0.25, -0.2, u), 0, 0);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.02, l.s > 0 ? 0.18 : -0.12, l.s * 0.6, 0.1, 0.8, 1, true));
+        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.05, g.y, g.z, a.s, -0.2, -0.4, 1, false); a.hand.rotation.set(-0.6, 0, -a.s * 0.3); });
       } else if (mode === 'gloat' && who === 'xiii') {
         // Wide stance, fists swinging across his chest: the bandit's victory dance
         const t = smoothstep(k, 0, 0.45), beat = time * 6.2, sw2 = Math.sin(beat), hit = Math.sign(sw2) * Math.abs(sw2) ** 0.5;

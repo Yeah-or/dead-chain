@@ -115,7 +115,7 @@ function granite() {
   return { map: wrap(texture(c, true)), bumpMap: wrap(texture(b)) };
 }
 // What is written on him. Drawn over the granite, so everything but the marks is clear.
-function inscription() {
+function inscription(name = 'Injective') {
   const S = 1024, c = canvas(S, S), b = canvas(S, S), x = c.getContext('2d'), y = b.getContext('2d');
   y.fillStyle = '#b0b0b0'; y.fillRect(0, 0, S, S);
   for (const g of [x, y]) { g.textAlign = 'center'; g.lineCap = g.lineJoin = 'round'; }
@@ -132,7 +132,7 @@ function inscription() {
     y.fillStyle = '#383838'; y.fillText(text, cx, py);
   };
   letters('R.I.P.', 318, 432);
-  letters('Injective', 204, 702);
+  letters(name, name.length < 5 ? 250 : 204, name.length < 5 ? 716 : 702);
   // Two thin rules either side of a small diamond
   for (const [g, col, w] of [[x, 'rgba(14,19,27,.9)', 12], [x, '#e6ebf0', 6], [y, '#484848', 9]]) {
     g.strokeStyle = g.fillStyle = col; g.lineWidth = w;
@@ -462,6 +462,12 @@ export function createPip() {
 
   return {
     root, gear, sprout, tomb,
+    // The same stone with another name cut in it: the one that comes down on him at the end
+    epitaph(name) {
+      const s = tomb.clone(), ink = inscription(name);
+      s.traverse((o) => { if (o.material?.emissiveMap) { o.material = o.material.clone(); o.material.map = o.material.emissiveMap = ink.map; o.material.bumpMap = ink.bumpMap; } });
+      return s;
+    },
     // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)
     palm(i, out) { root.updateMatrixWorld(true); return arms[i].swing.localToWorld(out.set(0, -0.43, 0)); },
     // Back where it belongs, with a jolt
