@@ -596,7 +596,7 @@ function hud(dt) {
   if (blessed > 0) { blessed -= dt; hint = 0; }
   bathing -= dt;
   if (running && !burial.phase && !water.busy) {
-    if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. The button folds them again' : 'Steer as you like. Shift folds them again');
+    if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. The button folds them again' : 'Steer as you like. Q folds them again');
     else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
     if (lesson && (lesson.t -= dt) <= 0) lesson = null;
   }
