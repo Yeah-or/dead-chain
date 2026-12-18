@@ -51,6 +51,8 @@ function head(add) {
     add(sweep(curve(L, 10), (t) => 0.017 * Math.sin(Math.PI * clamp(0.12 + t * 0.8, 0, 1)), { sides: 7, flat: 0.75, color: (t, j, c) => c.copy(col.ink).lerp(col.shade, 0.15), kind: FUR }), 'skull');
     add(sweep(curve([V(x + s * 0.045, y + 0.02, face(x + s * 0.045, y + 0.02) + 0.006), V(x + s * 0.07, y + 0.034, face(x + s * 0.07, y + 0.034) + 0.005), V(x + s * 0.088, y + 0.05, face(x + s * 0.088, y + 0.05) + 0.003)], 6), (t) => 0.009 * (1 - t), { sides: 5, color: C.ink }), 'skull');
   }
+  if (Q > 0.3) for (const s of [-1, 1]) for (const [dy, up] of [[0, 0.018], [-0.016, -0.004], [-0.03, -0.03]]) add(sweep(curve([V(s * 0.05, -0.075 + dy, face(0.05, -0.075 + dy) + 0.004), V(s * 0.15, -0.07 + dy + up * 0.6, 0.27), V(s * 0.25, -0.085 + dy + up, 0.23)], 7), (t) => 0.0026 * (1 - t * 0.8), { sides: 4, color: '#f4eede' }), 'skull');
+  for (let i = 0; i < 9; i++) { const u = (i / 8) * 2 - 1, x = u * 0.15, y = -0.155 - 0.03 * (1 - u * u); add(sweep(curve([V(x * 0.85, y + 0.04, 0.09 - Math.abs(u) * 0.05), V(x, y, 0.115 - Math.abs(u) * 0.07), V(x * 1.08, y - 0.05, 0.095 - Math.abs(u) * 0.07)], 6), (t) => 0.024 * Math.sin(Math.PI * clamp(0.25 + t * 0.72, 0, 1)), { sides: 5, flat: 0.6, color: C.light, kind: FUR }), 'skull'); }
   // Nose
   const nz = face(0, -0.048);
   add(place(ball(14, 10), C.ink, PLAIN, 0, -0.046, nz + 0.006, 0.034, 0.025, 0.022), 'skull');
@@ -129,6 +131,19 @@ function body(add) {
   const { z, put: side } = flank(add, BODY, 1);
   stitches((g) => side(g), null, z, [[0.2, 0.68], [0.24, 0.6], [0.3, 0.54]], 5, 0.022);
 
+  // His short sword, still strapped across his back, and the cord that holds it
+  const top = (zz) => { const [, h, y] = at(BODY, zz); return y + h; }, lie = (t) => { const zz = lerp(-0.36, 0.24, t); return V(lerp(-0.07, 0.085, t), top(zz) + 0.03, zz); };
+  put(sweep([0, 0.25, 0.5, 0.75, 1].map(lie), (t) => 0.026 - 0.006 * (1 - t), { sides: 6, flat: 0.55, normal: (_, o) => o.set(0, 1, 0), color: (t, j, c) => c.set('#15161d').lerp(col.dye, 0.5 * smoothstep(Math.sin(t * 40), 0.75, 1)), kind: PLAIN }));
+  put(place(new THREE.BoxGeometry(1, 1, 1), C.steel, PLAIN, 0.089, top(0.255) + 0.032, 0.255, 0.075, 0.012, 0.075, 0, 0.26));
+  const hilt = [V(0.089, top(0.26) + 0.034, 0.26), V(0.118, top(0.3) + 0.075, 0.33), V(0.138, top(0.3) + 0.11, 0.39)];
+  put(sweep(hilt, () => 0.019, { sides: 7, color: (t, j, c) => c.set('#1b1c24').lerp(col.trim, Math.floor(t * 9 + j * 0.5) % 2 ? 0.75 : 0), kind: FINE }));
+  put(place(ball(8, 6), C.steel, PLAIN, 0.142, top(0.3) + 0.118, 0.402, 0.022));
+  for (const zz of [-0.22, 0.12]) { const [w, h, y] = at(BODY, zz), loop = []; for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; loop.push(V(Math.cos(a) * (w + 0.012), y + Math.sin(a) * (h + 0.012), zz + 0.05 * Math.cos(a))); } put(tube(loop, 0.009, C.trim, FINE, true, 36)); }
+  // A throwing star that found him first, and the pouch he kept the rest in
+  { const { z: fz, put: on } = flank(add, BODY, 1), u = -0.24, y = 0.73;
+    for (let i = 0; i < 4; i++) on(place(new THREE.ConeGeometry(0.02, 0.052, 4).translate(0, 0.036, 0).rotateZ((i * Math.PI) / 2), C.steel, PLAIN, u, y, fz(u, y) + 0.014, 1, 1, 0.3, 0.5, 0.35, 0.4)); on(place(ball(6, 5), '#39464f', PLAIN, u, y, fz(u, y) + 0.03, 0.009));
+    on(sweep([V(u - 0.03, y - 0.05, fz(u, y - 0.05) + 0.004), V(u - 0.02, y - 0.1, fz(u, y - 0.1) + 0.004), V(u - 0.025, y - 0.15, fz(u, y - 0.15) + 0.003)], (t) => 0.008 * (1 - t), { sides: 4, color: C.wound })); }
+  put(place(new THREE.BoxGeometry(1, 1, 1), C.belt, FINE, -0.212, 0.62, -0.03, 0.05, 0.085, 0.07, 0, 0, 0.12)); put(place(new THREE.BoxGeometry(1, 1, 1), C.giDark, FINE, -0.222, 0.655, -0.03, 0.05, 0.03, 0.075, 0, 0, 0.12)); put(place(ball(6, 5), C.steel, PLAIN, -0.25, 0.64, -0.03, 0.009));
   // Tail, wound like a shell
   const coil = [];
   for (let i = 0; i <= 26; i++) { const t = i / 26, a = -1.15 - t * 6.6, r = lerp(0.135, 0.028, t ** 0.85); coil.push(V(lerp(0, 0.05, t), 0.13 + Math.sin(a) * r, -0.07 - Math.cos(a) * r * 1.02)); }
@@ -147,6 +162,7 @@ export function ninja(add) {
         seg: 30, rows: 26, n: 2.2, shape: (v) => { const r = Math.hypot(v.x, v.z) || 1, out = 0.007 * Math.sin(v.y * 62 + v.x * 25) * smoothstep(-v.y, 0.02, 0.14); v.x *= 1 + out / r; v.z *= 1 + out / r; },
       }), up, (x, y) => { const a = 0.75 * smoothstep(y, -0.06, 0.13), b = 1 - smoothstep(y, -0.31, -0.2); return [[trunk, a], [up, 1 - a - b * 0.7], [low, b * 0.7]]; });
       paw(add, n, hind, col, { bony: !hind && s > 0 });
+      if (hind || s < 0) for (let i = 0; i < 4; i++) add(place(new THREE.TorusGeometry(1, 0.2, q(6, 4), q(16, 8)), hind ? C.belt : C.trim, FINE, 0, -0.085 - i * 0.03, hind ? -0.02 : 0, 0.062, 0.07, 0.062, Math.PI / 2 + (i % 2 ? 0.22 : -0.18), 0, 0.1), (hind ? 'shin' : 'fore') + n);
     }
   }
 }
