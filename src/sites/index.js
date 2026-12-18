@@ -12,6 +12,7 @@ import { park } from './parks.js';
 import { PARKS } from '../locations.js';
 import { lounge } from './lounge.js';
 import { emblem } from './emblems.js';
+import { sproutWood, CLUTTER } from './wild.js';
 
 const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
 export const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
@@ -33,17 +34,24 @@ export function createSites(scene, locations, api) {
   }
   for (const p of PARKS) { const f = park(p, api).finish(scene, live); built.push(f); sites.push(f.site); } // yards for climbing
   // Small things out among the graves, on whatever ground there is
-  const small = (id, dir, forward, sheet, fn) => {
-    const b = new Build({ id, name: '', dir, radius: 5 }, api, { sheet });
+  const small = (id, dir, forward, sheet, fn, radius = 5, name = '') => {
+    const b = new Build({ id, name, dir, radius }, api, { sheet });
     b.site.forward = forward.clone(); b.site.right = new THREE.Vector3().crossVectors(dir, forward); b.base = height(dir) - 0.12;
-    fn(b); for (const s of b.site.solids) if (s.y0 < 1) api.block(b.site.at(s.x, s.z), s.hw, s.y1);
-    built.push(b.finish(scene, live)); api.claim(dir, 2.5);
+    fn(b); if (!id.startsWith('park')) for (const s of b.site.solids) if (s.y0 < 1) api.block(b.site.at(s.x, s.z), s.hw, s.y1);
+    built.push(b.finish(scene, live)); api.claim(dir, radius / 2);
+    if (id.startsWith('park')) sites.push(built[built.length - 1].site); // something to climb: it has floors and edges of its own
   };
   const spot = (from, min, max, r) => { for (let i = 0; i < 60; i++) { const a = api.rand() * 6.283, d = walk(from, anyTangent(from).applyAxisAngle(from, a), min + api.rand() * (max - min)); if (api.free(d, r)) return d; } return null; };
   locations.forEach((l, i) => { // a gate on the way to every other place or so
     const d = i % 3 === 2 ? null : spot(l.dir, l.radius + 12, l.radius + 34, 3.4);
     if (d) small('gate' + i, d, flatten(l.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4 + b.r(1.4), h: 4.6 + b.r(1.6), tilt: b.r(0.12, -0.12), broken: b.r() < 0.4 }); });
   });
+  // Anywhere at all that is empty, and not on top of where Pip starts
+  const anywhere = (r, far = 40) => { for (let i = 0; i < 200; i++) { const y = api.rand() * 2 - 1, a = api.rand() * 6.283, s = Math.sqrt(1 - y * y), d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)); if (d.angleTo(SPAWN) * R > far && api.free(d, r)) return d; } return null; };
+  for (let i = 0; i < 4; i++) { const d = anywhere(4, 60); if (d) small('gate-far' + i, d, anyTangent(d).applyAxisAngle(d, api.rand() * 6.283), [8, 8], (b) => { torii(b, 0, 0, { w: 4.6 + b.r(1.2), h: 5 + b.r(1.4), tilt: b.r(0.1, -0.1) }); }); } // gates in the middle of nowhere
+  // Woods of giant sprouts: one a short run from the start, the others wherever there is room
+  [walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 4.1), 48), null, null].forEach((near, i) => { const d = near && api.free(near, 9) ? near : anywhere(9, 70); if (d) small('park-wood' + i, d, anyTangent(d), [8, 8], sproutWood, 9, 'Sprout Wood'); });
+  for (let i = 0; i < 34; i++) { const d = anywhere(4.5, 26); if (d) small('park-thing' + i, d, anyTangent(d).applyAxisAngle(d, api.rand() * 6.283), [8, 8], CLUTTER[i % CLUTTER.length], 4.5); } // and things left lying about
   // Signposts: near the start, and on the edge of each place
   const post = (id, dir, to) => small(id, dir, anyTangent(dir), [512, 512], (b) => {
     b.drum(0, 0, 0.09, 1.2 + to.length * 0.44, { mat: 'wood', color: '#5d4029', sides: 8 });

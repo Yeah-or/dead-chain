@@ -460,7 +460,7 @@ function visit() {
   const s = world.places.find(up);
   if (s === visited) return;
   visited = s;
-  if (!s) return;
+  if (!s || !s.name) return;
   announce(s.name);
 }
 function announce(text, tone = '') {

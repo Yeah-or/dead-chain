@@ -14,7 +14,7 @@ export function createMinimap(canvas, sites) {
   const marks = sites.filter((s) => !s.id.startsWith('park')).map((s) => { const img = emblem(s.id, BEACONS[s.id] || '#ffffff').image; return { s, icon: small(img, 44), near: small(img, 58) }; });
   const paper = sheet(S, (g) => { g.beginPath(); g.arc(c, c, c - 4, 0, 7); g.fillStyle = 'rgba(9, 16, 30, 0.72)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(232, 226, 208, 0.7)'; g.stroke();
     g.strokeStyle = 'rgba(232, 226, 208, 0.12)'; g.lineWidth = 2; for (const m of [100, 300]) { g.beginPath(); g.arc(c, c, RIM * Math.sqrt(m / 240 / Math.PI), 0, 7); g.stroke(); } });
-  const yards = sites.filter((s) => s.id.startsWith('park'));
+  const yards = sites.filter((s) => s.id.startsWith('park') && s.name);
   const t = new THREE.Vector3(), right = new THREE.Vector3(), at = { x: 0, y: 0 };
   const put = (up, view, dir) => { // where a place falls on the paper
     const a = up.angleTo(dir); t.copy(dir).addScaledVector(up, -dir.dot(up)); const l = t.length() || 1, r = RIM * Math.sqrt(a / Math.PI);

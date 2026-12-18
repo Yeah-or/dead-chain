@@ -1,6 +1,6 @@
 // Small yards out among the graves: things to climb, to go over, to duck under and to get lost in.
 import * as THREE from 'three';
-import { Build, tower, hurdle, candle } from './kit.js';
+import { Build, tower, hurdle, candle, torii } from './kit.js';
 
 // A slab on two posts, low enough that he has to duck under it and thick enough to run along the top of
 const lintel = (b, x, z, { w = 2.6, d = 1, ry = 0, y = 0.72, h = 0.32, color = '#3a3f48', trim = null, mat = 'stone' } = {}) => {
@@ -117,5 +117,36 @@ function gates(b) {
   b.lamp(2.7, 6.4, 4.1, '#ff6a3a', 26); b.lamp(0, 2.2, -0.4, '#ffb057', 20); b.lamp(-5, 2.4, 3, '#ff6a3a', 20);
 }
 
-const KINDS = [candles, mast, freight, ledger, crypt, gates];
+// The big one: nine cells by nine, no two alike, with walls too high to jump but not too high to climb.
+// Four ways in, a gate in the middle, a tower with a fire on it at each corner so it can be found
+function maze(b) {
+  const N = 9, CELL = 2.5, T = 0.6, TOP = 2.4, LOW = 0.72, HALF = N * CELL / 2, MID = (N - 1) / 2, STONE = ['#4a5150', '#545b59', '#434a48', '#5b6260'];
+  b.pave(0, 0, N * CELL + 4, N * CELL + 4, { tile: 1.8, color: ['#262a2a', '#2c3130', '#212525'], ragged: 0.9, miss: 0.1 });
+  const H = Array.from({ length: N + 1 }, () => Array(N).fill(1)), V = Array.from({ length: N }, () => Array(N + 1).fill(1)), seen = new Set([MID * N + MID]), stack = [[MID, MID]];
+  const open = (c, r, dc, dr) => { if (dc) V[r][c + (dc > 0 ? 1 : 0)] = 0; else H[r + (dr > 0 ? 1 : 0)][c] = 0; };
+  while (stack.length) { // dug outwards from the middle, never the same way twice
+    const [c, r] = stack[stack.length - 1], ways = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dc, dr]) => c + dc >= 0 && c + dc < N && r + dr >= 0 && r + dr < N && !seen.has((r + dr) * N + c + dc));
+    if (!ways.length) { stack.pop(); continue; }
+    const [dc, dr] = ways[Math.floor(b.r(ways.length))]; open(c, r, dc, dr); seen.add((r + dr) * N + c + dc); stack.push([c + dc, r + dr]);
+  }
+  for (let i = 0; i < 12; i++) { const c = 1 + Math.floor(b.r(N - 2)), r = 1 + Math.floor(b.r(N - 2)); if (i % 2) H[r][c] = H[r][c] ? (i % 4 === 1 ? 2 : 0) : 0; else V[r][c] = V[r][c] ? (i % 4 === 0 ? 2 : 0) : 0; } // a few short cuts, some of them to stoop through
+  H[0][MID] = H[N][MID] = V[MID][0] = V[MID][N] = 0;
+  const wall = (x, z, w, d, kind, n) => {
+    const y = kind === 2 ? LOW : 0;
+    b.box(x, z, w, d, TOP - y, { y, color: STONE[n % 4], soft: 0.05 });
+    b.at('plain', new THREE.BoxGeometry(w - 0.08, 0.06, d - 0.08), '#e9eef5', { x, y: TOP + 0.03, z });
+    if (kind === 2) b.at('glow', new THREE.BoxGeometry(w > d ? w * 0.7 : 0.05, 0.04, w > d ? 0.05 : d * 0.7), '#ffb057', { x, y: LOW - 0.02, z }, 0.9);
+  };
+  H.forEach((row, r) => row.forEach((k, c) => { if (k) wall((c - MID) * CELL, r * CELL - HALF, CELL + T, T, k, r + c); }));
+  V.forEach((row, r) => row.forEach((k, c) => { if (k) wall(c * CELL - HALF, (r - MID) * CELL, T, CELL + T, k, r * 2 + c); }));
+  // The middle: a small red gate that gives him wings, under a green light
+  torii(b, 0, 0, { w: 1.5, h: 2.3, solid: false }); b.at('glow', new THREE.SphereGeometry(0.2, 12, 9), '#7dffa0', { x: 0, y: 3.3, z: 0 }, 2.4); b.lamp(0, 3.4, 0, '#7dffa0', 26);
+  for (const kx of [-1, 1]) for (const kz of [-1, 1]) { // corner towers, and by two of them the steps up on to the walls
+    const x = kx * HALF, z = kz * HALF; b.box(x, z, 1.3, 1.3, 5.2, { color: STONE[3], soft: 0.06 }); b.drum(x, z, 0.5, 0.3, { y: 5.2, mat: 'iron', color: '#2a2c33', solid: false }); b.at('glow', new THREE.SphereGeometry(0.34, 12, 9).scale(1, 1.4, 1), '#ff9a3a', { x, y: 5.85, z }, 2.6); b.lamp(x, 6.2, z, '#ff8a3a', 34);
+    if (kx === kz) { b.box(x + kx * 1.25, z - kz * 1.3, 1.2, 1.2, 0.8, { color: STONE[0] }); b.box(x + kx * 1.25, z - kz * 2.5, 1.2, 1.2, 1.6, { color: STONE[1] }); }
+  }
+  for (let i = 0; i < 10; i++) { const c = Math.floor(b.r(N)), r = Math.floor(b.r(N)); b.lamp((c - MID) * CELL, 2.0, (r - MID) * CELL, i % 2 ? '#ffb057' : '#8fb4ff', 12); } // enough light to see a corner by
+}
+
+const KINDS = [candles, mast, freight, ledger, crypt, gates, maze];
 export function park(p, api) { const b = new Build(p, api, { sheet: [512, 256] }); KINDS[p.kind](b); return b; }
