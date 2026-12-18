@@ -193,7 +193,8 @@ function die(order, who, from = null, how = '') {
   $('details').textContent = order.note ? order.note : order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
-  $('proof').hidden = !!(order.sample || order.note); if (!order.sample && !order.note) $('proof').href = explorerLink(order.hash);
+  const proven = !order.sample && !order.note && !!order.hash;
+  $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
 }
