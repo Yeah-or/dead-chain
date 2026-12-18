@@ -10,9 +10,10 @@ import { helix, choice, hydro, talis, room } from './defi.js';
 import { zen, shrine, pagoda } from './japan.js';
 import { park } from './parks.js';
 import { PARKS } from '../locations.js';
+import { lounge } from './lounge.js';
 
-const BUILDERS = { metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
-const BEACONS = { metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#2f6bff', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
+const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
+const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#2f6bff', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
 
 export function createSites(scene, locations, api) {
   const live = createLive();

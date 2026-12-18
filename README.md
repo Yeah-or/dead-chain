@@ -68,7 +68,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - **NO SLEEP**: two of the cans in the trader's room are open, with a straw bent down to Pip's height. One drink and he runs a third faster for fifteen seconds
 - **Towers to leap from**: ledges wind round a pillar up to a deck, and from there the leaves carry him a long way
 - **The liquidity pool** by Choice, the one safe place on the planet. It is deep enough to swim in, with two rings to climb into and float about. Zombies line up along the edge and stare. Metres don't count while Pip is in the water
-- **Proofs of life** (`src/doings.js`). Every place has one thing to get done, and a row of marks in the corner counts them; they stay done between runs. Run the whole INJ Express from one end to the other; call the market right at Choice; ring the bell on Wall Street; reach the top of the INJC tower and the top of the Helix strands; go up through the pagoda roof; sit still for three seconds among the team in the Dry Garden; drink a NO SLEEP and then press BUY INJ in the trader's room; open all three valves at Hydro and stand on the outlet when the yield comes up; steal Pip #1 from Talis and get out with the alarm ringing; take the slingshot from the cage at Canary, shoot the canary down while it sits, and put it back; leave something in the offering box at the shrine, which also gives a charm that turns one zombie aside
+- **Proofs of life** (`src/doings.js`). Every place has one thing to get done, and a row of marks in the corner counts them; they stay done between runs. Run the whole INJ Express from one end to the other; call the market right at Choice; ring the bell on Wall Street; reach the top of the INJC tower and the top of the Helix strands; go up through the pagoda roof; sit still for three seconds among the team in the Dry Garden; drink a NO SLEEP and then press BUY INJ in the trader's room; open all three valves at Hydro and stand on the outlet when the yield comes up; steal Pip #1 from Talis and get out with the alarm ringing; take the slingshot from the cage at Canary, shoot the canary down while it sits, and put it back; play the record at the Inj Lounge; leave something in the offering box at the shrine, which also gives a charm that turns one zombie aside
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
@@ -97,6 +97,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Hydro | A DeFi place with tiles to climb |
 | A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |
 | Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere. The shrine keeps a portrait of a Premier Ninja |
+| Inj Lounge | A bar that never closed, a short run from the start: neon, bottles lit from behind, a floor of light under a mirror ball, sofas, and Santa's armchair by the fire with an empty sack. Play the one record on the deck and every zombie within 45 m has to dance for seven seconds. Speakers stack up to the truss |
 | Candle Climb, The Mast, Dead Freight | Seven small yards in the widest stretches of graveyard, and one not far from the start: chart candles each a jump higher than the last, a mast with steps round it, freight boxes stacked crosswise. Up by jumps, off the top on his leaves, a hundred metres and more |
 
 Logos and names belong to their projects. Dead Chain is a fan game and is not affiliated with any of them.
@@ -126,6 +127,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/nonja.js` | Nonja's model |
 | `src/xiii.js` | XIII's model |
 | `src/doings.js` | What there is to do in the places, one deed each, and the count of them |
+| `src/sites/lounge.js` | The Inj Lounge |
 | `src/sites/parks.js` | The climbing yards out among the graves |
 | `src/firs.js`, `src/snow.js` | New Year trees; falling snow and tracks |
 | `src/anons.js` | Four from Cult of Anons, and Santa |

@@ -59,6 +59,18 @@ function layout() {
 
 const dirs = layout();
 export const LOCATIONS = PLAN.map((p, i) => ({ ...p, dir: dirs[i] }));
+// The Inj Lounge came later. It takes the emptiest stretch within a short run of the start,
+// so that nothing that was already there had to move
+{
+  const n = 3000, radius = 26; let best = null, room = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, s = Math.sqrt(1 - y * y), d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)), far = d.angleTo(SPAWN) * R;
+    if (far < 85 || far > 130) continue;
+    const free = Math.min(...LOCATIONS.map((l) => d.angleTo(l.dir) * R - l.radius));
+    if (free > room) { room = free; best = d; }
+  }
+  LOCATIONS.push({ id: 'lounge', name: 'Inj Lounge', radius, built: true, dir: best });
+}
 export const location = (id) => LOCATIONS.find((l) => l.id === id);
 for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir, l.radius);
 
