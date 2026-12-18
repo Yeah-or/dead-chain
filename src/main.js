@@ -85,7 +85,7 @@ const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
 const heading = anyTangent(up);
 const view = heading.clone(); // where the camera looks, along the ground
 const moonDir = heading.clone().applyAxisAngle(up, 0.55); // carried along with Pip
-const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, boost: 0, dead: 0, orbit: 0, duck: 0 };
+const state = { mode: 'title', paused: false, distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, blend: 0, stuck: 0, boost: 0, dead: 0, orbit: 0, duck: 0, slide: 0, slid: 0 };
 
 const burial = createBurial(scene, world, {
   pip, scale: PIP, sound, say,
@@ -211,8 +211,8 @@ function die(order, who, from = null, how = '') {
 function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
-  omen = tremor = 0; water.reset(); moves.reset(); visited = null;
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0 });
+  sunk = null; pipDepth(false); omen = tremor = 0; water.reset(); moves.reset(); visited = null;
   lesson = null; blessed = bathing = 0; bathed = false;
   enemies.reset(); burial.reset(); doings.reset(); fates.reset();
   $('dead').hidden = true;
@@ -332,18 +332,22 @@ function step(dt) {
       side.crossVectors(view, up);
       want.copy(view).multiplyScalar(s.y).addScaledVector(side, s.x).normalize();
       const a = signedAngle(heading, want, up);
-      heading.applyAxisAngle(up, clamp(a, -15 * dt, 15 * dt));
+      heading.applyAxisAngle(up, clamp(a, -(state.slide > 0 ? 3 : 15) * dt, (state.slide > 0 ? 3 : 15) * dt));
     }
+    // Down on his back and along the snow: under a sword, between a big one's legs, and faster than running while it lasts
+    state.slid -= dt;
+    if (input.takeSlide() && state.grounded && !moves.busy && state.speed > 4 && state.slide <= 0 && state.slid <= 0 && state.stuck <= 0 && !sunk) { state.slide = 0.8; state.slid = 1.5; state.speed = Math.max(state.speed, RUN_SPEED * 1.55); sound.play('scrape', { gain: 0.6, rate: 1.7 }); sound.play('wings', { gain: 0.4, rate: 1.6 }); dust(7, 1.3, '#ffffff'); teach?.(4, 'Sliding', 'Under swords, and between the legs of the big ones'); }
+    if (state.slide > 0) { state.slide -= dt; if (!state.grounded || state.speed < 3) state.slide = 0; else if (Math.random() < dt * 30) dust(1, 0.9, '#ffffff'); }
     // Something low overhead, here or a step ahead: he ducks and goes under without being asked
     const head = Math.min(world.places.ceiling(up, state.alt), world.places.ceiling(walk(up, heading, 0.7, probe), state.alt), world.places.ceiling(walk(up, heading, -0.45, probe), state.alt)) - state.alt;
-    const low = state.grounded && head < TALL + 0.14 && head > SQUAT + 0.04, tall = low ? SQUAT : TALL; state.duck = damp(state.duck, low ? 1 : 0, 16, dt);
-    const pressed = input.takeJump() && !low;
+    const under = state.grounded && head < TALL + 0.14 && head > SQUAT + 0.04, low = under || state.slide > 0, tall = low ? SQUAT : TALL; state.duck = damp(state.duck, low ? 1 : 0, 16, dt);
+    const pressed = input.takeJump() && !under; if (pressed) state.slide = 0;
     if (pressed && !state.grounded) moves.press(up, heading, state);
     else if (state.grounded && (pressed || moves.queued()) && !moves.over(up, heading, state)) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1) * (low ? 0.72 : 1), state.stuck > 0 || low ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1) * (state.slide > 0 ? 1.5 : low ? 0.72 : 1), state.stuck > 0 || under ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -378,8 +382,12 @@ function step(dt) {
     const rise = height(next) - height(up);
     gates(up, next);
     up.copy(next);
+    // An open grave is as deep as it looks. Down in it there are four walls, and the only way out is up
+    const grave = burial.busy || burial.pose ? null : graveAt(up, sunk && state.alt < -0.25 ? sunk : null);
     for (const v of [heading, view, moonDir, old]) flatten(v, up);
-    const floor = world.places.floor(up, state.alt, state.grounded ? STEP + 0.05 : 0.42, GRIP);
+    let floor = world.places.floor(up, state.alt, state.grounded ? STEP + 0.05 : 0.42, GRIP);
+    if (grave && floor < 0.2) { floor = -PIT; if (state.grounded && state.alt > -0.5) { state.grounded = false; state.vy = 0; state.slide = 0; } }
+    sunk = grave;
     if (state.grounded) {
       if (floor < state.alt - 0.5) { state.grounded = false; state.vy = 0; } // ran off an edge
       else state.alt = floor > state.alt ? Math.min(floor, state.alt + 7 * dt) : floor;
@@ -389,9 +397,9 @@ function step(dt) {
       state.alt += state.vy * dt - rise;
       const roof = world.places.ceiling(up, state.alt - 0.3) - TALL - 0.03;
       if (state.alt > roof && state.vy > 0) { state.alt = roof; state.vy = 0; }
-      if (state.alt <= floor && state.vy <= 0) { state.alt = floor; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); }
+      if (state.alt <= floor && state.vy <= 0) { state.alt = floor; state.vy = 0; state.grounded = true; dust(5, 1.3); sound.play('land'); if (floor <= -PIT + 0.01) { state.stuck = 0.9; state.speed = 0; tremor = Math.max(tremor, 0.2); sound.play('slab', { gain: 0.7, rate: 0.8 }); dust(8, 1.4, '#6b5443'); announce('In a grave. Jump out'); } }
     }
-    state.floor = floor;
+    state.floor = floor; pipDepth(!!sunk && state.alt < -0.03);
     world.places.update(dt, up, state.alt);
     visit();
     state.turn = signedAngle(old, heading, up) / Math.max(dt, 1e-3);
@@ -414,12 +422,12 @@ function step(dt) {
     ? { up: doings.safe.up, at: up, safe: true, ring: doings.safe.ring, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true }
     : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
-    : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded };
+    : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded, low: state.duck > 0.55, slide: state.slide > 0 };
   enemies.update(dt, uniforms.uTime.value, prey, { playing: running, alt: state.alt, distance: state.distance });
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, moves: moves.pose, duck: state.duck });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : 0, moves: moves.pose, duck: state.duck });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {
@@ -431,6 +439,26 @@ function step(dt) {
     p.material.opacity = Math.max(0, p.userData.life) * 0.3;
     if (p.userData.life <= 0) p.visible = false;
   }
+}
+
+// Open graves: which one he is over, if any. Once he is down in one he cannot walk out through its side
+const PIT = 1.25, gx = new THREE.Vector3(), gd = new THREE.Vector3(); let sunk = null;
+function graveAt(at, held) {
+  for (const g of held ? [held] : world.graves) {
+    if (!held && g.dir.dot(at) < 0.99992) continue;
+    g.right ||= new THREE.Vector3().crossVectors(g.dir, g.forward).normalize();
+    gd.copy(at).sub(g.dir); let x = gd.dot(g.right) * R, z = gd.dot(g.forward) * R;
+    if (held) { const cx = clamp(x, -0.62, 0.62), cz = clamp(z, -1.3, 1.3); if (cx !== x || cz !== z) { at.copy(g.dir).addScaledVector(g.right, cx / R).addScaledVector(g.forward, cz / R).normalize(); state.speed = Math.min(state.speed, 2); } return g; }
+    if (Math.abs(x) < 0.8 && Math.abs(z) < 1.5) return g;
+  }
+  return null;
+}
+// Below the ground he would be hidden by it: while he is in a grave he is drawn in front of what is level with him
+const pipMats = new Set(); let deep = false;
+function pipDepth(on) {
+  if (on === deep) return; deep = on;
+  if (!pipMats.size) pip.root.traverse((o) => { if (o.material) for (const m of [].concat(o.material)) pipMats.add(m); });
+  for (const m of pipMats) { m.polygonOffset = on; m.polygonOffsetFactor = 0; m.polygonOffsetUnits = on ? -70000 : 0; }
 }
 
 // Running right through a red gate, from either side, gives him wings for a while

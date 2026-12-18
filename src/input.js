@@ -7,7 +7,7 @@ const KEYS = {
 
 export function createInput(surface, { onPause, onMute, onTap = () => false, free = () => false, onUnlock = () => {} }) {
   const down = new Set();
-  let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, turn = 0, tilt = 0;
+  let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, slide = false, turn = 0, tilt = 0;
   const locked = () => document.pointerLockElement === surface;
   const lock = () => { if (!locked() && matchMedia('(pointer: fine)').matches) surface.requestPointerLock?.()?.catch?.(() => {}); };
   // With the camera his own, the mouse turns it without a button held, and a click is a click on whatever is in the middle
@@ -22,6 +22,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     if (e.code === 'KeyE') act = true;
     if (e.code === 'KeyF') fire = true;
     if (e.code === 'KeyQ') leaf = true;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') slide = true;
     if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
@@ -49,6 +50,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     if (look?.id === e.pointerId) { if (Math.abs(e.clientX - look.from) < 6 && Math.abs(e.clientY - look.y) < 6) onTap(e.clientX, e.clientY, true); look = null; return; }
     if (!drag || drag.id !== e.pointerId) return;
     if (!drag.moved && performance.now() - drag.t < 260 && !onTap(e.clientX, e.clientY, true)) jump = true;
+    else if (performance.now() - drag.t < 240 && drag.dy > 50 && Math.abs(drag.dx) < drag.dy * 0.6) slide = true; // a quick flick downwards: he drops and slides
     drag = null;
   };
   surface.addEventListener('pointerup', end);
@@ -73,6 +75,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     takeAct() { const a = act; act = false; return a; },
     takeFire() { const f = fire; fire = false; return f; },
     takeLeaf() { const l = leaf; leaf = false; return l; },
+    takeSlide() { const l = slide; slide = false; return l; }, slideNow() { slide = true; },
     takeJump() { const j = jump; jump = false; return j; },
   };
 }

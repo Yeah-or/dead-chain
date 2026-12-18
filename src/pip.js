@@ -177,7 +177,7 @@ export function createPip() {
 
   // Face
   const onFace = (cx, cy) => joint(body, cx, cy, frontAt(cx, cy));
-  const eyes = [];
+  const eyes = []; let slid = 0;
   for (const s of [-1, 1]) {
     const x = s * 0.275, y = 0.13;
     const eye = onFace(x, y);
@@ -459,7 +459,8 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0 }) {
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0 }) {
+      slid = damp(slid, slide, 14, dt);
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
       const before = Math.floor(phase / Math.PI);
@@ -516,6 +517,7 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves, time);
+      if (slid > 0.01) { body.rotation.x -= 1.45 * slid; body.position.y -= 0.1 * slid; body.position.z += 0.1 * slid; legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, -1.5 + i * 0.5, slid); }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (k > 0 ? 2.5 : 0.4), slid); }); } // on his back, feet first, one hand up
       if (duck > 0.01) { // head down, leaves laid back, scuttling
         body.scale.y *= 1 - 0.36 * duck; body.scale.x *= 1 + 0.1 * duck; body.scale.z *= 1 + 0.1 * duck; body.position.y -= 0.34 * duck; body.rotation.x += 0.42 * duck;
         sprout.rotation.x -= 1.25 * duck; legs.forEach((hip) => { hip.position.y += 0.2 * duck; }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 1.5, duck * 0.7); });
