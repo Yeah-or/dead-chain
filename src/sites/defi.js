@@ -2,7 +2,7 @@
 // somebody who trades on all of them. Each mark stands there for real, scratched
 // and leaning, where it fell.
 import * as THREE from 'three';
-import { Build, tower, hurdle, V, SANS, SLIM, SERIF, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
+import { Build, tower, hurdle, V, SANS, SLIM, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
 import { nft, nameOf, PIP } from './nft.js';
 import { wallOf } from './prices.js';
 import { CHOICE, HELIX, HYDRO, TALIS } from './logos.js';

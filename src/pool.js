@@ -5,7 +5,7 @@ import { R, flatten, signedAngle } from './sphere.js';
 import { uniforms } from './materials.js';
 
 const { damp, lerp, clamp } = THREE.MathUtils;
-const SWIM = 4.8, DRAFT = 0.74, SEAT = 0.5, JUMP = 10.6, GRAVITY = 27; // how deep he floats by himself, and in a ring
+const SWIM = 4.8, DRAFT = 0.74, SEAT = 0.5, JUMP = 10.6; // how deep he floats by himself, and in a ring
 const TUBE = 0.25, WIDE = 0.7;
 
 function ringMesh(color) {

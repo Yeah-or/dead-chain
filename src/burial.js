@@ -43,7 +43,7 @@ export function createBurial(scene, world, { pip, scale, sound, say, dust, dig, 
   }
 
   // --- The work -----------------------------------------------------------
-  const tmp = new THREE.Vector3(), metres = (a, b) => a.distanceTo(b) * R;
+  const metres = (a, b) => a.distanceTo(b) * R;
   const me = {
     phase: null, // heave, work, grab
     t: 0, near: null, at: null,

@@ -3,7 +3,7 @@
 // forearms, a jacket folded over, a knotted belt, split-toed shoes, fingers.
 // One grid per body part, skinned like everybody else, so nothing comes apart.
 import * as THREE from 'three';
-import { Q, PLAIN, GLOW, UPPER, FORE, THIGH, SHIN, at, blend, bell, spine } from './zombie.js';
+import { Q, PLAIN, GLOW, UPPER, THIGH, at, blend, bell, spine } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const P = 0.036; // a pixel of the portrait

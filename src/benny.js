@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { rng } from './sphere.js';
 import {
-  Q, q, V, PLAIN, SKIN, CLOTH, FINE, HAIR, GLOW, UPPER, FORE, THIGH, SHIN, BEND, bell, blend, spine, palette,
+  Q, q, V, PLAIN, SKIN, CLOTH, FINE, HAIR, GLOW, UPPER, FORE, THIGH, SHIN, bell, blend, spine, palette,
   loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm, shank,
 } from './zombie.js';
 

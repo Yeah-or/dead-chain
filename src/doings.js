@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { R } from './sphere.js';
 import pipUrl from './sites/pip-nft.webp';
 
-const { clamp, lerp, damp } = THREE.MathUtils;
+const { clamp } = THREE.MathUtils;
 const SANS = "'Barlow Condensed', sans-serif";
 
 // A spot on a site's own map as a matrix: x right, y up, z ahead, turned by ry

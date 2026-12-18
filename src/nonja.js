@@ -3,7 +3,7 @@
 // he forgot how to use. Built in code around the skeleton in zombie.js.
 import * as THREE from 'three';
 import {
-  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, BEND, bell, blend, spine, palette,
+  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, bell, blend, spine, palette,
   at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm, shank,
 } from './zombie.js';
 

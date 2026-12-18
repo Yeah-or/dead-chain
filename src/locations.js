@@ -74,13 +74,6 @@ export const LOCATIONS = PLAN.map((p, i) => ({ ...p, dir: dirs[i] }));
 export const location = (id) => LOCATIONS.find((l) => l.id === id);
 for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir, l.radius);
 
-// Smallest stretch of open graveyard between two neighbouring sites, in metres.
-export function smallestGap() {
-  let gap = Infinity;
-  for (const a of LOCATIONS) for (const b of LOCATIONS) if (a !== b) gap = Math.min(gap, a.dir.angleTo(b.dir) * R - a.radius - b.radius);
-  return gap;
-}
-
 // Small yards for climbing, on level ground of their own: one not far from where Pip starts,
 // the rest in the widest stretches of graveyard between the places
 export const PARKS = (() => {

@@ -3,7 +3,7 @@
 // Everything solid in it is a box or a drum with a top Pip can land on.
 // Below that map there can be a cellar, reached by stairs.
 import * as THREE from 'three';
-import { R, walk, anyTangent, surfacePoint } from './sphere.js';
+import { R, walk, anyTangent } from './sphere.js';
 
 // Finds what is close to a point on the planet without looking at everything
 export class Hash {
@@ -316,4 +316,3 @@ export function createPlaces(sites) {
     },
   };
 }
-export const spotOn = (site, x, z, y, out = new THREE.Vector3()) => { site.at(x, z, out); return surfacePoint(out, y, out); };

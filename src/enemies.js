@@ -11,7 +11,7 @@
 // One order, one zombie. Nobody tires, turns back or goes under again: they are
 // after Pip for as long as he runs.
 import * as THREE from 'three';
-import { R, height, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
+import { R, height, surfacePoint, flatten, walk, signedAngle } from './sphere.js';
 import { createZombie, swordsman, wardrobe, OUT, NEAR, MIDDLE, FAR } from './zombie.js';
 import { benny } from './benny.js';
 import { nonja } from './nonja.js';

@@ -2,8 +2,8 @@
 // and the lights that show from far away where there is something to find.
 import * as THREE from 'three';
 import { R, SPAWN, height, walk, anyTangent, flatten, signedAngle } from '../sphere.js';
-import { uniforms, FOG } from '../materials.js';
-import { Build, torii, label, SLIM, pipe } from './kit.js';
+import { uniforms } from '../materials.js';
+import { Build, torii, label } from './kit.js';
 import { createLive } from './live.js';
 import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';

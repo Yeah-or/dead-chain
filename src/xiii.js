@@ -3,7 +3,7 @@
 // has outlived him burning between the ears.
 import * as THREE from 'three';
 import {
-  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm,
+  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;

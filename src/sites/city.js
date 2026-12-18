@@ -6,7 +6,7 @@ import { area } from '../places.js';
 import * as L from './logos.js';
 import { wallOf } from './prices.js';
 
-const GREEN = '#1e5a3e', VIOLET = '#5b3fd6';
+const GREEN = '#1e5a3e';
 
 // --- Street furniture -------------------------------------------------------
 export function cab(b, x, z, ry = 0, color = '#e8a90c', taxi = true) {

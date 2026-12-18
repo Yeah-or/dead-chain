@@ -2,7 +2,7 @@
 // made of, and everything they can do. Looks are in ninja.js and kira.js.
 import * as THREE from 'three';
 import {
-  Q, q, V, PLAIN, SKIN, FUR, bell, at, loft, limb, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR,
+  q, V, PLAIN, SKIN, FUR, bell, at, loft, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
