@@ -20,7 +20,7 @@ const KEY = 'dead-chain:muted';
 export function createSound() {
   let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
-  const busy = {}, buffers = {};
+  const busy = {}, buffers = {}; let tune = null, song = null;
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
 
@@ -41,6 +41,7 @@ export function createSound() {
   }
   function fill() {
     for (const k in KINDS) buffers[k] = bank[k].map((a) => buffer([a]));
+    tune = buffer(bank.dance);
     // Echo has to match the device's own sample rate, unlike everything else
     const rate = ctx.sampleRate, k = RATE / rate, n = Math.floor((bank.echo[0].length - 1) / k), tail = ctx.createBuffer(2, n, rate);
     bank.echo.forEach((from, c) => { const to = tail.getChannelData(c); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x); to[i] = from[j] + (from[j + 1] - from[j]) * (x - j); } });
@@ -65,6 +66,12 @@ export function createSound() {
       muted = on;
       try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* private mode */ }
       if (ctx) out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.03);
+    },
+    // The record at the lounge: on, or off
+    music(on) {
+      if (!ctx || !tune || !!song === on) return;
+      if (on) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = tune; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(dry); const s = ctx.createGain(); s.gain.value = 0.12; g.connect(s); s.connect(wet); src.start(); g.gain.setTargetAtTime(0.5, ctx.currentTime, 0.12); song = { src, g, s }; }
+      else { const { src, g, s } = song; song = null; g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); setTimeout(() => { try { src.stop(); for (const n of [src, g, s]) n.disconnect(); } catch { /* already gone */ } }, 1300); }
     },
     // Where the listener is, and which way is right
     listen(position, side) { ear = position; right = side; },

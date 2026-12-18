@@ -218,7 +218,25 @@ export function synthesize() {
   // Open air between crypts: a short, dark tail
   const echo = [0, 1].map(() => { let lp = 0; return Float32Array.from({ length: 1.9 * RATE }, (_, i) => { const t = i / RATE; lp += (noise() - lp) * mix(0.5, 0.12, Math.min(1, t)); return lp * Math.exp(-t * 3.4) * Math.min(1, t * 60); }); });
 
-  return { bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  // The one record left at the Inj Lounge: four bars that go round, a kick on every beat, a bass that will not sit still
+  const dance = (() => {
+    const BEAT = 0.44, n = Math.round(16 * BEAT * RATE), a = new Float32Array(n), ROOT = [55, 55, 65.41, 49], ARP = [[0, 7, 12, 15, 19, 15, 12, 7], [0, 7, 12, 15, 19, 22, 19, 15], [0, 7, 12, 16, 19, 16, 12, 7], [0, 7, 12, 14, 19, 14, 12, 7]];
+    let last = 0, lp = 0, bp = 0, top = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE, beat = t / BEAT, bar = Math.floor(beat / 4) % 4, pb = beat % 1, tk = pb * BEAT, x = noise(), hiss = x - last; last = x;
+      const kick = Math.sin(TAU * (46 * tk + 3.2 * (1 - Math.exp(-34 * tk)))) * Math.exp(-tk * 8.5) * 1.1;
+      const off = ((beat + 0.5) % 1) * BEAT, six = ((beat * 4) % 1) * BEAT / 4, hat = hiss * (Math.exp(-off * 55) * 0.3 + Math.exp(-six * 140) * 0.09);
+      bp += (x - bp) * 0.35; const clap = Math.floor(beat) % 2 ? bp * (Math.exp(-tk * 20) + 0.6 * Math.exp(-Math.abs(tk - 0.018) * 160)) * 0.75 : 0;
+      const pump = Math.min(1, pb * 2.6 + 0.12), half = Math.floor(beat * 2), f = ROOT[bar] * (half % 4 === 3 ? 2 : 1), ph = (t * f) % 1, saw = (ph * 2 - 1) * 0.6 + Math.sin(TAU * t * f) * 0.7;
+      lp += (saw - lp) * (0.1 + 0.16 * Math.exp(-((beat * 2) % 1) * 5)); const bass = lp * pump * (0.35 + 0.65 * Math.exp(-((beat * 2) % 1) * 2.2)) * 0.8;
+      const step = Math.floor(beat * 4), g = ROOT[bar] * 4 * 2 ** (ARP[bar][step % 8] / 12), q = ((beat * 4) % 1) * BEAT / 4, sq = (t * g) % 1 < 0.38 ? 1 : -1, lead = (sq * 0.5 + Math.sin(TAU * t * g * 2) * 0.25) * Math.exp(-q * 16) * 0.2 * pump * (bar === 3 || beat >= 8 ? 1 : 0.55);
+      const stab = Math.floor(beat) % 4 === 3 && pb > 0.5 ? [0, 3, 7].reduce((s, k) => s + Math.sin(TAU * t * ROOT[bar] * 4 * 2 ** (k / 12)), 0) * Math.exp(-(pb - 0.5) * BEAT * 9) * 0.09 : 0;
+      a[i] = kick + hat + clap + bass + lead + stab; top = Math.max(top, Math.abs(a[i]));
+    }
+    for (let i = 0; i < n; i++) a[i] = Math.tanh((a[i] / top) * 1.6) * 0.8;
+    return [a];
+  })();
+  return { dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

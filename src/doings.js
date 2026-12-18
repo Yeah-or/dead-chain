@@ -25,14 +25,14 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
 
   // One thing to get done in each place. What is done stays done, whatever becomes of Pip
   const DEEDS = ['metro', 'choice', 'wall-street', 'times-square', 'pagoda', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
-  const done = new Set(); try { for (const id of JSON.parse(localStorage.getItem('dead-chain:deeds') || '[]')) if (DEEDS.includes(id)) done.add(id); } catch { /* private mode */ }
+  const done = new Set(); // every run starts with none of them done
   // Once he has taken the slingshot the canary comes first: nothing else can be begun or finished till it is caged
   let quest = () => false, nagged = -1e9;
   const nag = () => { const now = performance.now(); if (now - nagged > 7000) { nagged = now; announce('The canary first'); } };
   const deed = (id, text) => {
     if (done.has(id)) return false;
     if (id !== 'canary' && quest()) { nag(); return false; }
-    done.add(id); try { localStorage.setItem('dead-chain:deeds', JSON.stringify([...done])); } catch { /* private mode */ }
+    done.add(id);
     announce(text, 'deed'); sound.play('notes', { gain: 0.9, rate: 1.25 }); dust(18, 2, '#9dffb0'); onDeed?.(done.size, DEEDS.length, id);
     return true;
   };
@@ -599,8 +599,9 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const middle = lounge.at(0, 0); let party = 0, cool = 0, spin = 0, beat = 0, met = false, show = 0, told = 0;
     // The floor of light, and three places on it for whoever comes in after him
     const FLOOR = { x: 0, z: -1, half: 4.2 }, floor = lounge.at(FLOOR.x, FLOOR.z), places = [[-2.7, -0.4], [2.7, -0.4], [0, -3.6]].map(([x, z]) => lounge.at(x, z)), ring = { by: null, up: floor, ring: 7.2 };
-    const stop = (ran) => { if (calm === ring) calm = null; enemies.drop(ran); show = told = 0; gear.dance = 0; };
-    things.push({ site: lounge, reset() { party = cool = 0; met = false; stop(true); },
+    let laugh = 0;
+    const stop = (ran) => { if (calm === ring && (ran || laugh <= 0)) calm = null; enemies.drop(ran); show = told = 0; };
+    things.push({ site: lounge, reset() { party = cool = laugh = 0; met = false; stop(true); sound.music(false); },
       offer(up) { if (cool > 0 || world.places.find(up) !== lounge) return ''; const l = lounge.local(up, here); return Math.hypot(l.x - deck.x, l.z - deck.z) < deck.near ? 'Play the record' : ''; },
       act() { party = 40; cool = 46; beat = 0; show = told = 0; sound.play('scrape', { gain: 0.5, rate: 2 }); announce('Music. Get on the dance floor'); },
       update(dt, l, inside, up, seen) {
@@ -611,14 +612,15 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           if (show <= 0) { ring.by = this; calm = ring; announce('Dance off. Stay on the floor'); }
           show += dt; party = Math.max(party, 2); enemies.dance(places, floor); enemies.tire(THREE.MathUtils.smoothstep(show, 10, 19));
           if (show > 10 && told < 1) { told = 1; announce('They are losing the beat'); }
-          if (show > 20) { const n = enemies.drop(); stop(false); party = 1.5; cool = 30; sound.play('land', { gain: 1, rate: 0.6 }); shake?.(0.3); dust(14, 1.8, '#ff4fa8'); if (!deed('lounge', n ? 'Danced them into the floor' : 'Danced alone, and well')) announce(n ? 'Out cold. Run' : 'Nobody came. Still counts'); }
+          if (show > 20) { const n = enemies.drop(); laugh = n ? 2 : 0; if (n) enemies.jeer(floor, 2); stop(false); party = 1.5; cool = 30; sound.play('land', { gain: 1, rate: 0.6 }); shake?.(0.3); dust(14, 1.8, '#ff4fa8'); if (!deed('lounge', n ? 'Danced them into the floor. Two seconds to run' : 'Danced alone, and well')) announce(n ? 'Out cold. Two seconds to run' : 'Nobody came. Still counts'); }
         } else if (show > 0) { stop(true); if (inside) announce('He left the floor'); }
-        gear.dance = THREE.MathUtils.damp(gear.dance, on && state.speed < 1.5 ? 1 : 0, 10, dt);
+        if (laugh > 0 && (laugh -= dt) <= 0 && calm === ring) calm = null; // the rest have had their laugh
+        gear.dance = THREE.MathUtils.damp(gear.dance, on && state.speed < 1.5 ? 1 : 0, 10, dt); sound.music(party > 0 && seen && !state.paused);
         if (!inside) return;
         if (!met) { met = true; raise({ usd: 240, who: 'santa', side: 'buy', ticker: 'Gift', note: 'Santa was at the Inj Lounge. He brought nothing.', tight: lounge.at(0, 9) }); }
         spin += dt * (party > 0 ? 3.2 : 0.5); globe.matrix.copy(hangs).multiply(turn.makeRotationY(spin)); globe.matrixWorldNeedsUpdate = true; rays.visible = party > 0;
         disc.matrix.copy(plate).multiply(turn.makeRotationY(-spin * (party > 0 ? 2.2 : 0))); disc.matrixWorldNeedsUpdate = true;
-        if (party > 0) { party -= dt; if ((beat -= dt) <= 0) { beat = 0.44; sound.play('notes', { gain: 0.75, rate: [1, 1.19, 1.5, 1.19][Math.floor(party / 0.44) % 4] }); sound.play('step', { gain: 0.9, rate: 0.6 }); } }
+        if (party > 0) party -= dt;
       } });
   }
 
@@ -629,7 +631,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get mapped() { return mapped; },
     did: (id) => done.has(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
-    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
+    reset() { done.clear(); onDeed?.(0, DEEDS.length); been.clear(); hold = calm = null; gear.dance = 0; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
     // After Pip has been put where he stands: whatever he carries follows his hands
