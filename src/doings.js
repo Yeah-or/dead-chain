@@ -261,16 +261,33 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const BUZZ = 15, buy = den.spots.buy; let sip = 0, cool = 0, awake = false, pressed = 0;
     const which = (l) => cans.find((c) => Math.hypot(l.x - c.x, l.z - c.z) < c.near);
     const atBuy = (l) => buy && Math.hypot(l.x - buy.x, l.z - buy.z) < buy.near;
-    const drink = { site: den, reset() { sip = cool = pressed = 0; awake = false; if (hold === drink) hold = null; },
+    // What comes up the straw: three beads of it, one after the other
+    const beads = [0, 1, 2].map(() => { const m = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffd9ee', toneMapped: false })); m.visible = false; m.frustumCulled = false; scene.add(m); return m; });
+    const DUR = 2.5, mouthW = new THREE.Vector3(), q = new THREE.Vector3(); let can = null, seat = null, face = null, gulp = 0;
+    const along = (pts, k, out) => { const f = clamp(k, 0, 1) * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), a = pts[i], c = pts[i + 1], e = f - i; return den.at(a[0] + (c[0] - a[0]) * e, a[2] + (c[2] - a[2]) * e, out).multiplyScalar(R + a[1] + (c[1] - a[1]) * e); };
+    const drink = { site: den, reset() { sip = cool = pressed = 0; awake = false; gear.sip = gear.buzz = gear.reach = 0; for (const m of beads) m.visible = false; if (hold === drink) hold = null; },
       offer(up) { if (sip || state.alt > 1 || world.places.find(up) !== den) return ''; const l = den.local(up, here); return cool <= 0 && which(l) ? 'Drink' : pressed <= 0 && atBuy(l) ? 'Buy INJ' : ''; },
       act(up) {
-        if (!which(den.local(up, here))) { pressed = 3; sound.play('slab', { gain: 0.6, rate: 1.8 }); if (!awake) announce('Too sleepy to trade. Drink first'); else if (!deed('room', 'Bought 1 INJ. Wide awake')) announce('Bought another'); return; }
-        sip = 0.7; hold = drink; sound.play('trickle', { gain: 1, rate: 1.5 }); },
-      update(dt) {
+        can = which(den.local(up, here));
+        if (!can) { pressed = 3; sound.play('slab', { gain: 0.6, rate: 1.8 }); if (!awake) announce('Too sleepy to trade. Drink first'); else if (!deed('room', 'Bought 1 INJ. Wide awake')) announce('Bought another'); return; }
+        const dx = Math.sin(can.a), dz = Math.cos(can.a); seat = den.at(can.x + dx * 0.34, can.z + dz * 0.34); face = den.facing(can.x + dx * 0.34, can.z + dz * 0.34, can.a + Math.PI);
+        sip = DUR; gulp = 0; hold = drink; },
+      update(dt, l, inside, up) {
         cool -= dt; pressed -= dt;
         if (!sip) return;
-        if ((sip -= dt) > 0) return;
-        sip = 0; hold = null; cool = 6; awake = true; state.boost = BUZZ; sound.play('gate', { rate: 1.3 }); sound.play('breath'); dust(14, 1.8, '#ff5fb0'); announce('No sleep');
+        const t = DUR - (sip -= dt), k = 1 - Math.exp(-dt * 9);
+        up.lerp(seat, k).normalize(); heading.lerp(face, k).addScaledVector(up, -heading.dot(up)).normalize();
+        along(can.pts, 1, mouthW);
+        if (t < 1.85) { // up on his toes, both hands round the straw, eyes shut, and three long pulls at it
+          gear.reach = THREE.MathUtils.smoothstep(t, 0, 0.3); own(mouthW, gear.to, true); gear.sip = THREE.MathUtils.smoothstep(t, 0.2, 0.45);
+          const n = Math.floor((t - 0.4) / 0.45); if (t > 0.4 && n >= gulp && gulp < 3) { gulp++; sound.play('trickle', { gain: 1, rate: 1.3 + gulp * 0.12 }); }
+          beads.forEach((m, i) => { const b = (t - 0.3 - i * 0.45) / 0.5; m.visible = b > 0 && b < 1; if (m.visible) { along(can.pts, b, m.position); m.scale.setScalar(1 + 0.25 * Math.sin(b * Math.PI)); } });
+        } else if (sip > 0) { // and then it hits him
+          if (gear.sip) { gear.sip = gear.reach = 0; for (const m of beads) m.visible = false; sound.play('breath'); sound.play('gate', { rate: 1.3 }); shake?.(0.2); dust(14, 1.8, '#ff5fb0'); announce('No sleep'); }
+          gear.buzz = Math.sin(clamp((t - 1.85) / (DUR - 1.85), 0, 1) * Math.PI);
+        }
+        if (sip > 0) return;
+        sip = 0; gear.buzz = 0; hold = null; cool = 6; awake = true; state.boost = BUZZ;
       } };
     things.push(drink);
   }
@@ -552,7 +569,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get mapped() { return mapped; },
     did: (id) => done.has(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
-    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
+    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
     // After Pip has been put where he stands: whatever he carries follows his hands
