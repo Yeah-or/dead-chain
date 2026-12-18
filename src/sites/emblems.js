@@ -21,10 +21,11 @@ const GLYPHS = {
 };
 
 export function emblem(id, color) {
-  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), col = new THREE.Color(color), css = (k, a) => `rgba(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)},${a})`;
-  const halo = x.createRadialGradient(S / 2, S / 2, S * 0.2, S / 2, S / 2, S / 2); halo.addColorStop(0, css(1, 0.55)); halo.addColorStop(0.62, css(1, 0.22)); halo.addColorStop(1, css(1, 0)); x.fillStyle = halo; x.fillRect(0, 0, S, S);
-  x.fillStyle = css(0.2, 0.86); x.beginPath(); x.arc(S / 2, S / 2, S * 0.34, 0, 7); x.fill(); x.strokeStyle = css(1, 1); x.lineWidth = 7; x.stroke();
-  x.save(); x.translate(S / 2, S / 2); x.scale(S * 0.21, S * 0.21); (GLYPHS[id] || GLYPHS['times-square'])(x); x.restore();
+  const S = 384, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), col = new THREE.Color(color), css = (k, a) => `rgba(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)},${a})`;
+  // Nothing but the logo: a soft light of the place's colour behind it, and a shade so it reads against the sky
+  const halo = x.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2); halo.addColorStop(0, css(0.12, 0.6)); halo.addColorStop(0.45, css(0.3, 0.34)); halo.addColorStop(0.72, css(1, 0.16)); halo.addColorStop(1, css(1, 0)); x.fillStyle = halo; x.fillRect(0, 0, S, S);
+  x.shadowColor = css(1, 0.9); x.shadowBlur = S * 0.07;
+  x.save(); x.translate(S / 2, S / 2); x.scale(S * 0.27, S * 0.27); (GLYPHS[id] || GLYPHS['times-square'])(x); x.restore();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }
