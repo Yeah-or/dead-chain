@@ -440,12 +440,12 @@ export function createPip() {
     if (held2.ball > 0.01 && w < 0.5) touch(rear, -0.56, BASE + 0.34 + 0.02 * Math.sin(time * 3), 0.16, held2.ball);
     if (held2.cradle > 0.01) { const rock = Math.sin(time * 2.3) * 0.035, c = held2.cradle; arms.forEach((arm) => touch(arm, arm.k * 0.19 + rock, BASE - 0.1, 0.47, c)); body.rotation.x += 0.07 * c; body.rotation.z += rock * 1.6 * c; }
     if (gear.sip > 0.01) { const g = gear.sip, pull = Math.max(0, Math.sin(time * 14)); body.rotation.x -= 0.2 * g; body.position.y += 0.05 * g; body.scale.y *= 1 + 0.045 * pull * g; body.scale.x *= 1 - 0.02 * pull * g; sprout.rotation.x -= 0.5 * g * (0.6 + 0.4 * pull); for (const e of eyes) e.scale.y = Math.min(e.scale.y, 1 - 0.85 * g); } // head back, eyes shut, swallowing
-    if (gear.buzz > 0.01) { const z = gear.buzz; body.position.y += 0.34 * z; body.scale.y *= 1 + 0.2 * z; body.scale.x *= 1 - 0.09 * z; body.scale.z *= 1 - 0.09 * z; body.rotation.z += 0.09 * Math.sin(time * 70) * z; sprout.scale.y *= 1 + 0.14 * z; sprout.rotation.z += 0.3 * Math.sin(time * 55) * z; for (const e of eyes) e.scale.setScalar(1 + 0.4 * z); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 2.4, z); }); } // every leaf on end
+    if (gear.buzz > 0.01) { const z = gear.buzz; body.position.y += 0.34 * z; body.scale.y *= 1 + 0.2 * z; body.scale.x *= 1 - 0.09 * z; body.scale.z *= 1 - 0.09 * z; body.rotation.z += 0.09 * Math.sin(time * 70) * z; sprout.scale.y *= 1 + 0.45 * z; sprout.rotation.z += 0.3 * Math.sin(time * 55) * z; for (const e of eyes) e.scale.setScalar(1 + 0.4 * z); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 2.4, z); }); } // every leaf on end
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
   }
 
   return {
-    root, gear,
+    root, gear, sprout, tomb,
     // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)
     palm(i, out) { root.updateMatrixWorld(true); return arms[i].swing.localToWorld(out.set(0, -0.43, 0)); },
     // Back where it belongs, with a jolt
@@ -492,7 +492,7 @@ export function createPip() {
 
       spring(flop, -run * 0.3 - (hop - 0.5) * 0.5 * run + (airborne ? 0.2 : 0), 150, 11, dt);
       spring(sway, -lean * 1.1 - swing * 0.12 * run + Math.sin(time * 1.4) * 0.05, 120, 10, dt);
-      sprout.rotation.set(flop.x * 0.9, 0, sway.x);
+      sprout.rotation.set(flop.x * 0.9, 0, sway.x); sprout.scale.set(1, 1, 1);
       for (const { pivot, s: side } of leaves) pivot.rotation.set(flop.x * 0.35, side * run * 0.28, side * (flop.x * 0.45 + Math.sin(time * 1.9 + side) * 0.04));
       if (stone) work(stone, dt, time);
       else tomb.rotation.set(0.04 + Math.sin(phase * 2 + 0.8) * 0.05 * run, 0, swing * 0.07 * run);

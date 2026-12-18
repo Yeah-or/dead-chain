@@ -548,7 +548,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   function take(e, pip) {
     if (e.plan) release(e);
     if (onCatch(e) === false) { e.daze = 3.5; return; } // something he carries turned it aside
-    e.mode = 'gloat'; e.t = 0;
+    e.mode = 'gloat'; e.t = 0; if (swordsman(e.who)) e.slash = 0.01; // one more stroke, for the look of it
     // step back so the fresh grave can be seen
     flatten(aim.copy(e.up).sub(pip.up), pip.up);
     walk(pip.up, aim, 1.15 + 0.35 * e.size, e.up);

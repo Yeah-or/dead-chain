@@ -12,6 +12,7 @@ import { createPip } from './pip.js';
 import { createInput } from './input.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
+import { createFates, SAID } from './fates.js';
 import { createEnemies, dollars } from './enemies.js';
 import { createDoings } from './doings.js';
 import { createSound } from './sound.js';
@@ -130,6 +131,7 @@ const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody 
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
+const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
 const minimap = createMinimap($('map'), world.sites.sites); $('map').hidden = !doings.mapped;
 let replay = 0, omen = 0, tremor = 0;
 
@@ -188,11 +190,12 @@ function die(order, who, from = null, how = '') {
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
-  dust(12, 1.6);
-  sound.play('bury'); sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
+  dust(6, 1.2);
+  const fate = fates.start(who, up, heading, from);
+  sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
-  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${HOW[how] || 'got you'}`;
+  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${SAID[fate] || HOW[how] || 'got you'}`;
   $('amount').textContent = dollars(order.usd);
   $('side').textContent = `${order.side} order`;
   $('side').className = order.side;
@@ -203,7 +206,7 @@ function die(order, who, from = null, how = '') {
   const proven = !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
-  setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, 1300);
+  setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, fates.long * 1000 + 150);
 }
 function again() {
   if (state.mode !== 'dead') return;
@@ -211,7 +214,7 @@ function again() {
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
   omen = tremor = 0; water.reset(); moves.reset(); visited = null;
   lesson = null; blessed = bathing = 0; bathed = false;
-  enemies.reset(); burial.reset(); doings.reset();
+  enemies.reset(); burial.reset(); doings.reset(); fates.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
@@ -473,8 +476,8 @@ let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
 
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
-  const buried = smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
-  if (buried) state.alt = damp(state.alt, state.floor, 14, dt);
+  const buried = fates.on ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
+  if (state.dead) state.alt = damp(state.alt, state.floor, 14, dt);
   surfacePoint(up, state.alt - buried, pos);
   right.crossVectors(up, heading);
   pip.root.position.copy(pos);
@@ -558,7 +561,7 @@ function frame(now) {
   if (!state.paused) {
     uniforms.uTime.value += dt;
     step(dt);
-    place(dt); doings.late(up);
+    place(dt); fates.update(dt, pip.root.position); doings.late(up);
     world.update(uniforms.uTime.value, pos, camera.position);
     world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
   }
