@@ -289,8 +289,22 @@ export function timesSquare(loc, api) {
   b.hang('injc', 0, 14.9, tz - 5.75, 13.4, 17.4, { ry: Math.PI, curve: 5.75, lit: 1.15 }); b.hang('nasdaq', 0, 4.7, tz - 5.85, 13.4, 2.55, { ry: Math.PI, curve: 5.85, lit: 1 });
   b.tape(0, 2.95, tz, 25, 0.62, { curve: 5.95, ry: Math.PI }); for (let i = -3; i <= 3; i++) { const a = i * 0.28; b.hang(['p1', 'p2', 'p3'][(i + 3) % 3], Math.sin(a) * 5.64, 1.3, tz - Math.cos(a) * 5.64, 1.25, 2.2, { ry: Math.PI - a, lit: 0.95, back: { color: '#101116' }, depth: 0.05 }); }
   b.lamp(0, 5, tz - 8, '#7a58ff', 130); b.lamp(0, 2.2, tz - 8.5, '#ffcf1f', 40);
-  // Blocks on both sides, hung with screens. All one height: nobody gets from one roof to the next,
-  // or over the street. The only way on to any of them is from the top of the tower, on his leaves
+  // Blocks on both sides, hung with screens, all one height. Up the back of each row there is a way to the roofs,
+  // a step at a time: a skip, a container, then scaffolding all the way along
+  for (const s of [-1, 1]) {
+    const X = s * 26.7, STEPS = [[-25.5, 1.5], [-21.5, 3.1], [-17, 4.8], [-12.5, 6.5], [-8, 8.2], [-3.5, 9.9], [1, 11.6], [5.5, 13.3], [10, 14.8], [14.5, 16]];
+    STEPS.forEach(([z, top], i) => {
+      if (i === 0) { b.box(X, z, 2.6, 3.4, top, { mat: 'iron', color: '#2f5a3a', soft: 0.06 }); b.at('iron', new THREE.BoxGeometry(2.7, 0.08, 3.5), '#1f3d28', { x: X, y: top + 0.03, z }); }
+      else if (i === 1) { b.box(X, z, 2.6, 4, top, { mat: 'paint', color: s > 0 ? '#a3341f' : '#1f4d8a', soft: 0.03 }); for (let k = -3; k <= 3; k++) b.at('paint', new THREE.BoxGeometry(0.05, top - 0.3, 0.08), '#141416', { x: X - s * 1.31, y: top / 2, z: z + k * 0.55 }); }
+      else {
+        b.box(X, z, 3.6, 4.3, 0.22, { y: top - 0.22, mat: 'wood', color: ['#6b4a2a', '#7a5632'][i % 2], soft: 0.02 });
+        for (const kx of [-1, 1]) for (const kz of [-1, 1]) b.at('iron', new THREE.CylinderGeometry(0.05, 0.05, top, 6), '#8a8f99', { x: X + kx * 1.7, y: top / 2, z: z + kz * 2.05 });
+        b.at('iron', new THREE.CylinderGeometry(0.035, 0.035, Math.hypot(4.1, top * 0.5), 5).rotateX(Math.atan2(4.1, top * 0.5)), '#6f747d', { x: X + s * 1.7, y: top * 0.62, z });
+        b.at('glow', new THREE.BoxGeometry(2.6, 0.04, 0.06), i % 2 ? '#ffcf1f' : '#ff5a3a', { x: X, y: top + 0.01, z: z - 2.1 }, 0.9);
+      }
+    });
+    b.lamp(X, 4, -20, '#ffcf1f', 30); b.lamp(X, 12, 3, '#ff8a3a', 30);
+  }
   const ROOF = 16, SHOP = ['n1', 'n6', 's1', 'n2', 'n7', 'n3', 'q1', 'n4', 'n8', 'n9', 'a1', 'n5', 'n2', 's2', 'n1', 'n3', 'n7', 'n5'], BIG = [['city', 1.85], ['canary', 1.6], ['dead', 1.6], ['etf', 0.81]];
   [[-20.5, -17, 8, 15], [-21, 0, 8, 13], [-19.5, 15, 8, 12], [20.5, -18, 8, 13], [21, -2, 8, 14], [19.5, 14, 8, 13]].forEach(([x, z, w, d], i) => {
     const h = ROOF - 0.5, s = Math.sign(x), X = x - s * (w / 2 + 0.06), ry = -s * Math.PI / 2;
