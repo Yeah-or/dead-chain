@@ -1,6 +1,7 @@
 // New York, after hours: the subway you can run through, Times Square, the
 // trading floor and the studio with the blue wall.
 import * as THREE from 'three';
+import { nft } from './nft.js';
 import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle, tower } from './kit.js';
 import { area } from '../places.js';
 import * as L from './logos.js';
@@ -205,6 +206,33 @@ export function metro(loc, api) {
   return b;
 }
 
+// INJ Pass: a white wedge with soft corners on a blue disc
+function passMark(x, cx, cy, r) {
+  x.fillStyle = '#4a3df0'; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill();
+  const t = r * 0.5; x.save(); x.shadowColor = 'rgba(10,6,80,.55)'; x.shadowBlur = r * 0.12; x.shadowOffsetY = r * 0.1; x.fillStyle = '#fff'; x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.lineWidth = r * 0.2;
+  x.beginPath(); x.moveTo(cx, cy - t * 0.82); x.lineTo(cx + t * 0.9, cy + t * 0.6); x.lineTo(cx - t * 0.9, cy + t * 0.6); x.closePath(); x.fill(); x.stroke(); x.restore();
+}
+// A seedling as a mark: a stem and two leaves
+function sproutMark(x, cx, cy, s, color = '#8df08a') {
+  x.save(); x.translate(cx, cy); x.strokeStyle = color; x.fillStyle = color; x.lineWidth = s * 0.13; x.lineCap = 'round';
+  x.beginPath(); x.moveTo(0, s * 0.62); x.quadraticCurveTo(-s * 0.06, s * 0.2, 0, -s * 0.1); x.stroke();
+  for (const k of [-1, 1]) { x.save(); x.translate(0, -s * 0.08); x.rotate(k * 0.95); x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(s * 0.34 * k, -s * 0.14, s * 0.3 * k, -s * 0.66, 0, -s * (k < 0 ? 0.62 : 0.8)); x.bezierCurveTo(-s * 0.3 * k, -s * 0.5, -s * 0.24 * k, -s * 0.12, 0, 0); x.fill(); x.restore(); }
+  x.restore();
+}
+// Pip as he really looks: pear of a body, two leaves, big wet eyes, cheeks, a rope round his middle
+function pipFace(x, cx, cy, s) {
+  x.save(); x.translate(cx, cy); x.lineJoin = x.lineCap = 'round';
+  x.strokeStyle = '#2a9a55'; x.lineWidth = s * 0.09; x.beginPath(); x.moveTo(0, -s * 0.86); x.quadraticCurveTo(s * 0.04, -s * 1.06, 0, -s * 1.2); x.stroke();
+  for (const k of [-1, 1]) { x.save(); x.translate(0, -s * 1.18); x.rotate(k * 1.05 - 0.08); const g = x.createLinearGradient(0, 0, 0, -s * 0.8); g.addColorStop(0, '#2f9a52'); g.addColorStop(1, '#7ddc82'); x.fillStyle = g; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(s * 0.34, -s * 0.12, s * 0.32, -s * 0.62, 0, -s * (k < 0 ? 0.62 : 0.8)); x.bezierCurveTo(-s * 0.32, -s * 0.5, -s * 0.26, -s * 0.1, 0, 0); x.fill(); x.strokeStyle = '#1f7a40'; x.lineWidth = s * 0.022; x.beginPath(); x.moveTo(0, -s * 0.04); x.lineTo(0, -s * (k < 0 ? 0.52 : 0.68)); x.stroke(); x.restore(); }
+  const body = x.createRadialGradient(-s * 0.25, -s * 0.35, s * 0.1, 0, 0, s * 1.2); body.addColorStop(0, '#8ff0b4'); body.addColorStop(0.55, '#49c987'); body.addColorStop(1, '#23905a');
+  for (const k of [-1, 1]) { x.fillStyle = '#35ad72'; x.beginPath(); x.ellipse(k * s * 0.84, s * 0.2, s * 0.15, s * 0.27, k * -0.5, 0, 7); x.fill(); x.beginPath(); x.ellipse(k * s * 0.3, s * 0.98, s * 0.22, s * 0.14, 0, 0, 7); x.fill(); }
+  x.fillStyle = body; x.beginPath(); x.moveTo(0, -s * 0.9); x.bezierCurveTo(s * 0.52, -s * 0.9, s * 0.86, -s * 0.1, s * 0.82, s * 0.36); x.bezierCurveTo(s * 0.78, s * 0.86, s * 0.4, s * 1, 0, s * 1); x.bezierCurveTo(-s * 0.4, s * 1, -s * 0.78, s * 0.86, -s * 0.82, s * 0.36); x.bezierCurveTo(-s * 0.86, -s * 0.1, -s * 0.52, -s * 0.9, 0, -s * 0.9); x.fill();
+  x.strokeStyle = '#a8834c'; x.lineWidth = s * 0.07; x.beginPath(); x.moveTo(-s * 0.8, s * 0.48); x.quadraticCurveTo(0, s * 0.74, s * 0.8, s * 0.48); x.stroke(); x.strokeStyle = '#7a5c30'; x.lineWidth = s * 0.02; for (let i = -6; i <= 6; i++) { const px = i * s * 0.12, py = s * (0.61 - (i * i) / 36 * 0.13); x.beginPath(); x.moveTo(px - s * 0.02, py - s * 0.035); x.lineTo(px + s * 0.02, py + s * 0.035); x.stroke(); }
+  for (const k of [-1, 1]) { x.fillStyle = '#0c1410'; x.beginPath(); x.ellipse(k * s * 0.3, -s * 0.04, s * 0.15, s * 0.19, 0, 0, 7); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.arc(k * s * 0.3 - s * 0.045, -s * 0.1, s * 0.06, 0, 7); x.fill(); x.beginPath(); x.arc(k * s * 0.3 + s * 0.05, s * 0.04, s * 0.028, 0, 7); x.fill(); x.fillStyle = 'rgba(255,120,150,.75)'; x.beginPath(); x.ellipse(k * s * 0.5, s * 0.2, s * 0.13, s * 0.08, 0, 0, 7); x.fill(); }
+  x.strokeStyle = '#0c1410'; x.lineWidth = s * 0.04; x.beginPath(); x.arc(0, s * 0.14, s * 0.11, 0.25, Math.PI - 0.25); x.stroke();
+  x.restore();
+}
+
 export function timesSquare(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 2048] });
   b.art('injc', 1000, 1300, (x, w, h) => {
@@ -232,11 +260,24 @@ export function timesSquare(loc, api) {
   news('n4', ['#12105a', '#3b6bff'], (x, w, h, line) => { L.injective(x, w / 2, 86, 110); line('Native EVM is live', 196, 56, '#fff'); line('So is everybody on this street. More or less.', 252, 24, '#cfd8ff', 500); });
   news('n5', '#101820', (x, w, h, line) => { mast(x, w, 'TONIGHT ON THE PLANET', '#19b8cc'); line('Snow. Zombies by evening.', 140, 44, '#fff'); line('Gas: next to nothing', 196, 38, '#8ff0ff', 500); line('Finality: before you finish this sentence', 250, 24, '#9aa7b4', 500); line('Seedlings: one, and he will not stop', 286, 22, '#9aa7b4', 500); });
   news('n6', '#0b0d14', (x, w, h, line) => { L.helix(x, w / 2, 104, 150); line('Helix', 210, 60, '#fff', 700, SANS); line('Trade anything. Even this.', 262, 28, '#8fd0ff', 500); });
-  news('n7', ['#2b1206', '#7a3410'], (x, w, h, line) => { L.hydro(x, w / 2, 104, 150); line('Hydro', 210, 60, '#fff', 700, SANS); line('Stake it, or carry it yourself', 262, 28, '#ffd2a8', 500); });
+  // INJ Pass: their white wedge on its blue disc, and a beam of light through it
+  news('n7', '#050507', (x, w, h, line) => {
+    const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.3, '#fff'); g.addColorStop(0.36, 'rgba(255,255,255,0)'); g.addColorStop(0.64, 'rgba(255,90,90,0)'); g.addColorStop(0.7, '#ff5a5a'); g.addColorStop(0.8, '#ffe14a'); g.addColorStop(0.9, '#4ad0ff'); g.addColorStop(1, 'rgba(120,90,255,0)');
+    x.fillStyle = g; x.fillRect(0, 96, w, 5); x.fillStyle = 'rgba(255,255,255,.05)'; x.beginPath(); x.moveTo(w / 2, 8); x.lineTo(w / 2 + 150, 190); x.lineTo(w / 2 - 150, 190); x.fill();
+    passMark(x, w / 2, 100, 74);
+    line('INJ Pass', 214, 62, '#fff', 700, SANS); line('Your primary agent wallet on Injective', 256, 25, '#b9b4ff', 500); line('One pass. Every ninja gets in.', 292, 22, '#7f7d92', 500); });
   news('n8', '#eef5e6', (x, w, h, line) => { L.talis(x, w / 2, 104, 150, '#1c2a16'); line('Talis', 210, 60, '#1c2a16', 700, SANS); line('Art for the afterlife', 262, 28, '#4a6a3a', 500); });
-  news('n9', '#17130a', (x, w, h, line) => { L.choice(x, w / 2, 104, 150); line('Choice', 210, 60, '#fbbf12', 700, SANS); line('Every route. One swap. Mind the pool.', 262, 26, '#e8dcb8', 500); });
-  const bill = (name, bg, draw) => b.art(name, 300, 528, (x, w, h) => { x.fillStyle = bg; x.fillRect(0, 0, w, h); draw(x, w, h, (t, y, s, c, f = 700, font = SLIM) => fit(x, t, w / 2, y, w * 0.86, s, `${f} %px ${font}`, c, 'center')); });
-  bill('p1', '#efe6cc', (x, w, h, line) => { line('MISSING', 70, 64, '#a1221b'); x.fillStyle = '#3fbf6b'; x.beginPath(); x.ellipse(w / 2, 250, 78, 70, 0, 0, 7); x.fill(); for (const k of [-1, 1]) { x.save(); x.translate(w / 2 + k * 30, 168); x.rotate(k * 0.7); x.fillStyle = '#2f9a52'; x.beginPath(); x.ellipse(0, 0, 44, 18, 0, 0, 7); x.fill(); x.restore(); x.fillStyle = '#14301e'; x.beginPath(); x.arc(w / 2 + k * 26, 240, 7, 0, 7); x.fill(); } line('One seedling', 368, 36, '#28241c'); line('Last seen hauling a headstone', 408, 20, '#28241c', 500); line('Do not approach. He will not stop.', 438, 19, '#28241c', 500); line('Reward: 1 INJ', 494, 34, '#a1221b'); });
+  news('n9', '#17130a', (x, w, h, line) => { L.choice(x, w / 2, 84, 96); line('Choice', 216, 62, '#fbbf12', 700, SANS); line('Every route. One swap. Mind the pool.', 266, 26, '#e8dcb8', 500); });
+  // Sprout.Fun, twice and not the same twice
+  news('s1', ['#0b2a17', '#1f7a3f'], (x, w, h, line) => { for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(160,255,170,${0.05 + (i % 5) * 0.03})`; x.beginPath(); x.arc((i * 97) % w, (i * 61) % h, 3 + (i % 4) * 3, 0, 7); x.fill(); } sproutMark(x, w / 2, 112, 92); line('Sprout.Fun', 220, 70, '#eaffd8', 700, SANS); line('Plant a token. Watch it grow.', 266, 28, '#b6f5a8', 500); line('Launchpad on Injective', 298, 20, '#7fcf86', 500); });
+  news('s2', '#f2ffd9', (x, w, h, line) => { x.fillStyle = '#1f7a3f'; x.fillRect(0, h - 74, w, 74); x.fillStyle = '#3d2a17'; x.fillRect(0, h - 84, w, 12); for (let i = 0; i < 5; i++) sproutMark(x, 60 + i * 90, h - 96 - i * 26, 22 + i * 11, i === 4 ? '#1f9a48' : '#6cc777'); x.textAlign = 'left'; fit(x, 'From seed', 26, 70, 250, 54, `700 %px ${SANS}`, '#143d22'); fit(x, 'to the moon', 26, 126, 260, 54, `700 %px ${SANS}`, '#1f9a48'); fit(x, 'in one block', 26, 160, 200, 24, `500 %px ${SLIM}`, '#3f6a47'); line('SPROUT.FUN', h - 22, 44, '#f2ffd9', 700, SANS); });
+  // Quants: six of them in a row, all sure of the next candle
+  news('q1', ['#0a0f24', '#172a6a'], (x, w, h, line) => { x.strokeStyle = 'rgba(120,160,255,.16)'; x.lineWidth = 1; for (let i = 0; i < 12; i++) { x.beginPath(); x.moveTo(i * 44, 0); x.lineTo(i * 44, h); x.stroke(); } x.strokeStyle = '#3dfc9c'; x.lineWidth = 4; x.beginPath(); [[0, 150], [70, 128], [130, 140], [210, 92], [280, 104], [360, 54], [480, 20]].forEach(([px, py], i) => x[i ? 'lineTo' : 'moveTo'](px, py)); x.stroke();
+    for (let i = 0; i < 4; i++) { const S = 92, X = 34 + i * 106; x.fillStyle = '#fff'; x.fillRect(X - 4, 62 - 4, S + 8, S + 8); nft(x, 8 + i, X, 62, S); } line('INJECTIVE QUANTS', 222, 54, '#fff', 700, SANS); line('They did the maths. Then they bought more.', 264, 24, '#9ec2ff', 500); line('σ > 3 or it did not happen', 296, 20, '#3dfc9c', 500); });
+  // And the call for ambassadors, which never closes
+  news('a1', ['#07123a', '#0a66e0'], (x, w, h, line) => { x.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(w - 40, 40, 60 + i * 62, 0, 7); x.fill(); } L.injective(x, 78, 84, 96); x.fillStyle = '#19e6a0'; x.beginPath(); x.roundRect(150, 44, 200, 40, 20); x.fill(); fit(x, 'APPLICATIONS OPEN', 250, 72, 180, 24, `700 %px ${SLIM}`, '#062a1c', 'center'); fit(x, 'Now recruiting', 150, 128, 300, 34, `500 %px ${SLIM}`, '#cfe2ff'); line('INJECTIVE', 204, 62, '#fff', 700, SANS); line('AMBASSADORS', 258, 62, '#7fe9ff', 700, SANS); line('Spread the word. The living need to hear it.', 298, 21, '#cfe2ff', 500); });
+  const bill = (name, bg, draw) => b.art(name, 600, 1056, (x) => { const w = 300, h = 528; x.scale(2, 2); x.fillStyle = bg; x.fillRect(0, 0, w, h); draw(x, w, h, (t, y, s, c, f = 700, font = SLIM) => fit(x, t, w / 2, y, w * 0.86, s, `${f} %px ${font}`, c, 'center')); });
+  bill('p1', '#efe6cc', (x, w, h, line) => { line('MISSING', 70, 64, '#a1221b'); x.fillStyle = '#e2d6b4'; x.fillRect(42, 92, w - 84, 232); x.strokeStyle = '#28241c'; x.lineWidth = 3; x.strokeRect(42, 92, w - 84, 232); pipFace(x, w / 2, 222, 84); line('One seedling', 368, 36, '#28241c'); line('Last seen hauling a headstone', 408, 20, '#28241c', 500); line('Do not approach. He will not stop.', 438, 19, '#28241c', 500); line('Reward: 1 INJ', 494, 34, '#a1221b'); });
   bill('p2', '#0a0a0c', (x, w, h, line) => { line('24 / 7', 150, 120, '#ffcf1f'); line('Markets that', 260, 40, '#fff', 500); line('never close', 306, 40, '#fff', 500); line('Neither do their eyes', 380, 26, '#9aa0ae', 500); L.injective(x, w / 2, 462, 62, '#3b6bff'); });
   bill('p3', '#5a1ed6', (x, w, h, line) => { line('NINJA', 110, 84, '#fff'); line('PASS', 190, 84, '#ffd21f'); line('Holders go first', 290, 34, '#fff', 500); line('Everybody else', 360, 26, '#d9ccff', 500); line('goes eventually', 394, 26, '#d9ccff', 500); line('Admit one. Alive.', 480, 24, '#ffd21f', 500); });
   // Streets
@@ -250,14 +291,14 @@ export function timesSquare(loc, api) {
   b.lamp(0, 5, tz - 8, '#7a58ff', 130); b.lamp(0, 2.2, tz - 8.5, '#ffcf1f', 40);
   // Blocks on both sides, hung with screens. All one height: nobody gets from one roof to the next,
   // or over the street. The only way on to any of them is from the top of the tower, on his leaves
-  const ROOF = 16, SHOP = ['n1', 'n6', 'n2', 'n7', 'n3', 'n8', 'n4', 'n9', 'n5'], BIG = [['city', 1.85], ['canary', 1.6], ['dead', 1.6], ['etf', 0.81]];
+  const ROOF = 16, SHOP = ['n1', 'n6', 's1', 'n2', 'n7', 'n3', 'q1', 'n4', 'n8', 'n9', 'a1', 'n5', 'n2', 's2', 'n1', 'n3', 'n7', 'n5'], BIG = [['city', 1.85], ['canary', 1.6], ['dead', 1.6], ['etf', 0.81]];
   [[-20.5, -17, 8, 15], [-21, 0, 8, 13], [-19.5, 15, 8, 12], [20.5, -18, 8, 13], [21, -2, 8, 14], [19.5, 14, 8, 13]].forEach(([x, z, w, d], i) => {
     const h = ROOF - 0.5, s = Math.sign(x), X = x - s * (w / 2 + 0.06), ry = -s * Math.PI / 2;
     b.box(x, z, w, d, h, { mat: 'plain', color: b.pick(['#2a2f38', '#33302f', '#262b36']), soft: 0 });
     for (let k = 0; k < 2; k++) b.hang('win', X, (k + 0.5) * h / 2, z, d * 0.96, h / 2, { ry, lit: 0.55 });
     b.box(x, z, w + 0.5, d + 0.3, 0.5, { y: h, mat: 'stone', color: '#3a3f48', soft: 0 });
     const ad = [['city', 10.5, 5.7, 8.6], ['etf', 6.4, 8, 9.4], ['dead', 8, 5, 8], ['canary', 8, 5, 10], ['city', 10, 5.4, 8.6], ['etf', 6.4, 8, 9.6]][i]; b.hang(ad[0], X - s * 0.5, ad[3], z, ad[1], ad[2], { ry, lit: 1.25, back: {}, depth: 0.4 });
-    b.tape(X - s * 0.3, 4, z, d, 0.7, { ry }); for (let k = -1; k <= 1; k++) b.hang(SHOP[(i * 3 + k + 1) % 9], X - s * 0.02, 1.5, z + k * d * 0.31, d * 0.26, 2.3, { ry, lit: 0.95, back: { color: '#101116' }, depth: 0.05 });
+    b.tape(X - s * 0.3, 4, z, d, 0.7, { ry }); for (let k = -1; k <= 1; k++) b.hang(SHOP[i * 3 + k + 1], X - s * 0.02, 1.5, z + k * d * 0.31, d * 0.26, 2.3, { ry, lit: 0.95, back: { color: '#101116' }, depth: 0.05 });
     b.lamp(X - s * 3, 5, z, ['#6a58ff', '#8f7cff', '#9aa8ff', '#ffd45a', '#6a58ff', '#8f7cff'][i], 80);
     // Up top: a wall of lights along the street with one gap and a plank through it, and a hoarding across each end that has a neighbour
     const E = x - s * w / 2, len = (d - 2.4) / 2;
