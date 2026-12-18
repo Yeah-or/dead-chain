@@ -14,7 +14,7 @@ import { lounge } from './lounge.js';
 import { emblem } from './emblems.js';
 
 const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
-const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
+export const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
 
 export function createSites(scene, locations, api) {
   const live = createLive();

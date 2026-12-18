@@ -186,7 +186,8 @@ export function hydro(loc, api) {
   const path = [[-6.6, -4.4, 1.1], [-6.6, -2.2, 2.2], [-6.6, 0, 3.3], [-4.4, 2.2, 4.2], [-2.2, 2.2, 5.1], [0, 2.2, 6.0], [2.2, 0, 6.7], [2.2, -2.2, 7.2], [0, -2.2, 7.8]];
   for (const [x, z, h] of path) tile(x, z, h, true);
   for (const [x, z, h] of [[-4.4, 0, 2.6], [-2.2, 0, 3.6], [0, 0, 4.4], [4.4, 0, 5.4], [4.4, -2.2, 4.1], [4.4, 2.2, 3.4], [2.2, 2.2, 4.6], [-4.4, 4.4, 1.5], [-2.2, 4.4, 2.6], [0, 4.4, 1.2], [6.6, -2.2, 2.8], [6.6, -4.4, 1.4], [4.4, -4.4, 2.2], [2.2, -4.4, 3.4], [0, -4.4, 4.9], [-2.2, -2.2, 5.6], [-2.2, -4.4, 3.1], [-4.4, -2.2, 0.8], [6.6, 2.2, 1.3]]) tile(x, z, h);
-  b.at('iron', new THREE.CylinderGeometry(1.2, 1.2, 0.24, 40).rotateX(Math.PI / 2 - 0.12), '#f0a23c', { x: 0, y: 9.4, z: -2.2, ry: 0.5 }); b.at('glow', new THREE.TorusGeometry(1.24, 0.07, 8, 48), '#ffb25a', { x: 0, y: 9.4, z: -2.2, ry: 0.5 }, 2); b.lamp(0, 9.3, -3.6, '#ffa04a', 70); b.lamp(-5, 2.4, -5.8, '#ff8a3a', 40);
+  // At the top, a lectern for whoever climbs this far. What lies on it is put there in doings.js
+  b.drum(0, -2.2, 0.12, 0.95, { y: 7.8, mat: 'iron', color: '#3b3e45', sides: 10, solid: false }); b.at('wood', new THREE.BoxGeometry(0.9, 0.06, 0.66), '#5d4029', { x: 0, y: 8.8, z: -2.2, rx: -0.35 }); b.lamp(0, 9.3, -3.6, '#ffa04a', 70); b.lamp(-5, 2.4, -5.8, '#ff8a3a', 40);
   // Tanks, with what is left in them
   const tank = (x, z, r, h, full) => { b.drum(x, z, r + 0.25, 0.7, { mat: 'iron', color: '#3b3e45', sides: 32 }); b.drum(x, z, r - 0.08, h * full, { y: 0.7, mat: 'glow', color: '#f5822f', sides: 32, solid: false, bright: 0.85 }); for (let i = 0; i < 10; i++) { const a = i * 0.628; b.at('iron', new THREE.CylinderGeometry(0.06, 0.06, h, 6), '#565b64', { x: x + Math.cos(a) * r, y: 0.7 + h / 2, z: z + Math.sin(a) * r }); } for (const y of [0.7 + h * 0.33, 0.7 + h * 0.66]) b.at('iron', new THREE.TorusGeometry(r, 0.07, 6, 36).rotateX(Math.PI / 2), '#565b64', { x, y, z }); b.drum(x, z, r + 0.2, 0.35, { y: 0.7 + h, mat: 'iron', color: '#3b3e45', sides: 32, solid: false }); b.site.drum(x, z, r + 0.2, 1.05 + h); b.lamp(x, 2.4, z - r - 1, '#ff8a3a', 44); };
   tank(-15, 8, 2.3, 4.2, 0.72); tank(15.5, 7, 2.6, 5, 0.4); tank(14.5, -10, 1.8, 3, 0.9);
@@ -202,7 +203,7 @@ export function hydro(loc, api) {
   // Three valves somebody shut. Open them all and the yield comes up out of the ground
   for (const [x, z] of [[-15.6, -2], [11.6, -3], [0, -13.6]]) { b.at('glow', new THREE.RingGeometry(0.95, 1.05, 30).rotateX(-Math.PI / 2), ORANGE, { x, y: 0.06, z }, 0.9); }
   sign(b, 'valves', 460, 150, ['OPEN ALL THREE VALVES', 'then stand on the outlet'], { back: '#151313', accent: ORANGE }); stand(b, 'valves', -5.6, 10.6, 3, 1, 2.4, 1.1);
-  b.site.spots = { valves: [[-15.6, -2], [11.6, -3], [0, -13.6]].map(([x, z]) => ({ x, z, near: 2.3 })), vent: { x: -9, z: 8.6, r: 1.9, y: 0.3 } };
+  b.site.spots = { valves: [[-15.6, -2], [11.6, -3], [0, -13.6]].map(([x, z]) => ({ x, z, near: 2.3 })), vent: { x: -9, z: 8.6, r: 1.9, y: 0.3 }, map: { x: 0, y: 8.95, z: -2.2, floor: 7.8 } };
   return b;
 }
 

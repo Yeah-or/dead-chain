@@ -15,7 +15,7 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
 }
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
-export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, feet, pip, peace = false }) {
+export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, onMap, feet, pip, peace = false }) {
   const raise = (order) => { if (!peace) enemies.offer(order); }; // ?tour: nobody rises, whatever Pip does
   const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
   const been = new Set(), here = { x: 0, z: 0 };
@@ -374,6 +374,25 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       } });
   }
 
+  // --- And on top of Hydro's stairs, a map of the whole planet: his once he has been up for it ---
+  let mapped = false; try { mapped = localStorage.getItem('dead-chain:map') === '1'; } catch { /* private mode */ }
+  const chart = hydro?.spots?.map;
+  if (chart) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 180; const x = c.getContext('2d');
+    x.fillStyle = '#e9dcb8'; x.fillRect(0, 0, 256, 180); x.strokeStyle = '#6b5332'; x.lineWidth = 6; x.strokeRect(8, 8, 240, 164); x.lineWidth = 2; x.setLineDash([7, 6]); x.beginPath(); x.moveTo(40, 130); x.bezierCurveTo(90, 40, 150, 150, 214, 52); x.stroke(); x.setLineDash([]);
+    for (const [px, py, col] of [[40, 130, '#2e7d4f'], [108, 92, '#f07f2e'], [160, 108, '#4d7dff'], [214, 52, '#c22a17']]) { x.beginPath(); x.arc(px, py, 9, 0, 7); x.fillStyle = col; x.fill(); } x.strokeStyle = '#c22a17'; x.lineWidth = 5; for (const k of [-1, 1]) { x.beginPath(); x.moveTo(214 - 10, 52 - 10 * k); x.lineTo(214 + 10, 52 + 10 * k); x.stroke(); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.56), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, toneMapped: false })), shine = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.2, 5, 14, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: '#ffd27a', transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    const lies = frame(hydro, chart.x, chart.y, chart.z), bob = new THREE.Matrix4(), turn2 = new THREE.Matrix4(); let clock = 0;
+    for (const m of [sheet, shine]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.matrix.copy(lies); scene.add(m); }
+    things.push({ site: hydro, reset() {},
+      update(dt, l, inside, up, seen) {
+        sheet.visible = shine.visible = seen && !mapped; if (!sheet.visible) return;
+        clock += dt; sheet.matrix.copy(lies).multiply(bob.makeTranslation(0, 0.35 + 0.08 * Math.sin(clock * 2.2), 0)).multiply(turn2.makeRotationY(clock * 0.9)).multiply(offset.makeRotationX(-0.3)); sheet.matrixWorldNeedsUpdate = true;
+        if (inside && state.alt > chart.floor - 0.5 && Math.hypot(l.x - chart.x, l.z - chart.z) < 1.5) { mapped = true; try { localStorage.setItem('dead-chain:map', '1'); } catch { /* private mode */ } sound.play('notes', { gain: 0.9, rate: 1.5 }); dust(14, 1.6, '#ffd27a'); announce('A map of the whole planet', 'deed'); onMap?.(); }
+      } });
+  }
+
   // --- Talis: the one picture that is not for sale ----------------------------
   const talis = site('talis'), pic = talis?.spots?.frame;
   if (pic) {
@@ -512,6 +531,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get busy() { return !!hold; },
     get safe() { return calm; },
     get deeds() { return [done.size, DEEDS.length]; },
+    get mapped() { return mapped; },
+    did: (id) => done.has(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
     reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },

@@ -108,3 +108,6 @@ body:not(.running) #arm, .dead #arm { display: none; }
 .cams button[aria-pressed='true'] { background: var(--bone); color: var(--night); box-shadow: none; }
 .cams button:hover { transform: none; background: var(--pulse); color: #fff; }
 #paused .cams { justify-content: center; margin-top: 4px; }
+#map { position: fixed; z-index: 3; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); width: 168px; height: 168px; pointer-events: none; }
+#map[hidden], body:not(.running) #map, .dead #map { display: none; }
+@media (max-width: 640px) { #map { width: 116px; height: 116px; } }
