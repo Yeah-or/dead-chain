@@ -417,8 +417,34 @@ export function createPip() {
     }
   }
 
+  // --- What he has in his hands ------------------------------------------------
+  // Set from outside, in his own frame (x to his left, y up, z ahead, in his own size):
+  // sling 0..1 with `aim` a direction or null and `draw` how far the band is pulled;
+  // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
+  // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
+  const gear = { sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0 }, way = new THREE.Vector3(0, 0, 1);
+  function hands(dt, time) {
+    held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.ball = damp(held2.ball, gear.ball, 12, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
+    if (gear.aim) way.copy(gear.aim);
+    if (gear.bow > 0.001) { body.rotation.x += gear.bow * 0.8; body.position.y -= gear.bow * 0.2; legs.forEach((hip) => { hip.rotation.x -= gear.bow * 0.7; }); }
+    const [front, rear] = arms, w = held2.sling, a = held2.aim;
+    if (w * a > 0.01) body.rotation.y += clamp(Math.atan2(way.x, way.z), -1.5, 1.5) * 0.85 * w * a; // turns from the waist to whatever he is aiming at
+    if (w > 0.01) { // carried at his side, or out at arm's length with the other hand hauling the band back to his cheek
+      const sway = 0.03 * Math.sin(time * 2.1);
+      touch(front, lerp(0.5, 0.16 + way.x * 0.95, a), lerp(BASE - 0.12 + sway, BASE + 0.1 + way.y * 0.95, a), lerp(0.34, 0.1 + way.z * 0.95, a), w * lerp(0.85, 1, a));
+      const back = 0.72 - gear.draw * 0.74;
+      if (a > 0.01) { touch(rear, -0.1 + way.x * back, BASE + 0.13 + way.y * back, 0.08 + way.z * back, w * a); body.rotation.z += 0.06 * gear.draw * a; body.rotation.x -= 0.1 * gear.draw * a; }
+      for (const e of eyes) if (a > 0.5 && gear.draw > 0.3) e.scale.y = Math.min(e.scale.y, 0.55); // one eye would do, but he has no talent for it
+    }
+    if (held2.ball > 0.01 && w < 0.5) touch(rear, -0.56, BASE + 0.34 + 0.02 * Math.sin(time * 3), 0.16, held2.ball);
+    if (held2.cradle > 0.01) { const rock = Math.sin(time * 2.3) * 0.035, c = held2.cradle; arms.forEach((arm) => touch(arm, arm.k * 0.19 + rock, BASE - 0.1, 0.47, c)); body.rotation.x += 0.07 * c; body.rotation.z += rock * 1.6 * c; }
+    if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
+  }
+
   return {
-    root,
+    root, gear,
+    // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)
+    palm(i, out) { root.updateMatrixWorld(true); return arms[i].swing.localToWorld(out.set(0, -0.43, 0)); },
     // Back where it belongs, with a jolt
     carry() {
       if (tomb.parent === body) return;
@@ -487,6 +513,7 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves, time);
+      if (!stone && !moves?.vault && !moves?.climb && swim + sit < 0.3) hands(dt, time);
 
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;

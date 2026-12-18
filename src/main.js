@@ -123,7 +123,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function showDeeds(n, of) { const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, feet: pip.root.position, peace: tour });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
 let replay = 0, omen = 0, tremor = 0;
 
@@ -540,7 +540,7 @@ function frame(now) {
   if (!state.paused) {
     uniforms.uTime.value += dt;
     step(dt);
-    place(dt);
+    place(dt); doings.late(up);
     world.update(uniforms.uTime.value, pos, camera.position);
     world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
   }
