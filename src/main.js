@@ -202,6 +202,7 @@ function again() {
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0 });
   omen = tremor = 0; water.reset(); moves.reset(); visited = null;
+  lesson = null; blessed = bathing = 0; bathed = false;
   enemies.reset(); burial.reset(); doings.reset();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
@@ -253,7 +254,7 @@ if (tour) {
     Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, boost: 0 });
     water.reset(); moves.reset(); burial.reset(); hint = 0; say(null);
   };
-  document.body.classList.add('tour'); next.hidden = false;
+  next.hidden = false;
   next.addEventListener('click', () => { go(); next.blur(); });
   addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat) go(); });
 }
@@ -553,6 +554,7 @@ function act() {
   if (moves.busy || state.paused) return;
   if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
+const TOUCH = matchMedia('(pointer: coarse)').matches;
 let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
 function teach(bit, ...words) { if (!(taught & bit)) { taught |= bit; lesson = { t: 4.5, words }; hint = 0; } }
@@ -569,12 +571,12 @@ function hud(dt) {
   if (blessed > 0) { blessed -= dt; hint = 0; }
   bathing -= dt;
   if (running && !burial.phase && !water.busy) {
-    if (moves.gliding) teach(2, 'Hanging by the leaves', 'Steer as you like. Space to let go');
-    else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', matchMedia('(pointer: coarse)').matches ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
+    if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. Tap to let go' : 'Steer as you like. Space to let go');
+    else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
     if (lesson && (lesson.t -= dt) <= 0) lesson = null;
   }
-  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
-  if (word) say(...word, 'low'); else if (told) say(null);
+  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', TOUCH ? 'Tap to jump out. Tap a ring to climb in and float' : 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
+  if (word) say(...word, 'low'); else if (told && !burial.phase) say(null); // the burial has words of its own
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
   const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';

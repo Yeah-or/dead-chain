@@ -33,7 +33,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   let charm = false; // from the shrine: turns one of them aside, once
   // What he can fight back with: the slingshot from the cage, or failing that a handful of snow
   const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, shots: [] };
-  const told = () => onArm?.(arm.sling && arm.ammo > 0 ? `Slingshot  ${arm.ammo === Infinity ? '\u221e' : arm.ammo}` : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'F: snowball');
+  const told = () => onArm?.(arm.sling && arm.ammo > 0 ? `Slingshot  ${arm.ammo === Infinity ? '\u221e' : arm.ammo}` : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'Pack a snowball');
   const give = (n, sling = true) => { arm.sling = sling; arm.ammo = n; told(); };
   const pellet = (color, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
   const stones = [pellet('#fff3c8', 0.1), pellet('#fff3c8', 0.1)], balls = [pellet('#f4f8ff', 0.17), pellet('#f4f8ff', 0.17)], held = pellet('#f4f8ff', 0.17), goal = new THREE.Vector3();
