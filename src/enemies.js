@@ -236,7 +236,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, cut: false, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -421,7 +421,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   function ponder(e, gap) {
     const r = Math.random();
     e.think = 1.6 + Math.random() * 2.6;
-    e.style = r < 0.4 ? 'direct' : r < 0.72 ? 'cut' : 'flank';
+    e.style = swordsman(e.who) && r > 0.62 && gap > 4 && gap < 22 ? 'pass' : r < 0.4 ? 'direct' : r < 0.72 ? 'cut' : 'flank';
     if (Math.random() < 0.4) e.hand = -e.hand;
     e.surge = Math.random() < 0.35 && gap > 3 ? 1.12 + Math.random() * 0.12 : 0.94 + Math.random() * 0.1;
   }
@@ -430,6 +430,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   function steer(e, pip, gap, alt, dt) {
     const lead = e.style === 'cut' ? clamp(gap / 13, 0, 1.6) : clamp(gap / 24, 0, 0.9);
     walk(pip.up, pip.heading, pip.speed * lead, aim);
+    if (e.style === 'pass') { // alongside him, stride for stride, then past, and in from the side
+      side.crossVectors(pip.up, pip.heading); tmp.copy(e.up).sub(pip.up); const ahead = tmp.dot(pip.heading) * R, across = tmp.dot(side) * R, hand = across < 0 ? -1 : 1;
+      if (ahead > 2.4 || gap > 24 || pip.speed < 2.5) { e.style = 'direct'; e.think = 1.4; e.surge = 1.05; if (ahead > 2.4) e.act2 = 0; }
+      else { e.surge = 1.3; aim.copy(walk(walk(pip.up, pip.heading, ahead + 5.5, tmp), side.multiplyScalar(hand), 3.1, next)); }
+    }
     if (e.style === 'flank' && gap > 6) aim.copy(walk(aim, flatten(side.crossVectors(pip.up, tmp.copy(e.up).sub(pip.up)), aim).multiplyScalar(e.hand), Math.min(7, gap * 0.45), tmp));
     const site = places.find(e.up);
     if (site?.solids.length) {
@@ -460,6 +465,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     walk(pip.up, pip.heading, pip.speed * T * 0.6, aim); const far = metres(aim, e.up); flatten(aim.sub(e.up), e.up);
     e.heading.copy(aim); e.fly = T; e.leap = far / T; e.vy = v; e.ground = false; e.act2 = 2 + Math.random() * 2; dig(e.up, 8, 0.9); noise('strain', e, 1.2);
   }
+  // They get in each other's way. A sword does not care whose arm it finds, and nobody lands softly on a friend
+  function nick(e) { for (const o of pool) { if (o === e || o.mode !== 'run' || o.daze > 0 || metres(o.up, e.up) > reachOf(e) || e.heading.dot(flatten(tmp.copy(o.up).sub(e.up), e.up)) < 0.2 || Math.abs(o.alt - e.alt) > 1.5) continue; o.daze = 2.4; o.slash = o.fire = 0; o.scaling = null; dig(o.up, 6, 0.7, surfacePoint(o.up, o.alt + o.size, spot)); noise('groan', o, 1.3, 1.3); } }
+  function bump(e) { for (const o of pool) { if (o === e || o.mode !== 'run' || metres(o.up, e.up) > 0.5 * (o.size + e.size)) continue; o.daze = Math.max(o.daze, 1.6); e.daze = 1.2; o.slash = o.fire = 0; dig(o.up, 5, 0.6); noise('groan', o, 1.2, 1.2); } }
   const facing = (e, pip) => e.heading.dot(flatten(tmp.copy(pip.up).sub(e.up), e.up));
   // How far his sword gets
   const reachOf = (e) => 0.75 + 0.72 * e.size;
@@ -476,9 +484,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       const was = e.slash; e.slash += dt / STRIKE;
       if (was < 0.36 && e.slash >= 0.36) noise('slash', e, 1.1, 1);
       if (e.slash > 0.36 && e.slash < 0.66) weapons.streak(e, e.zombie.sword);
-      if (e.slash > 0.42 && e.slash < 0.6 && gap < reachOf(e) && facing(e, pip) > 0.35 && alt - e.alt < 1.15 && alt - e.alt > -1.2 && e.sees) { e.how = 'slash'; return -1; }
+      if (e.slash > 0.42 && e.slash < 0.6 && gap < reachOf(e) && facing(e, pip) > 0.35 && alt - e.alt < 1.15 && alt - e.alt > -1.2 && e.sees && !pip.low) { e.how = 'slash'; return -1; }
+      if (was < 0.5 && e.slash >= 0.5) nick(e);
       pace = e.slash < 0.45 ? (gap < 1.1 ? 0.5 : 1.04) : 0.45;
       if (e.slash >= 1) { e.slash = 0; e.act2 = 0.7 + Math.random() * 0.9; }
+    } else if (swordsman(e.who) && e.act2 <= 0 && e.ground && e.scaling === null && gap > 3.4 && gap < 8 && e.sees && facing(e, pip) > 0.6 && Math.abs(alt - e.alt) < 1.2 && Math.random() < dt * 0.9) {
+      pounce(e, pip, gap); e.cut = true; e.slash = 0.02; noise('draw', e, 0.9, 1.5); // off the ground with the sword over his head: duck, or be somewhere else
     } else if (swordsman(e.who)) {
       if (e.act2 <= 0 && gap < reachOf(e) + clamp(((e.now || 0) - pip.speed * pip.heading.dot(e.heading)) * 0.3, 0.3, 4.5) && facing(e, pip) > 0.7 && Math.abs(alt - e.alt) < 1.6 && e.sees) { e.slash = 0.001; noise('draw', e, 0.7, 1.3); }
     } else if (e.who === 'kira') {
@@ -509,7 +520,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     if (e.fly > 0) { // a cat in the air
       e.fly -= dt; e.zombie.lunge = 1;
       settle(e, walk(e.up, e.heading, e.leap * dt, next), dt); feet(e, dt);
-      if (e.ground || e.fly < -1) { e.fly = 0; e.rest = 0.45; }
+      if (e.cut) { e.slash = clamp(0.56 - e.fly / STRIKE, 0.02, 0.6); if (e.slash > 0.36) weapons.streak(e, e.zombie.sword); }
+      if (e.ground || e.fly < -1) {
+        e.fly = 0; e.rest = 0.45;
+        if (e.cut) { // down comes the sword. It gets whoever is under it
+          e.cut = false; e.slash = 0.62; noise('slash', e, 1.3, 1); dig(e.up, 8, 0.9); nick(e);
+          if (!pip.safe && !pip.low && gap < reachOf(e) + 0.25 && Math.abs(alt - e.alt) < 1.4) { e.how = 'slash'; return true; }
+          e.rest = 1.2; e.act2 = 2.5 + Math.random() * 2; // buried it in the ground
+        } else bump(e);
+      }
       e.how = 'pounce';
     } else if (pip.safe && gap < (pip.ring || 0.8) + (e.n % 6) * 0.6) { // none of them can swim: they line up along the edge and stare. Or round his grave
       e.still = true; e.slash = e.fire = e.lunge = e.stall = 0; e.act2 = Math.max(e.act2, 0.6); e.zombie.lunge = 0; e.zombie.close = 0.6; e.now = 0;
@@ -540,8 +559,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     }
     // Four legs reach further ahead, but are easier to jump over. Nobody grabs him through a floor
     const up = alt - e.alt;
-    if (pip.safe) return false;
+    if (pip.safe || e.cut) return false;
     if (e.slash > 0 && e.slash < 0.42) return false; // the sword does it
+    if (pip.slide && (e.fly > 0 || e.lunge > 0 || (e.size >= 2 && e.zombie !== e.beast))) return false; // slid under him, or between his legs
     return metres(e.up, pip.up) < 0.26 + (e.zombie === e.beast ? 0.33 : 0.26) * e.size && up < Math.min(e.size * e.zombie.height * 0.74, pip.grounded ? 0.95 : 9) && up > -1;
   }
 
