@@ -10,7 +10,7 @@ const BODY = 0.4, TALL = 0.95, GRAVITY = 27;
 const REACH = 2.35; // the highest edge above his feet that he can still get hold of
 const LOW = 1.5, THIN = 1.45; // the tallest and the thickest thing he goes over without stopping
 const HIGH = 2.7; // twice his own height, and the leaves will carry him
-const SINK = 2.1; // metres a second under the leaves
+const SINK = 1.25; // metres a second under the leaves
 const OVER = [0.02, 0.06, 0.3]; // how far over the top each way takes him: through the arms, on one hand, head over heels
 
 export function createMoves(world, { sound, dust }) {

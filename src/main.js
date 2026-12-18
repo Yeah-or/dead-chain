@@ -23,6 +23,7 @@ const RUN_SPEED = 10.5;
 const JUMP = 10.6;
 const PIP = 0.74; // how big Pip is next to the model he was drawn as
 const BODY = 0.4, GRIP = 0.3; // how far over an edge his feet still hold
+const GLIDE = 1.3; // under the leaves he is faster than on foot
 const SWIFT = 1.3, SWIFTLY = 8; // how much a red gate speeds him up, and for how many seconds
 
 const $ = (id) => document.getElementById(id);
@@ -312,7 +313,7 @@ function step(dt) {
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? 0.86 : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1), state.stuck > 0 ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
