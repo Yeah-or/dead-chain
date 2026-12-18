@@ -6,7 +6,7 @@ import { uniforms } from './materials.js';
 
 const { damp, lerp, clamp } = THREE.MathUtils;
 const SWIM = 4.8, DRAFT = 0.74, SEAT = 0.5, JUMP = 10.6, GRAVITY = 27; // how deep he floats by himself, and in a ring
-const TUBE = 0.25, WIDE = 0.98;
+const TUBE = 0.25, WIDE = 0.7;
 
 function ringMesh(color) {
   const g = new THREE.TorusGeometry(WIDE, TUBE, 18, 64).rotateX(Math.PI / 2), p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color();
