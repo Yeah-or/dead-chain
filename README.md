@@ -95,6 +95,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Hydro | A DeFi place with tiles to climb |
 | A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |
 | Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere. The shrine keeps a portrait of a Premier Ninja |
+| Candle Climb, The Mast, Dead Freight | Seven small yards in the widest stretches of graveyard, and one not far from the start: chart candles each a jump higher than the last, a mast with steps round it, freight boxes stacked crosswise. Up by jumps, off the top on his leaves, a hundred metres and more |
 
 Logos and names belong to their projects. Dead Chain is a fan game and is not affiliated with any of them.
 
@@ -123,6 +124,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/nonja.js` | Nonja's model |
 | `src/xiii.js` | XIII's model |
 | `src/doings.js` | What there is to do in the places: the bet, the bell, the fan, the can |
+| `src/sites/parks.js` | The climbing yards out among the graves |
 | `src/firs.js`, `src/snow.js` | New Year trees; falling snow and tracks |
 | `src/anons.js` | Four from Cult of Anons |
 | `src/blocks.js` | The Premier Ninjas, in cubes |

@@ -5,7 +5,7 @@ import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, 
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
-import { location, LOCATIONS } from './locations.js';
+import { location, LOCATIONS, PARKS } from './locations.js';
 import { Hash, createPlaces } from './places.js';
 import { createSites } from './sites/index.js';
 import { fir, lightsMaterial, FIR } from './firs.js';
@@ -163,6 +163,7 @@ export function createWorld(scene, sound, renderer) {
   const grove = location('sprout');
   // The themed places keep the graveyard out
   for (const l of LOCATIONS) if (l.built && l !== grove) claim(l.dir, l.radius + 1);
+  for (const p of PARKS) claim(p.dir, p.radius + 1);
 
   // Open graves: the places Pip wants to reach. Spread evenly over the planet.
   const addGrave = batch(S.openGrave(rand), stone);
@@ -214,6 +215,7 @@ export function createWorld(scene, sound, renderer) {
     const c = randomDir();
     if (c.angleTo(grove.dir) * R < grove.radius + 8 || plots.some((p) => p.angleTo(c) * R < 23)) continue;
     if (LOCATIONS.some((l) => l.built && l !== grove && c.angleTo(l.dir) * R < l.radius + 7)) continue;
+    if (PARKS.some((p) => c.angleTo(p.dir) * R < p.radius + 12)) continue;
     plots.push(c);
     const f = turn(c, rand() * 6.28), right = new THREE.Vector3().crossVectors(c, f);
     const at = (x, z) => {

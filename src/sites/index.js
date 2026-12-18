@@ -8,6 +8,8 @@ import { createLive } from './live.js';
 import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
 import { zen, shrine, pagoda } from './japan.js';
+import { park } from './parks.js';
+import { PARKS } from '../locations.js';
 
 const BUILDERS = { metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
 const BEACONS = { metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#2f6bff', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
@@ -27,6 +29,7 @@ export function createSites(scene, locations, api) {
     }
     const f = b.finish(scene, live); built.push(f); sites.push(f.site);
   }
+  for (const p of PARKS) { const f = park(p, api).finish(scene, live); built.push(f); sites.push(f.site); } // yards for climbing
   // Small things out among the graves, on whatever ground there is
   const small = (id, dir, forward, sheet, fn) => {
     const b = new Build({ id, name: '', dir, radius: 5 }, api, { sheet });

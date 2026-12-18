@@ -256,7 +256,7 @@ export function tower(b, x, z, { h = 11, w = 2.2, mat = 'stone', color = '#565c6
   b.box(x, z, w + 0.9, w + 0.9, 0.34, { y: h, mat: 'iron', color: '#23272f', soft: 0 });
   b.at('glow', new THREE.BoxGeometry(w + 0.96, 0.07, w + 0.96), trim, { x, y: h + 0.3, z }, 1.1);
   for (let i = 0; i < Math.floor(h / 2.6); i++) b.at('glow', new THREE.BoxGeometry(w + 0.04, 0.05, w + 0.04), trim, { x, y: 1.3 + i * 2.6, z }, 0.5);
-  if (lamp) b.lamp(x, h + 1.6, z, trim, 34);
+  if (lamp) b.lamp(x, h + 2.8, z, trim, 20);
   return b;
 }
 // Something low to go over without stopping

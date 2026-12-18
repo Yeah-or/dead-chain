@@ -68,3 +68,18 @@ export function smallestGap() {
   for (const a of LOCATIONS) for (const b of LOCATIONS) if (a !== b) gap = Math.min(gap, a.dir.angleTo(b.dir) * R - a.radius - b.radius);
   return gap;
 }
+
+// Small yards for climbing, on level ground of their own: one not far from where Pip starts,
+// the rest in the widest stretches of graveyard between the places
+export const PARKS = (() => {
+  const built = LOCATIONS.filter((l) => l.built), out = [], NAMES = ['Candle Climb', 'The Mast', 'Dead Freight'], RADIUS = 8;
+  const fits = (d) => d.angleTo(SPAWN) * R > 30 && built.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + 10) && out.every((p) => d.angleTo(p.dir) * R > 70);
+  const add = (d) => { if (out.length < 7 && fits(d)) out.push({ id: 'park' + out.length, name: NAMES[out.length % 3], kind: out.length % 3, dir: d, radius: RADIUS }); };
+  for (let i = 0; i < 12 && !out.length; i++) add(walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 2.2 + i * 0.52), 40));
+  const pairs = [];
+  for (const a of built) for (const b of built) if (a.id < b.id) { const far = a.dir.angleTo(b.dir) * R, gap = far - a.radius - b.radius; if (gap > 2 * RADIUS + 20 && gap < 130) pairs.push({ a, b, far, gap, near: Math.min(a.dir.angleTo(SPAWN), b.dir.angleTo(SPAWN)) }); }
+  pairs.sort((p, q) => p.near - q.near || p.gap - q.gap);
+  for (const { a, b, far, gap } of pairs) add(a.dir.clone().lerp(b.dir, (a.radius + gap / 2) / far).normalize());
+  return out;
+})();
+for (const p of PARKS) flattenGround(p.dir, p.radius, 9);

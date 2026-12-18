@@ -81,7 +81,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         } else if (t > 1.5) {
           phase = 'idle'; idle = 0; cool = 14; hold = null; calm = null;
           if (won) {
-            const fresh = sites.filter((s) => !been.has(s.id) && s !== choice), to = (fresh.length ? fresh : sites.filter((s) => s !== choice))[Math.floor(Math.random() * (fresh.length || sites.length - 1))];
+            const big = sites.filter((s) => s !== choice && !s.id.startsWith('park')), fresh = big.filter((s) => !been.has(s.id)), from = fresh.length ? fresh : big, to = from[Math.floor(Math.random() * from.length)];
             enemies.reset(); jumpTo(to); dust(14, 1.8, '#fbbf12');
           } else { // more of them than usual, and one very big one
             for (let i = 0; i < 7; i++) enemies.offer({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
