@@ -184,7 +184,25 @@ export function createBeast(clothes) {
         B.chest.rotation.set(0.3 * Math.sin(time * 14), 0.4 * Math.sin(time * 17), 0); B.skull.rotation.z = Math.sin(time * 19) * 0.5;
         tail(0.4, wag, 0); puff = cat ? 1.75 : 1; loud = true; ears = 0.7;
       } else if (mode === 'gloat') {
-        const t = smoothstep(k, 0.15, 0.6);
+        const act = this.act, doing = act && (act.kind === 'claw' || act.kind === 'bite') ? act.t : 9, t = smoothstep(k, cat ? 0.95 : 1.25, cat ? 1.4 : 1.7);
+        if (cat && doing < 1.0) {
+          // Up on her hind legs right against him, and one paw after the other across him: three times
+          const on = smoothstep(doing, 0, 0.07) * (1 - smoothstep(doing, 0.66, 0.95)), at = [0.06, 0.26, 0.46], n = at.findLastIndex((a) => doing >= a - 0.07), u = n < 0 ? 0 : clamp((doing - at[n] + 0.07) / 0.2, 0, 1);
+          rig.position.z = (act.far - 0.98 - 0.44 * act.off) * on;
+          B.hips.position.y += 0.1 * on; B.hips.rotation.x -= 0.95 * on; B.chest.rotation.x += 0.2 * on; B.neck.rotation.x += 0.55 * on; B.skull.rotation.set(0.35 * on, 0, Math.sin(doing * 30) * 0.12 * on);
+          hind.forEach((l) => { l.up.rotation.x += 0.95 * on; l.low.rotation.x += 0.25 * on; });
+          front.forEach((l, i) => { const mine = n >= 0 && (n % 2 === i), sw = mine ? smoothstep(u, 0.25, 0.75) : 0, cock = mine ? smoothstep(u, 0, 0.25) * (1 - sw) : 0;
+            l.up.rotation.set(lerp(l.up.rotation.x, lerp(-0.55, -1.75, sw) - 1.5 * cock, on), 0, l.s * (0.25 + 0.55 * cock - 0.75 * sw) * on); l.low.rotation.x = lerp(l.low.rotation.x, 0.5 * (1 - sw) + 0.7 * cock, on); l.end.rotation.x = -0.7 * sw * on; });
+          tail(0.5 * on, Math.sin(time * 19) * 0.5, 0); puff = 1 + 0.6 * on; ears = on; loud = on > 0.5;
+        } else if (!cat && doing < 1.3) {
+          // His teeth in the leaves and all four feet dug in: worried from side to side, then one great heave
+          const on = smoothstep(doing, 0, 0.12) * (1 - smoothstep(doing, 1.0, 1.3)), tug = doing < 0.8 ? smoothstep(doing, 0.1, 0.8) : 0, snap = doing >= 0.8 ? Math.exp(-(doing - 0.8) * 5) : 0, shake = Math.sin(doing * 17) * (doing < 0.8 ? 1 : 0);
+          rig.position.z = (act.rz - 0.5 - 0.3 * act.off * tug - 0.55 * (doing >= 0.8 ? 1 - snap : 0)) * on; // as far back as the leaves will stretch, and further when they give
+          B.hips.position.y -= 0.1 * tug * on; B.hips.rotation.x += (0.2 * tug - 0.35 * snap) * on; B.chest.rotation.set(-0.25 * on, shake * 0.2 * on, 0);
+          B.neck.rotation.set((-0.75 + 0.3 * tug) * on, shake * 0.35 * on, 0); B.skull.rotation.set(-0.3 * on, shake * 0.3 * on, shake * 0.45 * on);
+          all.forEach((l, i) => { l.up.rotation.x += (i < 2 ? -0.45 : 0.3) * tug * on; l.low.rotation.x += (i < 2 ? 0.1 : 0.45) * tug * on; });
+          tail(0.3 * on, Math.sin(time * 24) * 0.6, 0); ears = 0.6 * on; loud = false;
+        }
         sit(t);
         if (cat) { // washes a paw as if nothing had happened
           const lick = Math.sin(time * 6) * 0.14;

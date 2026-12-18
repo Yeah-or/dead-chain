@@ -23,6 +23,23 @@ export function malletSwing(t) {
   let u = n < 0 ? ss0(t, 0, 0.16) : ss0(since, 0.03, 0.2); if (nextAt !== undefined) u *= 1 - ss0(t, nextAt - 0.1, nextAt); else u *= 0.25;
   return { u, n, since, y: 1.0 + 0.85 * u, z: 0.44 - 0.36 * u };
 }
+// What the one who caught him is doing with his hands, for whoever poses him: r and l are in the stage's measure, w is how far it has hold of him
+export const ACT = { kind: '', t: 0, w: 0, far: 0, r: new THREE.Vector3(), l: new THREE.Vector3() };
+// Three strokes of a sword for the three cuts: down, back up, and down again
+const STROKES = [[0, 0.3], [0.02, 0.36], [0.14, 0.62], [0.18, 0.62], [0.3, 0.36], [0.34, 0.36], [0.46, 0.62], [0.75, 1]];
+export function strokeAt(t) {
+  if (t >= 0.75) return 0;
+  for (let i = 1; i < STROKES.length; i++) if (t <= STROKES[i][0]) { const [a, x] = STROKES[i - 1], [b, y] = STROKES[i]; return x + (y - x) * (t - a) / (b - a); }
+  return 0;
+}
+// The same, in the catcher's own measure: x to his right, z out in front of him
+export function actFor(size, out) {
+  if (!ACT.kind) return null;
+  out.kind = ACT.kind; out.t = ACT.t; out.w = ACT.w; out.far = ACT.far / size; out.off = 1 / size;
+  out.rx = -ACT.r.x / size; out.ry = ACT.r.y / size; out.rz = (ACT.far - ACT.r.z) / size;
+  out.lx = -ACT.l.x / size; out.ly = ACT.l.y / size; out.lz = (ACT.far - ACT.l.z) / size;
+  return out;
+}
 export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
   const stage = new THREE.Group(); stage.visible = false; scene.add(stage); // stands where he stood: y up, z towards the one who has him
   const solid = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.85, emissive: color, emissiveIntensity: 0.14, ...o });
@@ -74,11 +91,18 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
   const sack = group(); { const RED = solid('#b3262b'); const bag = add(new THREE.SphereGeometry(0.62, 18, 14), RED, sack); bag.scale.set(1, 1.12, 1); bag.position.y = 0.62; bag.visible = true; bag.castShadow = true;
     const neck = add(new THREE.ConeGeometry(0.24, 0.34, 12, 1, true), RED, sack); neck.position.y = 1.42; neck.rotation.x = Math.PI; neck.visible = true; const cord = add(new THREE.TorusGeometry(0.11, 0.03, 6, 14).rotateX(Math.PI / 2), solid('#f3d27a'), sack); cord.position.y = 1.29; cord.visible = true;
     const fur = add(new THREE.TorusGeometry(0.2, 0.06, 6, 16).rotateX(Math.PI / 2), solid('#f4f4f1'), sack); fur.position.y = 1.56; fur.visible = true; }
-  const things = [mound, stone, pit, rim, cuts, claws, shovel, mallet, sack];
+  const wad = add(new THREE.BoxGeometry(0.2, 0.07, 0.11), solid('#57b06e')); wad.castShadow = true;
+  const things = [mound, stone, pit, rim, cuts, claws, shovel, mallet, sack, wad];
 
   const P = { x: 0, y: 0, z: 0, spin: 0, tip: 0, roll: 0, sx: 1, sy: 1, hide: false, bald: false, stretch: 1 }; // what is being done to him
   const upv = new THREE.Vector3(), xw = new THREE.Vector3(), zw = new THREE.Vector3(), basis = new THREE.Matrix4(), done = new Set(), spot = new THREE.Vector3();
-  let kind = '', t = 0, seed = 0, yaw = 0, big = 1;
+  let kind = '', t = 0, seed = 0, yaw = 0, big = 1, far = 1.5, turned = 0, lock = false;
+  // A point given in the catcher's own measure (x to his right, y up, z out in front of him), put on the stage
+  const G = new THREE.Vector3(), T = new THREE.Vector3(), dir = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  const his = (x, y, z, out = new THREE.Vector3()) => out.set(-x * big, y * big, far - z * big);
+  // A long thing held at `grip` and pointed at `tip`: its origin is its far end, `len` along its own y from the hand
+  const held = (o, grip, tip, len) => { dir.copy(grip).sub(tip).normalize(); o.quaternion.setFromUnitVectors(UP, dir); o.position.copy(grip).addScaledVector(dir, -len * o.scale.y); };
+  const hands = (o, yr, yl, w = 1) => { o.updateMatrix(); ACT.r.set(0, yr, 0).applyMatrix4(o.matrix); ACT.l.set(0, yl, 0).applyMatrix4(o.matrix); ACT.w = w; };
   const once = (key) => (done.has(key) ? false : (done.add(key), true));
   const rnd = (a, b) => a + (b - a) * Math.random();
   const face = (o) => { o.quaternion.copy(stage.quaternion).invert().multiply(camera.quaternion); o.position.copy(camera.position).sub(stage.position).applyQuaternion(q.copy(stage.quaternion).invert()).setY(0).normalize().multiplyScalar(0.62 * size / 0.74).setY(0.62); }; // turned to whoever is watching, and on their side of him
@@ -130,35 +154,42 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       if (once('grab')) { sound.play('rope', { gain: 1.1 }); sound.play('heave', { rate: 1.3 }); }
       if (t > 0.42 && once('tug')) sound.play('rope', { rate: 1.3, gain: 1.1 });
       // Up by the leaves, worried from side to side like a slipper
-      P.y += 0.5 * held + 0.05 * Math.sin(t * 40) * strain; P.z += 0.34 * held; P.roll = Math.sin(t * 17) * 0.5 * held; P.tip = 0.35 * held; P.stretch = 1 + (1.1 * strain + 0.12 * Math.sin(t * 50) * strain); P.sy = 1 + 0.1 * strain; P.sx = 1 - 0.05 * strain;
+      // By the leaves, to wherever the jaws are that have them: a big dog has him off the ground, a small one has him bent double
+      const jaws = 1.05 * big, top = 0.95 * size, mid = 0.6 * size, bend = jaws >= mid + top * 0.94 ? 0.35 : Math.acos(clamp((jaws - mid) / top, 0.15, 1)), lift = Math.max(0, jaws - mid - top * Math.cos(bend)), near = 0.3;
+      P.turn = 1; ACT.r.set(0, jaws, near + top * Math.sin(bend)); ACT.l.copy(ACT.r); ACT.w = 1;
+      P.y += lift * held + 0.05 * Math.sin(t * 40) * strain; P.z += near * held; P.roll = Math.sin(t * 17) * 0.5 * held; P.tip = bend * held; P.stretch = 1 + (1.1 * strain + 0.12 * Math.sin(t * 50) * strain); P.sy = 1 + 0.1 * strain; P.sx = 1 - 0.05 * strain;
       if (t < 0.8) return;
       P.bald = true;
       if (once('snap')) { sound.play('burst', { rate: 1.5, gain: 1.1 }); sound.play('wings', { rate: 1.4, gain: 0.7 }); shake(0.18);
         for (let n = 0; n < 10; n++) toss(n % 3 ? '#35d07c' : '#8be89b', 0.2, 0.012, 0.1, rnd(-0.15, 0.15), 1.45, 0.34 + rnd(-0.1, 0.1), rnd(-1.6, 1.6), rnd(1.5, 4.5), rnd(0.4, 2.4), { drag: 3, spin: 7 }); }
-      const drop = clamp((t - 0.8) / 0.2, 0, 1), sat = t - 1.0; P.y += 0.5 * (1 - drop * drop); P.z += 0.34 * (1 - drop);
+      const drop = clamp((t - 0.8) / 0.2, 0, 1), sat = t - 1.0; P.y += lift * (1 - drop * drop); P.z += near * (1 - drop);
       if (sat > 0) { if (once('sat')) { sound.play('land'); dust(5, 1); } const b = Math.exp(-sat * 9) * Math.cos(sat * 24); P.sy = 1 - 0.3 * b; P.sx = 1 + 0.18 * b; P.spin = 0.05 * Math.sin(t * 60) * ss(sat, 0.1, 0.3); } // sits there, bald and shaking
       sink(1.45, 1.72); if (t > 1.6 && once('melt')) melt(6);
       grave(1.5);
     },
     dig() {
-      spot.set(0, 0, 0.66); shovel.visible = t < 1.98; pit.position.set(spot.x, 0.02, spot.z); rim.position.copy(pit.position);
+      P.turn = 1; const SH = Math.max(0.8, big); spot.set(0, 0, Math.max(0.62, far - 0.84 * SH)); shovel.visible = t < 1.98; shovel.scale.setScalar(SH); pit.position.set(spot.x, 0.02, spot.z); rim.position.copy(pit.position);
       const dug = clamp(Math.floor((t - 0.02) / 0.24) + ss(((t - 0.02) / 0.24) % 1, 0.3, 0.6), 0, 3) / 3, filled = ss(t, 1.18, 1.5);
       pit.visible = rim.visible = dug > 0 && filled < 1; pit.scale.setScalar(Math.max(0.01, dug * (1 - filled))); rim.scale.set(dug * (1 - filled * 0.5), (1 - filled) * dug + 0.01, dug * (1 - filled * 0.5));
       if (t < 0.74) { // three spadefuls, thrown over his shoulder
         const n = Math.floor((t - 0.02) / 0.24), c = clamp(((t - 0.02) / 0.24) % 1, 0, 1), stab = ss(c, 0, 0.32), lift = ss(c, 0.38, 0.8);
-        shovel.position.set(spot.x + 0.02, lerp(0.62, -0.16, stab) + 0.5 * lift, spot.z + 0.1 - 0.1 * lift); shovel.rotation.set(0.5 + 0.2 * stab - 1.1 * lift, 0, 0.9 * lift);
+        // Both his hands on it: driven in with his weight on it, levered up, and the earth flung off to one side
+        his(0.07, lerp(1.32, 1.02, stab) + 0.16 * lift, 0.3 - 0.04 * lift, G); T.set(lerp(0.02, 0.85 * SH, lift), (lerp(0.62, -0.16, stab) + 0.85 * lift) * SH, spot.z + 0.1 + 0.2 * lift);
+        held(shovel, G, T, 1.27); hands(shovel, 1.27, 0.84);
         if (c > 0.3 && once('stab' + n)) { sound.play('tamp', { rate: 1.3 + n * 0.1 }); shake(0.08); }
         if (c > 0.55 && once('throw' + n)) { sound.play('scrape', { rate: 0.9, gain: 0.6 }); dust(4, 1.1, '#6b5443'); for (let k = 0; k < 6; k++) toss(k % 2 ? EARTH : '#5d4a3a', rnd(0.05, 0.1), rnd(0.05, 0.09), rnd(0.05, 0.1), spot.x + 0.1, 0.5, spot.z, rnd(1.5, 3.6), rnd(2.5, 4.5), rnd(-1.2, 1.2), { spin: 12 }).shrink = 1.6; }
       } else if (t < 1.16) { // the flat of it, and in he goes
         const sw = ss(t, 0.74, 0.9), hit = t >= 0.88;
-        shovel.position.set(lerp(0.55, -0.05, sw), 0.78, lerp(-0.5, 0.05, sw)); shovel.rotation.set(1.5, 0, lerp(1.9, -0.5, sw));
+        his(0.05, 1.16, 0.27, G); T.set(lerp(-1.15, 0.04, sw) * SH, lerp(1.1, 0.74, sw), lerp(0.55, -0.22, sw)); held(shovel, G, T, 1.27); hands(shovel, 1.27, 0.84); // swung round from the side, flat on
         if (hit && once('clout')) { sound.play('slap', { rate: 0.8, gain: 1.3 }); sound.play('slab', { rate: 1.5, gain: 0.7 }); shake(0.28); dust(6, 1.3, '#ffffff'); }
         const fly = clamp((t - 0.88) / 0.26, 0, 1); P.z += spot.z * fly; P.y += 0.5 * Math.sin(fly * Math.PI) - 1.3 * ss(fly, 0.55, 1); P.tip = 2.6 * fly; P.sy = hit ? 1 - 0.25 * Math.exp(-(t - 0.88) * 14) : 1; if (fly >= 1) P.hide = true;
       } else { // earth back over him, patted down twice, and the shovel left standing in it
         P.hide = true; P.z += spot.z; P.y -= 1.3;
         const pat = t < 1.62 ? Math.abs(Math.sin((t - 1.16) * Math.PI / 0.23)) : 0, stand = ss(t, 1.62, 1.8);
         if (t > 1.27 && once('pat0')) { sound.play('tamp'); dust(4, 0.9, '#6b5443'); } if (t > 1.5 && once('pat1')) { sound.play('tamp', { rate: 1.15 }); dust(4, 0.9, '#6b5443'); shake(0.08); }
-        shovel.position.set(lerp(spot.x, spot.x + 0.62, stand), lerp(0.36 + 0.4 * pat, -0.18, stand), lerp(spot.z + 0.05, spot.z - 0.1, stand)); shovel.rotation.set(lerp(1.35, -0.12, stand), 0, lerp(0, 0.1, stand));
+        his(0.06, 1.02 + 0.26 * pat, 0.3, G); T.set(spot.x + 0.62 * stand, (0.04 + 0.42 * pat) * (1 - stand) - 0.18 * stand, lerp(spot.z, spot.z - 0.1, stand)); // patted down, then driven in beside it and let go
+        if (stand > 0) { dir.set(0.1, 1, 0.12).normalize(); G.lerp(dir.multiplyScalar(1.27 * SH).add(T), stand); }
+        held(shovel, G, T, 1.27); hands(shovel, 1.27, 0.84, 1 - ss(stand, 0.55, 1));
         if (t > 1.5 && once('melt')) melt(8);
       }
       grave(1.2, 0.34);
@@ -167,7 +198,11 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       if (once('rain')) sound.play('notes', { gain: 1.2 });
       if (t > 0.45 && once('rain2')) sound.play('notes', { rate: 1.2, gain: 1.2 });
       const due = Math.floor(clamp(t / 0.85, 0, 1) * BITS); // it comes down in bundles
-      while (seed < due) { seed++; const gold = seed % 7 === 0; toss(gold ? '#f3c84a' : seed % 3 ? '#57b06e' : '#8fd6a0', gold ? 0.1 : 0.24, gold ? 0.03 : 0.012, gold ? 0.1 : 0.12, rnd(-0.42, 0.42), rnd(3, 4.2), rnd(-0.42, 0.42), rnd(-0.3, 0.3), -rnd(5, 8), rnd(-0.3, 0.3), { spin: 5, drag: gold ? 0 : 0.5 }); }
+      // A fat wad in one hand, and the other peeling notes off it at him as fast as it will go
+      const flick = (t * 7.5) % 1, out = t < 0.92 ? ss(flick, 0, 0.45) : 0; his(-0.1, 1.2, 0.36, ACT.l); his(lerp(-0.03, 0.24, out), lerp(1.26, 1.44, out), lerp(0.38, 0.56, out), ACT.r); ACT.w = 1 - ss(t, 0.92, 1.1);
+      wad.visible = t < 1.0; wad.scale.setScalar(big * (1 - 0.6 * ss(t, 0.2, 0.95))); wad.position.copy(ACT.l).y += 0.06 * big; wad.rotation.y = 0.3;
+      while (seed < due) { seed++; const gold = seed % 7 === 0, air = rnd(0.42, 0.6), tx = rnd(-0.36, 0.36), tz = rnd(-0.36, 0.36), ty = rnd(0.2, 0.7); // each one is thrown, and lands on him
+        toss(gold ? '#f3c84a' : seed % 3 ? '#57b06e' : '#8fd6a0', gold ? 0.1 : 0.24, gold ? 0.03 : 0.012, gold ? 0.1 : 0.12, wad.position.x, wad.position.y + 0.05, wad.position.z, (tx - wad.position.x) / air, (ty - wad.position.y) / air + 0.5 * GRAVITY * air, (tz - wad.position.z) / air, { spin: 7 }); }
       const load = ss(t, 0.22, 1.0); P.sy = 1 - 0.7 * load + 0.03 * Math.sin(t * 50) * (1 - load); P.sx = 1 + 0.32 * load; P.y -= 0.16 * load; // knees first
       if (t > 0.3 && once('oof')) { sound.play('heave', { rate: 0.8 }); shake(0.1); } if (t > 0.7 && once('oof2')) { sound.play('land', { gain: 1.2 }); shake(0.16); }
       if (t > 1.0) P.hide = true; if (t > 1.5 && once('melt')) melt(2.2);
@@ -179,15 +214,20 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       if (once('whoosh')) sound.play('wings', { rate: 0.8 }); if (over >= 1 && once('in')) { sound.play('land', { gain: 1.1 }); sound.play('rope', { rate: 1.5 }); dust(6, 1.1, '#ffffff'); shake(0.14); }
       // He goes on kicking in there; then it is over a shoulder and away
       const kick = over >= 1 && !gone ? 1 : 0, w = (t - 0.3) * 19; [0, 1, 2].forEach((n) => { if (t > 0.42 + n * 0.22 && once('kick' + n)) { sound.play('heave', { rate: 1.5 + n * 0.1, gain: 0.8 }); shake(0.07); } });
-      sack.position.set(Math.sin(w * 0.7) * 0.06 * kick, (1 - over * over) * 3.2 + Math.abs(Math.sin(w)) * 0.16 * kick + 0.7 * Math.sin(gone * Math.PI) * 0.6 + 0.5 * gone, 1.9 * gone * gone);
-      sack.rotation.set(0.9 * gone, 0, Math.sin(w * 1.3) * 0.14 * kick); const sq = size / 0.74 * (1 - 0.75 * ss(t, 1.3, 1.5));
+      const sq = size / 0.74 * (1 - 0.75 * ss(t, 1.36, 1.5)), LEN = 1.3 * sq;
+      // By the neck, in both his hands: swung over from above his head, held shut while it kicks, then up on to his shoulder
+      const rx = gone > 0 ? lerp(0.3, -1.05, gone) : lerp(1.15, 0.3, over); his(0, 1.72, 0.3, G); T.set(0, 1.24 * sq, 0.28 * sq); G.lerp(T, over); G.y += 0.5 * Math.sin(over * Math.PI) * (1 - over);
+      if (gone > 0) { G.lerp(his(0.2, 1.46, 0.16, T), gone); G.y += 0.35 * Math.sin(gone * Math.PI); }
+      G.x += Math.sin(w * 0.7) * 0.06 * kick; G.y += Math.abs(Math.sin(w)) * 0.14 * kick;
+      sack.rotation.set(rx, 0, Math.sin(w * 1.3) * 0.14 * kick); sack.position.set(G.x, G.y - Math.cos(rx) * LEN, G.z - Math.sin(rx) * LEN);
+      ACT.r.set(G.x - 0.13, G.y + 0.1, G.z); ACT.l.set(G.x + 0.13, G.y + 0.1, G.z); ACT.w = 1 - ss(t, 1.42, 1.56);
       sack.scale.set(sq * (1 + 0.1 * Math.sin(w * 2) * kick + 0.2 * (1 - over)), sq * (1 - 0.08 * Math.sin(w * 2) * kick), sq * (1 + 0.1 * Math.cos(w * 2.3) * kick + 0.2 * (1 - over)));
       if (gone > 0 && once('off')) { sound.play('heave', { rate: 0.75 }); sound.play('jump'); } if (t > 1.5) sack.visible = false;
       grave(1.22, 0.12);
     },
     mallet() {
       // In the bandit's two hands the whole time: back over his head, then down on Pip, and each blow lands lower than the last
-      const at = BLOWS, { u, n, since, y, z } = malletSwing(t), far = 1.15 + 0.35 * big, hy = y * big, hz = far - z * big;
+      const at = BLOWS, { u, n, since, y, z } = malletSwing(t), hy = y * big, hz = far - z * big;
       const reach = Math.hypot(far - 0.44 * big, big - 0.78 * size / 0.74), top = Math.max(0.06, (0.78 - 0.3 * Math.max(0, n + (since < 0.2 ? 0 : 1))) * size / 0.74);
       mallet.visible = t < 1.5; mallet.position.set(0, hy, hz); mallet.scale.setScalar((reach / 1.5) * (1 - ss(t, 1.3, 1.5)) + 0.001);
       mallet.rotation.x = lerp(Math.asin(clamp((top - hy) / reach, -1, 1)), 1.95, u);
@@ -203,7 +243,7 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
     get long() { return LONG[kind] || 1.3; },
     // from: where on the planet the one who caught him is standing
     start(who, up, heading, from, by = 1) {
-      this.reset(); big = by; kind = fateOf(who); t = 0; seed = kind === 'cash' ? 0 : Math.random() * 6;
+      this.reset(); turned = 0; lock = false; big = by; far = 1.15 + 0.35 * by; kind = fateOf(who); t = 0; ACT.kind = kind; ACT.t = 0; ACT.w = 0; ACT.far = far; seed = kind === 'cash' ? 0 : Math.random() * 6;
       upv.copy(up); zw.copy(from || heading).sub(up); zw.addScaledVector(up, -zw.dot(up)); if (zw.lengthSq() < 1e-9) zw.copy(heading); zw.normalize(); xw.crossVectors(upv, zw).normalize();
       stage.quaternion.setFromRotationMatrix(basis.makeBasis(xw, upv, zw)); stage.visible = bits.visible = true;
       return kind;
@@ -211,12 +251,13 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
     // Call once he has been put where he stands and has struck his pose: feet is that place
     update(dt, feet) {
       if (!kind) return;
-      t += dt; stage.position.copy(feet); spot.set(0, 0, 0);
-      Object.assign(P, { x: 0, y: 0, z: 0, spin: 0, tip: 0, roll: 0, sx: 1, sy: 1, hide: false, bald: false, stretch: 1 });
+      t += dt; stage.position.copy(feet); spot.set(0, 0, 0); ACT.t = t; ACT.w = 0;
+      Object.assign(P, { turn: 0, x: 0, y: 0, z: 0, spin: 0, tip: 0, roll: 0, sx: 1, sy: 1, hide: false, bald: false, stretch: 1 });
       FATES[kind](); fall(dt);
       const r = pip.root; r.visible = !P.hide;
       if (P.hide) return;
       r.position.addScaledVector(xw, P.x).addScaledVector(upv, P.y).addScaledVector(zw, P.z);
+      if (P.turn) { v.set(0, 0, 1).applyQuaternion(r.quaternion); turned += (Math.atan2(v.dot(xw), v.dot(zw)) * -1 - turned) * Math.min(1, dt * 14) * (lock ? 0 : 1); lock = lock || t > 0.2; r.quaternion.multiply(q.setFromAxisAngle(Y, turned * P.turn)); } // round to face whoever has him
       if (P.spin) r.quaternion.multiply(q.setFromAxisAngle(Y, P.spin));
       if (P.tip || P.roll) { // about the middle of him, so he tumbles instead of swinging on his heels
         v.set(0, 0.6 * size, 0).applyQuaternion(r.quaternion); r.position.add(v);
@@ -227,7 +268,7 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       pip.sprout.visible = !P.bald; if (P.stretch !== 1) pip.sprout.scale.y *= P.stretch;
     },
     reset() {
-      kind = ''; t = 0; done.clear(); next = 0; for (const o of loose) o.on = false; for (const o of things) o.visible = false;
+      kind = ''; ACT.kind = ''; ACT.w = 0; t = 0; done.clear(); next = 0; for (const o of loose) o.on = false; for (const o of things) o.visible = false;
       stage.visible = bits.visible = false; pip.root.visible = true; pip.root.scale.setScalar(size); pip.sprout.visible = true;
     },
   };

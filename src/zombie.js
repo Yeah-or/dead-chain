@@ -581,7 +581,7 @@ export function createZombie(clothes) {
         arms.forEach((a, i) => { if (i) reachFor(a.up, a.low, UPPER, FORE, a.s * 0.2, 1.02 + sh, 0.62, a.s, -0.1, -0.3, 1, false); else reachFor(a.up, a.low, UPPER, FORE, -a.s * 0.02, 0.98 + sh, 0.22, a.s, -0.1, -0.3, 1, false); });
       } else if (mode === 'gloat' && who === 'nonja') {
         // Palms together, a slow and not very sincere bow
-        const t = smoothstep(k, 0, 0.45), bow = smoothstep(Math.sin(time * 1.3), -0.2, 0.9) * t;
+        const t = smoothstep(k, 0.7, 1.15), bow = smoothstep(Math.sin(time * 1.3), -0.2, 0.9) * t;
         B.chest.rotation.x = 0.2 * bow; B.upper.rotation.x = 0.1 + 0.3 * bow; B.neck.rotation.x = 0.1 * bow;
         arms.forEach((a) => {
           reachFor(a.up, a.low, UPPER, FORE, a.s * 0.045, 1.2 - 0.1 * bow, 0.4 + 0.14 * bow, a.s, -0.35, -0.2, t, false);
@@ -612,6 +612,18 @@ export function createZombie(clothes) {
         B.neck.rotation.set(0.3 * t, Math.sin(time * 0.9) * 0.14, 0);
         B.skull.rotation.set(0, 0, 0.16 * t);
         B.hips.rotation.y = 0.12 * t;
+      }
+      const act = mode === 'gloat' ? this.act : null;
+      if (act && act.w > 0.01 && (act.kind === 'dig' || act.kind === 'cash' || act.kind === 'sack')) {
+        // Whatever is being done to him is in these two hands: the back bends to wherever they have to be, and the knees with it
+        const w = act.w, midY = (act.ry + act.ly) / 2, midZ = (act.rz + act.lz) / 2, lean = clamp((midZ - 0.26) * 1.25 + (1.25 - midY) * 0.5, -0.35, 1.0) * w, drop = clamp((1.0 - midY) * 0.5, 0, 0.3) * w;
+        B.hips.position.y = HIP - drop - 0.05 * lean; B.hips.rotation.set(0.22 * lean, 0, 0); B.upper.rotation.set(lerp(B.upper.rotation.x, 0.62 * lean, w), lerp(B.upper.rotation.y, clamp((act.lx + act.rx) * 0.5, -0.5, 0.5), w), 0); B.chest.rotation.x = lerp(B.chest.rotation.x, 0.3 * lean, w);
+        B.neck.rotation.set(lerp(B.neck.rotation.x, 0.25 - 0.3 * lean, w), 0, 0); B.skull.rotation.set(lerp(B.skull.rotation.x, 0.12, w), 0, 0);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.27, 0.02, l.s > 0 ? 0.2 : -0.14, l.s * 0.6, 0.1, 0.8, w, true));
+        // the shoulders have gone forward with the back: reach from where they are now
+        const fz = Math.sin(0.92 * lean) * 0.5, fy = (1 - Math.cos(0.92 * lean)) * 0.5 + drop + 0.05 * lean;
+        reachFor(arms[1].up, arms[1].low, UPPER, FORE, act.rx, act.ry + fy, act.rz - fz, 0.8, -0.4, -0.3, w, false); reachFor(arms[0].up, arms[0].low, UPPER, FORE, act.lx, act.ly + fy, act.lz - fz, -0.8, -0.4, -0.3, w, false);
+        arms.forEach((a) => a.hand.rotation.set(lerp(a.hand.rotation.x, -0.5, w), 0, lerp(a.hand.rotation.z, -a.s * 0.25, w)));
       }
       // Swords: dragged behind, trailed at a sprint, raised when it matters
       const out = swordsman(who) && (running || (mode === 'gloat' && (this.slash > 0 || who !== 'nonja')));

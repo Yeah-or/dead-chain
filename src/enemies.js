@@ -24,7 +24,7 @@ import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { createWeapons } from './weapons.js';
 import { CLIMB as ANYWHERE } from './places.js';
-import { malletSwing } from './fates.js';
+import { malletSwing, actFor, strokeAt } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 
@@ -731,7 +731,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         } else if (e.plan) {
           if (!pip.safe) release(e); else act(e, dt, pip);
           k = e.t;
-        } else if (e.mode === 'gloat') { k = e.t; if (e.who === 'xiii') e.zombie.grip = e.t < 1.42 ? malletSwing(e.t) : null; }
+        } else if (e.mode === 'gloat') { k = e.t; if (e.who === 'xiii') e.zombie.grip = e.t < 1.42 ? malletSwing(e.t) : null; e.zombie.act = actFor(e.size, e.doing || (e.doing = {})); } // his hands are on whatever is doing it
 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
@@ -751,7 +751,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         const up = e.scaling !== null && e.zombie === e.beast;
         if (e.mode !== 'cling') e.tilt = clamp(e.tilt + (up ? 8 : -9) * dt, 0, 1);
         e.zombie.slash = e.mode === 'run' || e.mode === 'gloat' ? e.slash : 0; e.zombie.aim = e.mode === 'run' && e.fire > 0 ? 1 : 0;
-        if (e.mode === 'gloat' && e.slash > 0) { e.slash += dt / STRIKE; if (e.slash < 0.66) weapons.streak(e, e.zombie.sword); if (e.slash >= 1) e.slash = 0; }
+        if (e.mode === 'gloat' && swordsman(e.who)) { e.slash = strokeAt(e.t); e.zombie.slash = e.slash; if (e.slash > 0 && e.t < 0.5) weapons.streak(e, e.zombie.sword); } // three strokes, one for each cut
         // Long legs take long strides
         e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), e.mode === 'run' && e.jeer > 0 && e.zombie === e.man ? 'laugh' : e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
