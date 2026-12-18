@@ -473,7 +473,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     roll.traverse((o) => { o.frustumCulled = false; }); roll.matrixAutoUpdate = false; roll.visible = false; scene.add(roll);
     const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4();
     let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; home();
-    things.push({ site: talis, reset() { has = false; took = 0; gone = done.has('talis'); art.visible = !gone; roll.visible = gone; gear.roll = 0; if (hold === this) hold = null; home(); },
+    things.push({ site: talis, reset() { has = false; took = 0; gone = false; art.visible = true; roll.visible = false; gear.roll = 0; if (hold === this) hold = null; home(); },
       offer(up) { if (has || gone || took || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
       act() { took = 0.001; hold = this; gear.reach = 1; own(hung4.setFromMatrixPosition(hung), gear.to, true); sound.play('slab'); },
       update(dt, l, inside, up) {

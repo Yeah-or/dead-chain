@@ -332,11 +332,11 @@ function step(dt) {
       side.crossVectors(view, up);
       want.copy(view).multiplyScalar(s.y).addScaledVector(side, s.x).normalize();
       const a = signedAngle(heading, want, up);
-      heading.applyAxisAngle(up, clamp(a, -(state.slide > 0 ? 3 : 15) * dt, (state.slide > 0 ? 3 : 15) * dt));
+      heading.applyAxisAngle(up, clamp(a, -(state.slide > 0 ? 7 : 15) * dt, (state.slide > 0 ? 7 : 15) * dt));
     }
     // Down on his back and along the snow: under a sword, between a big one's legs, and faster than running while it lasts
     state.slid -= dt;
-    if (input.takeSlide() && state.grounded && !moves.busy && state.speed > 4 && state.slide <= 0 && state.slid <= 0 && state.stuck <= 0 && !sunk) { state.slide = 0.8; state.slid = 1.5; state.speed = Math.max(state.speed, RUN_SPEED * 1.55); sound.play('scrape', { gain: 0.6, rate: 1.7 }); sound.play('wings', { gain: 0.4, rate: 1.6 }); dust(7, 1.3, '#ffffff'); teach?.(4, 'Sliding', 'Under swords, and between the legs of the big ones'); }
+    if (input.takeSlide() && state.grounded && !moves.busy && state.speed > 4 && state.slide <= 0 && state.slid <= 0 && state.stuck <= 0 && !sunk) { state.slide = 0.65; state.slid = 1.4; state.speed = Math.max(state.speed, RUN_SPEED * 1.2); sound.play('scrape', { gain: 0.6, rate: 1.7 }); sound.play('wings', { gain: 0.4, rate: 1.6 }); dust(7, 1.3, '#ffffff'); teach?.(4, 'Sliding', 'Under swords, and between the legs of the big ones'); }
     if (state.slide > 0) { state.slide -= dt; if (!state.grounded || state.speed < 3) state.slide = 0; else if (Math.random() < dt * 30) dust(1, 0.9, '#ffffff'); }
     // Something low overhead, here or a step ahead: he ducks and goes under without being asked
     const head = Math.min(world.places.ceiling(up, state.alt), world.places.ceiling(walk(up, heading, 0.7, probe), state.alt), world.places.ceiling(walk(up, heading, -0.45, probe), state.alt)) - state.alt;
@@ -347,7 +347,7 @@ function step(dt) {
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * (state.boost > 0 ? SWIFT : 1) * (state.slide > 0 ? 1.5 : low ? 0.72 : 1), state.stuck > 0 || under ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * Math.max(state.boost > 0 ? SWIFT : 1, state.slide > 0 ? 1.2 : 0) * (under ? 0.72 : 1), state.stuck > 0 || under || state.slide <= 0 && state.speed > RUN_SPEED * SWIFT ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -427,7 +427,7 @@ function step(dt) {
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : 0, moves: moves.pose, duck: state.duck });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   for (const p of puffs) {

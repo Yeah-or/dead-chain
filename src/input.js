@@ -22,7 +22,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     if (e.code === 'KeyE') act = true;
     if (e.code === 'KeyF') fire = true;
     if (e.code === 'KeyQ') leaf = true;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') slide = true;
+    if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') && !e.repeat) slide = true;
     if (e.code === 'KeyM') onMute();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });

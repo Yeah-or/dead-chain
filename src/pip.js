@@ -528,7 +528,7 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves, time);
-      if (slid > 0.01) { body.rotation.x -= 1.45 * slid; body.position.y -= 0.1 * slid; body.position.z += 0.1 * slid; legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, -1.5 + i * 0.5, slid); }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (k > 0 ? 2.5 : 0.4), slid); }); } // on his back, feet first, one hand up
+      if (slid > 0.01) { body.rotation.x -= 1.05 * slid; body.position.y -= 0.05 * slid; legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, -1.5 + i * 0.5, slid); }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (k > 0 ? 2.5 : 0.4), slid); }); } // on his back, feet first, one hand up
       if (duck > 0.01) { // head down, leaves laid back, scuttling
         body.scale.y *= 1 - 0.36 * duck; body.scale.x *= 1 + 0.1 * duck; body.scale.z *= 1 + 0.1 * duck; body.position.y -= 0.34 * duck; body.rotation.x += 0.42 * duck;
         sprout.rotation.x -= 1.25 * duck; legs.forEach((hip) => { hip.position.y += 0.2 * duck; }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 1.5, duck * 0.7); });
