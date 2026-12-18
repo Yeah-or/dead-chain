@@ -78,6 +78,10 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
       scene.setSize(w, h); display.setSize(w, h);
       mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))));
     },
+    // Every shader the world will ever ask for, built now rather than the first time something comes into view
+    compile(world, camera) { renderer.setRenderTarget(scene); try { renderer.compile(world, camera); } catch { /* it will build them as it meets them */ } renderer.setRenderTarget(null); },
+    // Smooth edges cost a good deal on a small graphics card
+    smooth(on) { const n = on ? 4 : 0; if (scene.samples !== n) { scene.samples = n; scene.dispose(); } },
     render(world, camera) {
       renderer.setRenderTarget(scene);
       renderer.render(world, camera);

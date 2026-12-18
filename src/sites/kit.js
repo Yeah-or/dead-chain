@@ -216,7 +216,7 @@ export class Build {
     this.parts = null; this.sheet = null;
     scene.add(group);
     const gates = site.gates.map((g) => { const n = site.facing(g.x, g.z, g.ry), p = site.at(g.x, g.z); return { p, n, side: new THREE.Vector3().crossVectors(p, n), w: g.w, h: g.h }; });
-    return { site, gates, group, center: site.dir, reach: Math.cos((118 + site.radius) / R) };
+    return { site, gates, group, center: site.dir, reach: Math.cos((106 + site.radius) / R), near: Math.cos((84 + site.radius) / R) };
   }
 }
 

@@ -24,8 +24,9 @@ const EPITAPHS = [
 
 // Chunks further round than this are below the horizon, tall props included.
 // So are those lost in the fog.
-const HORIZON = Math.cos(Math.min(Math.acos(R / (R + 7)) + Math.acos(R / (R + 12)) + 0.14, 134 / R));
-const FINE = Math.cos(44 / R); // chunks nearer than this use the detailed models
+// How far off the scenery is drawn, and how near it has to be for the detailed models. The fog has all but closed by 110 metres.
+// On a machine that cannot keep up, both come in
+const SIGHT = [Math.cos(118 / R), Math.cos(94 / R)], DETAIL = [Math.cos(44 / R), Math.cos(28 / R)];
 const COLS = Math.round(R / 20); // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
@@ -469,7 +470,9 @@ export function createWorld(scene, sound, renderer) {
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
       built.warm(draw);
     },
+    lean: 0,
     update(time, pipPos, camPos) {
+      const HORIZON = SIGHT[this.lean], FINE = DETAIL[this.lean];
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
       lights.forEach((l, i) => {
@@ -482,7 +485,7 @@ export function createWorld(scene, sound, renderer) {
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
       for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
       for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
-      built.update(time, cd);
+      built.update(time, cd, this.lean);
       flock.update(time, pipPos);
       sky.position.copy(camPos);
     },

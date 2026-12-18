@@ -66,7 +66,7 @@ const pipeline = createPipeline(renderer);
 
 // Render as sharp as the screen allows, within a sane pixel budget.
 const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (innerWidth * innerHeight)));
-const softest = () => Math.min(sharpest(), 1.25);
+const softest = () => Math.min(sharpest(), 1);
 let quality = 1; // 1 = sharpest, 0 = softest
 function resize() {
   const ratio = lerp(softest(), sharpest(), quality);
@@ -593,7 +593,7 @@ function frame(now) {
     world.update(uniforms.uTime.value, pos, camera.position);
     world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
   }
-  if (!state.paused || redraw) { pipeline.render(scene, camera); redraw = false; }
+  if (!state.paused || redraw) { if (!lean || (shade = !shade)) moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
@@ -647,7 +647,14 @@ $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
 // frames faster (a throttled window, say), undo it and leave quality alone.
-const tuner = { n: 0, sum: 0, before: 0, done: false };
+const tuner = { n: 0, sum: 0, before: 0, step: 0, judge: false, done: false };
+// The last resort: less of the planet drawn, coarser models sooner, shadows redrawn every other frame; and, if the pixels were what cost, hard edges
+let lean = false, shade = false;
+moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
+function slim(pixels) { lean = true; world.lean = 1; enemies.lean = true; if (pixels) pipeline.smooth(false); }
+// What was settled on is good for a day: the next run starts from it instead of finding it out again
+const settle = (pixels) => { try { localStorage.setItem('dead-chain:pace', JSON.stringify({ at: Date.now(), quality, lean, pixels })); } catch { /* private mode */ } };
+try { const was = JSON.parse(localStorage.getItem('dead-chain:pace') || 'null'); if (was && Date.now() - was.at < 864e5) { quality = was.quality; if (was.lean) slim(was.pixels); tuner.done = was.lean; tuner.step = was.lean ? 3 : was.quality < 0.4 ? 2 : was.quality < 0.9 ? 1 : 0; resize(); } } catch { /* nothing kept */ }
 function tune(raw) {
   if (raw > 0.2 || state.paused || tuner.done) { tuner.n = tuner.sum = 0; return; }
   if (++tuner.n <= 30) return; // let things settle
@@ -655,16 +662,21 @@ function tune(raw) {
   if (tuner.n < 120) return;
   const avg = tuner.sum / 90;
   tuner.n = tuner.sum = 0;
-  if (tuner.before && avg > tuner.before * 0.92) { quality = 1; tuner.done = true; resize(); return; }
-  tuner.before = 0;
-  if (avg > 0.0195 && quality > 0) { tuner.before = avg; quality = Math.max(0, quality - 0.34); resize(); }
+  // Softer made nothing faster: it is not the pixels that cost here (or the window is being held back). Sharp again, and draw less instead
+  if (tuner.judge && tuner.step < 3 && avg > tuner.before * 0.92) { tuner.judge = false; quality = 1; resize(); slim(false); tuner.step = 3; tuner.done = true; settle(false); return; }
+  tuner.judge = false;
+  if (avg <= 0.0195) return;
+  tuner.before = avg; tuner.judge = true; tuner.step++;
+  if (tuner.step < 3) { quality = tuner.step === 1 ? 0.5 : 0; resize(); } else { slim(true); tuner.done = true; }
+  settle(true);
 }
 place(0);
 world.warm(() => pipeline.render(scene, camera));
 world.meadow.warm(() => pipeline.render(scene, camera));
 world.meadow.update(up, ahead.copy(view).negate(), true);
 enemies.warm(() => pipeline.render(scene, camera));
+pipeline.compile(scene, camera);
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
