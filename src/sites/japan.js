@@ -165,6 +165,7 @@ export function shrine(loc, api) {
   // Wishes
   b.box(-9, 10.4, 3.4, 0.14, 0.14, { y: 1.9, mat: 'wood', color: BEAM, solid: false }); b.box(-9, 10.4, 3.4, 0.14, 0.14, { y: 1.2, mat: 'wood', color: BEAM, solid: false }); for (const x of [-10.6, -7.4]) b.box(x, 10.4, 0.18, 0.18, 2.3, { mat: 'wood', color: BEAM, solid: false }); b.site.solid(-9, 10.4, 3.5, 0.35, 2.2); for (let i = 0; i < 12; i++) b.hang(i % 3 ? 'ema' : 'ema2', -10.3 + (i % 6) * 0.52, i < 6 ? 1.66 : 0.96, 10.28, 0.48, 0.35, { ry: Math.PI, rz: b.r(0.2, -0.2), lit: 0 });
   b.tree(-16, 13, 1.4); b.tree(17, 12, 1.5); b.tree(15.5, -16, 1.3); b.tree(-16.5, -14, 1.2); bamboo(b, -18, 2, 2.6, 12); bamboo(b, 18.5, -2, 2.4, 10); for (const [x, z, s] of [[-7, 9.4, 0.9], [11.5, 9, 1.1], [-13, -2, 1], [14.5, -7, 1.1]]) bush(b, x, z, s, b.pick(['#3f7a2c', '#57902f']));
+  b.site.spots = { box: { x: 0, z: 10.4, near: 2.6 } };
   return b;
 }
 

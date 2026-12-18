@@ -233,7 +233,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
 
   function rise(e, order, pip, heading) {
     if (e.mode !== 'off') clear(e);
-    const who = draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
+    const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
     Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, daze: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
@@ -546,7 +546,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
 
   function take(e, pip) {
     if (e.plan) release(e);
-    onCatch(e);
+    if (onCatch(e) === false) { e.daze = 3.5; return; } // something he carries turned it aside
     e.mode = 'gloat'; e.t = 0;
     // step back so the fresh grave can be seen
     flatten(aim.copy(e.up).sub(pip.up), pip.up);

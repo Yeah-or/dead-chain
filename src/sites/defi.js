@@ -61,6 +61,7 @@ export function helix(loc, api) {
   // The lever nobody should have pulled
   const s = V(15, 0, -12); b.box(s.x, s.z, 2.2, 1.6, 1.1, { mat: 'paint', color: '#d8a51c' }); b.hang('lev', s.x, 0.6, s.z - 0.83, 1.1, 0.82, { ry: Math.PI, lit: 0.7 }); b.put('iron', pipe([[s.x, 1, s.z], [s.x + 1.1, 3.1, s.z]], 0.09, 2, 10, false), '#a5adb8'); b.at('paint', new THREE.SphereGeometry(0.34, 18, 12), '#d32a20', { x: s.x + 1.16, y: 3.2, z: s.z });
   grave(b, 11, -19, 'e1', 2.8); grave(b, -9.5, -21, 'e2', 3.4); candle(b, -20, -4, { h: 1.3, up: true }); candle(b, -19.2, -7, { h: 2.6, up: true }); candle(b, 20, -4.5, { h: 1.4, up: false }); candle(b, 20.5, 7, { h: 2.1, up: false });
+  b.site.spots = { top: { x: 0, z: cz, r: 3.3, y: top } };
   return b;
 }
 
@@ -196,6 +197,10 @@ export function hydro(loc, api) {
   const wheel = (x, y, z, ry) => { b.at('paint', new THREE.TorusGeometry(0.5, 0.07, 8, 24), '#c22a17', { x, y, z, ry }); for (let i = 0; i < 3; i++) b.at('paint', new THREE.CylinderGeometry(0.04, 0.04, 1, 6).rotateZ(i * 1.047), '#c22a17', { x, y, z, ry }); }; wheel(-15.6, 1.1, -2, Math.PI / 2); wheel(11.6, 1.1, -3, Math.PI / 2); wheel(0, 1.1, -13.6, 0);
   for (const [x, y, z, ry, s] of [[-15, 2.3, 5.6, Math.PI, 1.5], [15.5, 2.6, 4.2, Math.PI, 1.6], [14.5, 2.2, -12, Math.PI, 1.2]]) b.hang('gauge', x, y, z - 0.1, s, s, { ry, lit: 0.6 });
   stand(b, 'hy', 8.5, 14.5, 4.4, 1.4, 2.6, 1.3); stand(b, 'apy', -16.5, -15, 3.4, 1.2, 0.8, 1.2); stand(b, 'health', 18.5, -3, 3.4, 1.2, -1.4, 1.2); b.hang('leak', -15, 1.6, 5.35, 1.7, 0.52, { ry: Math.PI, lit: 0.5 }); grave(b, 6.2, -19, 'e1', 3);
+  // Three valves somebody shut. Open them all and the yield comes up out of the ground
+  for (const [x, z] of [[-15.6, -2], [11.6, -3], [0, -13.6]]) { b.at('glow', new THREE.RingGeometry(0.95, 1.05, 30).rotateX(-Math.PI / 2), ORANGE, { x, y: 0.06, z }, 0.9); }
+  sign(b, 'valves', 460, 150, ['OPEN ALL THREE VALVES', 'then stand on the outlet'], { back: '#151313', accent: ORANGE }); stand(b, 'valves', -5.6, 10.6, 3, 1, 2.4, 1.1);
+  b.site.spots = { valves: [[-15.6, -2], [11.6, -3], [0, -13.6]].map(([x, z]) => ({ x, z, near: 2.3 })), vent: { x: -9, z: 8.6, r: 1.9, y: 0.3 } };
   return b;
 }
 
@@ -229,6 +234,16 @@ export function talis(loc, api) {
   bust(-8, -2.6, '#9be07a', '#c22a17', Math.PI); bust(7, -12.5, '#f4c9a0', '#8a5cf6', Math.PI); bust(-2, 10, '#c9d4e6', '#f0b91e', Math.PI); bust(15.5, 5, '#b9855a', '#1fa37a', -1.6);
   for (let i = 0; i < 22; i++) { const x = b.r(17, -17), z = b.r(12, -17), s = b.r(1.1, 0.3); b.at('floor', new THREE.CircleGeometry(s, 14).scale(1, b.r(1, 0.5), 1).rotateX(-Math.PI / 2), b.pick(['#63e06d', '#fdf04a', '#e0563a', '#2b6cc4', '#d94f8c']), { x, y: 0.07 + i * 0.0006, z, ry: b.r(6) }); }
   stand(b, 'floorp', -14, -6.6, 3.4, 1, 0.9, 1.1, 0.9); for (const [x, z, c] of [[-8, 0, '#fff0d8'], [7, -5.5, '#fff0d8'], [5, 4.5, '#ffe9c8'], [-8, -9, '#e9e4ff']]) b.lamp(x, 3.2, z, c, 24);
+  // The one that is not for sale, on a wall of its own
+  { const X = 6, Z = -18.5, S = 2.6, Y = 2.45; b.box(X, Z, 5, 0.5, 4.4, { mat: 'plaster', color: '#17171b' }); b.box(X, Z, 5.06, 0.56, 0.22, { mat: 'plaster', color: '#5d5a55', solid: false });
+    for (const k of [-1, 1]) { b.at('iron', new THREE.BoxGeometry(S + 0.5, 0.2, 0.16), '#c9a23a', { x: X, y: Y + k * (S / 2 + 0.14), z: Z + 0.3 }); b.at('iron', new THREE.BoxGeometry(0.2, S + 0.5, 0.16), '#c9a23a', { x: X + k * (S / 2 + 0.14), y: Y, z: Z + 0.3 }); }
+    b.at('plain', new THREE.BoxGeometry(S + 0.1, S + 0.1, 0.04), '#0b0b0d', { x: X, y: Y, z: Z + 0.26 });
+    b.art('pip1', 420, 110, (x, w, h) => { x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, w, h); fit(x, 'PIP  #1', w / 2, 52, w * 0.8, 50, `700 %px ${SLIM}`, '#16161a', 'center'); fit(x, 'Not for sale. Do not touch.', w / 2, 92, w * 0.86, 28, `500 %px ${SLIM}`, '#8a1d1d', 'center'); });
+    b.hang('pip1', X, Y - S / 2 - 0.62, Z + 0.27, 1.7, 0.44, { lit: 0.8 });
+    for (const k of [-1, 1]) { b.drum(X + k * 2.1, Z + 2, 0.07, 1, { mat: 'iron', color: '#c9a23a', sides: 8, solid: false }); b.at('iron', new THREE.SphereGeometry(0.11, 10, 8), '#c9a23a', { x: X + k * 2.1, y: 1.05, z: Z + 2 }); }
+    b.put('paint', pipe([[X - 2.1, 0.95, Z + 2], [X - 1, 0.7, Z + 2], [X, 0.62, Z + 2], [X + 1, 0.7, Z + 2], [X + 2.1, 0.95, Z + 2]], 0.045, 20, 6, false), '#8a1d1d');
+    b.lamp(X, 3.6, Z + 2.4, '#fff0d8', 30); b.at('glow', new THREE.SphereGeometry(0.09, 8, 6), '#ff2a1c', { x: X + 2.2, y: 4.1, z: Z + 0.3 }, 2);
+    b.site.spots = { frame: { x: X, y: Y, z: Z + 0.285, ry: 0, s: S, near: 2.7 } }; }
   return b;
 }
 
@@ -327,5 +342,10 @@ export function room(loc, api) {
   b.box(-11, -7, 4, 4, 0.5, { ry: 0.3, mat: 'plaster', color: '#cbb88f' }); b.hang('pizza', -11, 0.512, -7, 3.8, 3.8, { rx: -Math.PI / 2, ry: 0.3, lit: 0 }); b.box(-12.4, -4.6, 4, 0.3, 3.4, { ry: 0.3, rx: -0.2, mat: 'plaster', color: '#cbb88f' });
   const boxes = [[-12.5, 2.2, 2.6, 2.2, 1.4], [-14.2, 4.6, 2.2, 2.4, 2.9], [2.8, -13, 3.2, 1.2, 1.35], [8, -11.6, 3.6, 1.1, 1.35], [-5.5, -13, 4, 1.1, 1.35], [6.6, -4.6, 1.2, 4.2, 1.3], [-7.5, -0.6, 4.6, 1, 1.3], [0.6, 1.6, 1, 4.6, 1.35]]; boxes.forEach(([x, z, w, d, h], i) => { if (i < 2) b.box(x, z, w, d, h, { mat: 'plaster', color: '#a88458' }); else { const long = w > d; let y = 0, k = 0; while (y < h - 0.1) { const e = 0.38 + (k % 2) * 0.1; book(x + b.r(0.08, -0.08), z + b.r(0.08, -0.08), w, d, Math.min(e, h - y), y, b.pick(['#1d3a6b', '#7a1d28', '#1f6a4a', '#c9862a', '#3a2a5a', '#d9d3c4']), b.r(0.03, -0.03)); y += e; k++; } if (long) b.hang(i % 2 ? 'trip' : 'spines', x, 0.2, z - d / 2 - 0.04, 2.2, 0.32, { ry: Math.PI, lit: 0.35 }); } });
   const shoe = (x, z, ry) => { const s = new THREE.Shape(); s.moveTo(-1, 0); s.lineTo(-1, 0.95); s.quadraticCurveTo(-0.6, 1.1, -0.2, 0.9); s.quadraticCurveTo(0.4, 0.5, 0.95, 0.46); s.quadraticCurveTo(1.15, 0.25, 1.05, 0); b.at('paint', slabOf(s, 0.7, { bevel: 0.12 }).translate(0, 0.14, 0), '#e9e6de', { x, z, ry }); b.at('plain', new THREE.BoxGeometry(2.2, 0.16, 0.95), '#4d3dff', { x, y: 0.08, z, ry }); b.site.solid(x, z, 2.1, 0.9, 0.7, { ry }); }; shoe(12.8, -8.4, 0.6); shoe(14.6, -7.2, 2.2);
+  // The one button on his desk that still works, fallen to the floor
+  b.art('buy', 420, 170, (x, w, h) => { x.fillStyle = '#0d1a14'; x.fillRect(0, 0, w, h); fit(x, 'BUY INJ', w / 2, 92, w * 0.86, 96, `700 %px ${SLIM}`, '#2fe596', 'center'); fit(x, 'Wake up first. Then press.', w / 2, 146, w * 0.86, 34, `500 %px ${SLIM}`, '#b9c2ee', 'center'); });
+  b.drum(-3, 7.2, 1.15, 0.34, { mat: 'plain', color: '#15171b', sides: 28 }); b.drum(-3, 7.2, 0.88, 0.2, { y: 0.34, mat: 'glow', color: '#2fe596', sides: 28, solid: false, bright: 1.3 }); b.site.drum(-3, 7.2, 0.9, 0.54);
+  b.hang('buy', -3, 1.35, 8.75, 2.5, 1, { ry: Math.PI, rx: -0.25, lit: 1.2, back: { color: '#101216' }, depth: 0.1 }); for (const k of [-1, 1]) b.drum(-3 + k * 1.1, 8.85, 0.06, 1, { mat: 'iron', color: '#2a2e36', sides: 6, solid: false }); b.lamp(-3, 1.4, 7.2, '#2fe596', 22);
+  b.site.spots.buy = { x: -3, z: 7.2, near: 2.1 };
   return b;
 }

@@ -201,6 +201,7 @@ export function metro(loc, api) {
   }
   tower(b, 15.6, -22.6, { h: 9.6, w: 2, color: '#23272e', trim: '#37e08a' });
   b.wells = [-1, 1].map((k) => ({ x: 0, z: k * 16, hw: W / 2, hd: D / 2 }));
+  site.spots = { train: { x0: 4.45, x1: 7.45, far: 6, top: DEEP + 2 } };
   return b;
 }
 
@@ -289,6 +290,7 @@ export function timesSquare(loc, api) {
   lampPost(b, -7.3, -19, 6, Math.PI / 2); lampPost(b, 7.3, -1, 6, -Math.PI / 2); papers(b, 0, -8, 16, 80);
   // Two news-stands to go over, with today's paper on the front
   for (const [x, z, k, n] of [[9.8, -27, -1, 'n1'], [-9.8, -29, 1, 'n2']]) { b.box(x, z, 1.7, 3, 2.3, { mat: 'paint', color: '#2c5a3a' }); b.box(x + k * 0.2, z, 2.5, 3.4, 0.14, { y: 2.3, mat: 'paint', color: '#1d3d28', rz: -k * 0.08 }); b.hang(n, x + k * 0.86, 1.35, z, 2.3, 1.5, { ry: k * Math.PI / 2, lit: 0.9 }); b.box(x + k * 1.3, z, 0.7, 2.6, 0.7, { mat: 'wood', color: '#6d4c30' }); }
+  b.site.spots = { top: { x: 0, z: tz, r: 5.7, y: 25 } };
   return b;
 }
 
@@ -387,5 +389,10 @@ export function canary(loc, api) {
   // A cage somebody got out of
   const cx = 14.5, cz = -3.4, ring = (r, y) => b.at('iron', new THREE.TorusGeometry(r, 0.06, 8, 40).rotateX(Math.PI / 2), '#d6a83c', { x: cx, y, z: cz }); ring(2.3, 0.12); ring(2.3, 3); for (let i = 0; i < 22; i++) { const a = (i / 22) * 6.283; if (a > 3.6 && a < 4.5) continue; const px = cx + Math.cos(a) * 2.3, pz = cz + Math.sin(a) * 2.3; b.at('iron', pipe([[px, 0, pz], [px, 3, pz], [cx + Math.cos(a) * 1.5, 4.4, cz + Math.sin(a) * 1.5], [cx, 5, cz]], 0.04, 14, 6), '#d6a83c'); if (i % 2 === 0) b.site.drum(px, pz, 0.35, 4); } b.at('iron', new THREE.TorusGeometry(0.3, 0.05, 8, 20), '#d6a83c', { x: cx, y: 5.3, z: cz }); b.drum(cx, cz, 1.2, 0.12, { mat: 'sand', color: '#b58d4a', solid: false }); b.lamp(cx, 2.4, cz, '#ffd44a', 26);
   for (let i = 0; i < 14; i++) b.at('leaf', new THREE.SphereGeometry(0.12, 8, 5).scale(0.5, 0.08, 1.4), '#ffcf2a', { x: cx + b.r(3, -5), y: 0.08, z: cz + b.r(3, -3), ry: b.r(6) });
+  // What it takes to put one back: a stand in the cage for the slingshot, and places up high where a canary sits
+  b.drum(cx, cz, 0.16, 1.05, { mat: 'iron', color: '#d6a83c', sides: 10, solid: false }); b.drum(cx, cz, 0.42, 0.08, { y: 1.05, mat: 'iron', color: '#d6a83c', sides: 16, solid: false });
+  b.art('wanted', 360, 200, (x, w, h) => { x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h); fit(x, 'ESCAPED', w / 2, 74, w * 0.86, 72, `700 %px ${SLIM}`, '#a1221b', 'center'); fit(x, 'One canary. Answers to INJC.', w / 2, 122, w * 0.88, 30, `500 %px ${SLIM}`, '#1d2a6b', 'center'); fit(x, 'Slingshot inside. Bring it back alive-ish.', w / 2, 164, w * 0.9, 26, `500 %px ${SLIM}`, '#1d2a6b', 'center'); });
+  b.hang('wanted', cx - 2.9, 1.5, cz - 2.2, 1.8, 1, { ry: -2.2, lit: 0.7, back: { color: '#101218' }, depth: 0.06 }); b.drum(cx - 2.9, cz - 2.2, 0.06, 1.1, { mat: 'iron', color: '#3a4048', sides: 6, solid: false });
+  b.site.spots = { cage: { x: cx, z: cz, r: 1.9, y: 1.16 }, perches: [[-6, 8.32, 0.6], [5, 8.32, 0.6], [-1.3, 2.36, 5.3], [0, 7.62, 0.4], [9.5, 8.32, 0.6]] };
   return b;
 }
