@@ -196,6 +196,28 @@ export class Build {
   finish(scene, live) {
     const { site } = this, group = new THREE.Group(), q = new THREE.Quaternion(), p = V(0, 0, 0), n = V(0, 0, 0), d = V(0, 0, 0), w = V(0, 0, 0);
     if (Object.keys(this.sheet.names).length) { const t = this.sheet.texture(), H = this.sheet.c.height; for (const n of ['lit', 'print', 'rug']) for (const g of this.parts[n] || []) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) / H); } this.mats = { lit: signal(t), print: printed(t), rug: floorOf({ map: t, bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }) }; }
+    // What can be seen from above can be stood on: every level face of the place goes into a map of heights, two storeys of it,
+    // so that nothing he lands on lets him through just because nobody remembered to make it solid
+    const CELL = 0.4, half = Math.ceil((site.radius + 3) / CELL) * CELL, M = Math.round((half * 2) / CELL), lo = new Float32Array(M * M), hi = new Float32Array(M * M);
+    const level = (g) => {
+      const P = g.attributes.position, ix = g.index, count = ix ? ix.count : P.count;
+      for (let i = 0; i < count; i += 3) {
+        const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2;
+        const ax = P.getX(a), ay = P.getY(a), az = P.getZ(a), bx = P.getX(b), by = P.getY(b), bz = P.getZ(b), cx = P.getX(c), cy = P.getY(c), cz = P.getZ(c);
+        if (Math.max(ay, by, cy) < 0.3) continue;
+        const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, len = Math.hypot(nx, ny, nz);
+        if (len < 1e-7 || ny / len < 0.78) continue;
+        const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(den) < 1e-9) continue;
+        const x0 = Math.max(0, Math.floor((Math.min(ax, bx, cx) + half) / CELL)), x1 = Math.min(M - 1, Math.floor((Math.max(ax, bx, cx) + half) / CELL)), z0 = Math.max(0, Math.floor((Math.min(az, bz, cz) + half) / CELL)), z1 = Math.min(M - 1, Math.floor((Math.max(az, bz, cz) + half) / CELL));
+        for (let zi = z0; zi <= z1; zi++) for (let xi = x0; xi <= x1; xi++) {
+          const X = (xi + 0.5) * CELL - half, Z = (zi + 0.5) * CELL - half, w0 = ((bz - cz) * (X - cx) + (cx - bx) * (Z - cz)) / den, w1 = ((cz - az) * (X - cx) + (ax - cx) * (Z - cz)) / den, w2 = 1 - w0 - w1;
+          if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+          const y = w0 * ay + w1 * by + w2 * cy, k = zi * M + xi; if (y > hi[k]) hi[k] = y; if (y <= 2.6 && y > lo[k]) lo[k] = y;
+        }
+      }
+    };
+    for (const [name, list] of Object.entries(this.parts)) if (!['glow', 'water', 'floor', 'tape', 'rug', 'leaf', 'cloth', 'sand'].includes(name)) for (const g of list) level(g);
+    site.field = { cell: CELL, half, n: M, lo, hi };
     for (const [name, list] of Object.entries(this.parts)) {
       const g = mergeGeometries(list, false), P = g.attributes.position, N = g.attributes.normal;
       for (let i = 0; i < P.count; i++) {

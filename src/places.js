@@ -67,6 +67,12 @@ export class Site {
       const y = topOf(s, x, z);
       if (y > best && y <= alt + step) best = y;
     }
+    // And whatever else there is to see under his feet, solid by name or not
+    const f = this.field;
+    if (f && best !== NOWHERE) {
+      const xi = Math.floor((x + f.half) / f.cell), zi = Math.floor((z + f.half) / f.cell);
+      if (xi >= 0 && zi >= 0 && xi < f.n && zi < f.n) { const k = zi * f.n + xi, a = f.hi[k], b = f.lo[k]; if (a > best && a <= alt + step) best = a; else if (b > best && b <= alt + step) best = b; }
+    }
     return best === NOWHERE ? -4.2 : best;
   }
   // The top of whatever stands here, piled on what he is standing on. Things
