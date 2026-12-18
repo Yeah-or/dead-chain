@@ -1,9 +1,10 @@
-// Every order on the chain raises a zombie the moment it arrives. How much
-// money it is decides who comes, see TIERS. The bigger the order, the bigger,
+// Every order on the chain raises a zombie the moment it arrives. Anybody may
+// come for it; how much money it is decides how big he is, see TIERS. The bigger the order, the bigger,
 // faster and more tireless he is. They find their way round walls, change their
 // minds about how to come at Pip, and each kind has tricks of its own:
 //   Nonja, Premier Ninjas   swords; Nonja also clears walls the way Pip does
-//   Kira                    climbs anything and drops on him from above
+//   Kira                    drops on him from above
+// All of them climb, slowly: a wall holds a man up far longer than it does Pip.
 //   Ninja                   faster than Pip, but can't take a corner
 //   Benny                   now and then, a gun that fires money
 //   XIII                    feints to one side, then comes straight
@@ -22,7 +23,7 @@ import { anonRed, anonDenim, anonBeanie, king } from './anons.js';
 import { blockPale, blockKing, blockCross, blockSkull } from './blocks.js';
 import { createProps } from './props.js';
 import { createWeapons } from './weapons.js';
-import { WALK, JUMP, CLIMB as ANYWHERE } from './places.js';
+import { CLIMB as ANYWHERE } from './places.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 
@@ -36,22 +37,25 @@ const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance, who) => (who === 'ninja' ? 10.6 + Math.min(1.5, 0.35 * power(usd)) * clamp(distance / 400, 0.2, 1) : Math.min(11.2, (4 + 2 * power(usd)) * lerp(0.74, 1, clamp(distance / 350, 0, 1)) + Math.min(2.4, distance / 450)));
 const G = 27, STRIKE = 0.74; // gravity, as for Pip; how long a stroke of the sword takes
-const wayOf = (who) => (who === 'kira' ? ANYWHERE : who === 'nonja' ? JUMP : WALK);
+const PETS = { kira: 1, ninja: 1 }, HOPS = { kira: 1, ninja: 1, nonja: 1 }; // who goes on four legs, and who clears a low thing in one jump
+// Everybody gets up a wall in the end, hand over hand. Metres a second, and how long he stands in front of it first
+const scaleOf = (who) => (PETS[who] ? [2.7, 0.3] : who === 'nonja' ? [2.1, 0.45] : [1.35, 0.7]);
 const BEASTS = { ninja, kira };
 // Who comes for how many dollars. A name that is itself a key here stands for one of that group
 const CAST = {
-  small: ['kira', 'xiii'], anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], ninjas: ['ninja', 'nonja', 'block'],
-  benny: ['benny'], any: ['benny', 'ninjas', 'anon'], dread: ['blockSkull', 'king', 'anonRed'],
+  all: ['benny', 'benny', 'nonja', 'nonja', 'anon', 'anon', 'anon', 'block', 'block', 'block', 'xiii', 'xiii', 'pet'], pet: ['kira', 'ninja'],
+  anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], dread: ['blockSkull', 'king', 'anonRed'],
 };
 // size: the smallest and the biggest of them. One is two metres for a man, and half of that for a dog
 export const TIERS = [
-  { from: 0, who: 'small', size: [0.95, 1.6] }, { from: 50, who: 'anon', size: [2, 2.2] }, { from: 100, who: 'ninjas', size: [2.2, 2.45] },
-  { from: 300, who: 'benny', size: [2.5, 2.85] }, { from: 1000, who: 'any', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
+  { from: 0, who: 'all', size: [1, 1.6] }, { from: 50, who: 'all', size: [2, 2.2] }, { from: 100, who: 'all', size: [2.2, 2.45] },
+  { from: 300, who: 'all', size: [2.5, 2.85] }, { from: 1000, who: 'all', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
 ];
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
   const i = tierOf(usd), { from, size: [a, b] } = TIERS[i], to = TIERS[i + 1]?.from || 50000;
-  return lerp(a, b, clamp(power(usd / Math.max(from, 0.5)) / power(to / Math.max(from, 0.5)), 0, 1)) * (who === 'kira' ? 0.76 : who === 'ninja' ? 0.95 : 1);
+  if (PETS[who]) return (who === 'kira' ? 0.5 : 0.58) + 0.035 * Math.min(4, power(usd)); // the cat and the dog never stand taller than Pip
+  return lerp(a, b, clamp(power(usd / Math.max(from, 0.5)) / power(to / Math.max(from, 0.5)), 0, 1));
 }
 // Everybody gets a turn before anybody comes twice
 const bags = {};
@@ -223,7 +227,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const who = draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size));
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: wayOf(who), alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, hops: !!HOPS[who], grip: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -252,7 +256,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       if (2 - 2 * c.dir.dot(next) > (min * min) / (R * R)) continue;
       flatten(push.copy(next).sub(c.dir), next);
       const head = e.heading.dot(push);
-      if (e.way > WALK && e.ground && head < -0.3 && c.h < 1.95) { hopOver(e, c.h); continue; }
+      if (e.hops && e.ground && head < -0.3 && c.h < 1.95) { hopOver(e, c.h); continue; }
       if (head < -0.2) { // go round whichever side he is already leaning to
         side.crossVectors(push, next);
         e.heading.addScaledVector(side, (e.heading.dot(side) >= 0 ? 3.2 : -3.2) * dt);
@@ -262,7 +266,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     if (site && e.scaling === null && places.push(next, e.alt, body, e.ground ? 0.5 : 0.42, 1.8, push)) {
       flatten(push, next);
       const head = e.heading.dot(push);
-      if (head < -0.25) { e.blocked = true; e.wall.copy(push); if (e.way === WALK || e.stall > 0.5) e.heading.addScaledVector(side.crossVectors(push, next), (e.heading.dot(side) >= 0 ? 3.2 : -3.2) * dt); }
+      if (head < -0.25) { e.blocked = true; e.wall.copy(push); if (e.stall > 1.6) e.heading.addScaledVector(side.crossVectors(push, next), (e.heading.dot(side) >= 0 ? 3.2 : -3.2) * dt); }
     }
     for (const o of pool) {
       if (o === e || o.mode !== 'run' || Math.abs(o.alt - e.alt) > 1.5) continue;
@@ -276,7 +280,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   // Up, down and over: what is under his feet decides how high he is
   function feet(e, dt) {
     if (e.scaling !== null) { // hand over hand up a wall
-      e.alt += 6.2 * dt; e.ground = true; e.vy = 0;
+      e.alt += scaleOf(e.who)[0] * dt; e.ground = true; e.vy = 0;
       if (e.alt >= e.scaling) { e.alt = e.scaling + 0.02; e.scaling = null; e.up.copy(walk(e.up, tmp.copy(e.wall).negate(), 0.75, next)); flatten(e.heading, e.up); }
       return;
     }
@@ -287,11 +291,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       if (e.alt <= floor && e.vy <= 0) { e.alt = floor; e.ground = true; if (e.vy < -9) dig(e.up, 3, 0.6, surfacePoint(e.up, e.alt + 0.1, spot)); e.vy = 0; }
     }
     // Stopped by something he can get over
-    if (e.blocked && e.ground && e.way > WALK && e.fly <= 0) {
+    if (e.blocked && e.ground && e.fly <= 0) {
       const top = places.ledge(walk(e.up, tmp.copy(e.wall).negate(), 0.85, body3), e.alt), up = top - e.alt;
-      if (up < 1.95) hopOver(e, up);
-      else if (e.way === ANYWHERE && top < 90 && up < 14) { e.scaling = top; e.heading.copy(e.wall).negate(); noise('scrape', e); }
-    }
+      if (up < 1.95 && e.hops) hopOver(e, up);
+      else if (top < 90 && up < 14 && (e.grip += dt) > scaleOf(e.who)[1]) { e.grip = 0; e.scaling = top; e.heading.copy(e.wall).negate(); noise('scrape', e); }
+    } else if (!e.blocked) e.grip = 0;
   }
 
   // --- While Pip is in the water, where nobody can get at him, the animals find
@@ -454,7 +458,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     e.act2 -= dt;
     let pace = 1;
     const rise = pip.floor - e.alt;
-    if (e.way > WALK && e.ground && e.scaling === null && !e.sees && (!e.path || e.left < 4) && rise > 1.2 && rise < (e.way === JUMP ? 4.6 : 14) && gap < 8) {
+    if (e.hops && e.ground && e.scaling === null && !e.sees && (!e.path || e.left < 4) && rise > 1.2 && rise < (e.who === 'nonja' ? 4.6 : 14) && gap < 8) {
       if ((e.coil = (e.coil || 0) + dt) > 0.55) { e.coil = 0; spring(e, pip, gap, rise); return 1; }
       return 0.15; // crouches first
     }
