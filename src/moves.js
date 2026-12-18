@@ -9,7 +9,7 @@ const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 const BODY = 0.4, TALL = 0.95, GRAVITY = 27;
 const REACH = 2.35; // the highest edge above his feet that he can still get hold of
 const LOW = 1.5, THIN = 1.45; // the tallest and the thickest thing he goes over without stopping
-const SINK = 3.1; // metres a second under the leaves: down all the way, never hanging at one height
+const SINK = 2.25; // metres a second under the leaves: down all the way, never hanging at one height
 const CLEAR = 1.7; // how far above the floor there is room to open them
 const OVER = [0.02, 0.06, 0.3]; // how far over the top each way takes him: through the arms, on one hand, head over heels
 
