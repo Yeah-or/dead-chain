@@ -289,6 +289,7 @@ function step(dt) {
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
   if (input.takeFire() && running && !burial.busy && !water.busy) doings.fire(up);
+  if (input.takeLeaf() && running && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state);
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
   burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
@@ -558,7 +559,7 @@ function act() {
   if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
 }
 const TOUCH = matchMedia('(pointer: coarse)').matches;
-let prompt = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
+let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
 function teach(bit, ...words) { if (!(taught & bit)) { taught |= bit; lesson = { t: 4.5, words }; hint = 0; } }
 function hud(dt) {
@@ -574,7 +575,7 @@ function hud(dt) {
   if (blessed > 0) { blessed -= dt; hint = 0; }
   bathing -= dt;
   if (running && !burial.phase && !water.busy) {
-    if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. Tap to let go' : 'Steer as you like. Space to let go');
+    if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. The button folds them again' : 'Steer as you like. Shift folds them again');
     else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
     if (lesson && (lesson.t -= dt) <= 0) lesson = null;
   }
@@ -585,12 +586,15 @@ function hud(dt) {
   const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';
   const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
+  const wing = !running || water.busy || burial.busy ? '' : moves.spread ? 'Fold the leaves' : moves.roomy(up, state) ? 'Open the leaves' : '';
+  if (wing !== winged) { winged = wing; $('leaf').hidden = !wing; if (wing) $('leaves').textContent = wing; }
   const f = burial.phase === 'work' ? Math.round(burial.depth * 200) / 2 : -1;
   if (f !== filled) { filled = f; $('depth').hidden = f < 0; $('fill').style.transform = `scaleX(${Math.max(0, f) / 100})`; $('percent').textContent = `${Math.max(0, Math.floor(f))}%`; }
 }
 $('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
 $('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !water.busy) doings.fire(up); });
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
+$('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state); });
 
 // Trade sharpness for speed only when it really helps. If a drop doesn't make
 // frames faster (a throttled window, say), undo it and leave quality alone.

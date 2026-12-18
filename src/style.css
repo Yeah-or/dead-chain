@@ -98,3 +98,7 @@ body:not(.running) #deeds, .dead #deeds { display: none; }
 #arm kbd { font: 700 16px/1 'Barlow Condensed', sans-serif; padding: 3px 8px 4px; border-radius: 5px; background: var(--night); color: var(--bone); }
 body:not(.running) #arm, .dead #arm { display: none; }
 @media (max-width: 640px) { #arm { bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px)); font-size: 18px; } }
+#leaf { position: fixed; z-index: 4; right: max(22px, env(safe-area-inset-right)); bottom: max(104px, calc(env(safe-area-inset-bottom) + 96px)); margin: 0; padding: 5px 16px 7px; font-size: 20px; display: flex; align-items: center; gap: 9px; white-space: nowrap; }
+#leaf kbd { font: 700 16px/1 'Barlow Condensed', sans-serif; padding: 3px 8px 4px; border-radius: 5px; background: var(--night); color: var(--bone); }
+#leaf[hidden], body:not(.running) #leaf, .dead #leaf { display: none; }
+@media (max-width: 640px) { #leaf { bottom: max(124px, calc(env(safe-area-inset-bottom) + 116px)); font-size: 18px; } }

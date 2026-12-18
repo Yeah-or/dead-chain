@@ -278,18 +278,44 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   // --- Hydro: three valves, and what comes up when they are all open -----------
   const hydro = site('hydro'), valves = hydro?.spots?.valves, vent = hydro?.spots?.vent;
   if (valves && vent) {
-    const wind = streaks(), H = 15, gush = fixed(new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.75, H, 20, 1, true).translate(0, H / 2, 0), new THREE.MeshBasicMaterial({ map: wind, color: '#ff9a45', transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })), frame(hydro, vent.x, vent.y, vent.z));
-    gush.visible = false; scene.add(gush);
-    const centre = hydro.at(vent.x, vent.z); let open = [false, false, false], flow = 0, lift = 0, cool = 0;
+    // A geyser: a tight jet up the middle, a looser plume round it, drops thrown off the top, and a boil at its foot
+    const soft = () => { const c = document.createElement('canvas'); c.width = 128; c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 70; i++) { const px = Math.random() * 128, py = Math.random() * 256, len = 50 + Math.random() * 120, w = 3 + Math.random() * 9, al = 0.05 + Math.random() * 0.09; for (let k = 0; k < 5; k++) { const ww = w * (1 - k / 5), g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${al})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; for (const oy of [0, -256]) for (const ox of [0, -128]) x.fillRect(px - ww / 2 + ox, py + oy, ww, len); } } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+    const wind = soft(), H = 16, at = frame(hydro, vent.x, vent.y, vent.z), rise = { value: 0 }, gush = new THREE.Group();
+    const lathe = (pts) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y * H)), 28);
+    const jet = (pts, speed, strength, hot) => new THREE.Mesh(lathe(pts), new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: wind }, uTime: { value: 0 }, uRise: rise, uSpeed: { value: speed }, uGain: { value: strength }, uHot: { value: hot } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `uniform float uRise; varying vec2 vUv; varying float vY, vF; void main(){ vUv = uv; vY = position.y / ${H}.; vec3 p = position; p.y *= uRise; p.xz *= mix(.55, 1., uRise); vec4 v = modelViewMatrix * vec4(p, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: `uniform sampler2D uMap; uniform float uTime, uSpeed, uGain, uHot; varying vec2 vUv; varying float vY, vF;
+        void main(){ float a = texture2D(uMap, vec2(vUv.x * 2., vY * 1.4 - uTime * uSpeed)).a, b = texture2D(uMap, vec2(vUv.x * 3. + .37, vY * 2.3 - uTime * uSpeed * 1.7)).a;
+          float body = (.34 + 2.2 * a + 1.7 * b) * pow(vF, 1.4), fade = smoothstep(0., .04, vY) * (1. - smoothstep(.72, 1., vY)), foot = 1. + 1.6 * (1. - smoothstep(0., .3, vY));
+          float k = body * fade * foot * uGain; vec3 c = mix(vec3(1., .46, .12), vec3(1., .86, .58), clamp(uHot * body * .7, 0., 1.)); gl_FragColor = vec4(c * k, 1.); }`,
+    }));
+    const core = jet([[0.62, 0], [0.5, 0.12], [0.44, 0.5], [0.6, 0.8], [1.05, 0.94], [1.6, 1]], 2.6, 0.5, 1), plume = jet([[1.55, 0], [1.05, 0.1], [0.9, 0.45], [1.25, 0.75], [2.1, 0.92], [2.9, 1]], 1.5, 0.3, 0.3);
+    // Drops: up the jet, out over the top, and down again
+    const N = 150, seeds = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) seeds[i] = Math.random();
+    const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3)); dg.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 3));
+    const drops = new THREE.Points(dg, new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uRise: rise, uSize: { value: 1 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec3 aSeed; uniform float uTime, uRise, uSize; varying float vA; void main(){ float t = fract(uTime * (.34 + .2 * aSeed.x) + aSeed.y), a = aSeed.z * 6.2832, up = 4. * t * (1. - t * .62);
+        float out_ = (.25 + 2.6 * aSeed.x) * t * t + .3 * t; vec3 p = vec3(cos(a) * out_, ${H}. * (.3 + .72 * aSeed.y * .35 + .62) * up * uRise * .58, sin(a) * out_);
+        vA = smoothstep(0., .08, t) * (1. - smoothstep(.75, 1., t)) * uRise; vec4 v = modelViewMatrix * vec4(p, 1.); gl_PointSize = uSize * (.5 + aSeed.x) / -v.z; gl_Position = projectionMatrix * v; }`,
+      fragmentShader: 'varying float vA; void main(){ float d = length(gl_PointCoord - .5); gl_FragColor = vec4(vec3(1., .72, .36) * smoothstep(.5, .1, d) * vA, 1.); }' }));
+    const boil = new THREE.Mesh(new THREE.RingGeometry(0.2, 2.5, 40, 1).rotateX(-Math.PI / 2).translate(0, 0.06, 0), new THREE.ShaderMaterial({ uniforms: { uTime: { value: 0 }, uRise: rise }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'uniform float uTime, uRise; varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x), w = .5 + .5 * sin(r * 9. - uTime * 11. + sin(a * 5.) * 1.3); gl_FragColor = vec4(vec3(1., .58, .2) * w * (1. - smoothstep(.6, 2.5, r)) * uRise * .9, 1.); }' }));
+    for (const m of [plume, core, drops, boil]) { m.frustumCulled = false; m.renderOrder = 9; gush.add(m); }
+    gush.matrixAutoUpdate = false; gush.matrix.copy(at); gush.visible = false; scene.add(gush);
+    const centre = hydro.at(vent.x, vent.z); let open = [false, false, false], flow = 0, lift = 0, cool = 0, clock = 0;
     const which = (l) => valves.findIndex((v, i) => !open[i] && Math.hypot(l.x - v.x, l.z - v.z) < v.near);
-    things.push({ site: hydro, reset() { open = [false, false, false]; flow = lift = cool = 0; gush.visible = false; },
+    things.push({ site: hydro, reset() { open = [false, false, false]; flow = lift = cool = 0; rise.value = 0; gush.visible = false; },
       offer(up) { return flow <= 0 && state.alt < 1.6 && world.places.find(up) === hydro && which(hydro.local(up, here)) >= 0 ? 'Open the valve' : ''; },
       act(up) { const i = which(hydro.local(up, here)); if (i < 0) return; open[i] = true; const n = open.filter(Boolean).length; sound.play('scrape'); sound.play('trickle', { gain: 1, rate: 0.8 + n * 0.2 }); dust(10, 1.5, '#ff9a45');
         if (n < 3) announce(`Valve ${n} of 3`); else { flow = 40; announce('The yield is flowing. Stand on the outlet'); sound.play('quake', { gain: 0.6 }); shake?.(0.35); } },
       update(dt, l, inside, up) {
         if (flow > 0 && (flow -= dt) <= 0) open = [false, false, false];
-        gush.visible = flow > 0 && world.places.find(up) === hydro; if (!gush.visible || !inside) return;
-        wind.offset.y -= dt * 1.6; cool -= dt;
+        const on = flow > 0 && world.places.find(up) === hydro; rise.value = THREE.MathUtils.damp(rise.value, on ? 1 : 0, on ? 3.2 : 5, dt); gush.visible = rise.value > 0.01;
+        if (gush.visible) { const t = (clock += dt); for (const m of [core, plume, drops, boil]) m.material.uniforms.uTime.value = t; drops.material.uniforms.uSize.value = innerHeight * 0.55; }
+        if (!on || !inside) return;
+        cool -= dt;
         if (lift > 0) { lift -= dt; up.lerp(centre, 1 - Math.exp(-dt * 7)).normalize(); state.speed = Math.min(state.speed, 1.5); }
         else if (cool <= 0 && Math.hypot(l.x - vent.x, l.z - vent.z) < vent.r && state.alt < vent.y + 1.6) {
           state.vy = 30; state.grounded = false; state.alt = Math.max(state.alt, vent.y + 0.06); lift = 0.5; cool = 1.2;

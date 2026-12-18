@@ -1,7 +1,7 @@
 // What Pip can do besides run and jump. A second press in the air and he grabs
 // the nearest edge and hauls himself up. A press right in front of something
-// low and he goes over it, one of three ways. Falling from high up he takes a
-// deep breath, his leaves fill, and he hangs on to them like a parachute.
+// low and he goes over it, one of three ways. High enough up, and asked to,
+// he takes a deep breath, his leaves fill, and he comes down under them.
 import * as THREE from 'three';
 import { R, flatten, walk } from './sphere.js';
 
@@ -9,14 +9,14 @@ const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 const BODY = 0.4, TALL = 0.95, GRAVITY = 27;
 const REACH = 2.35; // the highest edge above his feet that he can still get hold of
 const LOW = 1.5, THIN = 1.45; // the tallest and the thickest thing he goes over without stopping
-const HIGH = 2.7; // twice his own height, and the leaves will carry him
-const SINK = 1.25; // metres a second under the leaves
+const SINK = 3.1; // metres a second under the leaves: down all the way, never hanging at one height
+const CLEAR = 1.7; // how far above the floor there is room to open them
 const OVER = [0.02, 0.06, 0.3]; // how far over the top each way takes him: through the arms, on one hand, head over heels
 
 export function createMoves(world, { sound, dust }) {
   const { places, solids } = world;
   const p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
-  let now = null, last = -1, used = false, want = 0, queue = 0, flip = 0, open = false, folded = false, aloft = 0, leaves = 0;
+  let now = null, last = -1, used = false, want = 0, queue = 0, flip = 0, open = false, aloft = 0, leaves = 0;
   const pose = { vault: null, climb: null, flip: 0, breath: 0, leaves: 0 };
 
   // The top of everything in the way at a point, seen from a height
@@ -76,14 +76,22 @@ export function createMoves(world, { sound, dust }) {
     pose,
     get busy() { return !!now; },
     get gliding() { return open && leaves > 0.4; },
-    reset() { now = null; used = open = folded = false; want = queue = flip = leaves = aloft = 0; },
+    get spread() { return open; },
+    reset() { now = null; used = open = false; want = queue = flip = leaves = aloft = 0; },
+    // Room to open the leaves right now?
+    roomy(up, state) { return !now && !state.grounded && state.alt - state.floor > CLEAR && places.ceiling(up, state.alt) - state.alt > 2.8; },
+    // The leaves, asked for by name: open if there is room, shut if they are open
+    leaf(up, state) {
+      if (open) { open = false; return true; }
+      if (!this.roomy(up, state)) return false;
+      open = true; aloft = 0; flip = 0; sound.play('breath'); return true;
+    },
     // Space with his feet on the ground. True if he went over something
     over: vault,
     // Space in the air
     press(up, heading, state) {
       if (grab(up, heading, state)) return;
-      if (open) { open = false; folded = true; return; }
-      if (folded) { folded = false; return; }
+      if (open) { open = false; return; }
       if (state.vy < 0 && state.alt - state.floor < 0.9) { queue = 0.16; return; }
       if (used) return;
       used = true; want = 0.5; flip = 1e-4; state.vy = Math.max(state.vy, 5.2); sound.play('jump', { rate: 1.3 }); sound.play('wings', { gain: 0.5, rate: 1.4 });
@@ -124,18 +132,17 @@ export function createMoves(world, { sound, dust }) {
     fall(vy, dt) {
       if (!open && leaves < 0.02) return vy - GRAVITY * dt;
       const k = clamp(leaves, 0, 1);
-      return damp(vy - GRAVITY * (1 - k) * (open ? 0.5 : 1) * dt, -SINK, 6 * k, dt);
+      return damp(vy - GRAVITY * (1 - k) * (open ? 0.5 : 1) * dt, -SINK, (vy > 0 ? 2.2 : 4.5) * k, dt); // going up they only slow him: he tips over the top and comes down
     },
     // Every step that nothing else has hold of him
     update(dt, up, heading, state, free) {
       queue = Math.max(0, queue - dt);
-      if (!free) { open = false; used = folded = false; want = 0; }
+      if (!free) { open = used = false; want = 0; }
       else if (!now) {
-        if (state.grounded) { if (open) dust(6, 1); open = used = folded = false; want = 0; }
+        if (state.grounded) { if (open) dust(6, 1); open = used = false; want = 0; }
         else {
           if (want > 0) { want -= dt; grab(up, heading, state); }
-          const high = state.alt - state.floor;
-          if (!now && !open && !folded && !flip && state.vy < -0.5 && high > HIGH && places.ceiling(up, state.alt) - state.alt > 2.8) { open = true; aloft = 0; sound.play('breath'); }
+          if (open && state.vy <= 0 && state.alt - state.floor < 0.5) open = false; // nearly down: fold them and land on his feet
         }
       }
       if (flip) { flip += dt / 0.44; if (flip >= 1 || now || state.grounded) flip = 0; }
