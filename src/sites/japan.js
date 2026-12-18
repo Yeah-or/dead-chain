@@ -132,7 +132,7 @@ export function shrine(loc, api) {
   b.art('ema2', 180, 130, (x, w, h) => { x.fillStyle = '#d4ab72'; x.fillRect(0, 0, w, h); ['Let it be', 'not dead'].forEach((t, i) => fit(x, t, w / 2, 56 + i * 42, w * 0.85, 42, `700 %px ${GOTHIC}`, '#2a1a0c', 'center')); });
   b.art('portrait', 480, 480, (x, w) => nft(x, PORTRAIT, 0, 0, w));
   b.art('plate', 420, 84, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f0cd73'); g.addColorStop(0.5, '#c8922e'); g.addColorStop(1, '#e2b653'); x.fillStyle = g; x.fillRect(0, 0, w, h); fit(x, 'PREMIER NINJA', w / 2, 60, w * 0.86, 56, `700 %px ${SLIM}`, '#2a1608', 'center'); });
-  b.art('offer', 360, 120, (x, w, h) => { x.fillStyle = '#3a2416'; x.fillRect(0, 0, w, h); fit(x, 'Offerings in INJ only', w / 2, 78, w * 0.9, 56, `700 %px ${GOTHIC}`, '#e8c46a', 'center'); });
+  b.art('offer', 360, 120, (x, w, h) => { x.fillStyle = '#3a2416'; x.fillRect(0, 0, w, h); fit(x, 'Something lives in here', w / 2, 78, w * 0.9, 52, `700 %px ${GOTHIC}`, '#e8c46a', 'center'); });
   for (const [n, t] of [['post1', ['H', 'O', 'L', 'D']], ['post2', ['S', 'T', 'A', 'K', 'E']]]) b.art(n, 70, 400, (x, w, h) => { x.fillStyle = '#c22a17'; x.fillRect(0, 0, w, h); t.forEach((c, i) => fit(x, c, w / 2, 70 + i * 74, 60, 70, `700 %px ${GOTHIC}`, '#140c0a', 'center')); });
   b.pave(0, -4, 5, 40, { tile: 1.3, color: ['#70757a', '#7c8186', '#656a6f'], miss: 0.1 }); b.pave(0, 13, 20, 14, { tile: 1.6, color: ['#63686c', '#6f7478', '#585d61'], miss: 0.08 });
   // The great gate

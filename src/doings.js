@@ -35,7 +35,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     announce(text, 'deed'); sound.play('notes', { gain: 0.9, rate: 1.25 }); dust(18, 2, '#9dffb0'); onDeed?.(done.size, DEEDS.length, id);
     return true;
   };
-  let charm = false; // from the shrine: turns one of them aside, once
+  let charm = false; // the fox fire from the shrine: turns one of them aside, once
   // What he can fight back with: the slingshot from the cage, or failing that a handful of snow
   const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, shots: [], pull: null };
   const told = () => onArm?.(arm.sling && arm.ammo > 0 ? `Slingshot  ${arm.ammo === Infinity ? '\u221e' : arm.ammo}` : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'Pack a snowball');
@@ -292,12 +292,38 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       if (a && b) deed('metro', 'One ticket to the Moon');
     } }); }
 
-  // --- The old shrine: something for the box, and something back ---------------
+  // --- The old shrine: a fox fire that has to be caught, and then walks with him ---
   const shrine = site('shrine'), box = shrine?.spots?.box;
-  if (box) { let cool = 0; things.push({ site: shrine, reset() { cool = 0; charm = false; },
-    offer(up) { if (cool > 0 || charm || world.places.find(up) !== shrine) return ''; const l = shrine.local(up, here); return Math.hypot(l.x - box.x, l.z - box.z) < box.near ? 'Make an offering' : ''; },
-    act() { cool = 4; charm = true; sound.play('rope'); sound.play('bell', { gain: 0.35, rate: 2.6 }); dust(16, 1.8, '#ffd98a'); if (!deed('shrine', 'A charm against one of them')) announce('A charm against one of them'); },
-    update(dt) { cool -= dt; } }); }
+  let douse = () => {};
+  if (box) {
+    const glowMap = (() => { const c = document.createElement('canvas'); c.width = c.height = 96; const x = c.getContext('2d'), g = x.createRadialGradient(48, 48, 0, 48, 48, 48); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.22, 'rgba(190,240,255,.85)'); g.addColorStop(0.55, 'rgba(90,170,255,.28)'); g.addColorStop(1, 'rgba(60,120,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 96, 96); return new THREE.CanvasTexture(c); })();
+    const flame = (size) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })); m.scale.setScalar(size); m.frustumCulled = false; m.renderOrder = 10; m.visible = false; scene.add(m); return m; };
+    const head = flame(1.5), tail = [1.1, 0.85, 0.65, 0.48, 0.34].map(flame), all = [head, ...tail];
+    // Where it leads him: round the yard, down the tunnel of gates, up on the block by the fallen one, out to the great gate and back
+    const W = (x, y, z) => shrine.at(x, z).multiplyScalar(R + y), rests = [W(box.x, 2.3, box.z), W(6, 1.5, 0.5), W(1, 1.5, -9), W(-5, 3.9, -7.4), W(0, 1.6, -20.5), W(-9, 1.5, 8.6)], bellAt = W(0, 4.5, 12.3);
+    const LEGS = rests.length - 1, PATIENCE = 15, at = new THREE.Vector3().copy(rests[0]), from = new THREE.Vector3(), goes = new THREE.Vector3(), lift = new THREE.Vector3();
+    let mode = 'ember', n = 0, fly = 1, left = 0, cool = 0, spin = 0, clock = 0;
+    const send = (to) => { from.copy(at); goes.copy(to); fly = 0; sound.play('wings', { gain: 0.5, rate: 1.9 }); };
+    douse = () => { mode = 'ember'; n = 0; fly = 1; cool = 6; at.copy(rests[0]); };
+    things.push({ site: shrine, reset() { charm = false; douse(); cool = 0; for (const m of all) m.visible = false; },
+      update(dt, l, inside, up, seen) {
+        clock += dt; cool -= dt;
+        const show = charm || seen; for (const m of all) m.visible = show; if (!show) return;
+        if (mode === 'ember' && inside && cool <= 0 && !quest() && Math.hypot(l.x - box.x, l.z - box.z) < box.near + 1.5) { mode = 'lead'; n = 1; left = PATIENCE; send(rests[1]); sound.play('bell', { gain: 0.3, rate: 2.9 }); announce('A fox fire. Catch it'); }
+        if (fly < 1) { fly = Math.min(1, fly + dt / Math.max(0.55, from.distanceTo(goes) / 17)); const k = THREE.MathUtils.smoothstep(fly, 0, 1); at.lerpVectors(from, goes, k).addScaledVector(lift.copy(at).normalize(), Math.sin(k * Math.PI) * 2.2); }
+        if (mode === 'lead' && fly >= 1) {
+          left -= dt;
+          const reachable = inside && feet.distanceTo(at) < 2.1;
+          if (reachable) { dust(8, 1.4, '#9fe8ff'); sound.play('notes', { gain: 0.7, rate: 1 + n * 0.12 }); if (n >= LEGS) { mode = 'ring'; send(bellAt); announce('Caught'); } else { n++; left = PATIENCE; send(rests[n]); announce(`${n - 1} of ${LEGS}`); } }
+          else if (left <= 0) { announce('It went out. Back to the box'); douse(); cool = 2; send(rests[0]); mode = 'ember'; }
+        } else if (mode === 'ring' && fly >= 1) { mode = 'charm'; charm = true; sound.play('bell'); sound.play('rope'); shake?.(0.25); dust(16, 1.8, '#9fe8ff'); if (!deed('shrine', 'A fox fire walks with him')) announce('A fox fire walks with him'); }
+        else if (mode === 'charm') { if (!charm) douse(); else { spin += dt * 2.6; goes.copy(feet).addScaledVector(up, 1.25 + 0.2 * Math.sin(spin * 1.7)).addScaledVector(heading, Math.cos(spin) * 0.85).addScaledVector(lift.crossVectors(up, heading), Math.sin(spin) * 0.85); at.lerp(goes, 1 - Math.exp(-dt * 9)); } }
+        // It gutters when he is taking too long, and sleeps small in the box
+        const low = mode === 'lead' && left < 4.5 ? 0.55 + 0.45 * Math.sin(clock * 22) : 1, size = (mode === 'ember' ? 0.5 : mode === 'charm' ? 0.8 : 1.5) * (0.88 + 0.12 * Math.sin(clock * 9));
+        head.position.copy(at).addScaledVector(lift.copy(at).normalize(), 0.12 * Math.sin(clock * 3.1)); head.scale.setScalar(size); head.material.opacity = low;
+        tail.forEach((m, i) => { m.position.lerp((i ? tail[i - 1] : head).position, 1 - Math.exp(-dt * (26 - i * 3))); m.scale.setScalar(size * (0.74 - i * 0.12)); m.material.opacity = low * (0.7 - i * 0.1); });
+      } });
+  }
 
   // --- Hydro: three valves, and what comes up when they are all open -----------
   const hydro = site('hydro'), valves = hydro?.spots?.valves, vent = hydro?.spots?.vent;
@@ -486,7 +512,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get busy() { return !!hold; },
     get safe() { return calm; },
     get deeds() { return [done.size, DEEDS.length]; },
-    spare() { if (!charm) return false; charm = false; sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#ffd98a'); announce('The charm broke. Run', 'omen'); return true; },
+    spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
     reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
