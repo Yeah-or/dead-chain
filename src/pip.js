@@ -422,7 +422,7 @@ export function createPip() {
   // sling 0..1 with `aim` a direction or null and `draw` how far the band is pulled;
   // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
   // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
-  const gear = { sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0 }, way = new THREE.Vector3(0, 0, 1);
+  const gear = { sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0, roll: 0, can: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0 }, way = new THREE.Vector3(0, 0, 1);
   function hands(dt, time) {
     held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.ball = damp(held2.ball, gear.ball, 12, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
     if (gear.aim) way.copy(gear.aim);
@@ -436,6 +436,7 @@ export function createPip() {
       if (a > 0.01) { touch(rear, -0.1 + way.x * back, BASE + 0.13 + way.y * back, 0.08 + way.z * back, w * a); body.rotation.z += 0.06 * gear.draw * a; body.rotation.x -= 0.1 * gear.draw * a; }
       for (const e of eyes) if (a > 0.5 && gear.draw > 0.3) e.scale.y = Math.min(e.scale.y, 0.55); // one eye would do, but he has no talent for it
     }
+    held2.roll = damp(held2.roll, gear.roll, 10, dt); if (held2.roll > 0.01 && a < 0.3) touch(rear, -0.5, BASE - 0.02 + 0.03 * Math.sin(time * 7), 0.3, held2.roll); // a roll of canvas, clutched
     if (held2.ball > 0.01 && w < 0.5) touch(rear, -0.56, BASE + 0.34 + 0.02 * Math.sin(time * 3), 0.16, held2.ball);
     if (held2.cradle > 0.01) { const rock = Math.sin(time * 2.3) * 0.035, c = held2.cradle; arms.forEach((arm) => touch(arm, arm.k * 0.19 + rock, BASE - 0.1, 0.47, c)); body.rotation.x += 0.07 * c; body.rotation.z += rock * 1.6 * c; }
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));

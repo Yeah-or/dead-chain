@@ -3,7 +3,7 @@
 // and leaning, where it fell.
 import * as THREE from 'three';
 import { Build, tower, hurdle, V, SANS, SLIM, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
-import { nft, nameOf, PIP } from './nft.js';
+import { nft, nameOf } from './nft.js';
 import { wallOf } from './prices.js';
 import { CHOICE, HELIX, HYDRO, TALIS } from './logos.js';
 import * as L from './logos.js';
@@ -206,9 +206,9 @@ export function hydro(loc, api) {
 // A picture of somebody, sixteen dots across
 export function talis(loc, api) {
   const b = new Build(loc, api, { sheet: [2048, 1024] }), WHITE = '#e9e6de';
-  // Four Anons, three Ninjas, six Quants, and one Pip. No two alike next to each other
-  const SHOW = [0, 8, 4, 9, 1, 5, 10, 2, 11, 6, 12, 3, 13]; for (const i of [...SHOW, PIP]) b.art('n' + i, 360, 360, (x, w) => nft(x, i, 0, 0, w));
-  for (const i of [0, 4, 8, PIP]) b.art(nameOf(i), 400, 64, (x, w, h) => { x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w, h, (g) => fit(g, nameOf(i), w / 2, 46, w * 0.9, 42, `700 %px ${SLIM}`, '#16161a', 'center')); });
+  // Four Anons, three Ninjas, six Quants. No two alike next to each other. The only Pip is the one on a wall of its own
+  const SHOW = [0, 8, 4, 9, 1, 5, 10, 2, 11, 6, 12, 3, 13]; for (const i of SHOW) b.art('n' + i, 360, 360, (x, w) => nft(x, i, 0, 0, w));
+  for (const i of [0, 4, 8]) b.art(nameOf(i), 400, 64, (x, w, h) => { x.fillStyle = '#f6f4ee'; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w, h, (g) => fit(g, nameOf(i), w / 2, 46, w * 0.9, 42, `700 %px ${SLIM}`, '#16161a', 'center')); });
   b.art('name', 900, 130, (x, w, h) => { x.fillStyle = '#0d0d10'; x.fillRect(0, 0, w, h); x.letterSpacing = '14px'; fit(x, 'TALIS PROTOCOL', w / 2 + 7, 92, w * 0.82, 76, `300 %px ${SANS}`, '#fff', 'center'); x.letterSpacing = '0px'; });
   b.art('floorp', 420, 120, (x, w, h) => { x.fillStyle = '#16161a'; x.fillRect(0, 0, w, h); fit(x, 'FLOOR PRICE: THIS FLOOR', w / 2, 80, w * 0.9, 60, `700 %px ${SLIM}`, '#fdf04a', 'center'); });
   b.pave(0, 0, 46, 46, { tile: 2.2, round: true, color: ['#8f8c86', '#9b9891', '#817e79'], miss: 0.06, gap: 0.02 });
@@ -220,7 +220,7 @@ export function talis(loc, api) {
   b.site.solid(0, 18.5, 11.5, 1.4, 10); b.lamp(0, 4.5, 14, '#f4f0ff', 110); b.lamp(-4, 1.6, 15, '#63e06d', 30); b.box(0, 18.7, 6, 1.8, 0.6, { color: '#8a867f', ry: 0.05 });
   b.hang('name', 0, 0.95, 14.5, 5.6, 0.8, { ry: Math.PI, rx: -0.2, lit: 1, back: {}, depth: 0.3 }); b.box(0, 14.8, 5.8, 0.5, 0.95, { mat: 'plain', color: '#131317' });
   // Gallery walls, some of them down to a height that can be jumped
-  let n = 0; const art = (x, y, z, s, ry, rz = 0) => { const k = n === 2 ? PIP : SHOW[(n > 2 ? n - 1 : n) % SHOW.length]; n++; b.box(x - Math.sin(ry) * 0.05, z - Math.cos(ry) * 0.05, s + 0.3, 0.12, s + 0.3, { y: y - s / 2 - 0.15, ry, rz, mat: 'wood', color: b.pick(['#8a6a2e', '#1c1a1a', '#e8e4d8']), solid: false }); b.hang('n' + k, x + Math.sin(ry) * 0.04, y, z + Math.cos(ry) * 0.04, s, s, { ry, rz, lit: 0.82 }); b.hang(nameOf(k), x + Math.sin(ry) * 0.03, y - s / 2 - 0.36, z + Math.cos(ry) * 0.03, 1.12, 0.18, { ry, lit: 0.7 }); };
+  let n = 0; const art = (x, y, z, s, ry, rz = 0) => { const k = SHOW[n % SHOW.length]; n++; b.box(x - Math.sin(ry) * 0.05, z - Math.cos(ry) * 0.05, s + 0.3, 0.12, s + 0.3, { y: y - s / 2 - 0.15, ry, rz, mat: 'wood', color: b.pick(['#8a6a2e', '#1c1a1a', '#e8e4d8']), solid: false }); b.hang('n' + k, x + Math.sin(ry) * 0.04, y, z + Math.cos(ry) * 0.04, s, s, { ry, rz, lit: 0.82 }); b.hang(nameOf(k), x + Math.sin(ry) * 0.03, y - s / 2 - 0.36, z + Math.cos(ry) * 0.03, 1.12, 0.18, { ry, lit: 0.7 }); };
   const wall = (x, z, w, ry, h = 3.4, hung = true) => { b.box(x, z, w, 0.5, h, { ry, mat: 'plaster', color: '#d9d5cb' }); b.box(x, z, w + 0.06, 0.56, 0.22, { ry, mat: 'plaster', color: '#5d5a55', solid: false }); for (let i = 0; i < w; i += 1.1) if (b.r() < 0.5) b.box(x + Math.cos(ry) * (i - w / 2 + 0.5), z - Math.sin(ry) * (i - w / 2 + 0.5), 0.5 + b.r(0.5), 0.5, 0.2 + b.r(0.35), { y: h - 0.02, ry, mat: 'plaster', color: '#c9c5ba', solid: false, soft: 0.03 }); if (hung && h > 2.4) for (const k of [0, Math.PI]) { const m = Math.max(1, Math.floor(w / 2.7)); for (let i = 0; i < m; i++) { const o = (i - (m - 1) / 2) * 2.6; art(x + Math.cos(ry) * o + Math.sin(ry + k) * 0.31, 1.95 + b.r(0.15), z - Math.sin(ry) * o + Math.cos(ry + k) * 0.31, 1.5, ry + k, b.r() < 0.16 ? b.r(0.2, -0.2) : 0); } } };
   wall(-8, -6, 8, 0); wall(-12, -1.8, 8, Math.PI / 2); wall(-4, -2.2, 7, Math.PI / 2); wall(-8, 6, 5.4, 0); wall(7.5, -8, 8, 0); wall(11.6, -3, 9, Math.PI / 2); wall(5, 2, 8, 0); wall(1, -9, 6, Math.PI / 2); wall(11, 8.5, 6, 0.5);
   wall(-7.9, 2, 7.6, 0, 1.35, false); wall(7.5, -3, 7.2, 0, 1.3, false); wall(-2, -13.2, 6, 0, 1.35, false); wall(1.6, 7, 5.8, 0.1, 1.3, false); wall(-13.6, 8.5, 5, -0.7, 1.35, false); wall(14.5, -11, 5, 0.8, 1.35, false); wall(-11.5, -12.5, 6, 0.5, 1.4, false);

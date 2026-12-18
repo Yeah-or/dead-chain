@@ -95,6 +95,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   const streaks = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const px = Math.random() * 64, py = Math.random() * 256, len = 40 + Math.random() * 90, g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.25 + Math.random() * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px, py, 2 + Math.random() * 4, len); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); return t; };
   // Something Pip has with him: where it sits on him, by how far up, back and how big
   const hand = new THREE.Vector3(), side = new THREE.Vector3(), carried = new THREE.Matrix4(), offset = new THREE.Matrix4(), sized = new THREE.Vector3();
+  const hung4 = new THREE.Vector3();
   const yaw = new THREE.Matrix4(), carry = (mesh, up, lift, back, size, tilt = 0, turn = 0) => { side.crossVectors(up, heading).normalize(); carried.makeBasis(side, up, heading).setPosition(hand.copy(feet).addScaledVector(up, lift).addScaledVector(heading, -back)); mesh.matrix.copy(carried).multiply(yaw.makeRotationY(turn)).multiply(offset.makeRotationX(tilt)).scale(sized.setScalar(size)); mesh.matrixWorldNeedsUpdate = true; };
 
   // --- Choice: long or short, with his life as the stake ---------------------
@@ -401,14 +402,31 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     art.material.color.setScalar(0.92); const big = new THREE.Vector3(pic.s, pic.s, 1), home = () => { art.matrix.copy(hung).scale(big); art.matrixWorldNeedsUpdate = true; };
     scene.add(art);
     const where = talis.at(pic.x, pic.z + 6), GUARD = (usd) => ({ usd, side: 'sell', ticker: 'Talis security', note: 'Pip took the one picture at Talis that was not for sale.', tight: where });
-    let has = false, gone = done.has('talis'); art.visible = !gone; home();
-    things.push({ site: talis, reset() { has = false; gone = done.has('talis'); art.visible = !gone; home(); },
-      offer(up) { if (has || gone || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
-      act() { has = true; sound.play('slab'); sound.play('bell', { gain: 0.5, rate: 2.2 }); shake?.(0.3); announce('Alarm. Get it out of here', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); },
+    // Off the wall it is a roll of canvas with a ribbon round it: in his fist while he runs for it, across his back once he is clear
+    const paper = new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.85 }), inside2 = new THREE.MeshStandardMaterial({ color: '#2f7d4c', roughness: 0.8 }), ribbon = new THREE.MeshStandardMaterial({ color: '#b3261c', roughness: 0.6 }), roll = new THREE.Group();
+    { const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.86, 16, 1, true), paper), core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 12), inside2), lap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.86, 0.07), paper); lap.position.set(0.086, 0, 0.02); roll.add(tube, core, lap);
+      for (const y of [-0.16, 0.16]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 6, 16).rotateX(Math.PI / 2), ribbon); t.position.y = y; roll.add(t); } const bow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(2.2, 1, 1), ribbon); bow.position.set(0, 0.16, 0.1); roll.add(bow); }
+    roll.traverse((o) => { o.frustumCulled = false; }); roll.matrixAutoUpdate = false; roll.visible = false; scene.add(roll);
+    const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4();
+    let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; home();
+    things.push({ site: talis, reset() { has = false; took = 0; gone = done.has('talis'); art.visible = !gone; roll.visible = gone; gear.roll = 0; if (hold === this) hold = null; home(); },
+      offer(up) { if (has || gone || took || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
+      act() { took = 0.001; hold = this; gear.reach = 1; own(hung4.setFromMatrixPosition(hung), gear.to, true); sound.play('slab'); },
       update(dt, l, inside, up) {
-        if (!has) return;
-        carry(art, up, 2.3, 0.1, 0.78, 0.7, Math.PI); // over his head, face to whoever is behind him
-        if (!inside && world.places.find(up) !== talis) { has = false; gone = true; art.visible = false; deed('talis', 'Stolen: Pip #1'); }
+        if (took) { // both hands up to it, and it comes off the wall rolling itself shut
+          took += dt; const k = Math.min(1, took / 0.75);
+          art.matrix.copy(hung).scale(big).multiply(M.makeScale(Math.max(0.04, 1 - k), 1, 1)); art.matrixWorldNeedsUpdate = true;
+          if (k >= 1) { took = 0; hold = null; has = true; art.visible = false; roll.visible = true; gear.reach = 0; gear.roll = 1; sound.play('bell', { gain: 0.5, rate: 2.2 }); sound.play('rope'); shake?.(0.3); announce('Alarm. Run out of the gallery with it', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); }
+          return;
+        }
+        if (has && !inside && world.places.find(up) !== talis) { has = false; gone = true; gear.roll = 0; dust(14, 1.6, '#efe6cf'); sound.play('notes', { gain: 0.8, rate: 1.3 }); if (!deed('talis', 'Got away with Pip #1. It rides on his back now')) announce('Got away with it'); }
+      },
+      late(up) {
+        if (!roll.visible) return;
+        X.crossVectors(up, heading).normalize();
+        if (has) { pip.palm(1, at); Yv.copy(heading).multiplyScalar(0.75).addScaledVector(up, 0.66).normalize(); Z.crossVectors(X, Yv).normalize(); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.addScaledVector(Yv, 0.12)); }
+        else { Yv.copy(X).multiplyScalar(0.8).addScaledVector(up, 0.6).normalize(); Z.crossVectors(X, Yv).normalize(); X.crossVectors(Yv, Z); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.copy(feet).addScaledVector(up, 0.78).addScaledVector(heading, -0.52)); } // slung across the headstone
+        roll.matrixWorldNeedsUpdate = true;
       } });
   }
 
@@ -534,7 +552,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     get mapped() { return mapped; },
     did: (id) => done.has(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
-    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
+    reset() { been.clear(); hold = calm = null; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
     // After Pip has been put where he stands: whatever he carries follows his hands
