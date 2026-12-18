@@ -88,7 +88,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Talis Protocol | An abandoned gallery of real NFTs: Cult of Anons, Premier Ninjas, Injective Quants, and one of Pip |
 | Wall Street | A trading floor full of screens. Every price on the planet's screens is made up, and only ever goes up |
 | The canary lectern | A lectern in front of the big Nasdaq screen |
-| Subway | A real station under the ground: down one side, over the turnstiles, up the other |
+| Subway | A real station under the ground: down one side, over the turnstiles, up the other. The INJ Express stands at the platform with its doors open: in by one door, along the two cars, out by another, and the turnstiles are behind you. On the street above, a crate, a parked truck and scaffolding lead up to a hoarding, and a signal mast stands on the far corner; both are for jumping off |
 | Times Square | A street corner and the INJC tower. The windows at street level carry the news (the chain has been pronounced dead for the 14th time) and a word from the neighbours. Scaffolding goes up both sides of the tower to its top; from there the leaves carry Pip to any roof. The roofs are all one height, walled with lights and hoardings, so there is no way from one to the next or over the street: everything goes by the tower |
 | Helix | Its logo, scratched and sunk into the ground, and steps to climb |
 | Choice | Its logo, the liquidity pool, the long-or-short room, two towers and a staircase of trading candles. Premier Ninjas and Benny come here most |

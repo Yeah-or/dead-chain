@@ -1,7 +1,7 @@
 // New York, after hours: the subway you can run through, Times Square, the
 // trading floor and the studio with the blue wall.
 import * as THREE from 'three';
-import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle } from './kit.js';
+import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle, tower } from './kit.js';
 import { area } from '../places.js';
 import * as L from './logos.js';
 import { wallOf } from './prices.js';
@@ -78,14 +78,9 @@ export function metro(loc, api) {
     L.injective(x, w * 0.5, 128, 94, '#f6f7ff'); const g = x.createLinearGradient(0, h * 0.6, 0, h); g.addColorStop(0, 'rgba(20,20,14,0)'); g.addColorStop(1, 'rgba(26,24,16,.7)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
     for (let i = 0; i < 6; i++) { const X = b.rand() * w; const d = x.createLinearGradient(0, 0, 0, h); d.addColorStop(0, 'rgba(60,44,24,.0)'); d.addColorStop(0.4, 'rgba(60,44,24,.4)'); d.addColorStop(1, 'rgba(60,44,24,0)'); x.fillStyle = d; x.fillRect(X, 0, 4 + b.rand() * 12, h); }
   });
-  b.art('train', 640, 360, (x, w, h) => {
-    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#9aa2ac'); g.addColorStop(0.5, '#767e89'); g.addColorStop(1, '#3f454e'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-    x.strokeStyle = 'rgba(0,0,0,.25)'; for (let y = h * 0.66; y < h; y += 13) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); }
-    x.fillStyle = '#4d3dff'; x.fillRect(0, h * 0.6, w, h * 0.045);
-    for (const X of [18, 452]) { x.fillStyle = '#12161c'; x.fillRect(X - 5, h * 0.2 - 5, 180, h * 0.34 + 10); const q = x.createLinearGradient(0, h * 0.2, 0, h * 0.55); q.addColorStop(0, '#fff4d2'); q.addColorStop(1, '#d9c48c'); x.fillStyle = q; x.fillRect(X, h * 0.2, 170, h * 0.34); x.fillStyle = 'rgba(70,60,50,.8)'; for (let i = 0; i < 3; i++) { const px = X + 24 + i * 55; x.beginPath(); x.arc(px, h * 0.42, 13, 0, 7); x.fill(); x.fillRect(px - 17, h * 0.45, 34, 40); } }
-    x.fillStyle = '#5d646e'; x.fillRect(222, h * 0.12, 196, h * 0.88); for (const X of [230, 324]) { x.fillStyle = '#828a95'; x.fillRect(X, h * 0.15, 86, h * 0.82); x.fillStyle = '#ffeec0'; x.fillRect(X + 18, h * 0.22, 50, h * 0.3); }
-    x.fillStyle = '#08090c'; x.fillRect(225, 6, 190, 32); fit(x, 'INJ EXPRESS', 320, 31, 180, 28, `700 %px ${SLIM}`, '#ffab2e', 'center');
-  });
+  b.art('tunnel', 256, 160, (x, w, h) => { x.fillStyle = '#07080b'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(120,130,150,.16)'; for (let y = 20; y < h; y += 22) { x.beginPath(); x.moveTo(0, y); x.lineTo(w, y); x.stroke(); } x.strokeStyle = '#2b3140'; x.lineWidth = 5; x.beginPath(); x.moveTo(0, h * 0.72); x.lineTo(w, h * 0.7); x.stroke(); const g = x.createRadialGradient(w * 0.7, h * 0.3, 0, w * 0.7, h * 0.3, 70); g.addColorStop(0, 'rgba(120,104,255,.75)'); g.addColorStop(1, 'rgba(106,88,255,0)'); x.fillStyle = g; x.fillRect(0, 0, w, h); });
+  b.art('dest', 560, 90, (x, w, h) => { x.fillStyle = '#08090c'; x.fillRect(0, 0, w, h); x.fillStyle = '#4d3dff'; x.beginPath(); x.arc(46, h / 2, 31, 0, 7); x.fill(); fit(x, 'I', 46, h / 2 + 17, 40, 48, `700 %px ${SANS}`, '#fff', 'center'); fit(x, 'INJ EXPRESS  ·  TO THE MOON', w / 2 + 40, 62, w - 120, 46, `700 %px ${SLIM}`, '#ffab2e', 'center'); });
+  b.art('route', 1000, 120, (x, w, h) => { x.fillStyle = '#efe9d8'; x.fillRect(0, 0, w, h); x.fillStyle = '#4d3dff'; x.fillRect(40, 38, w - 80, 8); const stops = ['Genesis', 'Helix', 'Hydro', 'Talis', 'Choice', 'Wall St', '42 St', 'The Moon']; stops.forEach((t, i) => { const X = 40 + i * (w - 80) / (stops.length - 1), here = t === '42 St', late = i === stops.length - 1; x.fillStyle = here ? '#ffab2e' : late ? '#efe9d8' : '#fff'; x.strokeStyle = '#4d3dff'; x.lineWidth = 5; x.beginPath(); x.arc(X, 42, here ? 15 : 11, 0, 7); x.fill(); x.stroke(); fit(x, t, X, 92, 118, 26, `700 %px ${SLIM}`, '#1b1b1d', 'center'); if (late) fit(x, 'delayed', X, 114, 100, 17, `500 %px ${SLIM}`, '#a1221b', 'center'); }); });
   const poster = (name, lines, back, ink, mark) => b.art(name, 300, 420, (x, w, h) => { x.fillStyle = back; x.fillRect(0, 0, w, h); mark(x, w / 2, h * 0.28, w * 0.5); lines.forEach((t, i) => fit(x, t, w / 2, h * (0.62 + i * 0.13), w * 0.84, 50, `700 %px ${SLIM}`, ink, 'center')); x.fillStyle = 'rgba(0,0,0,.14)'; for (let i = 0; i < 5; i++) x.fillRect(b.rand() * w, 0, 2, h); });
   poster('p1', ['MIND THE GAP', 'BETWEEN BID', 'AND ASK'], '#f0e9d8', '#1b1b1d', L.helix); poster('p2', ['IF YOU SEE', 'SOMETHING,', 'RUN'], '#fccc0a', '#1a1a1a', (x, cx, cy, s) => { x.fillStyle = '#1a1a1a'; x.beginPath(); x.ellipse(cx, cy, s / 2, s / 3.4, 0, 0, 7); x.fill(); x.fillStyle = '#fccc0a'; x.beginPath(); x.arc(cx, cy, s / 7, 0, 7); x.fill(); }); poster('p3', ['LAST TRAIN', 'TO THE MOON', 'DELAYED'], '#141a3c', '#cfd2ff', (x, cx, cy, s) => { x.fillStyle = '#e8ecff'; x.beginPath(); x.arc(cx, cy, s / 2.2, 0, 7); x.fill(); x.fillStyle = '#b9c0de'; for (const [a, c, r] of [[-20, -12, 14], [22, 18, 10], [8, -30, 8]]) { x.beginPath(); x.arc(cx + a, cy + c, r, 0, 7); x.fill(); } });
   b.art('exit', 420, 90, (x, w, h) => { x.fillStyle = '#16171a'; x.fillRect(0, 0, w, h); fit(x, 'Exit to the graveyard', w / 2, 60, w * 0.9, 44, `700 %px ${SANS}`, '#fff', 'center'); });
@@ -120,8 +115,56 @@ export function metro(loc, api) {
     b.hang('tiles', 1.7 * -1 - 2.25, -2.35, k * 11.58, 4.5, 3.6, { ry: out + Math.PI + 0, lit: 0 }); b.hang('tiles', 3.95, -2.35, k * 11.58, 4.5, 3.6, { ry: out + Math.PI, lit: 0 });
   }
   b.at('plaster', new THREE.BoxGeometry(14.6, 0.25, 24, 3, 1, 5), '#8e8c86', { x: 1, y: -0.5 });
-  for (let i = 0; i < 5; i++) { const z = -9.2 + i * 4.6; b.hang('tiles', -5.98, -2.35, z, 4.6, 3.6, { ry: Math.PI / 2, lit: 0 }); if (i % 2 === 0) b.hang(['p1', 'p2', 'p3'][i / 2], -5.93, -2.5, z + 1.7, 1.1, 1.55, { ry: Math.PI / 2, lit: 0.55, back: { color: '#2c2f35' } }); b.hang('train', 4.18, -2.6, z, 4.6, 2.95, { ry: -Math.PI / 2, lit: 0.8 }); }
-  b.at('iron', new THREE.BoxGeometry(3.4, 3.1, 23, 1, 1, 5), '#6f7680', { x: 5.95, y: -2.65 }); site.solid(5.95, 0, 3.6, 23, -0.9, { y0: -5 });
+  for (let i = 0; i < 5; i++) { const z = -9.2 + i * 4.6; b.hang('tiles', -5.98, -2.35, z, 4.6, 3.6, { ry: Math.PI / 2, lit: 0 }); if (i % 2 === 0) b.hang(['p1', 'p2', 'p3'][i / 2], -5.93, -2.5, z + 1.7, 1.1, 1.55, { ry: Math.PI / 2, lit: 0.55, back: { color: '#2c2f35' } }); }
+  // The train: two cars standing with their doors open, and a way through them round the turnstiles
+  {
+    const X0 = 4.3, TW = 3.3, X1 = X0 + TW, XC = X0 + TW / 2, L = 11, H = 2.45, steel = '#a3abb6', ink = '#0c1118', OUT = -Math.PI / 2;
+    const slab = (x, y, z, w, h, d, color = steel, mat = 'paint') => b.at(mat, new THREE.BoxGeometry(w, h, d), color, { x, y: DEEP + y, z });
+    const block = (x, z, w, d) => site.solid(x, z, w, d, -0.9, { y0: -5 });
+    const leaf = (x, z, edge) => { slab(x, 1.025, z, 0.05, 2.05, 0.74, '#7c848f'); slab(x, 1.45, z, 0.062, 0.8, 0.46, ink, 'plain'); slab(x, 1.025, z + edge * 0.37, 0.066, 2.05, 0.03, '#15171b', 'plain'); };
+    const car = (zc, g, shut) => { // g: which way the next car is
+      const DOORS = [-2.9, 2.9], DW = 1.5;
+      // The side to the platform: three lengths of wall, with windows cut in them
+      [[-L / 2, DOORS[0] - DW / 2, [[-4.95, 0.8]]], [DOORS[0] + DW / 2, DOORS[1] - DW / 2, [[-0.65, 1.1], [0.65, 1.1]]], [DOORS[1] + DW / 2, L / 2, [[4.95, 0.8]]]].forEach(([a, c, wins]) => {
+        const len = c - a, mid = zc + (a + c) / 2; block(X0 + 0.1, mid, 0.3, len);
+        slab(X0 + 0.07, 0.5, mid, 0.14, 1, len); slab(X0 + 0.07, 2.2, mid, 0.14, 0.5, len);
+        let from = a; for (const [w, ww] of [...wins, [c, 0]]) { const to = w - ww / 2; if (to - from > 0.01) slab(X0 + 0.07, 1.475, zc + (from + to) / 2, 0.14, 0.95, to - from); from = w + ww / 2; }
+        for (const [w, ww] of wins) for (const y of [1.0, 1.95]) slab(X0 + 0.07, y, zc + w, 0.17, 0.045, ww + 0.06, '#15171b', 'plain');
+        for (let i = 0; i < 5; i++) slab(X0 - 0.012, 0.16 + i * 0.15, mid, 0.03, 0.05, len - 0.04, '#c3c9d1');
+        slab(X0 - 0.006, 0.93, mid, 0.02, 0.09, len, '#4d3dff', 'paint');
+      });
+      DOORS.forEach((dz, i) => {
+        const z = zc + dz, open = !shut.includes(i);
+        slab(X0 + 0.07, 2.25, z, 0.16, 0.4, DW);
+        b.at('glow', new THREE.BoxGeometry(0.03, 0.07, 0.5), open ? '#39ff8f' : '#ff3b3b', { x: X0 - 0.012, y: DEEP + 2.2, z }, 1.8);
+        for (const k of [-1, 1]) leaf(open ? X0 - 0.03 : X0 + 0.07, z + k * (open ? 1.1 : 0.375), -k);
+        if (!open) block(X0 + 0.1, z, 0.3, DW);
+        b.at('paint', new THREE.BoxGeometry(0.32, 0.012, DW), '#e0b21e', { x: X0 + 0.17, y: DEEP + 0.034, z });
+        leaf(X1 - 0.16, z - 0.375, 1); leaf(X1 - 0.16, z + 0.375, -1); // the doors on the far side stay shut
+      });
+      b.hang('dest', X0 - 0.012, DEEP + 2.2, zc, 2, 0.32, { ry: OUT, lit: 1.4 });
+      // The far side, where the windows give on the tunnel
+      slab(X1 - 0.07, H / 2, zc, 0.14, H, L, '#b9b4a4'); block(X1 - 0.1, zc, 0.3, L);
+      for (const [w, ww] of [[-4.95, 0.8], [-0.65, 1.1], [0.65, 1.1], [4.95, 0.8]]) b.hang('tunnel', X1 - 0.145, DEEP + 1.475, zc + w, ww, 0.95, { ry: OUT, lit: 0.7 });
+      b.hang('route', X1 - 0.145, DEEP + 2.2, zc, 3.4, 0.4, { ry: OUT, lit: 0.8 });
+      // The ends: a way through to the next car, and a shut door on the tunnel
+      const near = zc + g * (L / 2 - 0.07), far = zc - g * (L / 2 - 0.07);
+      for (const k of [-1, 1]) slab(XC + k * (TW / 2 - 0.5), H / 2, near, 1, H, 0.14); slab(XC, 2.25, near, 1.3, 0.4, 0.14);
+      slab(XC, H / 2, far, TW, H, 0.14); block(XC, far, TW, 0.3); slab(XC, 1.05, far + g * 0.08, 0.9, 2.1, 0.03, '#7c848f'); slab(XC, 1.45, far + g * 0.1, 0.5, 0.7, 0.03, ink, 'plain');
+      // Roof, floor, light
+      b.at('paint', new THREE.CylinderGeometry(TW / 2, TW / 2, L, 14, 1, false, Math.PI / 2, Math.PI).rotateX(Math.PI / 2).scale(1, 0.33, 1), '#7f8792', { x: XC, y: DEEP + H, z: zc });
+      slab(XC, H - 0.02, zc, TW - 0.2, 0.04, L - 0.2, '#d2cdbd'); slab(XC, 0.012, zc, TW - 0.26, 0.02, L - 0.26, '#3a3d44', 'plaster');
+      for (const k of [-1, 1]) { b.at('glow', new THREE.BoxGeometry(0.14, 0.03, L - 1.2), '#fff3d6', { x: XC + k * 0.7, y: DEEP + H - 0.05, z: zc }, 1.5); b.at('iron', new THREE.CylinderGeometry(0.02, 0.02, L - 1, 6).rotateX(Math.PI / 2), '#c9ced6', { x: XC + k * 0.78, y: DEEP + 1.98, z: zc }); }
+      b.lamp(XC, DEEP + 1.9, zc, '#ffe9c0', 15);
+      // Seats the colour they always were, and poles to hold
+      for (const k of [-1, 1]) { b.box(X1 - 0.43, zc + k * 2.75, 0.56, 4.4, 0.44, { y: DEEP, mat: 'paint', color: k * g > 0 ? '#d9791c' : '#e0a52a', soft: 0.04 }); slab(X1 - 0.17, 0.74, zc + k * 2.75, 0.06, 0.52, 4.4, k * g > 0 ? '#d9791c' : '#e0a52a', 'paint'); }
+      b.box(X0 + 0.43, zc, 0.56, 3.5, 0.44, { y: DEEP, mat: 'paint', color: '#d9791c', soft: 0.04 }); slab(X0 + 0.17, 0.72, zc, 0.06, 0.5, 3.5, '#d9791c', 'paint');
+      for (const dz of [-2.9, 0, 2.9]) b.at('iron', new THREE.CylinderGeometry(0.025, 0.025, H, 8), '#c9ced6', { x: XC + (dz ? 0 : 0.25), y: DEEP + H / 2, z: zc + dz });
+    };
+    car(-5.85, 1, []); car(5.85, -1, [0]);
+    // Between the cars
+    for (const k of [-1, 1]) { block(XC + k * (TW / 2 - 0.5), 0, 1, 1); slab(XC + k * 0.69, 1.05, 0, 0.08, 2.1, 0.72, '#1c1f24', 'plain'); } slab(XC, 2.13, 0, 1.46, 0.06, 0.72, '#1c1f24', 'plain'); slab(XC, 0.02, 0, 1.3, 0.03, 0.8, '#5a606a');
+  }
   b.mark(3.6, 0, 0.55, 23, '#e0b21e', { lift: DEEP + 0.03 });
   for (const x of [-2.6, 2.4]) for (const z of [-8.6, 0.6, 5.2, 9.6]) { b.box(x, z, 0.34, 0.34, 3.6, { y: DEEP, mat: 'paint', color: '#4436c9' }); b.box(x, z, 0.5, 0.5, 0.25, { y: DEEP, mat: 'paint', color: '#2e2596', solid: false }); }
   for (const x of [-3.9, 3]) { b.at('glow', new THREE.BoxGeometry(0.16, 0.05, 21, 1, 1, 5), '#dfe6ff', { x, y: -0.66 }, 1.5); }
@@ -144,6 +187,19 @@ export function metro(loc, api) {
   b.box(5.3, -13.2, 1.5, 1.5, 1.3, { mat: 'wood', color: '#7b5a38' }); b.lamp(8.6, 1.8, -15.6, '#ffd08a', 30);
   hydrant(b, -11.8, 12); hydrant(b, 12, -20); bags(b, -11.4, -11.5, 6); bags(b, 11.6, 7.6, 5);
   lampPost(b, -12.4, -18, 5.6, -Math.PI / 2); lampPost(b, 12.4, 18, 5.6, Math.PI / 2); papers(b, 0, 0, 12, 60);
+  // Up and over: a crate to a parked truck, scaffolding on from its roof to a hoarding, and off the top on his leaves
+  {
+    const tx = -19.2, tz = -4, deck = (x, z, w, d, h) => { b.box(x, z, w, d, 0.14, { y: h - 0.14, mat: 'wood', color: '#8a6a44' }); for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { b.at('iron', new THREE.CylinderGeometry(0.05, 0.05, h + 1, 6), '#8e959e', { x: x + a * w / 2, y: (h + 1) / 2, z: z + c * d / 2 }); site.drum(x + a * w / 2, z + c * d / 2, 0.08, h - 0.2); } for (const a of [-1, 1]) b.at('iron', new THREE.BoxGeometry(0.05, 0.05, d), '#8e959e', { x: x + a * w / 2, y: h + 0.95, z }); b.at('glow', new THREE.BoxGeometry(w, 0.05, 0.05), '#37e08a', { x, y: h + 0.02, z: z - d / 2 }, 1.2); };
+    b.box(tx, tz + 1, 2.5, 5.4, 2.5, { y: 0.8, mat: 'paint', color: '#e4e0d4', soft: 0.03, solid: false }); site.solid(tx, tz + 1, 2.5, 5.4, 3.3);
+    b.box(tx, tz - 2.9, 2.3, 1.9, 1.7, { y: 0.5, mat: 'paint', color: '#3b4fd6', soft: 0.08, solid: false }); site.solid(tx, tz - 2.9, 2.3, 1.9, 2.2);
+    b.at('iron', new THREE.BoxGeometry(2, 0.3, 7.4), '#1c1f24', { x: tx, y: 0.62, z: tz }); b.at('plain', new THREE.BoxGeometry(2.1, 0.7, 0.06), '#0c1118', { x: tx, y: 1.7, z: tz - 3.86 });
+    for (const k of [-1, 1]) { for (const z of [-2.9, 2.6]) { b.at('plain', new THREE.CylinderGeometry(0.46, 0.46, 0.3, 18).rotateZ(Math.PI / 2), '#0d0d10', { x: tx + k * 1.05, y: 0.46, z: tz + z }); b.at('iron', new THREE.CylinderGeometry(0.24, 0.24, 0.32, 12).rotateZ(Math.PI / 2), '#8b9098', { x: tx + k * 1.06, y: 0.46, z: tz + z }); } b.at('glow', new THREE.BoxGeometry(0.4, 0.16, 0.05), '#fff2cf', { x: tx + k * 0.8, y: 0.85, z: tz - 3.87 }, 1.6); b.at('glow', new THREE.BoxGeometry(0.3, 0.2, 0.05), '#ff2a1c', { x: tx + k * 1, y: 1.1, z: tz + 3.72 }, 1.4); }
+    b.hang('weekend', tx + 1.27, 2.05, tz + 1, 4.9, 2.18, { ry: Math.PI / 2, lit: 0.75 }); b.hang('weekend', tx - 1.27, 2.05, tz + 1, 4.9, 2.18, { ry: -Math.PI / 2, lit: 0.5 });
+    b.box(tx + 2, tz - 2.9, 1.2, 1.2, 1.1, { mat: 'wood', color: '#7b5a38' }); b.box(tx + 2.1, tz - 4.3, 1, 1, 0.6, { mat: 'wood', color: '#6d4c30', ry: 0.3 });
+    deck(-15.2, 1.2, 2.6, 3, 4.8); deck(-15.2, 5.8, 2.6, 3, 6.3); deck(-15.2, 10.4, 2.6, 3, 7.8); deck(-15.2, 15.2, 3, 3.4, 9.3);
+    for (const k of [-1, 1]) b.at('iron', new THREE.BoxGeometry(0.16, 13.4, 0.16), '#3a4048', { x: -16.95, y: 6.7, z: 15.2 + k * 2.9 }); b.hang('city', -16.8, 11.5, 15.2, 6.6, 3.6, { ry: Math.PI / 2, lit: 1.3, back: { color: '#101014' }, depth: 0.2 }); b.lamp(-14, 11, 15.2, '#6a58ff', 46);
+  }
+  tower(b, 15.6, -22.6, { h: 9.6, w: 2, color: '#23272e', trim: '#37e08a' });
   b.wells = [-1, 1].map((k) => ({ x: 0, z: k * 16, hw: W / 2, hd: D / 2 }));
   return b;
 }
