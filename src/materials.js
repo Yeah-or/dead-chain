@@ -53,7 +53,12 @@ export const uniforms = {
   uCut: { value: 1 }, // 1 while the camera is behind Pip, 0 when it comes close to watch him work
   uPip: { value: new THREE.Vector3() },
   uUp: { value: new THREE.Vector3(0, 1, 0) },
+  uLifeR: { value: 0 }, // how far the green has spread from where the seed went in, metres over the ground; 0 before it has
+  uLifeO: { value: new THREE.Vector3(0, 1, 0) }, // and where that was
+  uHeal: { value: 0 }, // 0 while they are dead, 1 once they are themselves again
+  uDay: { value: 0 }, // 0 the long night, 1 the morning after
 };
+const alive = (s) => { s.uniforms.uLifeR = uniforms.uLifeR; s.uniforms.uLifeO = uniforms.uLifeO; };
 
 export const PULSE = new THREE.Color('#4d3dff'); // Injective's own blue
 export const FOG = new THREE.Color('#16304a');
@@ -63,6 +68,9 @@ uniform highp sampler3D uNoise;
 float vnoise(vec3 p){ return texture(uNoise, p / ${CELLS.toFixed(1)}).r; }
 float fbm2(vec3 p){ return vnoise(p)*.66 + vnoise(p*2.03+7.1)*.34; }
 float fbm(vec3 p){ return vnoise(p)*.53 + vnoise(p*2.03+7.1)*.27 + vnoise(p*4.1+3.7)*.13 + vnoise(p*8.3+1.3)*.07; }
+// How alive this spot is: 0 until the green reaches it, 1 once it has gone past. Its edge is ragged
+uniform float uLifeR; uniform vec3 uLifeO;
+float lifeAt(vec3 p){ if (uLifeR <= 0.) return 0.; return smoothstep(uLifeR, uLifeR - 16., acos(clamp(dot(normalize(p), uLifeO), -1., 1.)) * ${R.toFixed(1)} + (vnoise(p * .31) - .5) * 12.); }
 `;
 
 export const VERT_HEAD = 'varying vec3 vWP;\n';
@@ -94,7 +102,7 @@ vec3 bumpNormal(vec3 n, float h){
 export const SNOW = /* glsl */ `
 float snowOn(vec3 p, vec3 n, float lots){
   if (dot(p, p) < ${((R - 0.9) ** 2).toFixed(1)}) return 0.; // none in the subway
-  return smoothstep(.5, .72, dot(n, normalize(p)) + (fbm2(p * 1.9) - .5) * .8 + lots);
+  return smoothstep(.5, .72, dot(n, normalize(p)) + (fbm2(p * 1.9) - .5) * .8 + lots) * (1. - lifeAt(p)); // and it melts where the green has come
 }
 vec3 snowTint(vec3 p){ return mix(vec3(.33,.42,.58), vec3(.62,.69,.80), smoothstep(.25, .75, fbm2(p * .7 + 3.))); }
 // Single crystals that catch the moon, only up close
@@ -123,7 +131,7 @@ export const CUTOUT = /* glsl */ `
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN;
+    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN; alive(s);
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
       'uniform float uCut; uniform int uPitN; uniform vec4 uPits[' + HOLES + '];\n' + VERT_HEAD + NOISE +
@@ -142,7 +150,17 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
           float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);`)
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);
+          float life = lifeAt(vWP);
+          if (life > 0.) { // washed clean, and then grown over: ivy from the ground up, and small flowers in the ivy
+            vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / (.5 + grime) * 1.12 + .02, life);
+            float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
+            vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
+            float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
+            leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
+            diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
+          }`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
           normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
@@ -202,7 +220,16 @@ export function groundMaterial(textures) {
           float drift = fbm2(vWP * .24 + 11.), melt = smoothstep(.03, .09, ridge + (fine - .5) * .03 + (1. - zone));
           float snow = smoothstep(.24, .4, drift + (mid - .5) * .16 - (fine - .5) * .22) * melt;
           diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * (1. - melt)), snowTint(vWP) * (.9 + .16 * fine), snow);
-          lean = mix(lean, lean * .22, snow);`)
+          lean = mix(lean, lean * .22, snow);
+          float life = lifeAt(vWP);
+          if (life > 0.) { // a meadow: deep grass, bare earth only where it was trodden, and flowers in drifts
+            vec3 meadow = mix(vec3(.035,.16,.035), mix(vec3(.11,.36,.07), vec3(.2,.42,.08), smoothstep(.4, .7, mid)), turfT.z) * (.8 + big * .5);
+            meadow = mix(meadow, mix(vec3(.12,.085,.05), vec3(.3,.22,.13), soilT.z), (1. - mossy) * smoothstep(.55, .8, soilT.z) * .45);
+            float drift2 = smoothstep(.46, .62, fbm2(vWP * .19 + 70.)), dot1 = smoothstep(.77, .83, vnoise(vWP * 6.1)), kind = vnoise(vWP * .8 + 9.);
+            vec3 petal = kind > .66 ? vec3(1.,.86,.22) : kind > .4 ? vec3(1.,.42,.66) : kind > .25 ? vec3(.96,.96,1.) : vec3(.62,.5,1.);
+            meadow = mix(meadow, petal, dot1 * drift2);
+            diffuseColor.rgb = mix(diffuseColor.rgb, meadow, life); snow *= 1. - life; lean = mix(lean, leanT, life);
+          }`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
           normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * 1.7);
@@ -236,8 +263,9 @@ export function groundMaterial(textures) {
           float packets = smoothstep(.6, .72, run);
           float lit = .45 + uBeat * .25 + packets * .7 + min(1.5, wake * 1.1 + front * 1.6 + scorch * 1.6);
           float core = smoothstep(.0055, .001, ridge) * zone;
-          vec3 glow = uPulse * vec3(.55, 1.15, 1.); // tone mapping pushes bright blue towards pink
-          vec3 hot = vec3(.2, .24, 1.);
+          vec3 glow = mix(uPulse * vec3(.55, 1.15, 1.), vec3(.3, 1., .42) * .35, life); // tone mapping pushes bright blue towards pink. Where the green has come, the veins carry sap
+          vec3 hot = mix(vec3(.2, .24, 1.), vec3(.35, .9, .3) * .3, life);
+          totalEmissiveRadiance += vec3(.45, 1., .5) * life * (1. - life) * 3.2; // the edge of it, coming
           float anyCrack = smoothstep(.07, .012, twig); // ordinary cracks wake up near a landing
           totalEmissiveRadiance += glow * (crack * lit * 1.1 + twigs * lit * .75
             + halo * (.09 + uBeat * .05 + packets * .08 + wake * .22 + scorch * .12)
@@ -282,11 +310,19 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
           float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
           vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), vnoise(root * .9)), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);
           vTip = mix(vTip, vec3(.46,.55,.68), .45 + .5 * vnoise(root * 1.7 + 2.)); // frost
+          float life = lifeAt(root);
+          if (life > 0.) { // thawed, stood up again, and some of it in flower
+            transformed.y *= mix(1., 1.5, life);
+            vec3 fresh = mix(vec3(.1,.42,.08), vec3(.3,.62,.12), vnoise(root * .9)) * (.75 + color.y * .5);
+            float fl = step(.83, vnoise(root * 3.7 + 1.)) * step(.5, vnoise(root * .19 + 70.)), kind = vnoise(root * .8 + 9.);
+            fresh = mix(fresh, kind > .66 ? vec3(1.,.86,.22) : kind > .4 ? vec3(1.,.42,.66) : kind > .25 ? vec3(.96,.96,1.) : vec3(.62,.5,1.), fl * smoothstep(.55, .95, color.x));
+            vTip = mix(vTip, fresh, life); vBlade.z = max(vBlade.z, life * (1. - life) * 4.);
+          }
         }`);
     s.fragmentShader = 'varying vec3 vBlade, vTip; uniform vec3 uPulse;\n' + s.fragmentShader
       .replace('#include <color_fragment>', /* glsl */ `
         float up = vBlade.x;
-        diffuseColor.rgb = mix(vec3(.16,.2,.27), vTip, smoothstep(-.05, .85, up));
+        diffuseColor.rgb = mix(mix(vec3(.16,.2,.27), vTip * .45, smoothstep(.2, .6, vTip.g - vTip.b)), vTip, smoothstep(-.05, .85, up));
         diffuseColor.rgb *= .8 + .35 * abs(vBlade.y * 2. - 1.);`) // folded along the middle
       // Light blades as if they were ground, whichever way they face.
       .replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
@@ -300,11 +336,11 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
 }
 
 // Sprouts: painted leaves that sway, with a faint glow so they read at night.
-export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {}) {
+export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, revive = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({
     ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise;
+    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise; alive(s);
     s.vertexShader = VERT_HEAD + 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
       #include <begin_vertex>
       {
@@ -321,11 +357,11 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
     s.uniforms.uCut = uniforms.uCut;
     s.fragmentShader = 'uniform float uCut;\n' + VERT_HEAD + NOISE + SNOW + s.fragmentShader
       .replace('void main() {', 'void main() { float snow = 0.;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT + (revive ? '\n { float life = lifeAt(vWP); float l = dot(diffuseColor.rgb, vec3(.35,.5,.15)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03,.2,.06), vec3(.3,.8,.3), smoothstep(.02, .5, l * 1.6)), life); }' : ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + snowed(0.14, ' * .92'))
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - .6 * snow;');
   };
-  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}`;
+  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}-${revive}`;
   return mat;
 }
 
@@ -333,7 +369,7 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, ...opts } = {})
 export function enamel({ glow = 0.2, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.34, emissive: '#ffffff', emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uCut = uniforms.uCut; s.uniforms.uNoise = uniforms.uNoise;
+    s.uniforms.uCut = uniforms.uCut; s.uniforms.uNoise = uniforms.uNoise; alive(s);
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader = 'uniform float uCut;\n' + VERT_HEAD + NOISE + SNOW + s.fragmentShader
       .replace('void main() {', 'void main() { float snow = 0.;')

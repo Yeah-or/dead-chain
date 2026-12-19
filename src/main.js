@@ -150,7 +150,19 @@ function weather(dt) {
   const d = uniforms.uDread.value = damp(uniforms.uDread.value, omen > 0 ? 1 : 0, omen > 0 ? 1.6 : 0.6, dt);
   scene.fog.color.copy(FOG.lerpColors(DAY.fog, DREAD.fog, d));
   moonLight.color.lerpColors(DAY.moon, DREAD.moon, d); moonLight.intensity = lerp(3.1, 1.5, d); hemi.intensity = lerp(1.15, 0.6, d);
+  // The morning after: the green goes round the planet from where the seed went in, and the light comes up behind it
+  if (spring.on) { spring.r = Math.min(800, spring.r + dt * lerp(9, 46, smoothstep(spring.r, 0, 160))); uniforms.uLifeR.value = spring.r; }
+  const day = uniforms.uDay.value = damp(uniforms.uDay.value, spring.on && spring.r > 30 ? 1 : 0, 0.28, dt);
+  if (day > 0.001) {
+    scene.fog.color.copy(FOG.lerp(MORNING.fog, day)); scene.fog.density = lerp(0.017, 0.0042, day);
+    moonLight.color.lerp(MORNING.sun, day); moonLight.intensity = lerp(moonLight.intensity, 4.4, day);
+    hemi.color.lerpColors(NIGHT.sky, MORNING.sky, day); hemi.groundColor.lerpColors(NIGHT.ground, MORNING.ground, day); hemi.intensity = lerp(hemi.intensity, 2.1, day);
+    rim.color.lerpColors(NIGHT.rim, MORNING.rim, day); renderer.toneMappingExposure = lerp(1.25, 1.02, day);
+  }
 }
+const spring = { on: false, r: 0 };
+const NIGHT = { sky: new THREE.Color('#7fa6d8'), ground: new THREE.Color('#1d2333'), rim: new THREE.Color('#7a6bff') }, MORNING = { fog: new THREE.Color('#6fa9d6'), sun: new THREE.Color('#fff0d2'), sky: new THREE.Color('#cfe8ff'), ground: new THREE.Color('#5f8a3c'), rim: new THREE.Color('#ffd7a0') };
+function bloom(from) { spring.on = true; spring.r = 0.01; uniforms.uLifeO.value.copy(from).normalize(); }
 // ?parade: made-up orders of every size in turn, to see who comes for how much. The chain is left out of it
 const parade = new URLSearchParams(location.search).has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
 const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
@@ -681,4 +693,4 @@ pipeline.compile(scene, camera);
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { bloom, spring, slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
