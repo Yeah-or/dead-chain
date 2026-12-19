@@ -194,7 +194,7 @@ function haunt(dt) {
 
 let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
-const NAMES = { benny: 'Benny', nonja: 'Nonja', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
+const NAMES = { benny: 'Benny', nonja: 'Nonja', ninjacat: 'Ninja Cat', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
 const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
 function die(order, who, from = null, how = '', by = 1) {
   if (state.mode !== 'run') return; // two of them in one frame: the first one has him

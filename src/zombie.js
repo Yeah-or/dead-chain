@@ -368,7 +368,7 @@ export const keys = (k, list) => {
   const [a, x] = list[i - 1], [b, y] = list[i];
   return lerp(x, y, smoothstep(k, a, b));
 };
-export const swordsman = (who) => who === 'nonja' || who.startsWith('block');
+export const swordsman = (who) => who === 'nonja' || who === 'ninjacat' || who.startsWith('block');
 // How far in front of the hole he lands, in body units
 export const OUT = 0.72;
 
@@ -668,6 +668,10 @@ export function createZombie(clothes) {
         B.knot.rotation.set(0.35 * fast * run - gust, gust * 1.4, gust * 0.7);
       }
       B.knot.position.set(0.075, 0.125, -0.165); B.knot.scale.setScalar(1);
+      if (who === 'ninjacat') { // the ends of his headband stream out behind, and his tail keeps his balance for him
+        const gust = Math.sin(time * 9 + gait) * 0.14 * (0.4 + run) + Math.sin(time * 2.3 + gait) * 0.1;
+        B.knot.position.set(0, 0.13, -0.2); B.knot.rotation.set(0.5 * (1 - fast * run) - gust, gust * 1.2, gust * 0.6);
+      }
       if (who === 'xiii') {
         const flop = Math.sin(phase * 2) * 0.16 * run + Math.sin(time * 1.9 + gait) * 0.05, flick = Math.sin(time * 17 + gait) * 0.5 + Math.sin(time * 29) * 0.3;
         B.earL.rotation.set(-0.55 * fast * run + flop, 0, 0.06 + flop * 0.3); B.earR.rotation.set(-0.5 * fast * run + flop * 0.8, 0, -0.06 - flop * 0.4);
@@ -689,6 +693,9 @@ export function createZombie(clothes) {
         const fly = (0.12 + 0.75 * fast) * run, wave = Math.sin(time * 7 + gait) * (0.04 + 0.1 * run);
         B.tie.position.set(0, 0.47 - BEND, -0.13);
         B.tie.rotation.set(mode === 'climb' ? 0.06 : fly + wave - Math.min(0.1, tilt) , 0, swing * 0.3 + wave * 0.3);
+      } else if (who === 'ninjacat') {
+        B.tie.position.set(0, -BEND - 0.03, -0.1);
+        B.tie.rotation.set(-0.25 * fast * run + Math.sin(time * 2.1 + gait) * 0.12 - B.upper.rotation.x - B.chest.rotation.x, Math.sin(time * 1.7 + gait) * 0.3 + Math.sin(phase - 1.1) * 0.3 * run, swing * 0.4);
       } else B.tie.rotation.set(-Math.max(0, tilt) - Math.abs(swing) * 0.6, 0, swing * 0.5 - B.chest.rotation.z);
     },
   };

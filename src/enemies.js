@@ -15,6 +15,7 @@ import { R, height, surfacePoint, flatten, walk, signedAngle } from './sphere.js
 import { createZombie, swordsman, wardrobe, OUT, NEAR, MIDDLE, FAR } from './zombie.js';
 import { benny } from './benny.js';
 import { nonja } from './nonja.js';
+import { ninjacat } from './ninjacat.js';
 import { xiii } from './xiii.js';
 import { createBeast, BONES as BEAST_BONES, LEAP } from './beast.js';
 import { ninja } from './ninja.js';
@@ -38,13 +39,13 @@ const power = (usd) => Math.log10(Math.max(1, usd)); // $1 → 0, $1,000 → 3
 const haste = (usd) => 1 + 0.12 * Math.min(4, power(usd));
 const speedOf = (usd, distance, who) => (who === 'ninja' ? 10.6 + Math.min(1.5, 0.35 * power(usd)) * clamp(distance / 400, 0.2, 1) : Math.min(11.2, (4 + 2 * power(usd)) * lerp(0.74, 1, clamp(distance / 350, 0, 1)) + Math.min(2.4, distance / 450)));
 const G = 27, STRIKE = 0.74; // gravity, as for Pip; how long a stroke of the sword takes
-const PETS = { kira: 1, ninja: 1 }, HOPS = { kira: 1, ninja: 1, nonja: 1 }; // who goes on four legs, and who clears a low thing in one jump
+const PETS = { kira: 1, ninja: 1 }, HOPS = { kira: 1, ninja: 1, nonja: 1, ninjacat: 1 }; // who goes on four legs, and who clears a low thing in one jump
 // Everybody gets up a wall in the end, hand over hand. Metres a second, and how long he stands in front of it first
-const scaleOf = (who) => (PETS[who] ? [1.7, 0.4] : who === 'nonja' ? [1.3, 0.6] : [0.85, 0.9]); // they come up after him, but it is slow work
+const scaleOf = (who) => (PETS[who] ? [1.7, 0.4] : who === 'nonja' || who === 'ninjacat' ? [1.3, 0.6] : [0.85, 0.9]); // they come up after him, but it is slow work
 const BEASTS = { ninja, kira };
 // Who comes for how many dollars. A name that is itself a key here stands for one of that group
 const CAST = {
-  all: ['benny', 'benny', 'nonja', 'nonja', 'anon', 'anon', 'anon', 'block', 'block', 'block', 'xiii', 'xiii', 'pet', 'santa'], pet: ['kira', 'ninja'],
+  all: ['benny', 'benny', 'nonja', 'nonja', 'anon', 'anon', 'anon', 'block', 'block', 'block', 'xiii', 'xiii', 'pet', 'santa', 'ninjacat', 'ninjacat'], pet: ['kira', 'ninja'],
   anon: ['anonRed', 'anonDenim', 'anonBeanie', 'king'], block: ['blockPale', 'blockKing', 'blockCross', 'blockSkull'], dread: ['blockSkull', 'king', 'anonRed'],
 };
 // size: the smallest and the biggest of them. One is two metres for a man, and half of that for a dog
@@ -55,7 +56,8 @@ export const TIERS = [
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
   const i = tierOf(usd), { from, size: [a, b] } = TIERS[i], to = TIERS[i + 1]?.from || 50000;
-  if (PETS[who]) return (who === 'kira' ? 0.5 : 0.58) + 0.035 * Math.min(4, power(usd)); // the cat and the dog never stand taller than Pip
+  if (PETS[who]) return (who === 'kira' ? 0.5 : 0.58) + 0.035 * Math.min(4, power(usd));
+  if (who === 'ninjacat') return 0.72 + 0.07 * Math.min(4, power(usd)); // a cat on his hind legs: up to Pip's leaves, never a giant // the cat and the dog never stand taller than Pip
   return lerp(a, b, clamp(power(usd / Math.max(from, 0.5)) / power(to / Math.max(from, 0.5)), 0, 1));
 }
 // Everybody gets a turn before anybody comes twice
@@ -66,7 +68,7 @@ const draw = (from) => {
   return CAST[who] && who !== from ? draw(who) : who;
 };
 // What each of them says when the others groan, and how high
-const VOICE = { ninja: { groan: 'bark', strain: 'growl' }, kira: { groan: 'meow', strain: 'hiss' } }, PITCH = { nonja: 1.16, xiii: 0.9 };
+const VOICE = { ninja: { groan: 'bark', strain: 'growl' }, kira: { groan: 'meow', strain: 'hiss' }, ninjacat: { groan: 'meow', strain: 'hiss' } }, PITCH = { nonja: 1.16, xiii: 0.9, ninjacat: 0.82 };
 export const dollars = (usd) => (usd < 10 ? '$' + usd.toFixed(2) : '$' + Math.round(usd).toLocaleString('en-US'));
 
 // A low ring of splinters with a dark hole in the middle, for trees
@@ -92,7 +94,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   for (const g of pits.flat()) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, -0.6, 0), 2.2);
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
-  const clothes = wardrobe({ benny, nonja, xiii, anonRed, anonDenim, anonBeanie, king, santa, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
+  const clothes = wardrobe({ benny, nonja, ninjacat, xiii, anonRed, anonDenim, anonBeanie, king, santa, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
   const props = createProps(scene);
   const pool = Array.from({ length: POOL }, (_, n) => {
     const zombie = createZombie(clothes), beast = createBeast(furs), hole = new THREE.Group();
@@ -477,7 +479,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     e.act2 -= dt;
     let pace = 1;
     const rise = pip.floor - e.alt;
-    if (e.hops && e.ground && e.scaling === null && !e.sees && (!e.path || e.left < 4) && rise > 1.2 && rise < (e.who === 'nonja' ? 4.6 : 14) && gap < 8) {
+    if (e.hops && e.ground && e.scaling === null && !e.sees && (!e.path || e.left < 4) && rise > 1.2 && rise < (e.who === 'nonja' || e.who === 'ninjacat' ? 4.6 : 14) && gap < 8) {
       if ((e.coil += dt) > 0.55) { e.coil = 0; spring(e, pip, gap, rise); return 1; }
       return 0.15; // crouches first
     }

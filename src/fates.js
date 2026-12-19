@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 
 const { clamp, lerp, smoothstep: ss } = THREE.MathUtils;
-const KINDS = { nonja: 'dice', kira: 'claw', ninja: 'bite', benny: 'cash', santa: 'sack', xiii: 'mallet' };
+const KINDS = { nonja: 'dice', ninjacat: 'dice', kira: 'claw', ninja: 'bite', benny: 'cash', santa: 'sack', xiii: 'mallet' };
 export const fateOf = (who) => KINDS[who] || (who.startsWith('block') ? 'dice' : 'dig');
 export const SAID = { dice: 'diced Pip', claw: 'clawed Pip to ribbons', bite: 'bit his leaves off', dig: 'dug Pip a grave', cash: 'buried Pip in money', sack: 'bagged Pip', mallet: 'hammered Pip into the ground' };
 const LONG = { dice: 1.95, claw: 1.9, bite: 2.05, dig: 2.1, cash: 1.85, sack: 1.9, mallet: 1.95 };
