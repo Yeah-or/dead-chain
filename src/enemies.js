@@ -341,6 +341,19 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     if (Math.random() < 0.2) return;
     start(e, 'go', { act: 'spat', other: dog }); start(dog, 'go', { act: 'spat', other: e });
   }
+  // Ninja Cat and Kira cannot stand each other. The one thing they agree on is the dog
+  function feud(e, pip) {
+    if (e.cool > 0 || e.alt || e.daze > 0 || e.scaling !== null || metres(e.up, pip) < 14) return false;
+    e.cool = 4;
+    const near = (who) => pool.find((o) => o !== e && idle(o, who) && o.cool <= 0 && !o.alt && o.scaling === null && metres(o.up, e.up) < 22 && metres(o.up, pip) > 12);
+    const cat = near('kira'), dog = near('ninja');
+    if (cat && dog && Math.random() < 0.75) { // the two of them on the dog: she goes for him, he stands by and laughs
+      start(cat, 'go', { act: 'spat', other: dog, free: true, bully: true }); start(dog, 'go', { act: 'spat', other: cat, free: true });
+      start(e, 'go', { act: 'jeer', other: dog, free: true });
+    } else if (cat && Math.random() < 0.65) { start(e, 'go', { act: 'spat', other: cat, free: true }); start(cat, 'go', { act: 'spat', other: e, free: true }); }
+    else return false;
+    return true;
+  }
   // Kira waits up a trunk for Pip to come by
   function lurk(e, pip) {
     if (places.find(e.up) || Math.random() < 0.35) return;
@@ -365,11 +378,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       if ((ready && gap < 7.5) || e.t > 6 || gap > 34) { const s = e.plan; release(e); e.tilt = 0; e.alt = s.high; if (gap < 14) pounce(e, pip, gap); else { e.vy = 0; e.act2 = 1; } }
       return;
     }
-    if (metres(e.up, pip.up) < 4.5 || (o && o.plan?.other !== e) || e.t > 7) { release(e); return; }
+    if (metres(e.up, pip.up) < (e.plan.free ? 9 : 4.5) || (o && what !== 'jeer' && o.plan?.other !== e) || e.t > 7) { release(e); return; }
     const beat = (every) => { if ((e.beat -= dt) > 0) return false; e.beat = every; return true; };
     if (e.mode === 'go') {
       const flee = what === 'flee', hunt = what === 'hunt';
-      e.pace = flee || hunt ? 8.5 : what === 'spat' ? 6 : 3.6;
+      e.pace = flee || hunt || what === 'jeer' ? 8.5 : what === 'spat' ? 6 : 3.6;
       if (flee) { // round and round, the dog on her tail
         if (e.t > 2.6) { release(e); return; }
         e.heading.applyAxisAngle(e.up, e.plan.way * 2.3 * dt);
@@ -379,6 +392,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         face(e, goal, 7, dt);
         if (hunt) { e.pace *= left < 1.4 ? 0.75 : 1; if (beat(0.4)) noise('groan', e, 1.1); }
         else if (what === 'spat') { if (left < 1.62 * (e.size + o.size) / 2) { start(e, 'spat', e.plan); start(o, 'spat', o.plan); return; } }
+        else if (what === 'jeer') { if (left < 3.2) { start(e, 'jeer', e.plan); return; } }
         else if (left < 0.22) { start(e, what, e.plan); return; }
         else e.pace = Math.min(e.pace, 0.8 + left * 2.5);
       }
@@ -413,10 +427,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         if (gap > want) { walk(e.up, aim, (gap - want) * dt * 4, next); e.up.copy(next); }
         if (e.t > 1.9) {
           noise('dig', e, 0.8);
-          if (Math.random() < 0.6) { start(e, 'go', { act: 'flee', other: o, way: Math.random() < 0.5 ? 1 : -1 }); start(o, 'go', { act: 'hunt', other: e }); } else release(e);
+          const free = e.plan.free;
+          if (e.plan.bully) { start(o, 'go', { act: 'flee', other: e, way: Math.random() < 0.5 ? 1 : -1, free }); start(e, 'go', { act: 'hunt', other: o, free }); } // the dog gets the worst of it
+          else if (Math.random() < 0.6) { start(e, 'go', { act: 'flee', other: o, way: Math.random() < 0.5 ? 1 : -1, free }); start(o, 'go', { act: 'hunt', other: e, free }); } else release(e);
         }
       }
     } else if (e.mode === 'greet') { if (o.mode === 'sniff' && beat(1.6)) noise('groan', e, 0.5, 1.2); }
+    else if (e.mode === 'jeer') { face(e, o.up, 8, dt); if (beat(0.42)) noise('groan', e, 0.9, 1.7); if (e.t > 5 || !o.plan) release(e); } // doubled up, pointing at the dog
   }
 
   // --- Coming for Pip ----------------------------------------------------
@@ -585,6 +602,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   return {
     pool,
     dig,
+    feud: (e) => feud(e, prey.up),
     // Light up the ground as if an order had landed there
     mark(dir) { uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(dir.x, dir.y, dir.z, uniforms.uTime.value); },
     get nearest() { return nearest; }, // metres to the closest one on his feet
@@ -719,6 +737,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           if (e.slow > 0) e.slow -= dt;
           if (e.jeer > 0) { e.jeer -= dt; e.still = true; e.zombie.lunge = 0; e.slash = e.fire = 0; if (e.scaling === null) { e.fly = 0; feet(e, dt); } if ((e.moan -= dt) <= 0) { e.moan = 0.35; noise('groan', e, 0.9, 1.7); } } // doubled up laughing at the ones on the floor
           else if (e.daze > 0) { e.daze -= dt; e.still = true; e.zombie.lunge = 0; if (e.scaling === null) { e.fly = 0; feet(e, dt); } e.heading.applyAxisAngle(e.up, Math.sin(time * 9 + e.size * 7) * 1.4 * dt); } // seeing stars
+          else if (e.who === 'ninjacat' && e.cool <= 0 && feud(e, pip.up)) { /* something better to do */ }
           else if (chase(e, dt, pip, alt)) take(e, pip);
           else if (pip.safe) quarrel(e, pip.up);
         } else if (e.mode === 'dance') { // to his place on the floor, then whatever the music says
@@ -731,7 +750,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           e.faint = Math.min(1, e.faint + dt / 0.75); e.still = true; feet(e, dt); k = 2;
           if (e.t > 10) { e.mode = 'run'; e.faint = 0; e.daze = 2; e.t = 1; }
         } else if (e.plan) {
-          if (!pip.safe) release(e); else act(e, dt, pip);
+          if (!pip.safe && !e.plan.free) release(e); else act(e, dt, pip);
           k = e.t;
         } else if (e.mode === 'gloat') { k = e.t; if (e.who === 'xiii') e.zombie.grip = e.t < 1.42 ? malletSwing(e.t) : null; e.zombie.act = actFor(e.size, e.doing || (e.doing = {})); } // his hands are on whatever is doing it
 
@@ -755,7 +774,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         e.zombie.slash = e.mode === 'run' || e.mode === 'gloat' ? e.slash : 0; e.zombie.aim = e.mode === 'run' && e.fire > 0 ? 1 : 0;
         if (e.mode === 'gloat' && swordsman(e.who)) { e.slash = strokeAt(e.t); e.zombie.slash = e.slash; if (e.slash > 0 && e.t < 0.5) weapons.streak(e, e.zombie.sword); } // three strokes, one for each cut
         // Long legs take long strides
-        e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), e.mode === 'run' && e.jeer > 0 && e.zombie === e.man ? 'laugh' : e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
+        const feuding = e.plan && e.zombie === e.man ? (e.mode === 'go' || e.mode === 'brawl' ? 'run' : 'laugh') : null; // a two-legged one in a quarrel: he runs to it, and then he laughs
+        e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), feuding ? feuding : e.mode === 'run' && e.jeer > 0 && e.zombie === e.man ? 'laugh' : e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
           surfacePoint(e.up, e.alt, pos).addScaledVector(right, x).addScaledVector(e.heading, z - r + 0.2 * e.size);
