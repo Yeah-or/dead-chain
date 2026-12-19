@@ -298,10 +298,10 @@ function geometry(model, detail, list) {
 function material() {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.2 });
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uBeat: uniforms.uBeat, uPulse: { value: PULSE } });
+    Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uBeat: uniforms.uBeat, uHeal: uniforms.uHeal, uPulse: { value: PULSE } });
     s.vertexShader = 'attribute float kind; varying float vKind; varying vec3 vRest; varying float vAbove;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;')
       .replace('#include <project_vertex>', 'vAbove = transformed.y;\n#include <project_vertex>');
-    s.fragmentShader = 'varying float vKind, vAbove; varying vec3 vRest; uniform float uBeat; uniform vec3 uPulse;\n' + NOISE + s.fragmentShader
+    s.fragmentShader = 'varying float vKind, vAbove; varying vec3 vRest; uniform float uBeat, uHeal; uniform vec3 uPulse;\n' + NOISE + s.fragmentShader
       .replace('void main() {', BUMP + '\nvoid main() {')
       .replace('#include <color_fragment>', /* glsl */ `
         #include <color_fragment>
@@ -310,13 +310,14 @@ function material() {
         float blotch = fbm(vRest * 26.), fine = fbm(vRest * 95.);
         float vr = abs(vnoise(vRest * 21. + fbm2(vRest * 40.) * 1.2) - .5);
         float vein = smoothstep(.026, .006, vr) * smoothstep(.52, .66, vnoise(vRest * 11. + 9.)) * isSkin;
-        float pore = 0., rot = 1. - .8 * step(1.2, vKind);
-        vein *= .3 + .7 * rot;
+        float pore = 0., sick = 1. - uHeal, rot = (1. - .8 * step(1.2, vKind)) * sick; // uHeal: himself again. No rot, no veins, no grave dirt
+        vein *= (.3 + .7 * rot) * sick;
         if (isSkin > .5) {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .29, .13), smoothstep(.57, .74, blotch) * .42 * rot); // rot
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4 * rot); // bruises
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .05, .13), vein * .5);
           diffuseColor.rgb *= .95 + fine * .18;
+          { float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .5, .33) * (.2 + lum * 2.7), uHeal * .88); } // blood in it again
           pore = blotch * .006 + fine * .0016 * nearby + vein * .003;
         } else if (isCloth > .5) {
           float weave = sin((vRest.x + vRest.y) * 900.) * sin((vRest.z - vRest.y) * 900.);
@@ -325,12 +326,14 @@ function material() {
           diffuseColor.rgb *= mix(1., .74 + folds * .52, coarse) + weave * .08 * nearby;
           // Grave dirt: caked below the knees, only dusted above
           float low = smoothstep(1.15, .25, vRest.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse) * sick);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.22 + .012, uHeal);
           pore = folds * .01 * coarse + fine * .0014 * nearby;
         } else if (vKind > 3.1 && vKind < 3.5) { // fur: strands lying back and down, mange between them
           float strands = fbm2(vRest * vec3(95., 60., 22.)), clump = fbm2(vRest * vec3(24., 15., 8.));
           diffuseColor.rgb *= .74 + strands * .34 * nearby + .17 * (1. - nearby) + clump * .12;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .065, .05), smoothstep(.6, .78, blotch) * mix(.2, .65, smoothstep(.55, .1, vRest.y)));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .065, .05), smoothstep(.6, .78, blotch) * mix(.2, .65, smoothstep(.55, .1, vRest.y)) * sick);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .01, uHeal);
           pore = (strands * .0032 + clump * .0012) * nearby;
         }`)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (pore != 0.) normal = bumpNormal(normal, pore);')
@@ -459,7 +462,7 @@ export function createZombie(clothes) {
       run = damp(run, running ? 1 : 0, 9, dt);
       phase += dt * lerp(2.1 + speed * 0.95, 3.2 + speed * 0.92, fast) * run;
       const sw = Math.sin(phase), hop = Math.abs(Math.cos(phase)), slow = (1 - fast) * run;
-      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || (mode === 'climb' && k > 0.3);
+      const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || (mode === 'climb' && k > 0.3) || mode === 'shock' || mode === 'grab';
       B.pout.scale.setScalar(loud ? 1e-4 : 1); B.scream.scale.setScalar(loud ? 1 : 1e-4);
 
       rig.position.y = 0; rig.rotation.set(0, 0, 0);
@@ -586,6 +589,42 @@ export function createZombie(clothes) {
         const sh = Math.sin(time * 26 + gait) * 0.035, bend = 0.3 + 0.16 * Math.sin(time * 3.1 + gait);
         B.hips.position.y = HIP - 0.06 + sh * 0.3; B.upper.rotation.set(bend, 0, sh); B.chest.rotation.x = 0.12 + sh; B.neck.rotation.x = -0.35; B.skull.rotation.set(-0.15 + sh * 2, 0, sh * 2);
         arms.forEach((a, i) => { if (i) reachFor(a.up, a.low, UPPER, FORE, a.s * 0.2, 1.02 + sh, 0.62, a.s, -0.1, -0.3, 1, false); else reachFor(a.up, a.low, UPPER, FORE, -a.s * 0.02, 0.98 + sh, 0.22, a.s, -0.1, -0.3, 1, false); });
+      } else if (mode === 'shock') {
+        // Stopped dead, both hands at his head, watching something he can do nothing about
+        const sh = Math.sin(time * 31 + gait) * 0.012;
+        B.hips.position.y = HIP - 0.05; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-0.2, 0, sh); B.chest.rotation.x = -0.08; B.neck.rotation.set(-0.1, 0, 0); B.skull.rotation.set(-0.12, 0, sh * 3);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.02, l.s > 0 ? 0.1 : -0.16, l.s * 0.6, 0.1, 0.8, 1, true));
+        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.2, 1.74, 0.1, a.s, -0.1, -0.3, 1, false); a.hand.rotation.set(0, 0, a.s * 0.5); });
+      } else if (mode === 'grab') {
+        // Thrown full length, both arms out in front of him and hanging on
+        B.hips.position.y = HIP; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-0.25, 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(-0.5, 0, 0); B.skull.rotation.set(-0.3, 0, 0);
+        legs.forEach((l, i) => { l.up.rotation.set(0.35 + 0.25 * i, 0, l.s * 0.06); l.low.rotation.x = 0.3 + 0.5 * (1 - i); l.foot.rotation.x = 0.7; });
+        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.1, 1.55, 0.62, a.s, -0.3, -0.2, 1, false); a.hand.rotation.set(-0.3, 0, 0); });
+      } else if (mode === 'cheer') {
+        // Himself again: up and down on the spot with both arms in the air
+        const p = time * 5.2 + gait, j = Math.abs(Math.sin(p)), s2 = Math.sin(p);
+        rig.position.y = j * 0.3; B.hips.position.y = HIP - 0.1 * (1 - j); B.hips.rotation.set(0, s2 * 0.12, 0); B.upper.rotation.set(-0.16 * j, s2 * 0.1, 0); B.chest.rotation.x = 0; B.neck.rotation.set(-0.25, 0, 0); B.skull.rotation.set(-0.1, 0, s2 * 0.1);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.24, 0.02 + 0.16 * j * (l.s * s2 > 0 ? 1 : 0.3), 0.02, l.s * 0.6, 0.1, 0.8, 1, true));
+        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * (0.34 + 0.12 * s2 * a.s), 1.86 + 0.06 * j, 0.06, a.s, -0.1, -0.3, 1, false); a.hand.rotation.set(0, 0, -a.s * 0.4 * j); });
+      } else if (mode === 'wonder') {
+        // Looks at his own two hands, turns them over, and then looks up. k: 0 to 1
+        const lookUp = smoothstep(k, 0.6, 1), over = Math.sin(time * 3 + gait);
+        B.hips.position.y = HIP - 0.03; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(0.14 * (1 - lookUp) - 0.1 * lookUp, 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(0.5 * (1 - lookUp) - 0.35 * lookUp, 0, 0); B.skull.rotation.set(0.2 * (1 - lookUp), 0, 0);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.24, 0.02, 0.02, l.s * 0.6, 0.1, 0.8, 1, true));
+        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.17, lerp(1.12, 1.25, lookUp), 0.36, a.s, -0.4, -0.2, 1, false); a.hand.rotation.set(-0.8, a.s * over * 0.9, 0); });
+      } else if (mode === 'hoist') {
+        // On a rope, hand over hand, his whole weight leaning back into it
+        const p = time * 4 + gait;
+        B.hips.position.set(0, HIP - 0.12, -0.06); B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-0.3 + 0.1 * Math.sin(p), 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(-0.3, 0, 0); B.skull.rotation.set(-0.1, 0, 0);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.02, l.s > 0 ? 0.3 : -0.2, l.s * 0.6, 0.1, 0.8, 1, true));
+        arms.forEach((a) => { const h = Math.sin(p + (a.s > 0 ? 0 : Math.PI)); reachFor(a.up, a.low, UPPER, FORE, a.s * 0.08, 1.45 + 0.3 * h, 0.4 - 0.08 * h, a.s, -0.3, -0.3, 1, false); });
+      } else if (mode === 'build') {
+        // A hammer he hasn't got, coming down on a nail that isn't there
+        const hit = Math.max(0, Math.sin(time * 7 + gait));
+        B.hips.position.y = HIP - 0.08; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(0.25 + 0.12 * hit, 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(0.1, 0, 0); B.skull.rotation.set(0, 0, 0);
+        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.27, 0.02, l.s > 0 ? 0.14 : -0.1, l.s * 0.6, 0.1, 0.8, 1, true));
+        reachFor(arms[1].up, arms[1].low, UPPER, FORE, 0.2, 1.5 - 0.5 * hit, 0.25 + 0.2 * hit, 1, -0.3, -0.3, 1, false);
+        reachFor(arms[0].up, arms[0].low, UPPER, FORE, -0.16, 1.0, 0.42, -1, -0.3, -0.3, 1, false);
       } else if (mode === 'gloat' && who === 'nonja') {
         // Palms together, a slow and not very sincere bow
         const t = smoothstep(k, 0.7, 1.15), bow = smoothstep(Math.sin(time * 1.3), -0.2, 0.9) * t;

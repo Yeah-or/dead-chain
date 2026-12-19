@@ -603,6 +603,16 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     pool,
     dig,
     feud: (e) => feud(e, prey.up),
+    // For the ending. Everybody who is up stops hunting and waits to be told; the rest go back under
+    stage() { queue.length = 0; const cast = []; for (const e of pool) { if (e.mode === 'off') continue; if (e.mode === 'climb' || e.mode === 'tree' || e.mode === 'cling' || e.size > 3.2) { clear(e); continue; } Object.assign(e, { mode: 'stage', plan: null, tree: null, faint: 0, tilt: 0, fly: 0, slash: 0, fire: 0, daze: 0, jeer: 0, scaling: null, cast: { pose: 'run', k: 0, speed: 0, rate: 1, pitch: 0, lift: 0 } }); e.zombie.lunge = 0; cast.push(e); } weapons.reset(); return cast; },
+    // One more of them, standing at `at`, without the digging
+    cast(who, at, facing, size) {
+      const e = pool.find((o) => o.mode === 'off'); if (!e) return null;
+      rise(e, { usd: 40, who, side: 'buy', ticker: 'INJ', sample: true, tight: true }, at, facing);
+      e.up.copy(at); e.exit.copy(at); flatten(e.heading.copy(facing), at); if (size) e.size = size; e.zombie.rig.scale.setScalar(e.size);
+      Object.assign(e, { mode: 'stage', tree: null, grow: 1, cast: { pose: 'run', k: 0, speed: 0, rate: 1, pitch: 0, lift: 0 } }); e.zombie.trunk = null; e.pit.visible = e.hole.visible = false;
+      return e;
+    },
     // Light up the ground as if an order had landed there
     mark(dir) { uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(dir.x, dir.y, dir.z, uniforms.uTime.value); },
     get nearest() { return nearest; }, // metres to the closest one on his feet
@@ -746,6 +756,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           else { e.still = true; face(e, pip.at || pip.up, 4, dt); }
           if (!e.here && e.t > 5) { dig(e.up, 8, 0.8); e.up.copy(e.spot); e.alt = 0.2; e.here = true; dig(e.up, 8, 0.8); } // could not find the door: the music found him anyway
           feet(e, dt); k = e.tired; e.zombie.lunge = 0;
+        } else if (e.mode === 'stage') { e.still = true; k = e.cast.k; // the ending: every one of them is told where to stand and what to do
         } else if (e.mode === 'faint') { // flat on his back
           e.faint = Math.min(1, e.faint + dt / 0.75); e.still = true; feet(e, dt); k = 2;
           if (e.t > 10) { e.mode = 'run'; e.faint = 0; e.daze = 2; e.t = 1; }
@@ -775,6 +786,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         if (e.mode === 'gloat' && swordsman(e.who)) { e.slash = strokeAt(e.t); e.zombie.slash = e.slash; if (e.slash > 0 && e.t < 0.5) weapons.streak(e, e.zombie.sword); } // three strokes, one for each cut
         // Long legs take long strides
         const feuding = e.plan && e.zombie === e.man ? (e.mode === 'go' || e.mode === 'brawl' ? 'run' : 'laugh') : null; // a two-legged one in a quarrel: he runs to it, and then he laughs
+        const staged = e.mode === 'stage' ? e.cast : null;
+        if (staged) e.zombie.update(dt * staged.rate, e.zombie === e.beast ? (staged.pose === 'run' ? 'run' : 'greet') : staged.pose, k, staged.speed, time); else
         e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), feuding ? feuding : e.mode === 'run' && e.jeer > 0 && e.zombie === e.man ? 'laugh' : e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
@@ -783,8 +796,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         right.crossVectors(e.up, e.heading);
         e.zombie.root.position.copy(pos);
         if (e.faint > 0) pos.addScaledVector(e.up, 0.16 * e.size * e.faint);
-        if (e.tilt > 0 || e.fly > 0 || e.faint > 0) { // up a wall, nose first through the air, or flat on his back
-          const a = e.faint > 0 ? smoothstep(e.faint, 0, 1) ** 2 * 1.5 : e.fly > 0 ? clamp(Math.atan2(e.vy, e.leap), -0.9, 0.8) : smoothstep(e.tilt, 0, 1) * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+        if (staged && staged.lift) e.zombie.root.position.addScaledVector(e.up, staged.lift);
+        if (e.tilt > 0 || e.fly > 0 || e.faint > 0 || (staged && staged.pitch)) { // up a wall, nose first through the air, flat on his back, or on his face
+          const a = staged && staged.pitch ? -staged.pitch : e.faint > 0 ? smoothstep(e.faint, 0, 1) ** 2 * 1.5 : e.fly > 0 ? clamp(Math.atan2(e.vy, e.leap), -0.9, 0.8) : smoothstep(e.tilt, 0, 1) * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
           m.makeBasis(right, spot.copy(e.up).multiplyScalar(c).addScaledVector(e.heading, -s), tmp.copy(e.heading).multiplyScalar(c).addScaledVector(e.up, s));
         } else m.makeBasis(right, e.up, e.heading);
         e.zombie.root.quaternion.setFromRotationMatrix(m);
@@ -808,7 +822,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           cut = g * swell;
         }
         surfacePoint(e.exit, 0, spot);
-        const mouth = e.tree ? 0 : (0.95 * cut) ** 2;
+        const mouth = e.tree || staged ? 0 : (0.95 * cut) ** 2;
+        if (staged) e.pit.visible = e.hole.visible = false;
         uniforms.uPits.value[e.n].set(spot.x, spot.y, spot.z, mouth);
         if (mouth > 0) open = e.n + 1;
       }
