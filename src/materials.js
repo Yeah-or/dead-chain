@@ -59,6 +59,24 @@ export const uniforms = {
   uDay: { value: 0 }, // 0 the long night, 1 the morning after
 };
 const alive = (s) => { s.uniforms.uLifeR = uniforms.uLifeR; s.uniforms.uLifeO = uniforms.uLifeO; };
+// What belongs to the night goes when the green reaches it (turn -1), and what belongs to the morning comes up in its place (turn 1).
+// Each thing as a whole, by where it stands
+const TURN_HEAD = 'uniform float uLifeR; uniform vec3 uLifeO;\n';
+const turning = (turn) => (!turn ? '' : /* glsl */ `
+#ifdef USE_INSTANCING
+{ vec3 lr = instanceMatrix[3].xyz;
+  float l = uLifeR <= 0. ? 0. : smoothstep(uLifeR, uLifeR - 10., acos(clamp(dot(normalize(lr), uLifeO), -1., 1.)) * ${R.toFixed(1)});
+  ${turn < 0 ? 'transformed *= 1. - l * l; transformed.y -= l * 1.2;' : 'transformed *= l * (1. + .3 * sin(l * 3.1416));'}
+}
+#endif`);
+export function turns(mat, turn) {
+  const before = mat.onBeforeCompile, key = mat.customProgramCacheKey?.() || mat.type;
+  mat.onBeforeCompile = (s, r) => { before?.(s, r); alive(s); s.vertexShader = TURN_HEAD + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>' + turning(turn)); };
+  mat.customProgramCacheKey = () => key + '-turn' + turn;
+  return mat;
+}
+// Their shadows must come and go with them
+export const turnShadow = (turn) => turns(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), turn);
 
 export const PULSE = new THREE.Color('#4d3dff'); // Injective's own blue
 export const FOG = new THREE.Color('#16304a');
@@ -128,11 +146,11 @@ export const CUTOUT = /* glsl */ `
 // so nothing ever blocks the view between the camera and Pip.
 // floor: zombies can break through it. worn: paint scratched down to the
 // primer. glow: how much of its own colour it gives off. snow: see snowed().
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, ...opts } = {}) {
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN; alive(s);
-    s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
+    s.vertexShader = (turn ? TURN_HEAD : '') + VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP.replace('#include <begin_vertex>', '#include <begin_vertex>' + turning(turn)));
     s.fragmentShader =
       'uniform float uCut; uniform int uPitN; uniform vec4 uPits[' + HOLES + '];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
@@ -166,7 +184,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}`;
+  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}`;
   return mat;
 }
 

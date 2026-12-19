@@ -1,7 +1,7 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
@@ -146,8 +146,8 @@ export function createWorld(scene, sound, renderer) {
   // Collect placements, then emit one instanced mesh per chunk so everything
   // beyond the horizon can be skipped.
   const batches = [];
-  const batch = (geometry, material, { cast = true, receive = true, distant = null } = {}) => {
-    const b = { geometry, material, cast, receive, distant, cells: new Map() };
+  const batch = (geometry, material, { cast = true, receive = true, distant = null, depth = null } = {}) => {
+    const b = { geometry, material, cast, receive, distant, depth, cells: new Map() };
     batches.push(b);
     return (dir, m) => {
       const k = chunkOf(dir);
@@ -161,6 +161,11 @@ export function createWorld(scene, sound, renderer) {
   const iron = weathered({ bump: 0.02, scale: 5, moss: 0, roughness: 0.5, metalness: 0.6 });
   const glow = new THREE.MeshBasicMaterial({ color: PULSE.clone().multiplyScalar(2.2), side: THREE.DoubleSide });
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
+  // What goes when the planet comes alive, and what comes up where it stood
+  const fresh = rng(4242); // its own dice, so that nothing that was already there moves
+  const going = { depth: turnShadow(-1) }, coming = { depth: turnShadow(1) };
+  const grim = weathered({ bump: 0.06, scale: 2.4, moss: 0.55, turn: -1 }), homely = weathered({ bump: 0.03, scale: 3, moss: 0.1, turn: 1 }), bright = weathered({ bump: 0.02, scale: 3, moss: 0, roughness: 0.8, turn: 1 });
+  const panes = turns(new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd58a').multiplyScalar(1.5) }), 1);
 
   const grove = location('sprout');
   // The themed places keep the graveyard out
@@ -182,12 +187,13 @@ export function createWorld(scene, sound, renderer) {
     graves.push({ dir, forward: f });
   }
 
-  const addCrypt = batch(S.crypt(), stone), addDoor = batch(S.cryptDoor(), glow, { cast: false, receive: false });
+  const addCrypt = batch(S.crypt(), grim, going), addDoor = batch(S.cryptDoor(), turns(glow.clone(), -1), { cast: false, receive: false });
+  const homes = [['#c8553a', '#f4e7cf'], ['#3f7fb8', '#f6efe2'], ['#d9a13a', '#efe3d0'], ['#5b9a5a', '#f7ead6']].map(([roof, wall]) => batch(S.cottage(roof, wall), homely, coming)), addPanes = batch(S.cottagePanes(), panes, { cast: false, receive: false });
   for (let i = 0, tries = 0; i < 16 * AREA && tries < 900 * AREA; tries++) {
     const dir = randomDir();
     if (!free(dir, 9)) continue;
     const m = standMatrix(dir, turn(dir, rand() * 6.28));
-    addCrypt(dir, m); addDoor(dir, m);
+    addCrypt(dir, m); addDoor(dir, m); homes[i % homes.length](dir, m); addPanes(dir, m);
     block(dir, 3.1, 9); claim(dir, 4.6); i++;
   }
 
@@ -203,8 +209,9 @@ export function createWorld(scene, sound, renderer) {
   // Burial plots: rows of stones facing the same way, partly fenced.
   const stones = [
     [S.roundStone(), 1.55, 0.14], [S.gothicStone(), 1.95, 0.14], [S.brokenStone(), 0.95, 0], [S.crossStone(), 2.05, 0], [S.obelisk(), 3.6, 0],
-  ].map(([g, h, text]) => ({ add: batch(g, stone), h, text }));
-  const epiMat = lettering(epitaphTexture());
+  ].map(([g, h, text]) => ({ add: batch(g, grim, going), h, text }));
+  const beds = [0, 1, 2, 3, 4].map((i) => batch(S.flowerBed(fresh, i === 4), bright, { ...coming, cast: i === 4 }));
+  const epiMat = turns(lettering(epitaphTexture()), -1);
   const addText = EPITAPHS.map((_, i) => {
     const g = new THREE.PlaneGeometry(0.88, 0.88).translate(0, 0.83, 0.158);
     const uv = g.attributes.uv;
@@ -237,7 +244,7 @@ export function createWorld(scene, sound, renderer) {
       const size = 0.95 + rand() * 0.3;
       const m = standMatrix(dir, face, size, -0.03);
       m.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler((rand() - 0.5) * 0.16, 0, (rand() - 0.5) * 0.18)));
-      type.add(dir, m);
+      type.add(dir, m); beds[Math.floor(fresh() * beds.length)](dir, standMatrix(dir, face, size));
       if (type.text) addText[Math.floor(rand() * EPITAPHS.length)](dir, m);
       block(dir, 0.62 * size, type.h * size); claim(dir, 1.3);
       tombs.push({ dir: walk(dir, face, 1.7) });
@@ -296,10 +303,10 @@ export function createWorld(scene, sound, renderer) {
 
   const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
-  const trees = treeShapes.map((g) => batch(g, wood));
+  const trees = treeShapes.map((g) => batch(g, wood)), flowering = treeShapes.map((g) => batch(S.blossom(g, fresh), bright, coming));
   const growTree = (dir, s = 1, i = treeSpots.length) => {
     const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
-    trees[i % 4](dir, m); roost(treeShapes[i % 4], m, 0, 0.4);
+    trees[i % 4](dir, m); flowering[i % 4](dir, m); roost(treeShapes[i % 4], m, 0, 0.4);
     block(dir, 0.42 * s, 7); treeSpots.push({ dir, r: 0.4 * s, m, trunk: treeShapes[i % 4].userData.trunk });
   };
   for (let i = 0, t = 0; i < 190 * AREA && t < 3000 * AREA; t++) {
@@ -308,7 +315,7 @@ export function createWorld(scene, sound, renderer) {
     if (dir.angleTo(grove.dir) * R < grove.radius) continue;
     const s = 0.8 + rand() * 0.75;
     const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
-    trees[i % 4](dir, m);
+    trees[i % 4](dir, m); flowering[i % 4](dir, m);
     const lively = dir.angleTo(SPAWN) * R < 45 ? 0.55 : 0.16;
     roost(treeShapes[i % 4], m, rand() < lively ? 1 + Math.floor(rand() * 2.4) : 0, 0.4);
     block(dir, 0.42 * s, 7); claim(dir, 1.6); treeDirs.push(dir);
@@ -429,7 +436,7 @@ export function createWorld(scene, sound, renderer) {
     for (const [k, list] of b.cells) {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, list.length);
       list.forEach((m, i) => mesh.setMatrixAt(i, m));
-      mesh.castShadow = b.cast; mesh.receiveShadow = b.receive;
+      mesh.castShadow = b.cast; mesh.receiveShadow = b.receive; if (b.depth) mesh.customDepthMaterial = b.depth;
       mesh.matrixAutoUpdate = false;
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);

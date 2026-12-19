@@ -427,7 +427,7 @@ function step(dt) {
 
   if (state.mode === 'dead') state.dead += dt;
   haunt(dt); weather(dt);
-  snow.update(dt, up, world.places.ceiling(up, state.alt) > 40, renderer.domElement.height * 1.2);
+  snow.update(dt, up, world.places.ceiling(up, state.alt) > 40 && !(spring.on && spring.r > up.angleTo(uniforms.uLifeO.value) * R), renderer.domElement.height * 1.2);
   const safe = running && water.safe(up), prey = state.mode === 'dead'
     ? { up, at: up, safe: true, ring: 6.8, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true } // they gather round the grave
     : running && doings.safe // shut in somewhere: they stand round it and wait

@@ -88,6 +88,7 @@ export function deadTree(rand) {
   const parts = [];
   const trunk = []; // its centre line, with the radius there
   const perches = []; // level twigs where a bird can sit: { at, along }
+  const tips = []; // where the boughs fork for the last time: blossom comes out here
   const up = new THREE.Vector3(0, 1, 0);
   const grow = (from, dir, len, rad, depth) => {
     const segs = depth > 2 ? 3 : 2;
@@ -113,6 +114,7 @@ export function deadTree(rand) {
       p = p.clone().addScaledVector(d, l);
       d.add(new THREE.Vector3(rand() - 0.5, rand() * 0.25 - 0.05, rand() - 0.5).multiplyScalar(0.55)).normalize();
     }
+    if (depth === 1) tips.push(p.clone());
     if (depth === 0) return;
     const n = depth > 2 ? 4 : 2 + Math.floor(rand() * 2);
     const a0 = rand() * 6.28;
@@ -128,7 +130,7 @@ export function deadTree(rand) {
     parts.push(paint(cyl(0.05, 0.19, 1.1, 5), '#4a3f42', { x: Math.cos(a) * 0.45, y: 0.12, z: Math.sin(a) * 0.45, rz: -Math.cos(a) * 1.1, rx: Math.sin(a) * 1.1 }));
   }
   const tree = merge(parts);
-  tree.userData.perches = perches; tree.userData.trunk = trunk;
+  tree.userData.perches = perches; tree.userData.trunk = trunk; tree.userData.tips = tips;
   return tree;
 }
 
@@ -158,6 +160,63 @@ export function lanternPost() {
       paint(cyl(0.012, 0.012, 0.42, 4), IRON, { x: 0.68 + Math.cos(i * 1.047) * 0.17, y: 2.7, z: Math.sin(i * 1.047) * 0.17 }))]);
 }
 export const lanternGlass = () => paint(cyl(0.14, 0.11, 0.36, 6), '#ffffff', { x: 0.68, y: 2.7 });
+
+// --- What the morning puts in their place ------------------------------------
+const flat = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+// A cottage on the footing of a crypt. roof: its colour
+export function cottage(roof = '#c8553a', wall = '#f4e7cf') {
+  const p = [], timber = '#7a5234', dark = new THREE.Color(roof).multiplyScalar(0.72);
+  p.push(paint(box(4.5, 0.36, 4.3), '#9a9a9c', { y: 0.12 }), paint(flat(4, 2.5, 3.6), wall, { y: 1.5 }));
+  for (const x of [-2, 2]) for (const z of [-1.8, 1.8]) p.push(paint(flat(0.2, 2.56, 0.2), timber, { x, y: 1.5, z }));
+  for (const z of [-1.8, 1.8]) p.push(paint(flat(4.1, 0.16, 0.16), timber, { y: 2.72, z }), paint(flat(4.1, 0.14, 0.14), timber, { y: 1.42, z: z * 1.005 }));
+  for (const x of [-2, 2]) p.push(paint(flat(0.16, 0.16, 3.7), timber, { x, y: 2.72 }));
+  const gable = new THREE.Shape(); gable.moveTo(-2.05, 0); gable.lineTo(0, 1.7); gable.lineTo(2.05, 0);
+  p.push(paint(slab(gable, 3.5), wall, { y: 2.75 }));
+  for (const s of [-1, 1]) { // two sides of the roof, a ridge, and eaves that hang over
+    p.push(paint(flat(3.1, 0.16, 4.5), roof, { x: s * 1.2, y: 3.56, rz: -s * 0.692 }));
+    for (let i = 0; i < 4; i++) p.push(paint(flat(0.62, 0.05, 4.52), dark, { x: s * (0.35 + i * 0.6), y: 4.4 - i * 0.5 + 0.02, rz: -s * 0.692 }));
+  }
+  p.push(paint(flat(0.3, 0.2, 4.6), dark, { y: 4.52 }));
+  p.push(paint(flat(0.6, 1.5, 0.6), '#b9a79a', { x: 1.1, y: 4.3, z: -0.9 }), paint(flat(0.74, 0.14, 0.74), '#8c7d72', { x: 1.1, y: 5.08, z: -0.9 }));
+  const door = new THREE.Shape(); door.moveTo(-0.5, 0); door.lineTo(-0.5, 1.4); door.absarc(0, 1.4, 0.5, Math.PI, 0, true); door.lineTo(0.5, 0);
+  p.push(paint(slab(door, 0.14), '#8a5a34', { y: 0.28, z: 1.8 }), paint(new THREE.SphereGeometry(0.06, 8, 6), '#e8c15a', { x: 0.3, y: 1.2, z: 1.93 }));
+  p.push(paint(flat(1.5, 0.1, 0.7), '#b5aa9c', { y: 0.2, z: 2.3 }), paint(flat(1.2, 0.08, 0.6), '#c2b8aa', { y: 0.08, z: 2.85 }));
+  for (const [x, z, ry] of [[-1.35, 1.82, 0], [1.35, 1.82, 0], [-2.02, 0, 1.571], [2.02, 0, 1.571], [0, -1.82, 0]]) { // frames, and a box of flowers under each
+    p.push(paint(flat(0.86, 0.1, 0.1), timber, { x, y: 2.08, z, ry }), paint(flat(0.86, 0.1, 0.1), timber, { x, y: 1.26, z, ry }));
+    const out = ry ? [Math.sign(x) * 0.14, 0] : [0, Math.sign(z) * 0.14];
+    p.push(paint(flat(0.9, 0.18, 0.22), '#8a5a34', { x: x + out[0], y: 1.14, z: z + out[1], ry }));
+    for (let i = 0; i < 5; i++) { const u = (i - 2) * 0.17; p.push(paint(new THREE.IcosahedronGeometry(0.085, 0), ['#ff6fa3', '#ffd84a', '#ffffff', '#ff8a3c', '#c9a0ff'][(i + Math.abs(Math.round(x * 3 + z))) % 5], { x: x + out[0] + (ry ? 0 : u), y: 1.3, z: z + out[1] + (ry ? u : 0) })); }
+  }
+  return merge(p);
+}
+// The lit windows of the same cottage
+export function cottagePanes() {
+  const p = [];
+  for (const [x, z, ry] of [[-1.35, 1.815, 0], [1.35, 1.815, 0], [-2.015, 0, 1.571], [2.015, 0, 1.571], [0, -1.815, 0]]) p.push(paint(flat(0.74, 0.72, 0.04), '#ffffff', { x, y: 1.67, z, ry }));
+  return merge(p);
+}
+// Where a headstone stood: a bed of flowers, or a young tree in blossom
+export function flowerBed(rand, tree = false) {
+  const p = [], petals = ['#ff6fa3', '#ffd84a', '#ffffff', '#ff8a3c', '#c9a0ff', '#ff4f6a'];
+  p.push(paint(new THREE.SphereGeometry(1, 9, 3, 0, 6.2832, 0, Math.PI / 2), '#6a4a32', { y: -0.04, s: [0.62, 0.2, 0.42] }));
+  for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.283; p.push(paint(new THREE.IcosahedronGeometry(0.09, 0), i % 2 ? '#b9b3aa' : '#d6d0c6', { x: Math.cos(a) * 0.64, y: 0.03, z: Math.sin(a) * 0.44, s: [1.2, 0.7, 1] })); }
+  if (tree) {
+    p.push(paint(new THREE.CylinderGeometry(0.035, 0.06, 1.25, 5), '#7a5234', { y: 0.6 }));
+    for (const [x, y, z, r, c] of [[0, 1.5, 0, 0.5, '#ffb3d1'], [0.3, 1.25, 0.1, 0.36, '#ff8fbd'], [-0.28, 1.3, -0.12, 0.38, '#ffd3e4'], [0.02, 1.2, -0.3, 0.3, '#7fd45e']]) p.push(paint(new THREE.IcosahedronGeometry(r, 1), c, { x, y, z, ry: rand() * 6 }));
+  } else for (let i = 0; i < 6; i++) {
+    const a = rand() * 6.283, d = rand() * 0.42, h = 0.3 + rand() * 0.38, x = Math.cos(a) * d, z = Math.sin(a) * d * 0.66;
+    p.push(paint(new THREE.CylinderGeometry(0.014, 0.018, h, 4), '#3f9a3c', { x, y: h / 2 + 0.1, z }));
+    p.push(paint(new THREE.IcosahedronGeometry(0.085 + rand() * 0.04, 0), petals[Math.floor(rand() * petals.length)], { x, y: h + 0.12, z, s: [1, 0.6, 1] }));
+    p.push(paint(new THREE.IcosahedronGeometry(0.07, 0), '#4fb04a', { x: x + 0.06, y: h * 0.45 + 0.1, z, s: [1.3, 0.35, 0.7] }));
+  }
+  return merge(p);
+}
+// Blossom on a dead tree, wherever its boughs fork for the last time
+export function blossom(tree, rand) {
+  const p = [], tints = ['#ffb3d1', '#ffd3e4', '#ff8fbd', '#ffe9f1', '#86d862'];
+  tree.userData.tips.forEach((t, i) => { const r = 0.55 + rand() * 0.45; p.push(paint(new THREE.IcosahedronGeometry(r, 1), tints[i % tints.length], { x: t.x, y: t.y + r * 0.2, z: t.z, s: [1, 0.78, 1], ry: rand() * 6 })); });
+  return merge(p);
+}
 
 export function crypt() {
   const p = [];
