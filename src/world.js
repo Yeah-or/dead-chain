@@ -354,9 +354,11 @@ export function createWorld(scene, sound, renderer) {
     const dir = randomDir(), withered = rand() < 0.3;
     for (let k = 2 + rand() * 5; k > 0; k--) plantSmall(near(dir, 0.2, 2.6), withered);
   }
-  for (let i = 0; i < 60; i++) plantBig(near(grove.dir, 4, grove.radius), 3.5 + rand() ** 1.5 * 7);
-  plantBig(grove.dir, 13);
-  for (let i = 0; i < 260; i++) plantSmall(near(grove.dir, 1, grove.radius + 4), rand() < 0.05);
+  // The grove: a wood you can lose sight of the sky in, taller towards the middle, and in the very middle a clearing with nothing growing in it yet
+  const WOOD = 44, GLADE = 6.5;
+  for (let i = 0; i < 9; i++) plantBig(walk(grove.dir, turn(grove.dir, (i / 9) * 6.283 + 0.3), GLADE + 2.6 + (i % 2) * 1.4), 11 + (i % 3) * 1.6); // the oldest of them stand round it
+  for (let i = 0; i < 230; i++) { const d = GLADE + 4 + rand() ** 0.75 * (WOOD - GLADE - 4); plantBig(walk(grove.dir, turn(grove.dir, rand() * 6.283), d), (3.5 + rand() ** 1.5 * 6.5) * (1.25 - 0.45 * d / WOOD)); }
+  for (let i = 0; i < 900; i++) plantSmall(walk(grove.dir, turn(grove.dir, rand() * 6.283), GLADE - 1 + Math.sqrt(rand()) * (WOOD + 5 - GLADE)), rand() < 0.04);
 
   // Golden mushrooms: a few dozen rings, some around one nearly Pip's size.
   const gold = enamel({ glow: 0.2 });

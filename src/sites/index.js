@@ -9,7 +9,7 @@ import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
 import { zen, shrine, pagoda } from './japan.js';
 import { park } from './parks.js';
-import { PARKS } from '../locations.js';
+import { PARKS, location } from '../locations.js';
 import { lounge } from './lounge.js';
 import { emblem } from './emblems.js';
 import { sproutWood, CLUTTER, BARRIERS } from './wild.js';
@@ -82,6 +82,29 @@ export function createSites(scene, locations, api) {
       const gap = a.dir.angleTo(o.dir) * R - a.radius - o.radius, n = gap > 90 ? 3 : gap > 45 ? 2 : 1, along = flatten(o.dir.clone().sub(a.dir), a.dir);
       for (let i = 1; i <= n; i++) { const d = walk(a.dir, along, a.radius + (gap * i) / (n + 1)); if (!api.free(d, 4)) continue; small(`gate-way-${key}-${i}`, d, flatten(o.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4.8 + b.r(1), h: 5 + b.r(1), tilt: b.r(0.06, -0.06) }); }); }
     } }
+  // The heart of the grove: a ring of old stones round a bed of bare earth, and a light coming up out of it that belongs to nothing on this planet
+  const grove = location('sprout');
+  if (grove?.dir) {
+    small('heart', grove.dir, anyTangent(grove.dir), [8, 8], (b) => {
+      b.drum(0, 0, 2.6, 0.1, { mat: 'stone', color: '#3b423f', sides: 28, solid: false }); b.drum(0, 0, 2.2, 0.13, { mat: 'wood', color: '#2a1d14', sides: 28, solid: false }); // a kerb, and the dark earth inside it
+      b.at('glow', new THREE.CircleGeometry(0.62, 28).rotateX(-Math.PI / 2), '#b8ffc4', { x: 0, y: 0.15, z: 0 }, 2.6); b.at('glow', new THREE.TorusGeometry(0.95, 0.035, 6, 40).rotateX(Math.PI / 2), '#7dffa0', { x: 0, y: 0.15, z: 0 }, 1.8);
+      b.at('glow', new THREE.TorusGeometry(1.6, 0.02, 6, 48).rotateX(Math.PI / 2), '#f3e38a', { x: 0, y: 0.145, z: 0 }, 1.2);
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * 6.283; b.at('glow', new THREE.BoxGeometry(0.03, 0.012, 0.5), i % 3 ? '#7dffa0' : '#f3e38a', { x: Math.sin(a) * 1.28, y: 0.145, z: Math.cos(a) * 1.28, ry: a }, 1.3); } // rays, like a seed drawn by a child
+      for (let i = 0; i < 9; i++) { // nine stones, none of them straight, each with one line of light cut into it
+        const a = (i / 9) * 6.283 + 0.2, r = 4.1 + b.r(0.3), h = 1.1 + b.r(1.2), x = Math.sin(a) * r, z = Math.cos(a) * r;
+        b.box(x, z, 0.62, 0.42, h, { ry: a + b.r(0.3, -0.3), mat: 'stone', color: ['#4a5150', '#545b59', '#434a48'][i % 3], soft: 0.08 });
+        b.at('glow', new THREE.BoxGeometry(0.05, h * 0.5, 0.02), '#7dffa0', { x: Math.sin(a) * (r - 0.23), y: h * 0.5, z: Math.cos(a) * (r - 0.23), ry: a }, 1.5);
+      }
+      for (let i = 0; i < 16; i++) { const a = b.r(6.283), r = b.r(2.2); b.at('glow', new THREE.SphereGeometry(0.025 + b.r(0.03), 8, 6), i % 4 ? '#b8ffc4' : '#fff3b0', { x: Math.sin(a) * r, y: 0.5 + b.r(3.6), z: Math.cos(a) * r }, 2.2); } // motes hanging in it
+      b.lamp(0, 1.4, 0, '#8dffa8', 44); b.lamp(0, 4.5, 0, '#c9ffd2', 30);
+    }, 6, 'The Heart of the Grove');
+    // and the light itself: not a beam yet, only as much as a thing that is waiting gives off
+    const H = 11, g = new THREE.CylinderGeometry(1.5, 0.5, H, 18, 1, true).translate(0, H / 2, 0);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uTime: uniforms.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+      vertexShader: `varying float vY, vF; void main(){ vY = position.y / ${H}.; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }`,
+      fragmentShader: 'uniform float uTime; varying float vY, vF; void main(){ float breath = .7 + .3 * sin(uTime * 1.1), a = pow(vF, 1.6) * pow(max(0., 1. - vY), 2.2) * breath * (.8 + .2 * sin(uTime * 2.3 - vY * 14.)); gl_FragColor = vec4(mix(vec3(.45, 1., .6), vec3(1., .95, .6), vY) * a * .55, 1.); }' }));
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), grove.dir); m.position.copy(grove.dir).multiplyScalar(R + height(grove.dir) + 0.05); m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
+  }
   // Signposts: near the start, and on the edge of each place
   const post = (id, dir, to) => small(id, dir, anyTangent(dir), [512, 512], (b) => {
     b.drum(0, 0, 0.09, 1.2 + to.length * 0.44, { mat: 'wood', color: '#5d4029', sides: 8 });
