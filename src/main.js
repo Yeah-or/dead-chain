@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG } from './materials.js';
+import { createFinale } from './finale.js';
 import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
 import { createInput } from './input.js';
@@ -126,12 +127,15 @@ const input = createInput($('view'), { free: () => freeCam && state.mode === 'ru
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
-function showDeeds(n, of) { const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
+function showDeeds(n, of) { if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
+// The ending: see finale.js
+const finale = createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake: (p) => { tremor = Math.max(tremor, p); }, world, onEnd: () => { state.mode = 'run'; document.body.classList.remove('finale'); document.body.classList.add('alive'); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); view.copy(heading); }, onWalk: () => { if (freeCam) input.lock(); } });
+if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
 const minimap = createMinimap($('map'), world.sites.sites); $('map').hidden = !doings.mapped;
 let replay = 0, omen = 0, tremor = 0;
 
@@ -173,7 +177,14 @@ function march(dt) {
   parade.in = i === 5 ? 14 : 6;
   arrive({ usd: parade.usd[i] * (0.9 + Math.random() * 0.2), side: i % 2 ? 'sell' : 'buy', ticker: 'Sample', sample: true });
 }
-function arrive(order) { if (state.mode === 'run' && !state.paused && !tour) enemies.offer(order); }
+function arrive(order) { if (state.mode === 'run' && !state.paused && !tour && !finale.after) enemies.offer(order); }
+// With the seed in his hands everything under the ground wants it: the nearer the grove, the faster they come up
+let press = 0;
+function pressOn(dt) {
+  const p = finale.pressure(up); if (p <= 0 || (press -= dt) > 0) return;
+  press = lerp(2.6, 0.42, p);
+  arrive({ usd: 14 * 10 ** (Math.random() * (0.9 + 1.5 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
+}
 const chain = connectChain({
   onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
   onOrder: (order) => { if (!state.paused) burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
@@ -226,7 +237,7 @@ function again() {
   Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0 });
   sunk = null; pipDepth(false); omen = tremor = 0; water.reset(); moves.reset(); visited = null;
   lesson = null; blessed = bathing = 0; bathed = false;
-  enemies.reset(); burial.reset(); doings.reset(); fates.reset();
+  enemies.reset(); burial.reset(); doings.reset(finale.armed); fates.reset(); finale.reset(); // the seed, once he has it, is his for good
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
@@ -309,8 +320,31 @@ const STEP = 0.5, TALL = 0.95, SQUAT = 0.5; // what he walks up without jumping,
 const was = new THREE.Vector3(), meant = new THREE.Vector3(), spray = new THREE.Vector3(), titleT = new THREE.Vector3(), titleR = new THREE.Vector3(), orbit = new THREE.Vector3(); // scratch
 const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
+// The ending plays itself: everybody is where the scene puts him
+function stage(dt) {
+  const k = finale.update(dt, uniforms.uTime.value), at = finale.where(up, heading);
+  state.alt = state.floor = at.alt; state.speed = 0; state.turn = 0; state.grounded = true; view.copy(heading); flatten(moonDir, up);
+  enemies.update(dt, uniforms.uTime.value, { up, at: up, safe: true, ring: 0, heading, view, speed: 0, alt: 0, floor: 0, grounded: true }, { playing: false, alt: state.alt, distance: state.distance });
+  heart.update(dt); weather(dt); renderer.toneMappingExposure = lerp(1.25, 1.02, uniforms.uDay.value) * finale.exposure;
+  pip.update(dt * k, { speed: at.speed, turn: 0, airborne: at.air, beat: heart.level, time: uniforms.uTime.value });
+  snow.update(dt, up, !spring.on, renderer.domElement.height * 1.2);
+  drift(dt);
+}
+function drift(dt) {
+  for (const p of puffs) {
+    if (!p.visible) continue;
+    p.userData.life -= dt * 1.9;
+    p.position.addScaledVector(p.userData.v, dt);
+    p.userData.v.multiplyScalar(Math.exp(-dt * 3));
+    p.scale.setScalar(1 + (1 - p.userData.life) * 2.2);
+    p.material.opacity = Math.max(0, p.userData.life) * 0.3;
+    if (p.userData.life <= 0) p.visible = false;
+  }
+}
 function step(dt) {
+  if (state.mode === 'finale') { stage(dt); return; }
   const running = state.mode === 'run';
+  if (running) pressOn(dt);
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
   if (input.takeFire() && running && !burial.busy && !water.busy) doings.fire(up);
@@ -435,22 +469,14 @@ function step(dt) {
     : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
     : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded, low: state.duck > 0.55, slide: state.slide > 0 };
-  enemies.update(dt, uniforms.uTime.value, prey, { playing: running, alt: state.alt, distance: state.distance });
+  enemies.update(dt, uniforms.uTime.value, prey, { playing: running && !finale.after, alt: state.alt, distance: state.distance });
 
   water.update(dt, up, state);
   heart.update(dt);
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
-  for (const p of puffs) {
-    if (!p.visible) continue;
-    p.userData.life -= dt * 1.9;
-    p.position.addScaledVector(p.userData.v, dt);
-    p.userData.v.multiplyScalar(Math.exp(-dt * 3));
-    p.scale.setScalar(1 + (1 - p.userData.life) * 2.2);
-    p.material.opacity = Math.max(0, p.userData.life) * 0.3;
-    if (p.userData.life <= 0) p.visible = false;
-  }
+  drift(dt);
 }
 
 // Open graves: which one he is over, if any. Once he is down in one he cannot walk out through its side
@@ -509,7 +535,7 @@ function announce(text, tone = '') {
 }
 
 // --- Camera and lights ------------------------------------------------------
-const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3();
+const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3(), tipQ = new THREE.Quaternion(), tipX = new THREE.Vector3(1, 0, 0), sunAt = new THREE.Vector3();
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
 const earSide = new THREE.Vector3();
 let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
@@ -522,6 +548,7 @@ function place(dt) {
   right.crossVectors(up, heading);
   pip.root.position.copy(pos);
   pip.root.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, heading));
+  if (state.mode === 'finale' && finale.pip.pitch) pip.root.quaternion.multiply(tipQ.setFromAxisAngle(tipX, finale.pip.pitch)); // thrown forward on to his face
 
   state.blend = damp(state.blend, state.mode === 'title' ? 0 : 1, 3.4, dt);
   const k = smoothstep(state.blend, 0, 1);
@@ -577,8 +604,10 @@ function place(dt) {
     camera.rotateZ(q * 0.1 * Math.sin(t * 31 + 2));
   }
 
+  const filming = state.mode === 'finale';
+  if (filming) { finale.shoot(camUp); uniforms.uCut.value = -1; } else if (uniforms.uCut.value < 0) uniforms.uCut.value = 1;
   sound.listen(camera.position, earSide.setFromMatrixColumn(camera.matrix, 0));
-  uniforms.uUp.value.copy(up);
+  uniforms.uUp.value.copy(filming ? camUp : up);
   uniforms.uPip.value.copy(pos);
   uniforms.uBeat.value = heart.level;
   uniforms.uWaveR.value = heart.since * 72;
@@ -587,6 +616,11 @@ function place(dt) {
   moonLight.target.position.copy(pos).addScaledVector(view, 10 * k);
   moonLight.position.copy(moonLight.target.position).addScaledVector(up, 40).addScaledVector(moonDir, 42);
   hemi.position.copy(up);
+  if (filming) { // the light is wherever the camera is, even on the far side of the planet
+    moonLight.target.position.copy(finale.target); flatten(sunAt.copy(moonDir), camUp).normalize();
+    moonLight.position.copy(finale.target).addScaledVector(camUp, 40).addScaledVector(sunAt, 42); hemi.position.copy(camUp);
+    skyMoon.value.copy(sunAt).addScaledVector(camUp, 0.16).normalize();
+  }
   rim.target.position.copy(pos);
   rim.position.copy(pos).addScaledVector(up, 4).addScaledVector(side.crossVectors(view, up), 9).addScaledVector(view, 4);
 }
@@ -604,8 +638,12 @@ function frame(now) {
     const n = Math.max(1, Math.ceil(dt / 0.0175));
     try { for (let i = 0; i < n; i++) step(dt / n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     place(dt); fates.update(dt, pip.root.position); doings.late(up);
-    world.update(uniforms.uTime.value, pos, camera.position);
-    world.meadow.update(up, state.mode === 'title' ? ahead.copy(view).negate() : view);
+    if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
+      state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
+    }
+    const filming = state.mode === 'finale';
+    world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
+    world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
   }
   if (!state.paused || redraw) { if (!lean || (shade = !shade)) moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
 
@@ -693,4 +731,4 @@ pipeline.compile(scene, camera);
 last = performance.now();
 renderer.setAnimationLoop(frame);
 
-if (import.meta.env.DEV) window.__dead = { bloom, spring, slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { bloom, spring, finale, slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

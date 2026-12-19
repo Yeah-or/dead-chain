@@ -103,7 +103,7 @@ export function createSites(scene, locations, api) {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uTime: uniforms.uTime }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       vertexShader: `varying float vY, vF; void main(){ vY = position.y / ${H}.; vec4 v = modelViewMatrix * vec4(position, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }`,
       fragmentShader: 'uniform float uTime; varying float vY, vF; void main(){ float breath = .7 + .3 * sin(uTime * 1.1), a = pow(vF, 1.6) * pow(max(0., 1. - vY), 2.2) * breath * (.8 + .2 * sin(uTime * 2.3 - vY * 14.)); gl_FragColor = vec4(mix(vec3(.45, 1., .6), vec3(1., .95, .6), vY) * a * .55, 1.); }' }));
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), grove.dir); m.position.copy(grove.dir).multiplyScalar(R + height(grove.dir) + 0.05); m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), grove.dir); m.position.copy(grove.dir).multiplyScalar(R + height(grove.dir) + 0.05); m.frustumCulled = false; m.renderOrder = 11; m.name = 'heartlight'; scene.add(m);
   }
   // Signposts: near the start, and on the edge of each place
   const post = (id, dir, to) => small(id, dir, anyTangent(dir), [512, 512], (b) => {

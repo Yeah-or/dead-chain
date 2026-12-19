@@ -488,7 +488,7 @@ export function createWorld(scene, sound, renderer) {
         const d = Math.sqrt(lamps[i].d);
         l.position.copy(lamps[i].p);
         l.color.copy(lamps[i].color);
-        l.intensity = lamps[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (lamps[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
+        l.intensity = (this.dim ?? 1) * lamps[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (lamps[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
       });
       const cd = seen.copy(camPos).normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
