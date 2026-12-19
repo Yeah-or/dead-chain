@@ -179,11 +179,11 @@ function march(dt) {
 }
 function arrive(order) { if (state.mode === 'run' && !state.paused && !tour && !finale.after) enemies.offer(order); }
 // With the seed in his hands everything under the ground wants it: the nearer the grove, the faster they come up
-let press = 0;
+let press = 0, seedTick = 0;
 function pressOn(dt) {
   const p = finale.pressure(up); if (p <= 0 || (press -= dt) > 0) return;
-  press = lerp(2.6, 0.42, p);
-  arrive({ usd: 14 * 10 ** (Math.random() * (0.9 + 1.5 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
+  press = lerp(2.6, 0.55, p);
+  arrive({ usd: 14 * 10 ** (Math.random() * (0.9 + 0.9 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
 }
 const chain = connectChain({
   onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
@@ -641,6 +641,7 @@ function frame(now) {
     if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
       state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
     }
+    if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
     const filming = state.mode === 'finale';
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
     world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
