@@ -768,7 +768,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
-        e.zombie.detail(seen < 8.5 ? NEAR : seen < 18 ? MIDDLE : FAR);
+        e.zombie.detail(seen < (e.mode === 'stage' ? 6 : 8.5) ? NEAR : seen < 18 ? MIDDLE : FAR); // ten of them in one shot at the end: only the front row in full
         body.castShadow = away < (this.lean ? 6 : 10) + 3 * e.size;
         if (e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) {
           e.tread = e.zombie.tread;
