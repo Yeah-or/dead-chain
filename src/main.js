@@ -134,7 +134,9 @@ const input = createInput($('view'), { free: () => freeCam && state.mode === 'ru
 const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 
 // --- The chain --------------------------------------------------------------
-function showDeeds(n, of) { enemies.level = n; if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
+// What shows on Pip's face: a fright when something dead is close, glad for a few seconds after a proof of life, hurt when he slips or is stuck
+const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
+function showDeeds(n, of) { enemies.level = n; if (n > proofs) glad = 3; proofs = n; if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
@@ -486,7 +488,9 @@ function step(dt) {
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose });
+  glad = Math.max(0, glad - dt);
+  mood.fear = state.mode === 'run' && !tour ? 1 - smoothstep(enemies.nearest, 3.5, 12) : 0; mood.joy = Math.min(1, glad / 0.5); mood.ouch = state.slip > 0 || state.stuck > 0.2 ? 1 : 0;
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose, mood });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   drift(dt);

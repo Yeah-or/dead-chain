@@ -201,8 +201,28 @@ export function createPip() {
     const t = i / 6 - 1, x = t * 0.078, y = -0.1 + t * t * 0.036;
     smile.push([x, y, frontAt(x, y) + 0.002]);
   }
-  add(body, tube(smile, 0.0135), black).castShadow = false;
-  for (const p of [smile[0], smile[12]]) add(body, new THREE.SphereGeometry(0.0135, 12, 10), black, p).castShadow = false;
+  const calm = [add(body, tube(smile, 0.0135), black)];
+  for (const p of [smile[0], smile[12]]) calm.push(add(body, new THREE.SphereGeometry(0.0135, 12, 10), black, p));
+  for (const m of calm) m.castShadow = false;
+  // The rest of his face. He has no teeth: an open mouth is dark, with a tongue in it.
+  // gape: a round mouth for a fright. grin: a wide open laugh. brows: only there when he feels something
+  const tongue = soft('#ec6f84', { glow: 0.2, rim: 0, roughness: 0.6 });
+  const mouthOf = (cy, outline, tx, ty, toy) => {
+    const j = onFace(0, cy), put = (g, mat) => { const m = add(j, g, mat); m.castShadow = false; return m; };
+    put(decal(0, cy, outline, 0.004), black);
+    const g = decal(0, cy + toy, oval(tx, ty), 0.008, 0.006); g.translate(0, toy, frontAt(0, cy + toy) - frontAt(0, cy)); put(g, tongue);
+    j.visible = false; return j;
+  };
+  const gape = mouthOf(-0.118, oval(0.05, 0.062), 0.03, 0.022, -0.034);
+  const grin = mouthOf(-0.1, (t) => { const a = t * 6.2832, up = Math.sin(a) >= 0; return [Math.cos(a) * 0.092, Math.sin(a) * (up ? 0.016 : 0.08)]; }, 0.05, 0.03, -0.046);
+  const brows = [-1, 1].map((sd) => {
+    const x = sd * 0.275, y = 0.345, j = onFace(x, y), pts = [];
+    for (let i = 0; i <= 8; i++) { const dx = (i / 4 - 1) * 0.075; pts.push([dx, 0.012 * (1 - (dx / 0.075) ** 2), frontAt(x + dx, y) - frontAt(x, y) + 0.004]); }
+    add(j, tube(pts, 0.012), black).castShadow = false;
+    for (const q of [pts[0], pts[8]]) add(j, new THREE.SphereGeometry(0.012, 10, 8), black, q).castShadow = false;
+    j.visible = false; return { j, sd, y: j.position.y };
+  });
+  const feel = { fear: 0, joy: 0, ouch: 0 };
 
   // Sprout
   const sprout = joint(body, 0, TALL - 0.03, 0);
@@ -485,7 +505,7 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0 }) {
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null }) {
       slid = damp(slid, slide, 14, dt);
       run = damp(run, clamp(speed / 10, 0, 1), 8, dt);
       air = damp(air, airborne ? 1 : 0, 16, dt);
@@ -559,7 +579,17 @@ export function createPip() {
 
       blink -= dt;
       if (blink < -0.12) blink = 1.8 + Math.random() * 3;
-      for (const e of eyes) e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : gasp, 45, dt);
+      // What he feels shows: a fright opens his eyes and his mouth and puts his brows up in the middle; glad, his eyes close to arcs
+      // and he laughs; hurt, he screws them shut
+      for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
+      const { fear, joy, ouch } = feel, scared = Math.max(0, fear - joy), wide = 1 + 0.2 * scared, shake = scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
+      for (const e of eyes) { e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch), 45, dt); e.scale.x = 1 + 0.1 * scared + 0.08 * joy; }
+      const open = Math.max(scared, ouch * 0.8);
+      gape.visible = open > 0.12 && joy < 0.3; if (gape.visible) gape.scale.set((0.55 + 0.6 * open) * (1 + shake * 4), 0.35 + 0.8 * open + 0.12 * Math.sin(time * 9) * scared, 1);
+      grin.visible = joy > 0.12; if (grin.visible) grin.scale.set(0.5 + 0.6 * joy, (0.3 + 0.8 * joy) * (1 + 0.1 * Math.sin(time * 16)), 1);
+      for (const m of calm) m.visible = !gape.visible && !grin.visible;
+      const show = Math.max(scared, joy * 0.8, ouch);
+      for (const { j, sd, y } of brows) { j.visible = show > 0.1; if (!j.visible) continue; j.scale.setScalar(0.4 + 0.6 * Math.min(1, show)); j.rotation.z = sd * (0.45 * ouch - 0.5 * scared); j.position.y = y + 0.035 * scared + 0.03 * joy - 0.03 * ouch; }
       return stepped ? (Math.floor(phase / Math.PI) % 2 ? 'L' : 'R') : null;
     },
   };
