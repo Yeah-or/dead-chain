@@ -691,7 +691,7 @@ function frame(now) {
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
-  if (doings.mapped && state.mode === 'run' && !state.paused) minimap.draw(dt, up, view, doings.did, visited);
+  if (doings.mapped && state.mode === 'run' && !state.paused) minimap.draw(dt, up, view, doings.did, visited, doings.asks);
   if (d !== shown) $('distance').textContent = shown = d;
 
   tune(raw);
