@@ -12,23 +12,25 @@ const distance = (a, b = SPAWN) => a.dir.angleTo(b) * R;
 const gap = (a, b) => distance(a, b.dir) - a.radius - b.radius;
 
 test('The compact planet keeps every landmark, yard, maze and a clear start', () => {
+  assert.equal(R, 185);
   assert.equal(landmarks.length, 14);
   assert.equal(PARKS.length, 11);
   assert.equal(mazes.length, 4);
   assert.ok(Math.abs(distance(location('sprout')) - 62) < 1e-6);
-  assert.ok(distance(location('lounge')) >= 85 && distance(location('lounge')) <= 130);
+  assert.ok(distance(location('lounge')) >= 80 && distance(location('lounge')) <= 87);
   assert.ok(distance(PARKS[0]) < 45 && distance(mazes[0]) <= 115);
-  const footprint = [...landmarks, ...PARKS];
+  // Keep undeveloped lots available for their future venues.
+  const footprint = [...LOCATIONS, ...PARKS];
   for (const a of footprint) {
     assert.ok(distance(a) > a.radius + 25, a.id);
-    if (a.id !== 'sprout') assert.equal(height(a.dir), 0);
+    if (a.built && a.id !== 'sprout' || PARKS.includes(a)) assert.equal(height(a.dir), 0);
     for (const b of footprint) {
       if (a !== b) assert.ok(gap(a,b) > 12, a.id + ' overlaps ' + b.id);
     }
   }
   const nearest = landmarks.map(a => Math.min(...landmarks.filter(b => a !== b).map(b => gap(a,b)))).sort((a,b) => a-b);
-  assert.ok(nearest[0] >= 40);
-  assert.ok((nearest[6] + nearest[7]) / 2 < 95);
+  assert.ok(nearest[0] >= 30);
+  assert.ok((nearest[6] + nearest[7]) / 2 < 85);
 });
 
 test('Site hash matches the ordered scan at borders, overlaps and 10,000 seeded positions', () => {

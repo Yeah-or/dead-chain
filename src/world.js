@@ -22,11 +22,11 @@ const EPITAPHS = [
   ['BRB', 'TOUCHING', 'GRASS'],
 ];
 
-// Chunks further round than this are below the horizon, tall props included.
-// So are those lost in the fog.
-// How far off the scenery is drawn, and how near it has to be for the detailed models. The fog has all but closed by 110 metres.
-// On a machine that cannot keep up, both come in
-const SIGHT = [Math.cos(100 / R), Math.cos(86 / R)], DETAIL = [Math.cos(44 / R), Math.cos(28 / R)];
+// Include room for the nearest corner of a chunk beyond the 60 m fog line.
+const SIGHT = [Math.cos(100 / R), Math.cos(86 / R)];
+// Hold detail for two extra metres on the way out so a small camera
+// movement cannot repeatedly swap a whole batch of models.
+const DETAIL = [44, 28, 22].map(m => ({ enter: Math.cos(m / R), leave: Math.cos((m + 2) / R) }));
 const COLS = Math.round(R / 20); // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);
@@ -516,7 +516,7 @@ export function createWorld(scene, sound, renderer) {
       const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
       const night = uniforms.uLifeR.value <= 0;
       const emergency = this.emergency && whole === null && night;
-      const HORIZON = whole ?? SIGHT[this.lean], FINE = whole !== null ? 2 : emergency ? Math.cos(22 / R) : DETAIL[this.lean];
+      const HORIZON = whole ?? SIGHT[this.lean], detail = DETAIL[emergency ? 2 : this.lean];
       this.thin = high > 190;
       const visibility = emergency ? 'fog' : this.thin ? (night ? 'night-orbit' : 'day-orbit') : night ? 'night' : 'day';
       // Only three point lights exist. Select them without sorting the planet.
@@ -554,7 +554,7 @@ export function createWorld(scene, sound, renderer) {
           }
           c.visibility = visibility;
         }
-        const near = d > FINE, shadow = c.center.dot(here) > SHADE;
+        const near = whole === null && d > (c.near ? detail.leave : detail.enter), shadow = c.center.dot(here) > SHADE;
         if (near !== c.near) {
           for (const m of c.models) m.mesh.geometry = near ? m.near : m.far;
           c.near = near;
@@ -580,18 +580,30 @@ function addBeams(scene, graves) {
     uniforms: { ...uniforms, uPulse: { value: PULSE } },
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `varying vec2 vUv; varying vec3 vN, vV; varying float vNear;
-      void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); vNear=-p.z; gl_Position=projectionMatrix*p; }`,
+      void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); vNear=length(modelViewMatrix[3].xyz); gl_Position=projectionMatrix*p; }`,
     fragmentShader: `uniform float uTime,uBeat; uniform vec3 uPulse; varying vec2 vUv; varying vec3 vN,vV; varying float vNear;
       void main(){ float edge=pow(clamp(abs(dot(normalize(vN),normalize(vV))),0.,1.),1.6); float fall=pow(clamp(1.-vUv.y,0.,1.),1.7);
       float streak=.75+.25*sin(vUv.x*44.+uTime*.8)*sin(vUv.y*17.-uTime*2.2);
-      gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat)*smoothstep(2.,13.,vNear),1.); }`,
+      float visible=smoothstep(2.,13.,vNear)*(1.-smoothstep(145.,184.,vNear));
+      gl_FragColor=vec4(uPulse*edge*fall*streak*(.42+.16*uBeat)*visible,1.); }`,
   });
   // A flat sheet that looks like a deep grave: every pixel follows its line of
   // sight down to a wall or to the floor
   const pitMat = new THREE.ShaderMaterial({
-    uniforms: { ...uniforms, uPulse: { value: PULSE } },
-    vertexShader: `varying vec3 vP, vEye; void main(){ vP=position; vEye=transpose(mat3(modelMatrix))*(cameraPosition-modelMatrix[3].xyz); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float uBeat,uTime; uniform vec3 uPulse; varying vec3 vP, vEye; ${NOISE}
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms, uPulse: { value: PULSE } },
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec3 vP, vEye;
+      void main(){
+        vP=position; vEye=transpose(mat3(modelMatrix))*(cameraPosition-modelMatrix[3].xyz);
+        vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform float uBeat,uTime; uniform vec3 uPulse; varying vec3 vP, vEye; ${NOISE}
       void main(){ vec3 d=normalize(vP-vEye); const vec3 box=vec3(1.05,1.9,1.75);
       float rough=(vnoise(vP*3.)-.5)*.12; vec3 away=abs(d)+1e-4;
       float tx=(box.x-sign(d.x)*vP.x+rough)/away.x, tz=(box.z-sign(d.z)*vP.z+rough)/away.z, ty=box.y/away.y, t=min(min(tx,tz),ty);
@@ -605,6 +617,7 @@ function addBeams(scene, graves) {
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
+      #include <fog_fragment>
       }`,
   });
   const pit = new THREE.PlaneGeometry(2.1, 3.5, 4, 6).rotateX(-Math.PI / 2), all = [], far = Math.cos(200 / R), close = Math.cos(80 / R);
@@ -656,10 +669,10 @@ function addMist(scene, rand, randomDir) {
     vertexShader: `attribute vec3 aCenter; attribute vec2 aSeed; uniform float uTime; varying vec2 vUv; varying float vA, vS;
       void main(){ vUv=uv; vS=aSeed.y; vec3 up=normalize(aCenter); vec3 to=cameraPosition-aCenter; float d=length(to);
       vec3 right=normalize(cross(up,to)); vec3 w=aCenter+right*(position.x*aSeed.x+sin(uTime*.12+aSeed.y)*2.5)+up*position.y*aSeed.x*.3;
-      vA=smoothstep(7.,17.,d)*smoothstep(62.,38.,d); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(vA<.002) gl_Position=vec4(2.,2.,2.,1.); }`,
+      vA=smoothstep(10.,21.,d)*(1.-smoothstep(40.,62.,d)); gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); if(vA<.002) gl_Position=vec4(2.,2.,2.,1.); }`,
     fragmentShader: `uniform float uTime; varying vec2 vUv; varying float vA,vS; ${NOISE}
-      void main(){ vec2 p=vUv*2.-1.; float soft=smoothstep(1.,.1,length(p)); vec3 q=vec3(vUv*vec2(4.,1.6)+vS,uTime*.07); float n=vnoise(q)*.65+vnoise(q*2.3)*.35;
-      gl_FragColor=vec4(vec3(.20,.36,.50),soft*soft*smoothstep(.25,.75,n)*vA*.34);
+      void main(){ vec2 p=vUv*2.-1.; float soft=1.-smoothstep(.1,1.,length(p)); vec3 q=vec3(vUv*vec2(4.,1.6)+vS,uTime*.07); float n=vnoise(q)*.65+vnoise(q*2.3)*.35;
+      gl_FragColor=vec4(vec3(.20,.36,.50),soft*soft*smoothstep(.25,.75,n)*vA*.40);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }`,

@@ -65,7 +65,7 @@ export const LOCATIONS = PLAN.map((p, i) => ({ ...p, dir: dirs[i] }));
   const n = 3000, radius = 26; let best = null, room = -Infinity;
   for (let i = 0; i < n; i++) {
     const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, s = Math.sqrt(1 - y * y), d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)), far = d.angleTo(SPAWN) * R;
-    if (far < 85 || far > 130) continue;
+    if (far < 80 || far > 87) continue;
     const free = Math.min(...LOCATIONS.map((l) => d.angleTo(l.dir) * R - l.radius));
     if (free > room) { room = free; best = d; }
   }
@@ -77,9 +77,27 @@ for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir
 // Small yards for climbing, on level ground of their own: one not far from where Pip starts,
 // the rest in the widest stretches of graveyard between the places
 const PARK_CLEARANCE = 13; // collision lookup reaches 6 m past each site's footprint
+// Keep the whole 13-cell square clear, including its outer steps. Reserve
+// the closest maze before fitting the smaller yards into the gaps.
+function mazeSite(index, parks, near, far) {
+  const cells = 13, halfSide = cells * 2.1 + 2, radius = Math.ceil(Math.SQRT2 * halfSide);
+  const taken = LOCATIONS.concat(parks), n = 4000;
+  let best = null, room = radius + PARK_CLEARANCE;
+  for (let i = 0; i < n; i++) {
+    const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, s = Math.sqrt(1 - y * y);
+    const d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)), away = d.angleTo(SPAWN) * R;
+    if (away < near || away > far) continue;
+    const free = Math.min(...taken.map(l => d.angleTo(l.dir) * R - l.radius));
+    if (free > room) { room = free; best = d; }
+  }
+  if (!best) throw new Error('No free site for the full labyrinth');
+  return { id: 'park-maze' + index, name: 'The Labyrinth', kind: 6, dir: best, radius, halfSide, cells };
+}
+const firstMaze = mazeSite(7, [], 68, 115);
 export const PARKS = (() => {
   const built = LOCATIONS.filter((l) => l.built), out = [], NAMES = ['Candle Climb', 'The Ledger', 'The Crypt', 'Fallen Gates', 'The Mast', 'Dead Freight'], KIND = [0, 3, 4, 5, 1, 2], RADIUS = 8;
-  const fits = (d) => d.angleTo(SPAWN) * R > 30 && built.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + PARK_CLEARANCE) && out.every((p) => d.angleTo(p.dir) * R > 70);
+  const taken = LOCATIONS.concat(firstMaze);
+  const fits = (d) => d.angleTo(SPAWN) * R > 34 && taken.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + PARK_CLEARANCE) && out.every((p) => d.angleTo(p.dir) * R > 70);
   const add = (d) => { if (out.length < 7 && fits(d)) out.push({ id: 'park' + out.length, name: NAMES[out.length % 6], kind: KIND[out.length % 6], dir: d, radius: RADIUS }); };
   for (let i = 0; i < 12 && !out.length; i++) add(walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 2.2 + i * 0.52), 40));
   const pairs = [];
@@ -88,22 +106,6 @@ export const PARKS = (() => {
   for (const { a, b, gap } of pairs) add(walk(a.dir, flatten(b.dir.clone(), a.dir), a.radius + gap / 2));
   return out;
 })();
-// Four labyrinths in the widest gaps left, the first within a short run of the start. As big as the gap allows
-for (const [near, far] of [[55, 115], [120, 999], [70, 999], [70, 999]]) {
-  const n = 4000; let best = null, room = -Infinity;
-  for (let i = 0; i < n; i++) {
-    const y = 1 - ((i + 0.5) / n) * 2, a = i * 2.39996, s = Math.sqrt(1 - y * y), d = new THREE.Vector3(s * Math.cos(a), y, s * Math.sin(a)), away = d.angleTo(SPAWN) * R;
-    if (away < near || away > far) continue;
-    const free = Math.min(...LOCATIONS.filter((l) => l.built).map((l) => d.angleTo(l.dir) * R - l.radius), ...PARKS.map((p) => d.angleTo(p.dir) * R - p.radius));
-    if (free > room) { room = free; best = d; }
-  }
-  // Reserve the full diagonal of the square paving, including the steps at
-  // its corners. The maze still needs an odd cell count for its central gate.
-  for (let cells = 13; best && cells >= 5; cells -= 2) {
-    const halfSide = cells * 2.1 + 2, radius = Math.ceil(Math.SQRT2 * halfSide);
-    if (radius + PARK_CLEARANCE > room) continue;
-    PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius, halfSide, cells });
-    break;
-  }
-}
+PARKS.push(firstMaze);
+for (let i = 0; i < 3; i++) PARKS.push(mazeSite(PARKS.length, PARKS, 120, Math.PI * R));
 for (const p of PARKS) flattenGround(p.dir, p.radius, 9);

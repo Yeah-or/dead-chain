@@ -47,7 +47,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 
 ## What works
 
-- A real sphere to run on (radius 200 m), with a horizon that hides what's ahead
+- A real sphere to run on (radius 185 m), with a horizon that hides what's ahead
 - **It is winter** (`src/snow.js`). Snow lies on everything that faces the sky, from headstones to taxi roofs, and keeps falling. The glowing veins of the chain are warm and melt it back. Pip and everyone after him leave tracks
 - **New Year trees** (`src/firs.js`), one of each kind by the start and by every place, and more among the graves. The lovely ones have baubles, a garland, twinkling lights and presents; the dreadful ones have skulls, eyes and bones, bad wiring, a coffin with a ribbon, and a face
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
@@ -95,7 +95,9 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 
 ## The map
 
-The twelve proof locations, the metro and the grove share the planet with parks, woods and mazes. The median gap between the edges of neighbouring main sites is about 91 m. Signposts, lights and the objective arrow help with navigation.
+The twelve proof locations, the metro and the grove share the planet with parks, woods and mazes. The median gap between the edges of neighbouring main sites is about 81 m. Signposts, lights and the objective arrow help with navigation.
+
+At night, extra mist builds from 20 to 60 m around the camera. Under load it closes in to 50 m before small props are culled. Surface relief fades in from 43 to 18 m. The mist lifts as the camera climbs into orbit.
 
 | Place | What is there |
 |---|---|

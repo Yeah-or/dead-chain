@@ -2,17 +2,42 @@
 import * as THREE from 'three';
 import { R, rng } from './sphere.js';
 
+// Use the same distance in the centre and corners of the frame as the
+// scenery culler. Interpolating the position keeps large triangles accurate.
+const chunks = THREE.ShaderChunk;
+for (const name of ['fog_pars_vertex', 'fog_pars_fragment']) {
+  chunks[name] = chunks[name].replace('varying float vFogDepth;', 'varying vec3 vFogView;');
+}
+chunks.fog_vertex = `
+  #ifdef USE_FOG
+    vFogView = mvPosition.xyz;
+  #endif
+`;
+// Keep the original close-range haze. The extra layer closes before props
+// can be removed (51 m under load) and lifts for the orbital shot.
+chunks.fog_fragment = `
+  #ifdef USE_FOG
+    #ifdef FOG_EXP2
+      float fogDistance = length(vFogView);
+      float haze = fogDistance * fogDensity;
+      float mistStart = mix(34., 20., smoothstep(.006, .021, fogDensity));
+      float mistEnd = mix(60., 50., smoothstep(.021, .027, fogDensity));
+      float altitude = length(cameraPosition) - ${R.toFixed(1)};
+      float veil = smoothstep(mistStart, mistEnd, fogDistance) * (1. - smoothstep(40., 90., altitude));
+      float fogFactor = 1. - exp(-haze * haze) * (1. - veil);
+    #else
+      float fogFactor = smoothstep(fogNear, fogFar, -vFogView.z);
+    #endif
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
+  #endif
+`;
+
 // Smooth value noise baked into a tiling 3D texture: one lookup per octave is
 // far cheaper than computing it for every pixel.
 const CELLS = 24, TEXELS = 4;
 const lattice = Float32Array.from({ length: CELLS ** 3 }, rng(99));
 const at = (x, y, z) => lattice[((z % CELLS) * CELLS + (y % CELLS)) * CELLS + (x % CELLS)];
 // The very same noise, for code that has to agree with the shaders
-// The fog closes completely before the edge of what is drawn: past about 86 metres at night everything is the colour of the fog itself,
-// so a hill or a tower coming into range has nothing to appear out of. The sky near the horizon is that same colour (see addSky)
-THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
-  'float fogFactor = max( 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth ), smoothstep( 1.3 / fogDensity, 1.8 / fogDensity, vFogDepth ) );');
-
 export function noiseAt(x, y, z) {
   const wrap = (v) => ((v % CELLS) + CELLS) % CELLS;
   x = wrap(x); y = wrap(y); z = wrap(z);
@@ -165,7 +190,9 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
         // instead of two of the high-frequency 3D noise samples.
         .replace('#include <map_fragment>', detailMap ? `
           vec4 finishSample = texture2D(roughnessMap, vRoughnessMapUv);
-          float micro = finishSample.a - .5;
+          float relief = 1. - smoothstep(18., 43., length(vViewPosition));
+          float micro = (finishSample.a - .5) * relief;
+          finishSample.rgb *= relief;
           diffuseColor.rgb *= 1. + micro * 1.45;` : '#include <map_fragment>')
         .replace('#include <roughnessmap_fragment>', detailMap ? `
           float roughnessFactor = clamp(roughness - .23 * micro - .22 * length(finishSample.rgb), .28, 1.);` : '#include <roughnessmap_fragment>')
@@ -338,7 +365,7 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
           vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
           transformed.xz += localAway.xz * near * color.x * .3;
           transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
-          ${fade ? `float seen = smoothstep(${fade[1].toFixed(1)}, ${fade[0].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
+          ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed
           for (int i = 0; i < ${HOLES}; i++) { if (i >= uPitN) break; vec3 d = root - uPits[i].xyz; if (dot(d, d) < uPits[i].w) transformed *= 0.; }
           vBlade = vec3(color.x, color.z, front);
@@ -429,10 +456,20 @@ export function lettering(map) {
 export function water() {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { uNoise: uniforms.uNoise, uTime: uniforms.uTime, uPip: uniforms.uPip, uWet: uniforms.uWet, uFog: { value: FOG } },
-    vertexShader: 'attribute vec3 color; varying vec3 vWP; varying float vEdge;\nvoid main(){ vWP = (modelMatrix * vec4(position, 1.)).xyz; vEdge = color.r; gl_Position = projectionMatrix * viewMatrix * vec4(vWP, 1.); }',
+    fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uNoise: uniforms.uNoise, uTime: uniforms.uTime, uPip: uniforms.uPip, uWet: uniforms.uWet },
+    vertexShader: `
+      #include <fog_pars_vertex>
+      attribute vec3 color; varying vec3 vWP; varying float vEdge;
+      void main(){
+        vWP = (modelMatrix * vec4(position, 1.)).xyz; vEdge = color.r;
+        vec4 mvPosition = viewMatrix * vec4(vWP, 1.);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
     fragmentShader: /* glsl */ `
-      varying vec3 vWP; varying float vEdge; uniform float uTime, uWet; uniform vec3 uPip, uFog;
+      #include <fog_pars_fragment>
+      varying vec3 vWP; varying float vEdge; uniform float uTime, uWet; uniform vec3 uPip;
       ${NOISE}
       vec3 up;
       float swell(vec3 p){
@@ -460,10 +497,11 @@ export function water() {
         float wake = smoothstep(.16, .03, abs(d - .5 - (vnoise(vWP * 4. + uTime) - .5) * .22)) * min(1., uWet * 1.6); // where he breaks the surface
         foam = max(foam, wake);
         c = mix(c, vec3(.5, .72, .74), foam * .55);
-        float alpha = clamp(.63 + fres * .4 + net * .1 + foam * .3, 0., .95), far = length(cameraPosition - vWP) * .017;
-        gl_FragColor = vec4(mix(uFog, c, exp(-far * far)), alpha);
+        float alpha = clamp(.63 + fres * .4 + net * .1 + foam * .3, 0., .95);
+        gl_FragColor = vec4(c, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        #include <fog_fragment>
       }`,
   });
 }

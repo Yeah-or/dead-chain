@@ -57,7 +57,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(FOG, 0.021); // thick enough that the edge of what is drawn, a hundred metres off, is lost in it
+scene.fog = new THREE.FogExp2(FOG, 0.021); // materials.js adds a smooth veil at the horizon
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
 
 const hemi = new THREE.HemisphereLight('#7fa6d8', '#1d2333', 1.15);
@@ -700,7 +700,9 @@ function announce(text, tone = '') {
 const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.Vector3(), tipQ = new THREE.Quaternion(), tipX = new THREE.Vector3(1, 0, 0), sunAt = new THREE.Vector3();
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
 const earSide = new THREE.Vector3();
-let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
+// A little more height at full reach reveals the curve of the smaller planet.
+const FOLLOW_HEIGHT = 4.12;
+let swift = 0, camAlt = 0, reach = 7.3, rise = FOLLOW_HEIGHT;
 
 let camFloor = 0, camHold = 0, squeeze = 0;
 const dragged = new THREE.Vector3(); let drag = 0;
@@ -735,11 +737,11 @@ function place(dt) {
   else camFloor = damp(camFloor, state.floor, 7, dt);
   camAlt = damp(camAlt, camFloor > state.alt - 2.3 ? camFloor + Math.max(0, state.alt - camFloor) * 0.45 : state.alt - 1.2, 8, dt);
   // A beam low enough to duck under is not a room: the camera stays outside and above it
-  const over = world.places.ceiling(up, state.alt), roof = (over - state.alt < 1.7 ? 99 : over) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95)));
+  const over = world.places.ceiling(up, state.alt), roof = (over - state.alt < 1.7 ? 99 : over) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(FOLLOW_HEIGHT, roof - 0.95)));
   // Up on something narrow, a beam passing behind him is not a wall: the camera waits a moment before it comes in for it
   squeeze = room < reach - 0.4 ? squeeze + dt : 0;
   const aloft = camFloor > 1.5 || !state.grounded;
-  if (!(aloft && room < reach && squeeze < 0.3)) reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
+  if (!(aloft && room < reach && squeeze < 0.3)) reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, FOLLOW_HEIGHT, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
   // His own camera also tips: up over his head to look down, or low behind him to look up
@@ -750,7 +752,7 @@ function place(dt) {
     // Swings round in front of him while he works: his face, the stone, and
     // whoever is coming up behind his back
     const d = smoothstep(burial.focus, 0, 1), round = side.copy(view).applyAxisAngle(up, -lerp(Math.PI, 0.78, d));
-    surfacePoint(up, camAlt, camB).addScaledVector(round, lerp(7.3, wide ? 4.9 : 6.6, d)).addScaledVector(up, lerp(3.85, 1.75, d));
+    surfacePoint(up, camAlt, camB).addScaledVector(round, lerp(7.3, wide ? 4.9 : 6.6, d)).addScaledVector(up, lerp(FOLLOW_HEIGHT, 1.75, d));
     surfacePoint(up, camAlt, lookB).addScaledVector(view, lerp(5.5, 0.25, smoothstep(burial.focus, 0, 0.22))).addScaledVector(up, lerp(1.25, 0.5, d)); // on him from the first moment, so he never slides to the edge of the picture
   }
   if (state.dead) { // drift round the grave, close and low
