@@ -14,7 +14,7 @@ const gap = (a, b) => distance(a, b.dir) - a.radius - b.radius;
 test('The compact planet keeps every landmark, yard, maze and a clear start', () => {
   assert.equal(R, 185);
   assert.equal(landmarks.length, 14);
-  assert.equal(PARKS.length, 11);
+  assert.equal(PARKS.length, 14); // ten yards and four mazes
   assert.equal(mazes.length, 4);
   assert.ok(Math.abs(distance(location('sprout')) - 62) < 1e-6);
   assert.ok(distance(location('lounge')) >= 80 && distance(location('lounge')) <= 87);

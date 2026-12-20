@@ -9,7 +9,7 @@ const lintel = (b, x, z, { w = 2.6, d = 1, ry = 0, y = 0.72, h = 0.32, color = '
   for (const k of [-1, 1]) b.box(x + c * k * (w / 2 - 0.16), z - s * k * (w / 2 - 0.16), 0.32, d * 0.8, y, { ry, mat, color, soft: 0.03 });
   if (trim) b.at('glow', new THREE.BoxGeometry(w * 0.9, 0.05, d + 0.04), trim, { x, y: y + 0.04, z, ry }, 0.9);
 };
-const yard = (b, colors) => b.pave(0, 0, 14.5, 14.5, { tile: 1.8, color: colors, ragged: 0.9, miss: 0.12 });
+const yard = (b, colors) => b.pave(0, 0, 23, 23, { tile: 1.8, color: colors, ragged: 1, miss: 0.3 }); // half as wide again as it was, and a third of the flags gone
 
 // Candles of a chart, each a jump above the last, round to the one in the middle
 function candles(b) {
@@ -148,5 +148,69 @@ function maze(b, p) {
   for (let i = 0; i < 12; i++) { const c = Math.floor(b.r(N)), r = Math.floor(b.r(N)); b.lamp((c - MID) * CELL, 2.4, (r - MID) * CELL, i % 2 ? '#ffb057' : '#8fb4ff', 12); } // enough light to see a corner by
 }
 
+// Round every yard, the graveyard it was put up in: tombs to step up on, what is left of a mausoleum wall with a way under it,
+// columns that lost their roof, coffins nobody came back for, a run of railings. A lap of it is a course of its own, and a way on to the middle
+const TOMB = ['#4c534f', '#565d58', '#454b47', '#5f665f'], COFFIN = ['#4a3122', '#5d4029', '#3d281b'], BONE = '#d8d2bd', WISP = '#8fe6b8';
+function graveyard(b, RING = 9.7) {
+  const at = (a, r = RING) => [Math.sin(a) * r, Math.cos(a) * r], along = (x, z, a, t) => [x + Math.cos(a) * t, z - Math.sin(a) * t];
+  const flame = (x, y, z) => { b.at('plaster', new THREE.CylinderGeometry(0.05, 0.06, 0.22, 7), '#e9dfc4', { x, y: y + 0.11, z }); b.at('glow', new THREE.SphereGeometry(0.06, 8, 6).scale(1, 1.6, 1), '#ffc36b', { x, y: y + 0.3, z }, 1.6); };
+  const skull = (x, y, z, ry) => { b.at('plaster', new THREE.SphereGeometry(0.15, 10, 8).scale(1, 0.92, 1.12), BONE, { x, y: y + 0.14, z, ry }); b.at('plaster', new THREE.BoxGeometry(0.17, 0.1, 0.14), BONE, { x: x + Math.sin(ry) * 0.07, y: y + 0.05, z: z + Math.cos(ry) * 0.07, ry }); };
+  const PIECES = [
+    (a) => { // a chest tomb, its lid pushed half off, and somebody's candle still on it
+      const [x, z] = at(a), [lx, lz] = along(x, z, a, 0.38);
+      b.box(x, z, 2.5, 1.25, 0.95, { ry: a, color: TOMB[0], soft: 0.06 }); b.box(lx, lz, 2.7, 1.45, 0.2, { y: 0.95, ry: a + 0.14, color: TOMB[3], soft: 0.04 });
+      b.at('stone', new THREE.BoxGeometry(0.12, 0.04, 0.8), TOMB[2], { x: lx, y: 1.16, z: lz, ry: a + 0.14 }); b.at('stone', new THREE.BoxGeometry(0.46, 0.04, 0.12), TOMB[2], { x: lx, y: 1.16, z: lz, ry: a + 0.14 });
+      { const [cx, cz] = along(lx, lz, a + 0.14, 0.9); flame(cx, 1.15, cz); }
+    },
+    (a) => { // coffins left stacked like steps, the top one open
+      for (let i = 0; i < 3; i++) for (let j = 0; j <= i; j++) { const [x, z] = at(a + (i - 1) * 0.105); b.box(x, z, 0.92, 2.1, 0.6, { y: j * 0.6, ry: a + (j - 1) * 0.05, mat: 'wood', color: COFFIN[(i + j) % 3], soft: 0.04 }); }
+      const [x, z] = at(a + 0.105); b.at('iron', new THREE.BoxGeometry(0.08, 0.03, 0.5), '#b08a3a', { x, y: 1.81, z, ry: a }); b.at('iron', new THREE.BoxGeometry(0.34, 0.03, 0.08), '#b08a3a', { x, y: 1.81, z, ry: a });
+      const [ox, oz] = at(a + 0.23, RING + 0.5); b.box(ox, oz, 0.92, 2.1, 0.08, { ry: a + 0.5, mat: 'wood', color: COFFIN[1], solid: false, rz: 0.06 }); // its lid, where it fell
+    },
+    (a) => { // what is left of a mausoleum wall: a doorway to stoop through, and the top of it to run along
+      const [x, z] = at(a), ry = a + Math.PI / 2;
+      lintel(b, x, z, { w: 3.8, d: 0.85, ry, y: 0.76, h: 1.5, color: TOMB[0] });
+      const [sx, sz] = along(x, z, ry, 2.45); b.box(sx, sz, 1.1, 1.3, 1.25, { ry, color: TOMB[1] }); // the block that came off the end: the step up
+      const [tx, tz] = along(x, z, ry, -1.2); b.box(tx, tz, 1.3, 0.85, 0.7, { y: 2.26, ry, color: TOMB[2], soft: 0.06 }); // and one course still standing on top
+      { const [kx, kz] = along(x, z, ry, 0.9); skull(kx, 2.26, kz, a); }
+    },
+    (a) => { // a column that lost its roof, on its plinth, and the drum that fell off it
+      const [x, z] = at(a), h = 2.1 + b.r(0.2);
+      b.box(x, z, 1.6, 1.6, 0.7, { ry: a, color: TOMB[1] }); b.drum(x, z, 0.5, h, { y: 0.7, top: 0.45, color: TOMB[2], sides: 14 }); b.drum(x, z, 0.64, 0.24, { y: 0.7 + h, color: TOMB[3], sides: 14 });
+      const [fx, fz] = at(a + 0.2, RING + 0.7); b.drum(fx, fz, 0.5, 0.85, { color: TOMB[2], sides: 14 });
+      flame(x, 0.94 + h, z);
+    },
+    (a) => { // two headstones across the way, leaning, to go over
+      for (const k of [-1, 1]) { const [x, z] = at(a + k * 0.06, RING + k * 0.75), h = 1.05 + b.r(0.25); b.box(x, z, 1, 0.3, h, { ry: a + Math.PI / 2 + k * 0.2, rz: k * 0.07, color: TOMB[k > 0 ? 3 : 0], soft: 0.08 }); b.at('stone', new THREE.BoxGeometry(0.08, 0.36, 0.34), TOMB[2], { x, y: h - 0.34, z, ry: a + k * 0.2 }); b.at('stone', new THREE.BoxGeometry(0.08, 0.1, 0.62), TOMB[2], { x, y: h - 0.28, z, ry: a + k * 0.2 }); }
+      const [x, z] = at(a + 0.02, RING - 0.1); skull(x, 0, z, a + 2);
+    },
+    (a) => { // an obelisk in three stages, each a pull up from the last
+      const [x, z] = at(a);
+      b.box(x, z, 2, 2, 0.9, { ry: a, color: TOMB[1] }); b.box(x, z, 1.3, 1.3, 2.1, { y: 0.9, ry: a, color: TOMB[0] }); b.box(x, z, 0.9, 0.9, 1.5, { y: 3, ry: a, color: TOMB[2] });
+      b.at('stone', new THREE.ConeGeometry(0.62, 0.7, 4).rotateY(Math.PI / 4), TOMB[3], { x, y: 4.85, z, ry: a }); b.at('glow', new THREE.SphereGeometry(0.1, 8, 6), WISP, { x, y: 5.32, z }, 1.8);
+    },
+    (a) => { // a run of railings, the spikes bent, to vault
+      const [x, z] = at(a), ry = a + Math.PI / 2, IRON = '#17181c';
+      b.site.solid(x, z, 3, 0.22, 1.05, { ry });
+      for (const y of [0.25, 0.92]) b.at('iron', new THREE.BoxGeometry(3, 0.07, 0.07), IRON, { x, y, z, ry });
+      for (let i = -5; i <= 5; i++) { const [px, pz] = along(x, z, ry, i * 0.28), h = 1.18 + (i % 3 ? 0 : 0.14); b.at('iron', new THREE.CylinderGeometry(0.012, 0.03, h, 5), IRON, { x: px, y: h / 2, z: pz, rz: ((i * 7) % 5 - 2) * 0.035 }); }
+      for (const k of [-1, 1]) { const [px, pz] = along(x, z, ry, k * 1.5); b.drum(px, pz, 0.13, 1.35, { mat: 'iron', color: IRON, sides: 8, solid: false }); b.at('iron', new THREE.SphereGeometry(0.11, 8, 6), IRON, { x: px, y: 1.42, z: pz }); }
+    },
+  ];
+  const ORDER = [0, 1, 2, 3, 4, 5, 6, 0, 2, 1, 3, 4], turn = b.r(6.283);
+  ORDER.forEach((k, i) => PIECES[k](turn + i * Math.PI / 6 + b.r(0.05, -0.05)));
+  b.lamp(...[Math.sin(turn + 1.3) * RING, 2.2, Math.cos(turn + 1.3) * RING], WISP, 12); b.lamp(...[Math.sin(turn + 4.4) * RING, 2.2, Math.cos(turn + 4.4) * RING], WISP, 12); // grave light, enough to see the tombs by
+}
+
 const KINDS = [candles, mast, freight, ledger, crypt, gates, maze];
-export function park(p, api) { const b = new Build(p, api, { sheet: [512, 256] }); KINDS[p.kind](b, p); return b; }
+export function park(p, api) {
+  const b = new Build(p, api, { sheet: [512, 256] });
+  if (p.kind !== 6) { // their lights have gone the way of everything else here: paler, and a little towards grave light
+    const at = b.at.bind(b), lamp = b.lamp.bind(b), pale = (c, k) => '#' + new THREE.Color(c).lerp(new THREE.Color(WISP), k).getHexString();
+    b.at = (mat, g, color, t, bright) => at(mat, g, mat === 'glow' ? pale(color, 0.3) : color, t, mat === 'glow' && bright ? bright * 0.82 : bright);
+    b.lamp = (x, y, z, color, power) => lamp(x, y, z, pale(color, 0.3), power);
+  }
+  KINDS[p.kind](b, p);
+  if (p.kind !== 6) graveyard(b);
+  return b;
+}
