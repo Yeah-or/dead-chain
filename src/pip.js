@@ -502,7 +502,7 @@ export function createPip() {
       arms.forEach(({ shoulder, swing: g, k }, i) => {
         const p = phase + i * Math.PI;
         g.rotation.x = lerp(Math.sin(p) * 1.15 * run + 0.25 * run, -0.3, air);
-        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35 + Math.max(0, -k * lean) * 0.9 + Math.abs(surge) * 0.5)); // an arm flung out on the outside of a turn if (!stone) g.scale.y = 1;
+        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * 1.35 + Math.max(0, -k * lean) * 0.9 + Math.abs(surge) * 0.5)); if (!stone) g.scale.y = 1; // an arm flung out on the outside of a turn
       });
 
       lean = damp(lean, clamp(turn * 0.09, -0.42, 0.42), 9, dt);
