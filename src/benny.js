@@ -297,7 +297,7 @@ const worn = (dirt) => (x, y, z, c) => { c.copy(col.suit).lerp(col.suitDark, (z 
 // Skin from inside the sleeve to the knuckles in one piece, so the wrist bends
 // instead of hinging. Bare on his right side, worn to the bone.
 function arm(add, s, n) {
-  const up = 'arm' + n, low = 'fore' + n, torn = s < 0;
+  const up = 'arm' + n, low = 'fore' + n, torn = s < 0 && !whole;
   const elbow = blend(up, low, -UPPER, 0.075);
   const sleeve = worn((y) => 0.1 + 0.4 * bell(0, y, 0, -UPPER, 1, 0.07));
   // The sleeve starts inside the chest, rounds the shoulder and runs down the arm
@@ -321,7 +321,7 @@ function arm(add, s, n) {
 }
 
 function leg(add, s, n) {
-  const up = 'thigh' + n, low = 'shin' + n, foot = 'foot' + n, bare = s > 0;
+  const up = 'thigh' + n, low = 'shin' + n, foot = 'foot' + n, bare = s > 0 && !whole;
   const bend = blend(up, low, -THIGH, 0.085), end = bare ? -THIGH - 0.21 : -THIGH - SHIN + 0.03;
   // Cloth over the hip gives way between pelvis and thigh
   const knee = (x, y) => { const h = smoothstep(y, -0.13, 0.07); return h > 0 ? [['hips', h], [up, 1 - h]] : bend(x, y); };
@@ -350,8 +350,10 @@ function leg(add, s, n) {
 }
 
 // The same cut of clothes for somebody else. colours: what differs from C.
+// The Anons wear the suit whole: two sleeves, two trouser legs, two shoes. Benny's own is in rags, and so is anything asked for `ragged`
+let whole = false;
 export function suited(add, colours, options) {
-  const before = { ...C };
+  const before = { ...C }; whole = !options?.ragged;
   const paint = (names) => { Object.assign(C, names); for (const k in names) col[k] = new THREE.Color(names[k]); };
   paint(colours);
   torso(add, options);
@@ -359,7 +361,7 @@ export function suited(add, colours, options) {
   neck(add);
   if (options?.sleeve) paint(options.sleeve);
   for (const [n, s] of [['L', -1], ['R', 1]]) arm(add, s, n);
-  paint(before);
+  paint(before); whole = false;
 }
 
 export function benny(add) {

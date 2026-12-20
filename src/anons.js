@@ -324,7 +324,7 @@ export function santa(raw) {
   const col = palette(SANTA), snow = new THREE.Color('#f3f1ea'), shade = new THREE.Color('#aeb0ba'), red = new THREE.Color('#bb1a1f'), deep = new THREE.Color('#5e080d'), put = (g) => add(g, 'chest', spine);
   const fur = (x, y, z, c) => c.copy(snow).lerp(shade, 0.4 * smoothstep(Math.sin(x * 90 + y * 70 + z * 60), 0.1, 1)).lerp(col.soil, 0.25 * smoothstep(Math.sin(x * 31 + y * 47), 0.75, 1));
   const fluff = (k) => (v) => { const j = k * Math.sin(v.x * 80 + v.y * 60) * Math.sin(v.z * 70 + v.y * 95); v.x *= 1 + j; v.z *= 1 + j; };
-  suited(add, SANTA, { tie: false, lapels: false, buttons: false });
+  suited(add, SANTA, { tie: false, lapels: false, buttons: false, ragged: true });
   head(add, SANTA, { beard: 1, brow: 0.5, crop: true });
   // The beard: a great bib of it, and a moustache that hides his mouth
   whiskers(add, col, 560, 0.05, 0.0058, 0.012, 21);
