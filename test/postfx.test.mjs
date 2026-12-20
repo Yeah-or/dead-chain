@@ -69,3 +69,11 @@ test('paired linear taps reproduce the full tent on even, odd and clamped levels
     }
   }
 });
+
+test('opaque crowd draws near-first across materials without reordering decals or groups', async () => {
+  const { opaqueOrder } = await import('../src/render.js');
+  const item = (id, z, order = -1, groupOrder = 0) => ({ id, z, groupOrder, renderOrder: order, materialVariant: 0, material: { id } });
+  const draws = [item(1, 20), item(2, 5), item(3, 10), item(4, 1, 1), item(5, 30, -2), item(6, 1, -1, 1)];
+  assert.deepEqual(draws.sort(opaqueOrder).map(d => d.id), [5,2,3,1,4,6]);
+  assert.ok(opaqueOrder(item(7, 8, 0), item(9, 1, 0)) < 0);
+});

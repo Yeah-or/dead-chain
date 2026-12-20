@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { BoxGeometry, Group, InstancedMesh, Matrix4, MeshBasicMaterial, PerspectiveCamera } from 'three';
+import { createPropBatches } from '../src/prop-batches.js';
+
+function setup(rows, options = {}) {
+  const camera = new PerspectiveCamera(90, 1, .1, 150);
+  const land = new Group(), geometry = new BoxGeometry(), far = new BoxGeometry(.9, .9, .9);
+  const material = new MeshBasicMaterial({ transparent: !!options.transparent });
+  const cells = rows.map(() => ({ group: new Group(), props: [] }));
+  const batches = createPropBatches(land, cells, options.occlusion);
+  const batch = { geometry, material, receive: true, cells: new Map(rows.entries()) };
+  const draws = batches.register(batch, far, !options.moving);
+  const sources = rows.map((coords, index) => {
+    const source = new InstancedMesh(geometry, material, coords.length);
+    source.castShadow = true;
+    coords.forEach(([x,z], i) => source.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, z)));
+    source.computeBoundingSphere();
+    cells[index].props.push({ mesh: source, draws });
+    return source;
+  });
+  function frame(life = 0) {
+    camera.updateMatrixWorld();
+    batches.prepare(camera, life);
+    return [...land.children, ...sources].filter(m => m.visible && m.layers.test(camera.layers));
+  }
+  return { camera, cells, geometry, far, frame, sources };
+}
+
+function positions(object) {
+  const matrix = new Matrix4();
+  return Array.from({ length: object.count }, (_, i) => {
+    object.getMatrixAt(i, matrix);
+    return [matrix.elements[12],matrix.elements[14]];
+  });
+}
+
+test('one visible draw per tier, with original casters on the shadow layer and stable buffers at rest', () => {
+  const { camera, cells, frame, sources, far } = setup([[[0,-8],[40,-8]], [[1,-9]], [[0,8]]]);
+  const [combined] = frame();
+  assert.deepEqual(positions(combined), [[0,-8],[1,-9]]);
+  assert.ok(!combined.castShadow && combined.receiveShadow);
+  assert.ok(sources.every(m => m.castShadow && m.layers.mask === 2));
+  assert.deepEqual(positions(sources[0]), [[0,-8],[40,-8]]);
+  const version = combined.instanceMatrix.version;
+  assert.equal(frame().length, 1);
+  assert.equal(combined.instanceMatrix.version, version);
+  sources[1].geometry = far;
+  const split = frame();
+  assert.equal(split.length, 2);
+  assert.deepEqual(positions(split.find(m => m.geometry === far)), [[1,-9]]);
+  camera.rotation.y = Math.PI;
+  assert.deepEqual(positions(frame()[0]), [[0,8]]);
+  cells[2].group.visible = false;
+  assert.equal(frame().length, 0);
+});
+
+test('only fully hidden rigid props are skipped, and changes to compacted buffers propagate', () => {
+  const occlusion = { active: true, hidden: sphere => sphere.center.x === 1 };
+  const rows = [[[1,-2]], [[0,-3]]];
+  const fixed = setup(rows, { occlusion });
+  assert.deepEqual(positions(fixed.frame()[0]), [[0,-3]]);
+  assert.deepEqual(positions(fixed.frame(1)[0]), [[1,-2],[0,-3]]);
+  occlusion.active = false;
+  assert.equal(fixed.frame()[0].count, 2);
+  occlusion.active = true;
+  const { frame, sources } = setup(rows, { moving:true, occlusion });
+  const out = frame()[0], old = out.instanceMatrix.version;
+  assert.deepEqual(positions(out), [[1,-2],[0,-3]]);
+  sources[0].setMatrixAt(0, new Matrix4().makeTranslation(.5,0,-2));
+  sources[0].instanceMatrix.needsUpdate = true;
+  assert.deepEqual(positions(frame()[0]), [[.5,-2],[0,-3]]);
+  assert.ok(out.instanceMatrix.version > old);
+});
+
+test('a large panorama falls back without dropping cells or combining transparent labels', () => {
+  const cases = setup([Array(511).fill([0,-3]), [[1,-2],[0,-3]]]);
+  const first = cases.frame();
+  assert.equal(first.length, 2);
+  assert.equal(first[0].count + first[1].count, 513);
+  assert.equal(cases.sources[1].layers.mask, 1);
+  cases.sources[0].visible = false;
+  assert.deepEqual(positions(cases.frame()[0]), [[1,-2],[0,-3]]);
+  const labels = setup([[[0,-1]], [[0,-2]]], { transparent: true });
+  assert.deepEqual(labels.frame(), labels.sources);
+});

@@ -2,6 +2,7 @@
 // The stock composer runs every full-screen pass through multisampled buffers;
 // here only the scene itself is multisampled, for the same picture in far less time.
 import * as THREE from 'three';
+import { createRenderProbe } from './gpu-profile.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERT = 'in vec3 position; in vec2 uv; out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
@@ -36,7 +37,17 @@ export function sceneFormat(gl) {
   return { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples, reduced: supported.includes(2) ? 2 : samples };
 }
 
+// Default sorting groups all of one material first. In a dense pack,
+// finish nearer opaque bodies before the farther ones, even across skins.
+// Keep authored group/render order, decals and all transparent order intact.
+export function opaqueOrder(a, b) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder ||
+    (a.renderOrder === -1 && a.z - b.z) ||
+    a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
+}
+
 export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = {}) {
+  renderer.setOpaqueSort?.(opaqueOrder);
   const gl = renderer.getContext();
   const { type, samples, reduced } = sceneFormat(gl);
   if (type === THREE.UnsignedByteType) threshold *= .8;
@@ -113,7 +124,7 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
   // The loader needs shaders, texture uploads and geometry bindings only.
   // Keep the HDR format and sample count but skip the full-size bloom passes.
   const warmTarget = new THREE.WebGLRenderTarget(8, 8, buffers);
-  let levels = LEVELS;
+  let levels = LEVELS, probe;
   // A full overwrite needs no load from the previous frame. The additive
   // up-passes are the exception: they accumulate on the down-pyramid.
   const colour = [gl.COLOR_ATTACHMENT0], depth = [gl.DEPTH_ATTACHMENT];
@@ -145,7 +156,9 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     },
     // Every shader the world will ever ask for, built now rather than the first time something comes into view
     compile(world, camera) { renderer.setRenderTarget(scene); try { renderer.compile(world, camera); } catch { /* it will build them as it meets them */ } renderer.setRenderTarget(null); },
-    render(world, camera) {
+    profile() { return probe ||= createRenderProbe(renderer); },
+    render(world, camera, sample = false) {
+      const measuring = sample && probe?.begin();
       renderer.setRenderTarget(scene);
       renderer.render(world, camera);
       // The post passes read only scene colour. Never discard that texture:
@@ -153,13 +166,17 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
       gl.invalidateFramebuffer?.(gl.DRAW_FRAMEBUFFER, depth);
       const auto = renderer.autoClear;
       renderer.autoClear = false;
+      if (measuring) probe.bloom();
       run(bright, scene, mips[0]);
       for (let i = 1; i < levels; i++) run(down, mips[i - 1], mips[i]);
       for (let i = levels - 1; i > 0; i--) run(up, mips[i], mips[i - 1]);
       const u = grade.material.uniforms;
       u.glow.value = mips[0].texture; u.toneMappingExposure.value = renderer.toneMappingExposure;
+      if (measuring) probe.grade();
       run(grade, scene, display);
+      if (measuring) probe.edges();
       run(clean, display, null);
+      if (measuring) probe.end();
       renderer.autoClear = auto;
     },
   };
