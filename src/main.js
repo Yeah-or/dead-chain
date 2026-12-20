@@ -1194,8 +1194,10 @@ const tune = createPacer((level) => {
   return n;
 });
 // Make repeatable full-resolution runs available without a mid-run resize.
-if (new URLSearchParams(location.search).get('quality') === 'ultra') {
-  for (const b of document.querySelectorAll('[data-quality]')) if (b.dataset.quality === 'max') b.onclick();
+{ // the profile chosen last time, unless the address asks for full resolution
+  let saved = null; try { saved = localStorage.getItem('dead-chain-quality'); } catch {}
+  const want = new URLSearchParams(location.search).get('quality') === 'ultra' ? 'max' : saved;
+  if (want && want !== 'auto') document.querySelector(`[data-quality="${CSS.escape(want)}"]`)?.onclick();
 }
 await boot('Lighting the lamps', 0.84);
 place(0);

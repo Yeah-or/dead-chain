@@ -19,7 +19,8 @@ export function createPacer(apply, actors) {
   for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
     clearProbes();
     policy = b.dataset.quality;
-    for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el === b));
+    for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el.dataset.quality === policy)); // the same choice in the main menu and in the pause menu
+    try { localStorage.setItem('dead-chain-quality', policy); } catch {}
     set(policy === 'fast' ? 4 : policy === 'lite' ? LITE : 0); b.blur();
   };
   addEventListener('resize', () => { clearProbes(); reset(); });

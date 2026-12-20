@@ -228,6 +228,9 @@ body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
   border: 1px solid #8aadca5e; border-radius: 7px;
   background: #051327d6;
 }
+/* Graphics: the same frame as the camera, four choices in a row */
+#title .cams[aria-label="Graphics"] { grid-template-columns: auto repeat(4, 1fr); margin-top: 6px; }
+#title .cams[aria-label="Graphics"] button { padding-left: 4px; padding-right: 4px; }
 #title .cams span {
   padding: 0 clamp(9px, 2.1vw, 32px);
   font-weight: 700;
@@ -369,6 +372,7 @@ body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
 }
 @media (max-width: 340px) {
   #title .cams { grid-template-columns: 1fr 1fr; }
+  #title .cams[aria-label="Graphics"] { grid-template-columns: repeat(4, 1fr); }
   #title .cams span, #title #start kbd { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
