@@ -294,8 +294,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     for (const e of pool) {
       if (e.mode !== 'run' || e.scaling !== null || !e.ground || e.fly > 0 || e.horde) continue;
       const d = metres(e.up, pip);
-      if (d < (rotate ? 26 : 13) || (e.order.note && e.age < 12)) continue;
-      if (rotate && (e.age < 5 || e.tier > tierOf(order.usd) && e.age < e.life)) continue;
+      if (rotate && order.seed) {
+        // Move only runners Pip has left well behind. The zombie and its
+        // old opening must both be out of shot before reusing this slot.
+        if (d < 16 || (e.order.note && !e.order.seed && e.age < 12) ||
+            (e.pit.visible && frustum.intersectsSphere(ball.set(e.mouth, 1.6 + e.size)))) continue;
+      } else {
+        if (d < (rotate ? 26 : 13) || (e.order.note && e.age < 12)) continue;
+        if (rotate && (e.age < 5 || e.tier > tierOf(order.usd) && e.age < e.life)) continue;
+      }
       if (frustum.intersectsSphere(ball.set(surfacePoint(e.up, e.alt + e.size, spot), e.size * 2.2 + 1.5))) continue;
       const score = d + Math.min(16, e.age * 0.5) - 8 * e.tier;
       if (score > best) { best = score; pick = e; }
@@ -327,7 +334,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     if (tree) e.zombie.trunk = measure(e);
     e.life = 18 + 4 * power(order.usd); e.lunge = 0; e.lost = 0;
     e.horde = !!formation; e.tier = tierOf(order.usd); e.age = 0;
-    if (flank) e.act2 = Math.max(e.act2, 1.1);
+    if (flank) {
+      // Late arrivals get their feet under them before Pip passes. Keep
+      // the warning burst and the complete climb, then a weapon grace.
+      e.haste = CLIMB / (1.48 - .43 * finish.pressure + .1 * Math.random());
+      e.act2 = Math.max(e.act2, 1.1);
+    }
     if (formation) {
       // No 20 simultaneous burst sounds or a frame of particles in a preview.
       e.mode = 'run'; e.speed = speedOf(order.usd, 100, who); e.grow = 1;
@@ -563,7 +575,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     walk(pip.up, pip.heading, pip.speed * lead, aim);
     if (e.style === 'pass') { // alongside him, stride for stride, then past, and in from the side
       side.crossVectors(pip.up, pip.heading); tmp.copy(e.up).sub(pip.up); const ahead = tmp.dot(pip.heading) * R, across = tmp.dot(side) * R, hand = across < 0 ? -1 : 1;
-      if (ahead > 2.4 || gap > 24 || pip.speed < 2.5) { e.style = 'direct'; e.think = 1.4; e.surge = 1.05; if (ahead > 2.4) e.act2 = 0; }
+      if (ahead > 2.4 || gap > 24 || pip.speed < 2.5) { e.style = 'direct'; e.think = 1.4; e.surge = 1.05; if (ahead > 2.4 && !e.order.seed) e.act2 = 0; }
       else { e.surge = 1.3; aim.copy(walk(walk(pip.up, pip.heading, ahead + 5.5, tmp), side.multiplyScalar(hand), 3.1, next)); }
     }
     if (e.style === 'flank' && gap > 6) aim.copy(walk(aim, flatten(side.crossVectors(pip.up, tmp.copy(e.up).sub(pip.up)), aim).multiplyScalar(e.hand), Math.min(7, gap * 0.45), tmp));
@@ -731,7 +743,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       let pace = (rear ? Math.min(1, (pip.speed * 0.9) / Math.max(1, base)) : 1) * base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
       // Apply the rear limit after any dash or passing manoeuvre, so
       // even a pack of high-value orders leaves a runnable escape lane.
-      if (finish.active && e.order.seed && pip.speed >= 8 && behind(e, pip)) pace = Math.min(pace, pip.speed * .95);
+      if (finish.active && e.order.seed && pip.speed >= 8 && behind(e, pip)) {
+        // Close the empty space at the back without a blind-side hit.
+        // Slowing a zombie with a weapon still buys the full reprieve.
+        const surge = 2.1 * finish.pressure * smoothstep(gap, 3, 12);
+        pace = Math.min(pace, pip.speed * .95) + surge * cold * (e.rest > 0 || wild || e.fire > 0 ? 0 : 1);
+      }
       e.now = pace;
       if (e.scaling === null) { const from = before.copy(e.up); settle(e, walk(e.up, e.heading, pace * dt, next), dt); e.stall = metres(from, e.up) < pace * dt * 0.3 && e.fire <= 0 ? e.stall + dt : Math.max(0, e.stall - dt * 2); }
       feet(e, dt);
@@ -760,7 +777,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
 
   let most = MAX_ACTIVE; // how many may be up at once
   function spawn(order, rotate = false, flank = null, limitGiant = false) {
-    if (most < MAX_ACTIVE) { let n = 0; for (const o of pool) if (o.mode !== 'off') n++; if (n >= most) return false; }
+    if (most < MAX_ACTIVE && !(rotate && flank)) { let n = 0; for (const o of pool) if (o.mode !== 'off') n++; if (n >= most) return false; }
     const e = spare(order, prey.up, rotate);
     if (!e) return false;
     rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading, null, flank, limitGiant);
@@ -1008,7 +1025,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       if (!intermediate) frameIndex++;
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
       if (playing) {
-        const approaching = finish.step(dt, pip, heart, seedOrders, pacing.protected, spawn);
+        const approaching = finish.step(dt, pip, heart, seedOrders, pacing.protected, spawn, most);
         pacing.advance(dt, level, pool, pip.safe || approaching, spawn);
       }
 
@@ -1133,7 +1150,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         // How wide the mouth stands open
         const g = 0.98 * e.size;
         let cut = g;
-        if (staged) { e.pit.visible = e.hole.visible = false; continue; }
+        if (staged) {
+          // Apply world targets only after this frame's floor, pitch and lift.
+          if (staged.watch) e.zombie.watch(staged.watch, staged.watchWeight);
+          if (staged.grip && e.zombie === e.man) e.man.catchFeet(staged.grip, staged.gripWeight);
+          e.pit.visible = e.hole.visible = false;
+          continue;
+        }
         if (e.tree) { // a hollow in the trunk
           side.crossVectors(e.exit, e.face);
           e.hole.matrix.makeBasis(side, e.face, tmp.copy(e.exit).negate()).scale(one.setScalar(Math.max(0.01, e.grow) * g * 0.36 / e.size)).setPosition(e.knot);

@@ -177,6 +177,22 @@ export function skeleton(list = BONES) {
   return bones;
 }
 
+// Both rigs face along +Z. Turn the neck first, then solve again at the
+// displaced skull, after the world rotation and the dive have been applied.
+// Share scratch storage across the cast. The running animation has no IK cost.
+const sight = V(), angles = new THREE.Euler(), turnTo = new THREE.Quaternion(), tiltPalm = new THREE.Quaternion();
+function turnJoint(joint, target, weight, share, limit) {
+  joint.parent.worldToLocal(sight.copy(target)).sub(joint.position);
+  const yaw = Math.atan2(sight.x, sight.z), pitch = -Math.atan2(sight.y, Math.hypot(sight.x, sight.z));
+  angles.set(clamp(pitch * share, -limit, limit), clamp(yaw * share, -limit, limit), joint.rotation.z, 'YXZ');
+  joint.quaternion.slerp(turnTo.setFromEuler(angles), weight);
+}
+export function watch(target, weight = 1) {
+  if (weight <= 0) return;
+  turnJoint(this.bones.neck, target, weight, .51, .64);
+  turnJoint(this.bones.skull, target, weight, 1, .78);
+}
+
 // --- Shared pieces ----------------------------------------------------------
 export const bell = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2) - ((y - cy) / ry) ** 2);
 export const blend = (a, b, y0, r) => (x, y) => { const w = smoothstep(y, y0 - r, y0 + r); return [[a, w], [b, 1 - w]]; };
@@ -550,12 +566,14 @@ export function createZombie(clothes, mended = null) {
     low.quaternion.slerp(qb, w);
   };
   // Turn a hand palm down with the fingers pointing ahead, whatever the arm does
-  const flat = (a, w, curl = 0) => {
+  const flat = (a, w, curl = 0, pitch = 0) => {
     if (w <= 0) return;
     a.low.updateWorldMatrix(true, false);
     a.low.matrixWorld.decompose(T, qa, X); rig.matrixWorld.decompose(T, qb, X);
     M.makeBasis(X.set(0, a.s, 0), U.set(0, 0, -1), Z.set(-a.s, 0, 0));
-    qc.setFromRotationMatrix(M).premultiply(qb).premultiply(qa.invert());
+    qc.setFromRotationMatrix(M);
+    if (pitch) qc.premultiply(tiltPalm.setFromAxisAngle(E.set(1, 0, 0), -pitch));
+    qc.premultiply(qb).premultiply(qa.invert());
     qa.setFromAxisAngle(E.set(0, 0, 1), -a.s * curl);
     a.hand.quaternion.slerp(qc.multiply(qa), w);
   };
@@ -579,7 +597,33 @@ export function createZombie(clothes, mended = null) {
   const joints = bones.filter((b) => !['pout', 'scream', 'tie'].includes(b.name));
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() };
   return {
-    root, rig, mesh, height: HEIGHT, bones: B,
+    root, rig, mesh, height: HEIGHT, bones: B, watch,
+    // Solve from each shoulder to the outside of one foot, keeping the
+    // wrist a palm's length short. The grip follows both bodies in flight.
+    catchFeet(target, weight = 1) {
+      if (weight <= 0) return;
+      held.sword.visible = held.pistol.visible = false;
+      const centre = rig.worldToLocal(T.copy(target));
+      const half = .23 / rig.scale.x;
+      for (let i = 0; i < arms.length; i++) {
+        const a = arms[i];
+        const shoulder = rig.worldToLocal(a.up.getWorldPosition(D));
+        const hand = E.copy(centre);
+        hand.x += a.s * half;
+        shoulder.sub(hand).normalize(); // palm +Y points back along the arm
+        hand.addScaledVector(shoulder, .083);
+        const dx = shoulder.x, dy = shoulder.y, dz = shoulder.z;
+        reachFor(a.up, a.low, UPPER, FORE, hand.x, hand.y, hand.z, a.s, -.23, .65, weight, false);
+        U.set(dx, dy, dz);
+        Z.crossVectors(X.set(1, 0, 0), U).normalize();
+        X.crossVectors(U, Z);
+        a.low.getWorldQuaternion(qa).invert();
+        rig.getWorldQuaternion(qb);
+        qc.setFromRotationMatrix(M.makeBasis(X, U, Z)).premultiply(qb).premultiply(qa);
+        a.hand.quaternion.slerp(qc, weight);
+        clench(i, .78 * weight);
+      }
+    },
     mirror: false, // which hand comes out first
     lunge: 0, // 1 while he throws himself at Pip
     slash: 0, // how far through a stroke of the sword, 0 to 1
@@ -748,10 +792,22 @@ export function createZombie(clothes, mended = null) {
         legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.02, l.s > 0 ? 0.1 : -0.16, l.s * 0.6, 0.1, 0.8, 1, true));
         arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.2, 1.74, 0.1, a.s, -0.1, -0.3, 1, false); a.hand.rotation.set(0, 0, a.s * 0.5); });
       } else if (mode === 'grab') {
-        // Thrown full length, both arms out in front of him and hanging on
-        B.hips.position.y = HIP; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-0.25, 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(-0.5, 0, 0); B.skull.rotation.set(-0.3, 0, 0);
-        legs.forEach((l, i) => { l.up.rotation.set(0.35 + 0.25 * i, 0, l.s * 0.06); l.low.rotation.x = 0.3 + 0.5 * (1 - i); l.foot.rotation.x = 0.7; });
-        arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.1, 1.55, 0.62, a.s, -0.3, -0.2, 1, false); a.hand.rotation.set(-0.3, 0, 0); });
+        // The trailing legs drop after impact and the palms brace on the
+        // ground as the grip lets go. Local +Z points down during the dive.
+        const sink = who === 'santa' ? .26 : who === 'xiii' || who === 'ninjacat' ? .30 : .34;
+        B.hips.position.set(0, HIP, sink * k);
+        B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-.25, 0, 0); B.chest.rotation.set(0, 0, 0);
+        B.neck.rotation.set(-.5, 0, 0); B.skull.rotation.set(-.3, 0, 0);
+        legs.forEach((l, i) => {
+          l.up.rotation.set(lerp(.35 + .25 * i, .06, k), 0, l.s * (.06 + .12 * k));
+          l.low.rotation.x = lerp(.3 + .5 * (1 - i), .31, k);
+          l.foot.rotation.x = .7 - .31 * k;
+        });
+        arms.forEach(a => {
+          reachFor(a.up, a.low, UPPER, FORE, a.s * (.1 + .26 * k), 1.55 - .16 * k, .62 + .03 * k, a.s, -.3, .95, 1, false);
+          a.hand.rotation.set(-.3, 0, 0);
+          if (k > 0) flat(a, k, 0, 1.29);
+        });
       } else if (mode === 'cheer') {
         // Himself again: up and down on the spot with both arms in the air
         const p = time * 5.2 + gait, j = Math.abs(Math.sin(p)), s2 = Math.sin(p);
@@ -764,12 +820,6 @@ export function createZombie(clothes, mended = null) {
         B.hips.position.y = HIP - 0.03; B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(0.14 * (1 - lookUp) - 0.1 * lookUp, 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(0.5 * (1 - lookUp) - 0.35 * lookUp, 0, 0); B.skull.rotation.set(0.2 * (1 - lookUp), 0, 0);
         legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.24, 0.02, 0.02, l.s * 0.6, 0.1, 0.8, 1, true));
         arms.forEach((a) => { reachFor(a.up, a.low, UPPER, FORE, a.s * 0.17, lerp(1.12, 1.25, lookUp), 0.36, a.s, -0.4, -0.2, 1, false); a.hand.rotation.set(-0.8, a.s * over * 0.9, 0); });
-      } else if (mode === 'hoist') {
-        // On a rope, hand over hand, his whole weight leaning back into it
-        const p = time * 4 + gait;
-        B.hips.position.set(0, HIP - 0.12, -0.06); B.hips.rotation.set(0, 0, 0); B.upper.rotation.set(-0.3 + 0.1 * Math.sin(p), 0, 0); B.chest.rotation.x = 0; B.neck.rotation.set(-0.3, 0, 0); B.skull.rotation.set(-0.1, 0, 0);
-        legs.forEach((l) => reachFor(l.up, l.low, THIGH, SHIN, l.s * 0.3, 0.02, l.s > 0 ? 0.3 : -0.2, l.s * 0.6, 0.1, 0.8, 1, true));
-        arms.forEach((a) => { const h = Math.sin(p + (a.s > 0 ? 0 : Math.PI)); reachFor(a.up, a.low, UPPER, FORE, a.s * 0.08, 1.45 + 0.3 * h, 0.4 - 0.08 * h, a.s, -0.3, -0.3, 1, false); });
       } else if (mode === 'build') {
         // A hammer he hasn't got, coming down on a nail that isn't there
         const hit = Math.max(0, Math.sin(time * 7 + gait));

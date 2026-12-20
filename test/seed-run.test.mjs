@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
+import { createEnemies } from '../src/enemies.js';
 import { createSeedRun } from '../src/seed-run.js';
-import { R, SPAWN, anyTangent, flatten, walk, rng } from '../src/sphere.js';
+import { R, SPAWN, anyTangent, flatten, walk, rng, surfacePoint } from '../src/sphere.js';
 
 function setup(t) {
   const random = Math.random;
@@ -20,6 +21,7 @@ test('last approach grows on alternate flanks and preserves the straight escape 
   const across = new Vector3().crossVectors(heart, path);
   const last = Object.freeze([Object.freeze({ usd: 7400, ticker: 'INJ', side:'buy', hash:'abc' })]);
   let count = 0, hand = 0;
+  const beyond = new Set();
   function spawn(order, rotate, entry, limitGiant) {
     assert.equal(order.hash, 'abc');
     assert.equal(order.again, true);
@@ -31,6 +33,7 @@ test('last approach grows on alternate flanks and preserves the straight escape 
     assert.ok(Math.abs(entry.dot(across)) * R > 8);
     assert.ok(Math.abs(entry.length() - 1) < 1e-8);
     const side = Math.sign(entry.dot(across));
+    if (entry.dot(path) < 0) beyond.add(side);
     assert.notEqual(side, hand);
     hand = side;
     Object.assign(pool[count++], {mode:'climb', exit:entry.clone(), up:entry.clone(), size:limitGiant ? 2.45 : 4});
@@ -48,6 +51,7 @@ test('last approach grows on alternate flanks and preserves the straight escape 
   }
   assert.ok(counts[1] <= 5 && counts[2] >= 10 && counts[3] >= 20);
   assert.ok(count <= pool.length);
+  assert.deepEqual(beyond, new Set([-1, 1]));
 });
 
 test('blocked terrain, rescue, retry and safe states never build a spawn backlog', t => {
@@ -80,4 +84,43 @@ test('blocked terrain, rescue, retry and safe states never build a spawn backlog
   assert.equal(orders.length, 2);
   assert.equal(run.step(1, pip, null), false);
   assert.equal(run.active, false);
+});
+
+
+test('a full pool can send distant runners to the flanks without removing anyone on camera', t => {
+  const { heart, path, pip, world } = setup(t);
+  const doc = globalThis.document, noop = () => {};
+  t.after(() => { globalThis.document = doc; });
+  globalThis.document = { createElement: () => ({ getContext: () => new Proxy({}, { get: () => noop }) }) };
+  const camera = new PerspectiveCamera(58, 16 / 9, .1, 150);
+  Object.assign(world.places, { find: () => null, floor: () => 0 });
+  const enemies = createEnemies(new Scene(), { ...world, trees: [], tombs: [], sprouts: [] }, {
+    camera, sound: { play: noop }, onCatch: () => false, onDread: noop, onStomp: noop,
+    onFoot: noop, onPaid: noop, onSlip: noop,
+  });
+  walk(heart, path, 46, pip.up);
+  const { up, heading } = pip;
+  flatten(heading.copy(heart), up);
+  Object.assign(pip, { at: up, view: heading, speed: 10.5, alt: 0, floor: 0, grounded: true });
+  camera.up.copy(up);
+  surfacePoint(up, 3.85, camera.position).addScaledVector(heading, -7.3);
+  camera.lookAt(surfacePoint(up, 1.25).addScaledVector(heading, 5.5));
+  for (const cap of [20, 12]) {
+    enemies.reset();
+    enemies.most = cap;
+    for (let i = 0; i < cap; i++) {
+      // Only the last zombie is off screen. A visible runner at the
+      // same distance would have the same priority otherwise.
+      const pos = walk(up, heading, i === cap - 1 ? -39 : 39);
+      const e = enemies.cast('benny', pos, heading, 1);
+      e.mode = 'run';
+    }
+    enemies.update(1/60, 0, pip, { playing: true, alt: 0, distance: 1600, heart });
+    assert.equal(enemies.pool.filter(e => e.mode !== 'off').length, cap);
+    assert.equal(enemies.pool.filter(e => e.mode === 'climb').length, 1);
+    const slot = enemies.pool[cap - 1];
+    assert.equal(slot.mode, 'climb');
+    assert.ok(slot.order.seed);
+    assert.ok(slot.away > 12 && slot.away < 26);
+  }
 });

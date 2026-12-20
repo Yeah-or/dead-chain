@@ -2,7 +2,7 @@
 // made of, and everything they can do. Looks are in ninja.js and kira.js.
 import * as THREE from 'three';
 import {
-  q, V, soleHeight, PLAIN, SKIN, FUR, bell, at, loft, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR,
+  q, V, soleHeight, PLAIN, SKIN, FUR, bell, at, loft, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR, watch,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
@@ -88,7 +88,7 @@ export function createBeast(clothes, mended = null) {
   const tempo = 1 + .032*Math.cos(gait);
 
   return {
-    root, rig, mesh, bones: B, lunge: 0, close: 0, height: BEAST_HEIGHT,
+    root, rig, mesh, bones: B, watch, lunge: 0, close: 0, height: BEAST_HEIGHT,
     trunk: null, // the tree he is in: height above the ground → [x, z, radius]
     reset() { this.lunge = this.close = run = gallop = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
     wear(name) { who = name; this.well = false; this.detail(level); },

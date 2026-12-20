@@ -10,9 +10,9 @@ const gap2 = metres => (metres / R) ** 2;
 
 export function createSeedRun(world, pool) {
   const towards = new Vector3(), across = new Vector3(), direction = new Vector3(), out = new Vector3();
-  let wait = 0, serial = 0, active = false;
+  let wait = 0, serial = 0, active = false, pressure = 0;
   function reset(retry = false) {
-    active = false; serial = 0; wait = retry ? 1.25 : 0;
+    active = false; pressure = 0; serial = 0; wait = retry ? 1.25 : 0;
   }
   function clear(dir, heart, width) {
     if (dir.distanceToSquared(heart) < gap2(CLEARING + width)) return false;
@@ -27,7 +27,7 @@ export function createSeedRun(world, pool) {
     }
     return true;
   }
-  function pick(pip, heart, distance, pressure, width) {
+  function pick(pip, heart, distance, width) {
     const { up, heading } = pip;
     flatten(towards.copy(heart), up);
     across.crossVectors(up, towards);
@@ -36,11 +36,18 @@ export function createSeedRun(world, pool) {
     // motion, even when he is taking a detour around one of the old trees.
     for (let i = 0; i < 24; ++i) {
       const side = (serial + (i >= 12 ? 1 : 0)) % 2 ? 1 : -1;
-      const lateral = side * (7 + width + Math.random() * (i < 6 ? 5 : 11));
-      // Even the quickest dig takes at least 1.38 s. A runner holding
-      // his line at 10.5 m/s can pass the exit before the chase starts.
-      const ahead = i % 6 === 5 ? -8 - Math.random() * 6 :
-        Math.min(distance - 7, 11 + pressure * 1.5 + Math.random() * 3 - (i % 3) * 1.5);
+      // A staggered outside shoulder, then an inside runner who can cut
+      // across the path. Pip can see the dig before the runner stands up.
+      // Passing the wide ones naturally leaves a pack at his back.
+      const wide = serial % 3 === 0;
+      // The last few should come from the far side of the trees, too:
+      // give them space to run towards the light while Pip races in.
+      const far = distance <= 29 && i % 12 < 8;
+      const lateral = side * ((far ? CLEARING : 7) + width + Math.random() * (i < 6 ? 3 : 8));
+      const lead = (wide ? 10 : 13) + 3.5 * pressure + Math.random() * 4;
+      const ahead = far ? distance + 3 + Math.random() * 7 :
+        i % 6 === 5 ? -8 - Math.random() * 6 :
+        Math.min(distance - 1, lead - (i % 3) * 1.5);
       const length = Math.hypot(lateral, ahead);
       if (length < 11 + width) continue;
       direction.copy(towards).multiplyScalar(ahead).addScaledVector(across, lateral);
@@ -52,7 +59,7 @@ export function createSeedRun(world, pool) {
     // No unsafe fallback behind a wall or directly on his route.
     return null;
   }
-  function offer(last, pressure, giants) {
+  function offer(last, giants) {
     let real = null;
     if (last?.length) {
       const start = Math.floor(Math.random() * last.length);
@@ -73,31 +80,40 @@ export function createSeedRun(world, pool) {
   return {
     reset,
     get active() { return active; },
-    step(dt, pip, heart, last, protectedNow, spawn) {
+    get pressure() { return pressure; },
+    step(dt, pip, heart, last, protectedNow, spawn, limit = pool.length) {
       if (!heart) { if (active) reset(); return false; }
       const distance = pip.up.angleTo(heart) * R;
       active = distance <= APPROACH;
+      pressure = active ? Math.min(1, (APPROACH - distance) / (APPROACH - 32)) : 0;
       wait = Math.max(0, wait - dt);
       if (!active) return false;
       if (distance <= CLEARING || pip.safe || protectedNow || wait > 0) return true;
-      const progress = Math.min(1, (APPROACH - distance) / (APPROACH - 18));
-      const target = Math.min(pool.length, 9 + Math.floor((pool.length - 9) * progress));
-      let count = 0, giants = 0;
+      // Count nearby pursuers, not the whole map. Otherwise a full pool
+      // left behind at the previous landmark makes the grove feel empty.
+      const cap = Math.min(limit, pool.length);
+      // Leave the final fifth of the wave time to break through the
+      // trees across the clearing, rather than filling every slot early.
+      const lastRush = Math.max(0, Math.min(1, (29 - distance) / 9));
+      const target = Math.ceil(cap * (.3 + .5 * pressure + .2 * lastRush));
+      const range = gap2(30 - 14 * pressure);
+      let count = 0, near = 0, giants = 0;
       for (const e of pool) {
         if (e.mode === 'off') continue;
         count++;
+        if (e.mode !== 'run' || e.up.distanceToSquared(pip.up) <= range) near++;
         if (e.size >= 3) giants++;
       }
-      wait = .16;
-      if (count >= target) return true;
-      const order = offer(last, progress, giants);
+      wait = .14;
+      if (near >= target || count > cap) return true;
+      const order = offer(last, giants);
       const width = order.usd < 50 ? 1 : ROOM;
-      const entry = pick(pip, heart, distance, progress, width);
-      if (!entry || !spawn(order, false, entry, giants >= 2)) return true;
+      const entry = pick(pip, heart, distance, width);
+      if (!entry || !spawn(order, count >= target, entry, giants >= 2)) return true;
       serial++;
       // Only one new dig per simulation step. Never pay back missed arrivals
       // after a pause, a rescue, a full pool or a blocked flank.
-      wait = .22 + 1.04 * (1 - progress) ** 2;
+      wait = .15 + 1.28 * (1 - pressure) ** 2.4;
       return true;
     },
   };
