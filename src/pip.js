@@ -444,17 +444,20 @@ export function createPip() {
     if (held2.ball > 0.01 && w < 0.5) touch(rear, -0.56, BASE + 0.34 + 0.02 * Math.sin(time * 3), 0.16, held2.ball);
     if (held2.cradle > 0.01) { const rock = Math.sin(time * 2.3) * 0.035, c = held2.cradle; arms.forEach((arm) => touch(arm, arm.k * 0.19 + rock, BASE - 0.1, 0.47, c)); body.rotation.x += 0.07 * c; body.rotation.z += rock * 1.6 * c; }
     if (gear.sip > 0.01) { const g = gear.sip, pull = Math.max(0, Math.sin(time * 14)); body.rotation.x -= 0.2 * g; body.position.y += 0.05 * g; body.scale.y *= 1 + 0.045 * pull * g; body.scale.x *= 1 - 0.02 * pull * g; sprout.rotation.x -= 0.5 * g * (0.6 + 0.4 * pull); for (const e of eyes) e.scale.y = Math.min(e.scale.y, 1 - 0.85 * g); } // head back, eyes shut, swallowing
-    if (gear.dance > 0.01) { // the same dance as everybody else, and he never gets tired of it
-      // Feet on the floor the whole time: he sinks into every beat, and the figure changes with everybody else's
-      const z = gear.dance, beat = time * 7.14, s = Math.sin(beat), hit = Math.sign(s) * Math.abs(s) ** 0.5, dip = Math.abs(Math.cos(beat)), move = Math.floor(beat / (Math.PI * 4)) % 4, bar = (beat / (Math.PI * 4)) % 1;
-      body.position.y -= (0.05 + 0.07 * dip) * z; body.scale.y *= 1 - 0.07 * dip * z; body.scale.x *= 1 + 0.04 * dip * z; body.position.x += 0.12 * hit * z; body.rotation.z += 0.2 * hit * z;
-      body.rotation.y += (move === 1 ? 0.75 * hit : move === 3 ? Math.PI * 2 * ss(bar, 0.55, 0.95) : 0.35 * Math.sin(beat / 2)) * z; body.rotation.x += (move === 2 ? 0.16 : 0.04) * dip * z;
+    if (gear.dance > 0.01) { // four figures, four beats each, and he never gets tired of them
+      // He stays where he stands: a soft bounce on every beat, his weight from one foot to the other, and all the dancing above the knees
+      const z = gear.dance, t = time * 7.14, bounce = 0.5 - 0.5 * Math.cos(2 * t), sw = Math.sin(t), move = Math.floor(t / (Math.PI * 4)) % 4, bar = (t / (Math.PI * 4)) % 1, into = ss(bar, 0, 0.12);
+      body.position.y -= (0.03 + 0.05 * bounce) * z; body.scale.y *= 1 - 0.04 * bounce * z; body.scale.x *= 1 + 0.025 * bounce * z; body.rotation.z += 0.09 * sw * z;
+      body.rotation.y += (move === 3 ? Math.PI * 2 * ss(bar, 0.15, 0.85) : [0.18, 0.35, 0.5][move] * sw * into) * z; body.rotation.x += (move === 2 ? 0.1 : 0.03) * bounce * z;
       arms.forEach(({ shoulder, swing: g, k }) => {
-        const high = 0.5 + 0.5 * k * hit, up = move === 1 ? lerp(0.5, 2.85, high) : move === 2 ? 1.2 : move === 3 ? 2.6 + 0.3 * hit * k : lerp(0.7, 2.6, high);
-        shoulder.rotation.z = lerp(shoulder.rotation.z, k * up, z); g.rotation.x = lerp(g.rotation.x, move === 2 ? -1.5 * high : -0.25, z);
+        const point = ss(0.5 + 0.5 * k * sw, 0.25, 0.75);
+        // 0: fists pumping in front of him; 1: one finger at the sky, then the other; 2: the twist, elbows going the other way; 3: both up and waving while he turns
+        const out = move === 0 ? 0.75 : move === 1 ? lerp(0.4, 2.5, point) : move === 2 ? 0.9 : 2.7 + 0.25 * Math.sin(2 * t + k);
+        const fore = move === 0 ? -1 - 0.45 * k * sw : move === 1 ? lerp(-0.2, -0.5, point) : move === 2 ? 0.9 * k * sw : -0.1;
+        shoulder.rotation.z = lerp(shoulder.rotation.z, k * out, z); g.rotation.x = lerp(g.rotation.x, fore, z);
       });
-      legs.forEach((hip, i) => { const k = i ? 1 : -1; hip.rotation.x = lerp(hip.rotation.x, move === 2 ? -1.1 * Math.max(0, k * hit) : k * 0.3 * hit, z); hip.rotation.z = lerp(hip.rotation.z, move === 3 ? -k * 0.3 : 0, z); });
-      sprout.rotation.z += 0.5 * hit * z; sprout.rotation.x += 0.25 * dip * z;
+      legs.forEach((hip, i) => { const k = i ? 1 : -1, lift = Math.max(0, k * (move === 3 ? Math.sin(2 * t) : sw)); hip.rotation.x = lerp(hip.rotation.x, -(move === 2 ? 0.18 : 0.32) * lift, z); hip.rotation.z = lerp(hip.rotation.z, move === 2 ? -k * 0.14 * sw : 0, z); });
+      sprout.rotation.z += 0.3 * sw * z; sprout.rotation.x += 0.15 * bounce * z;
     }
     if (gear.buzz > 0.01) { const z = gear.buzz; body.position.y += 0.34 * z; body.scale.y *= 1 + 0.2 * z; body.scale.x *= 1 - 0.09 * z; body.scale.z *= 1 - 0.09 * z; body.rotation.z += 0.09 * Math.sin(time * 70) * z; sprout.scale.y *= 1 + 0.45 * z; sprout.rotation.z += 0.3 * Math.sin(time * 55) * z; for (const e of eyes) e.scale.setScalar(1 + 0.4 * z); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 2.4, z); }); } // every leaf on end
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
