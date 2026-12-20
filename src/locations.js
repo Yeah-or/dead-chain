@@ -115,12 +115,15 @@ for (const p of PARKS) flattenGround(p.dir, p.radius, 9);
 // reserved before the forest is scattered so the landings always stay clear.
 export const TRAILS = (() => {
   const venues = LOCATIONS.filter(l => l.built);
-  const reserved = LOCATIONS.concat(PARKS), trails = [], radius = 8;
+  const reserved = LOCATIONS.concat(PARKS), trails = [];
+  const yardRadius = 13;
+  const size = kind => kind === 'flyover' || kind === 'switchback' ? yardRadius : 8;
   const start = { id: 'start', dir: SPAWN, radius: 6 };
   const kinds = ['qunt', 'wardrobe', 'inj', 'nonja', 'quants', 'washout', 'flyover', 'switchback'];
   const ordered = site => venues.filter(p => p !== site).sort((a, b) => site.dir.dot(b.dir) - site.dir.dot(a.dir));
   const place = (source, target, dir, kind) => {
-    if (dir.angleTo(SPAWN) * R < 26) return false;
+    const radius = size(kind);
+    if (dir.angleTo(SPAWN) * R < (radius === yardRadius ? 64 : 26)) return false;
     if (reserved.some(p => p.dir.angleTo(dir) * R < p.radius + radius + PARK_CLEARANCE)) return false;
     const site = { dir, radius, kind, name: '', id: 'park-trail-' + trails.length,
       from: source.id, to: target.id, forward: flatten(source.dir.clone(), dir) };
@@ -135,8 +138,8 @@ export const TRAILS = (() => {
       for (let i = 0; i < near.length; i++) {
         const to = near[(i + shift) % near.length];
         const axis = flatten(to.dir.clone(), source.dir).applyAxisAngle(source.dir, offset);
-        for (const inset of [22, 27, 32]) {
-          if (place(source, to, walk(source.dir, axis, source.radius + inset), kind)) return;
+        for (const inset of [14, 19, 24]) {
+          if (place(source, to, walk(source.dir, axis, source.radius + size(kind) + inset), kind)) return;
         }
       }
     }
@@ -155,6 +158,38 @@ export const TRAILS = (() => {
     if (gap < 72) continue;
     const dir = walk(a.dir, flatten(b.dir.clone(), a.dir), a.radius + gap / 2);
     place(a, b, dir, kinds[trails.length % kinds.length]);
+  }
+  // Fill unused routes, serving the least connected venues first. Try
+  // straight ahead, then shift sideways by less than a yard's radius.
+  const yards = trails.filter(t => t.radius === yardRadius);
+  const links = id => yards.filter(t => t.from === id || t.to === id).length;
+  const paths = [];
+  for (const a of venues) for (const b of venues) {
+    if (a.id >= b.id) continue;
+    const gap = a.dir.angleTo(b.dir) * R - a.radius - b.radius;
+    if (gap < 55 || gap > 215) continue;
+    if (yards.some(t => (t.from === a.id && t.to === b.id) || (t.to === a.id && t.from === b.id))) continue;
+    paths.push({ a, b, gap });
+  }
+  paths.sort((a, b) => a.gap - b.gap);
+  function fill({ a, b, gap }) {
+    const heading = flatten(b.dir.clone(), a.dir);
+    const right = new THREE.Vector3().crossVectors(heading, a.dir);
+    const kind = yards.length % 2 ? 'switchback' : 'flyover';
+    for (const offset of [0, 6, -6, 12, -12]) {
+      for (const ratio of [.5, .4, .6, .3, .7, .2, .8]) {
+        const dir = walk(a.dir, heading, a.radius + gap * ratio);
+        if (place(a, b, walk(dir, right, offset), kind)) {
+          yards.push(trails.at(-1));
+          return;
+        }
+      }
+    }
+  }
+  for (const target of [1, 2, 3]) for (const path of paths) {
+    if (path.tried || (links(path.a.id) >= target && links(path.b.id) >= target)) continue;
+    path.tried = true;
+    fill(path);
   }
   return trails;
 })();

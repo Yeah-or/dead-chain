@@ -1,4 +1,4 @@
-// Small, two-way shortcuts through the cemetery. Local +Z faces the venue
+// Two-way shortcuts through the cemetery. Local +Z faces the venue
 // the player is leaving. Only the load-bearing shapes have colliders.
 import * as THREE from 'three';
 import { Build, slabOf, pipe, SLIM, fit } from './kit.js';
@@ -17,23 +17,25 @@ const face = (b,points,x,y,z,color,mat='stone') =>
   b.at(mat,new THREE.ShapeGeometry(shape(points)),color,{x,y,z});
 
 // Broken asphalt at the entrances, with a dashed centre line and reflectors.
-function road(b, washout) {
+function road(b, washout, long) {
+  const count = washout ? 1 : long ? 5 : 3;
+  const half = long ? 10.5 : 6.2;
   for (const sign of [-1,1]) {
-    const z = sign * (washout ? 5.86 : 3.1);
-    const len = washout ? 1.5 : 6.16;
+    const z = sign * (washout ? 5.86 : half / 2);
+    const len = washout ? 1.5 : half - .04;
     // Enough subdivisions that the edge of the spherical terrain never
     // breaks through the thin asphalt in the middle of a long panel.
-    b.at('stone',new THREE.PlaneGeometry(6.4,len,4,washout?1:4).rotateX(-Math.PI/2),DARK,{y:.027,z});
+    b.at('stone',new THREE.PlaneGeometry(6.4,len,4,washout?1:count+1).rotateX(-Math.PI/2),DARK,{y:.027,z});
     b.site.paves.push(area(0,z,6.4,len));
     for(const side of [-1,1]) {
       trim(b,side*2.93,.047,z,.086,.02,len-.09,'#bcbaa7');
-      for(let i=0;i<(washout?1:3);i++) {
-        const at=z+(i-(washout?0:1))*1.94;
+      for(let i=0;i<count;i++) {
+        const at=z+(i-(count-1)/2)*1.94;
         trim(b,side*3.11,.069,at,.16,.05,.24,STEEL);
         trim(b,side*3.11,.101,at,.105,.024,.15,AMBER,'glow');
       }
     }
-    for (let i=0;i<(washout?1:3);i++) trim(b,0,.048,z+(i-(washout?0:1))*2,.13,.02,1.05,'#cca85b');
+    for (let i=0;i<count;i++) trim(b,0,.048,z+(i-(count-1)/2)*2,.13,.02,1.05,'#cca85b');
   }
 }
 
@@ -143,31 +145,47 @@ function washout(b) {
   }
 }
 
+// The central flyover carries a full-speed run either way. Step out from
+// the crest to the amber towers, or double back below the deck at ground level.
 function flyover(b) {
+  const rise = 2.78, top = rise+.066, deck = top-.32;
+  solid(b,0,0,3.6,5.2,.32,STEEL,deck);
   for (const k of [-1,1]) {
-    ramp(b,0,k*4.12,2.8,4.6,1.73,AQUA,k);
+    ramp(b,0,k*6.4,3.6,7.6,rise,AQUA,k);
+    trim(b,k*1.715,top+.017,0,.075,.022,5.2,AQUA,'glow');
     for (const side of [-1,1]) {
-      const x=side*1.2, z=k*1.42;
-      solid(b,x,z,.4,.53,1.58,DARK);
-      trim(b,x,.83,z,.44,1.04,.57,STEEL);
-      trim(b,x,.92,z,.46,.08,.59,AQUA,'glow');
+      const x=side*1.56, z=k*2.01;
+      solid(b,x,z,.42,.55,deck,DARK);
+      trim(b,x,deck*.45,z,.46,deck*.72,.59,STEEL);
+      trim(b,x,deck*.79,z,.47,.09,.61,AQUA,'glow');
     }
-    hurdle(b,k*3.61,3.36*k,3,1.21);
-    pad(b,k*4.48,-1.63*k,2.1,2.62,2.82,AMBER);
+    hurdle(b,k*5.3,8.25*k,3.5,1.18);
+    lowPass(b,-k*5.3,8.25*k,3.5);
+    pad(b,k*5.85,k*3.62,3.55,3.5,4,AMBER);
+    pad(b,k*5.85,-k*3.62,3.55,3.5,5.2,AMBER);
+    pad(b,k*9.85,k*2.95,2.6,3.2,2.26,AQUA);
   }
-  // The deck can be run over in either direction, or passed beneath.
-  solid(b,0,0,2.8,3.66,.24,STEEL,1.556);
-  for (const k of [-1,1]) trim(b,k*1.375,1.69,0,.09,.065,3.66,AQUA,'glow');
 }
+
+// Two independent climbs meet on the high platform. The centre lane offers
+// a quicker slide + vault line and an open arch under the final jump.
 function switchback(b) {
-  lowPass(b,0,2.31,4.25);
-  const y=ramp(b,-3.58,3.32,2.3,4.38,1.61,MINT);
-  pad(b,-3.58,-.12,2.34,2.56,y,MINT);
-  pad(b,-2.04,-3.79,2.48,2.03,2.93,MINT);
-  pad(b,1.51,-3.95,2.43,2.22,4.25,MINT);
-  pad(b,4.23,-1.2,2.24,2.28,2.85,MINT);
-  hurdle(b,4.05,3.36);
-  hurdle(b,.25,-.79,2.4,.96);
+  for(const k of [-1,1]) {
+    const y=ramp(b,k*5,6.7,3.4,6.2,2.22,MINT);
+    pad(b,k*5,1.85,3.65,3.5,y,MINT);
+    pad(b,k*5.65,-4.5,3.7,3.7,3.6,MINT);
+    hurdle(b,k*9.25,.25,3,1.16);
+    solid(b,k*1.93,-6.45,.58,3.65,4.5,STEEL);
+    for(const z of [-4.61,-8.29]) {
+      trim(b,k*1.93,2.2,z,.32,4.3,.09,DARK);
+      trim(b,k*1.93,2.2,z,.065,3.96,.11,MINT,'glow');
+    }
+  }
+  solid(b,0,-6.45,4.44,3.65,.4,STEEL,4.5);
+  trim(b,0,4.74,-6.45,4.48,.18,3.7,DARK);
+  trim(b,0,4.77,-6.45,4.5,.065,3.72,MINT,'glow');
+  lowPass(b,0,5.22,4.35);
+  hurdle(b,0,-1.85,3.85,1.18);
 }
 export function trailYard(spec,api,nft) {
   const kind=spec.kind;
@@ -178,7 +196,7 @@ export function trailYard(spec,api,nft) {
   b.site.near=Math.cos((spec.radius+.7)/R);
   b.site.forward.copy(spec.forward);
   b.site.right.crossVectors(spec.dir,spec.forward);
-  road(b,kind==='washout');
+  road(b,kind==='washout',kind==='flyover'||kind==='switchback');
   if(kind==='washout') washout(b);
   else if(kind==='flyover') flyover(b);
   else if(kind==='switchback') switchback(b);

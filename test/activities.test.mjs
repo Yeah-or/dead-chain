@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
 import { LOCATIONS } from '../src/locations.js';
 import { Site, createPlaces } from '../src/places.js';
-import { createActivities, stunts } from '../src/sites/activities.js';
+import { addActivity, createActivities, stunts } from '../src/sites/activities.js';
 import { tunnel } from '../src/sites/torii-run.js';
 
 function visit(id) {
@@ -33,7 +33,6 @@ test('Every built venue outside the greenhouse has a playable optional stunt', (
     const { move, pins } = site.stunt;
     const pose = { grounded: true };
     if (move === 'slide') pose.slide = .3;
-    if (move === 'hoop') Object.assign(pose, { grounded: false, alt: pins[0].y + 1.2 });
     if (move === 'spring') step(0, { grounded: false });
     for (let i = 0; i < pins.length; i++) step(i, pose);
     assert.deepEqual(wins, [id], id);
@@ -45,12 +44,17 @@ test('Every built venue outside the greenhouse has a playable optional stunt', (
   }
 });
 
-test('Pair stunts require two different rings within the time limit, in either order', () => {
+test('Pair stunts require two different zones within the time limit, in either order', () => {
   const { wins, step } = visit('lounge');
   step(0); step(0); step(1, {}, 4);
   assert.equal(wins.length, 0);
   step(0, {}, 1);
   assert.deepEqual(wins, ['lounge']);
+  const other = visit('lounge');
+  other.step(0); other.step(2); // adjacent tiles do not count
+  assert.equal(other.wins.length, 0);
+  other.step(3);
+  assert.deepEqual(other.wins, ['lounge']);
 });
 
 test('Only a live slide can take over the billboards and retry clears the broadcast', () => {
@@ -78,4 +82,39 @@ test('The torii camera eases in both ways and stays clear of the roof', () => {
     for (let i = 0; i < 25; i++) act.update(.02, dir, state, heading);
     assert.ok(act.tunnel < .1);
   }
+});
+
+test('Stunts add no geometry, even to venues with no light fixtures', () => {
+  for (const id of Object.keys(stunts)) {
+    const builder = { site: { id }, parts: {} };
+    addActivity(builder);
+    assert.equal(builder.site.stunt, stunts[id]);
+    assert.deepEqual(builder.parts, {});
+  }
+});
+
+test('The mattress rebounds across its width with rising, capped lift and one reward', () => {
+  const { state, site, step, act, wins } = visit('room');
+  step(0, { grounded: false });
+  const land = (x, z, y) => {
+    Object.assign(state, { grounded: true, vy: 0, alt: y });
+    act.update(1.4, site.at(x, z), state, site.forward);
+  };
+  land(10.15, -.4, 1.76);
+  assert.equal(state.vy, 16);
+  assert.equal(state.grounded, false);
+  state.boost = 0;
+  land(14, 6.7, 2);
+  assert.equal(state.vy, 17.2);
+  for (let i = 0; i < 6; i++) land(12.5, 3, 1.76);
+  assert.equal(state.vy, 19.6);
+  assert.equal(state.boost, 0);
+  assert.deepEqual(wins, ['room']);
+  land(15.9, 3, 1.76);
+  assert.equal(state.vy, 0);
+  step(0, { grounded: false });
+  land(12.5, 3, 1.76);
+  assert.equal(state.vy, 16);
+  step(0, { grounded: true, vy: 0 }, .02, false);
+  assert.equal(state.vy, 0);
 });

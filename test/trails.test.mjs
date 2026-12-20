@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Scene, Vector3 } from 'three';
-import { R, SPAWN, height, Hash } from '../src/sphere.js';
+import { R, SPAWN, height, Hash, walk, flatten } from '../src/sphere.js';
 import { TRAILS, LOCATIONS, PARKS } from '../src/locations.js';
 import { createPlaces, WALK } from '../src/places.js';
 import { createMoves } from '../src/moves.js';
@@ -24,6 +24,46 @@ test('Approaches, launch pads and real terrain dips stay clear of the map and sp
   }
 });
 
+test('Large yards are spread along routes without crowding the spawn', () => {
+  const yards = TRAILS.filter(t => ['flyover','switchback'].includes(t.kind));
+  for (const kind of ['flyover','switchback']) assert.ok(yards.filter(t => t.kind===kind).length>=10);
+  for (const t of yards) {
+    assert.equal(t.radius,13);
+    assert.ok(R*t.dir.angleTo(SPAWN)>=64);
+  }
+  for (const l of LOCATIONS.filter(l => l.built && l.id!=='sprout')) {
+    assert.ok(yards.filter(t => t.from===l.id || t.to===l.id).length>=2,l.id);
+  }
+});
+
+// Replay a regular 10.5 m/s running jump on the sphere. No glide, boost or grip
+// action should be needed to land on the next platform in either climb.
+function climb(site, places, start, via, goal, dt) {
+  const moves=createMoves({places,solids:new Hash(4,1.3)},{sound:{play(){}},dust(){}});
+  let p=site.at(...start), alt=places.floor(p,0,6);
+  for(const target of [via,goal]) {
+    const next=site.at(...target), height=places.floor(next,0,6);
+    assert.ok(height>alt);
+    const heading=flatten(next.clone(),p);
+    let vy=10.6;
+    for(let time=dt;time<1;time+=dt) {
+      const step=walk(p,heading,10.5*time);
+      assert.equal(places.push(step,alt,.4,.4,.95,new Vector3(),true),null);
+      const floor=places.floor(step,alt,.42,.3);
+      vy=moves.fall(vy,dt);
+      alt+=vy*dt;
+      assert.ok(alt+.98<places.ceiling(step,alt-.3));
+      if (vy<=0 && alt<=floor) {
+        assert.equal(floor,height);
+        p=step;
+        alt=floor;
+        break;
+      }
+    }
+    assert.equal(alt,height);
+  }
+}
+
 test('Parkour shortcuts are traversable and the props use a bounded number of merged meshes', () => {
   const previous = globalThis.document;
   // The textures can be drawn in the browser. Only geometry and game
@@ -42,7 +82,7 @@ test('Parkour shortcuts are traversable and the props use a bounded number of me
       let triangles=0;
       for(const {geometry:g} of group.children) {
         assert.ok(g.attributes.position.array.every(Number.isFinite));
-        triangles += g.attributes.position.count/3;
+        triangles += (g.index?.count ?? g.attributes.position.count)/3;
       }
       assert.ok(triangles<4000,site.trail);
       const slope = site.solids.find(s=>s.slope);
@@ -54,6 +94,27 @@ test('Parkour shortcuts are traversable and the props use a bounded number of me
         alt = Math.min(places.floor(p,alt,.55,.3),alt+.1);
       }
       assert.ok(alt>1.5,site.trail);
+      if (site.trail==='flyover' || site.trail==='switchback') {
+        assert.ok(group.children.length<=2);
+        for(const s of site.solids) assert.ok(Math.hypot(Math.abs(s.x)+s.hw,Math.abs(s.z)+s.hd)<spec.radius);
+        for(const slope of site.solids.filter(s=>s.slope)) {
+          let y=0;
+          const speed=10.5*1.3, dt=1/60, sign=-Math.sign(slope.slope);
+          for(let d=slope.hd+.35;d>-slope.hd-.6;d-=speed*dt) {
+            const p=site.at(slope.x,slope.z+d*sign);
+            assert.equal(places.push(p,y,.4,.5,.95,new Vector3(),true),null);
+            y=Math.min(places.floor(p,y,.55,.3),y+7*dt);
+          }
+          assert.ok(y>2.2);
+        }
+        for(const k of [-1,1]) for(const dt of [1/30,1/60]) {
+          if (site.trail==='flyover') climb(site,places,[0,0],[k*5.85,k*3.62],[k*5.85,-k*3.62],dt);
+          else climb(site,places,[k*5,1.85],[k*5.65,-4.5],[0,-6.45],dt);
+        }
+        const under=site.trail==='flyover'?site.at(0,0):site.at(0,-6.45);
+        assert.ok(places.ceiling(under,0)>2);
+        assert.equal(places.push(under,0,.4,.5,.95,new Vector3(),true),null);
+      }
       if (site.trail==='washout') {
         for(const side of [-1,1]) {
           let last=height(site.dir);
