@@ -31,15 +31,26 @@
       <p class="line">If it's dead, why are you running?</p>
       <div class="bar"><i id="boot-fill"></i><b></b></div>
       <p class="stage"><span id="boot-stage">Fetching the game</span><span id="boot-pct">4%</span></p>
-      <p class="tip" id="boot-tip">Every zombie you will meet is a real order placed on Injective a moment ago.</p>
+      <p class="tip" id="boot-tip">Open Characters to see all sixteen models up close.</p>
     </div>
     <script>
       // If the game cannot start, say so, and do not leave the bar running for ever
       addEventListener('error', function () { var b = document.getElementById('boot'); if (!b || b.classList.contains('done')) return; b.classList.add('failed'); document.getElementById('boot-stage').textContent = 'It would not start. Reload the page'; document.getElementById('boot-pct').textContent = ''; });
     </script>
+    <div id="viewer" hidden>
+      <div id="orbit"></div>
+      <button id="back">← Menu</button>
+      <div id="model-nav">
+        <button id="previous" aria-label="Previous character">‹</button>
+        <div><small id="number"></small><h2 id="model"></h2><small>Drag to rotate</small></div>
+        <button id="forward" aria-label="Next character">›</button>
+      </div>
+    </div>
+    <button id="meter" type="button" title="Pause and adjust graphics"></button>
     <canvas id="view" aria-label="Dead Chain game"></canvas>
     <div id="vignette"></div>
     <header id="hud"><span id="distance">0</span><small>metres</small></header>
+    <div id="route"><span id="bearing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 21 12 16 3 21Z" fill="currentColor"/></svg></span><span id="objective"></span><span id="rescue" hidden>+1</span></div>
     <p id="chain"><i></i><span id="block">Looking for the chain</span></p>
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5z" fill="currentColor"/><path class="on" d="M16 8.8a4.6 4.6 0 0 1 0 6.4M18.6 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="m16.2 9.4 5.2 5.2m0-5.2-5.2 5.2"/></svg></button>
     <section id="bury" hidden aria-live="polite"><p id="word"></p><p id="more"></p></section>
@@ -52,16 +63,19 @@
     <p id="place" aria-live="polite"></p>
     <button id="next" type="button" hidden>Next place (N)</button>
     <main id="title">
-      <p class="eyebrow"><i></i>An endless run on a live chain</p>
+      <p class="eyebrow"><i></i><span id="intro">An endless run on a live chain</span></p>
       <h1>Dead Chain</h1>
       <svg class="pulse" viewBox="0 0 600 60" aria-hidden="true"><path pathLength="100" d="M0 32h210l14-9 13 9h18l9 6 15-34 17 52 13-24h19l15-11 16 11h241" /></svg>
       <p class="tag">If it's dead, why are you running?</p>
       <div class="go"><button id="start">Run<kbd class="desktop">Enter</kbd></button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
+      <nav id="modes" aria-label="Practice and explore">
+        <button id="horde">Horde <b>24</b></button><button id="cast">Characters</button><button id="tour">World tour</button>
+      </nav>
       <details class="brief" id="brief" open>
         <summary>How to play</summary>
         <ol>
-          <li><span><b>Run.</b> Every live order on Injective digs a zombie out of the ground. The bigger the order, the bigger he is.</span></li>
-          <li><span><b>Prove it is alive.</b> Twelve places on the planet, one deed in each. The map shows where they are.</span></li>
+          <li><span><b>Run.</b> <span id="run-info">Live Injective orders bring zombies. Bigger orders wake bigger ones.</span></span></li>
+          <li><span><b>Prove it is alive.</b> Twelve places on the planet, one deed in each. Earn a rescue at 3 and checkpoints at 4 and 8.</span></li>
           <li><span><b>Plant the seed.</b> All twelve put a seed in your hands. Carry it to the heart of the sprout grove.</span></li>
         </ol>
         <dl class="keys desktop">
@@ -86,7 +100,7 @@
       <h2 id="caught">Benny got you</h2>
       <p id="order"><b id="amount"></b><span><span id="side"></span> <span id="ticker"></span></span></p>
       <p id="details"></p>
-      <p id="score"></p>
+      <p id="score"></p><p id="retry-note"></p>
       <button id="again">Run again</button>
       <a id="proof" target="_blank" rel="noopener noreferrer">See the transaction</a>
     </section>
@@ -97,7 +111,13 @@
       <button id="walk">Walk the living planet</button>
       <button id="anew" class="quiet">Start again from the night</button>
     </section>
-    <div id="paused" hidden><p>Paused</p><button id="resume">Keep running</button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
+    <div id="paused" hidden><p>Paused</p>
+      <div class="profiles" aria-label="Graphics">
+        <button data-quality="auto" aria-pressed="true">Auto</button>
+        <button data-quality="max" aria-pressed="false">Ultra</button>
+        <button data-quality="fast" aria-pressed="false">Smooth</button>
+      </div>
+      <button id="menu">Main menu</button><button id="resume">Keep running</button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

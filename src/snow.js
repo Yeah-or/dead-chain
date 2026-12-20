@@ -50,12 +50,14 @@ export function createSnow(scene, world) {
   }), TRACKS);
   tracks.frustumCulled = false; tracks.renderOrder = 1;
   tracks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (let i = 0; i < TRACKS; i++) tracks.setMatrixAt(i, new THREE.Matrix4().makeScale(0, 0, 0));
+  made.setUsage(THREE.DynamicDrawUsage);
+  tracks.count = 0;
   scene.add(tracks);
   let at = 0;
   const spot = new THREE.Vector3(), side = new THREE.Vector3(), m = new THREE.Matrix4(), wide = new THREE.Vector3(), wind = new THREE.Vector3();
 
   return {
+    setBudget(lean) { g.setDrawRange(0, lean ? 2800 : FLAKES); },
     // One foot put down at `up`. left: -1 or 1, size: how long the foot is
     track(up, heading, left, size, apart) {
       if (world.places.bare(up, 0.2)) return;
@@ -65,6 +67,10 @@ export function createSnow(scene, world) {
       m.scale(wide.set(size * 0.62, 1, size));
       const i = at++ % TRACKS;
       tracks.setMatrixAt(i, m); made.array[i] = uniforms.uTime.value;
+      tracks.count = Math.min(at, TRACKS);
+      // A single footprint should not re-upload every old matrix.
+      tracks.instanceMatrix.addUpdateRange(i * 16, 16);
+      made.addUpdateRange(i, 1);
       tracks.instanceMatrix.needsUpdate = made.needsUpdate = true;
     },
     // open: is there sky above Pip's head

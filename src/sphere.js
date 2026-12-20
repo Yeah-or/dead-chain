@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
 
 // Sized to fit the sites in locations.js with a good run of graveyard between them.
-export const R = 240;
+export const R = 200;
 export const AREA = (R / 90) ** 2; // prop counts were tuned at R = 90
 export const SPAWN = new THREE.Vector3(0.12, 0.35, 1).normalize();
 

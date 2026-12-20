@@ -165,6 +165,14 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
   const owner = new Map(); // patch → pool entry
   const dir = new THREE.Vector3(), p = new THREE.Vector3(), m = new THREE.Matrix4(), mid = new THREE.Vector3();
 
+  // Cache a wider neighbourhood, using chord distances for the bound.
+  // By the triangle inequality every visible centre is in this set until
+  // the focus moves more than the guard distance, even over cube seams.
+  const guard = 5 / R, limit = 2 - 2 * Math.cos((REACH + PATCH * .6) / R);
+  const outer = (Math.sqrt(limit) + guard) ** 2;
+  const anchor = new THREE.Vector3(), nearby = [], wanted = [], keep = new Set();
+  const order = (a, b) => a.d - b.d || a.k - b.k;
+
   function plant(e, k) {
     const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = rng(k * 7919 + 13), c = centers[k];
     let n = 0;
@@ -195,19 +203,30 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
         for (const e of pool) { e.mesh.geometry = set[e.kind]; e.mesh.count = Math.max(1, e.tufts); e.mesh.instanceMatrix.needsUpdate = true; }
         draw();
       }
-      for (const e of pool) { e.mesh.frustumCulled = true; e.mesh.visible = false; }
+      for (const e of pool) { e.mesh.frustumCulled = true; e.mesh.visible = false; e.mesh.count = e.tufts; }
     },
     // Keep grass under and ahead of someone at `up`, looking along `view`
     update(up, view, all = false) {
       walk(up, view, 7, mid);
-      const limit = 2 - 2 * Math.cos((REACH + PATCH * 0.6) / R), wanted = [];
-      for (let k = 0; k < centers.length; k++) { const d = centers[k].distanceToSquared(mid); if (d < limit) wanted.push([d, k]); }
-      wanted.sort((a, b) => a[0] - b[0]);
+      if (anchor.distanceToSquared(mid) > guard * guard) {
+        anchor.copy(mid);
+        nearby.length = 0;
+        for (let k = 0; k < centers.length; k++) {
+          if (centers[k].distanceToSquared(mid) <= outer) nearby.push({ k, d: 0 });
+        }
+      }
+      wanted.length = 0;
+      for (const point of nearby) {
+        point.d = centers[point.k].distanceToSquared(mid);
+        if (point.d < limit) wanted.push(point);
+      }
+      wanted.sort(order);
       wanted.length = Math.min(wanted.length, SHOWN);
       tick++;
-      const keep = new Set(wanted.map((w) => w[1]));
+      keep.clear();
+      for (const item of wanted) keep.add(item.k);
       let budget = all ? 99 : 1; // patches planted per frame
-      for (const [, k] of wanted) {
+      for (const { k } of wanted) {
         if (owner.has(k)) continue;
         if (!budget--) break;
         // The one unseen for longest: rewriting a patch the graphics card is

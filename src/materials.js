@@ -152,15 +152,23 @@ export const CUTOUT = /* glsl */ `
 // floor: zombies can break through it. worn: paint scratched down to the
 // primer. glow: how much of its own colour it gives off. snow: see snowed().
 // paint: a colour it is given, new, when the green reaches it
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, ...opts } = {}) {
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, detailMap = null, ...opts } = {}) {
   const coat = paint ? new THREE.Color(paint) : null;
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, roughnessMap: detailMap, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN; alive(s);
     s.vertexShader = (turn ? TURN_HEAD : '') + VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP.replace('#include <begin_vertex>', '#include <begin_vertex>' + turning(turn)));
     s.fragmentShader =
       'uniform float uCut; uniform int uPitN; uniform vec4 uPits[' + HOLES + '];\n' + VERT_HEAD + NOISE +
       s.fragmentShader
+        // Store relief in the roughness map, keeping alpha shadows intact. One mip-filtered read
+        // instead of two of the high-frequency 3D noise samples.
+        .replace('#include <map_fragment>', detailMap ? `
+          vec4 finishSample = texture2D(roughnessMap, vRoughnessMapUv);
+          float micro = finishSample.a - .5;
+          diffuseColor.rgb *= 1. + micro * 1.45;` : '#include <map_fragment>')
+        .replace('#include <roughnessmap_fragment>', detailMap ? `
+          float roughnessFactor = clamp(roughness - .23 * micro - .22 * length(finishSample.rgb), .28, 1.);` : '#include <roughnessmap_fragment>')
         .replace('void main() {', BUMP + SNOW + '\nvoid main() { float snow = 0.;')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
@@ -172,6 +180,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           bare = max(bare, (smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.)) + smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.))) * ${worn.toFixed(2)});
           bare = clamp(bare, 0., 1.);
           diffuseColor.rgb = mix(own, vec3(.055, .05, .052), bare);` : ''}
+          ${detailMap ? 'diffuseColor.rgb += finishSample.rgb * .15;' : ''}
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
           float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
@@ -189,10 +198,10 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           }`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
+          normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
+  mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
   return mat;
 }
 

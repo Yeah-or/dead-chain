@@ -285,13 +285,24 @@ function geometry(model, detail, list) {
   // frame: the bone a piece is modelled around, null for the ground he stands on. follow: which bones move it, a
   // name or (x, y, z) => [[bone, weight], …], defaulting to the frame itself.
   const add = (g, frame, follow = frame) => {
-    const p = g.attributes.position, idx = new Uint16Array(p.count * 4), w = new Float32Array(p.count * 4);
-    for (let i = 0; i < p.count; i++) {
-      const list = typeof follow === 'string' ? [[follow, 1]] : follow(p.getX(i), p.getY(i), p.getZ(i), g.userData.along?.[i]);
-      list.forEach(([b, v], k) => { idx[i * 4 + k] = INDEX[b]; w[i * 4 + k] = v; });
+    // Both skeletons have fewer than 256 bones. Use 12 instead of 24 bytes
+    // per skinned vertex. Quantise cumulative weights so the sum stays 1.
+    const p = g.attributes.position, idx = new Uint8Array(p.count * 4), w = new Uint16Array(p.count * 4);
+    if (typeof follow === 'string') {
+      const joint = INDEX[follow];
+      for (let i = 0; i < idx.length; i += 4) { idx[i] = joint; w[i] = 65535; }
+    } else for (let i = 0; i < p.count; i++) {
+      const influences = follow(p.getX(i), p.getY(i), p.getZ(i), g.userData.along?.[i]);
+      let partial = 0, assigned = 0;
+      for (let k = 0; k < influences.length; k++) {
+        const [b, v] = influences[k];
+        partial += v;
+        const next = k === influences.length - 1 ? 65535 : clamp(Math.round(partial * 65535), assigned, 65535);
+        idx[i * 4 + k] = INDEX[b]; w[i * 4 + k] = next - assigned; assigned = next;
+      }
     }
     g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
-    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4, true));
     g.deleteAttribute('uv'); g.userData = {};
     if (frame) g.applyMatrix4(rest[INDEX[frame]].matrixWorld);
     parts.push(g);
@@ -311,44 +322,85 @@ function material() {
       .replace('void main() {', BUMP + '\nvoid main() {')
       .replace('#include <color_fragment>', /* glsl */ `
         #include <color_fragment>
-        float isSkin = step(.5, vKind) * step(vKind, 1.5), isCloth = step(1.5, vKind) * step(vKind, 2.5), isGlow = step(3.5, vKind);
-        float nearby = smoothstep(15., 5., vViewPosition.z); // fine detail only where it can be seen
-        float blotch = fbm(vRest * 26.), fine = fbm(vRest * 95.);
-        float vr = abs(vnoise(vRest * 21. + fbm2(vRest * 40.) * 1.2) - .5);
-        float vein = smoothstep(.026, .006, vr) * smoothstep(.52, .66, vnoise(vRest * 11. + 9.)) * isSkin;
-        float pore = 0., sick = 1. - uHeal, rot = (1. - .8 * step(1.2, vKind)) * sick; // uHeal: himself again. No rot, no veins, no grave dirt
-        vein *= (.3 + .7 * rot) * sick;
-        if (isSkin > .5) {
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .29, .13), smoothstep(.57, .74, blotch) * .42 * rot); // rot
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4 * rot); // bruises
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .05, .13), vein * .5);
-          diffuseColor.rgb *= .95 + fine * .18;
-          if (vKind < 1.2) { float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .5, .33) * (.2 + lum * 2.7), uHeal * .88); } // blood in it again
-          else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + .015, uHeal); // or his own colour, only brighter
-          pore = blotch * .006 + fine * .0016 * nearby + vein * .003;
-        } else if (isCloth > .5) {
-          float weave = sin((vRest.x + vRest.y) * 900.) * sin((vRest.z - vRest.y) * 900.);
-          float folds = fbm2(vRest * vec3(17., 6., 17.));
+        // The footprint follows the actual projected scale, including larger
+        // bosses. Suppress subpixel thread/vein patterns before they shimmer.
+        vec3 footprint = fwidth(vRest);
+        float pixel = max(max(footprint.x, footprint.y), footprint.z);
+        float detail = (1. - smoothstep(.008, .029, pixel)) * (1. - smoothstep(10., 19., vViewPosition.z));
+        float micro = 1. - smoothstep(.002, .007, pixel);
+        float sick = 1. - uHeal, vein = 0., relief = 0., finish = .62, nap = 0.;
+        float isGlow = step(3.5, vKind);
+        // Rest coordinates keep the grain anchored as clothing stretches.
+        // A distant character samples no volume textures.
+        if (vKind > .5 && vKind < 1.5) {
+          float rot = (1. - .8 * step(1.2, vKind)) * sick;
+          float stain = .5, grain = .5;
+          if (detail > 0.) {
+            stain = fbm2(vRest * 20.);
+            grain = vnoise(vRest * 84.);
+            float vessel = abs(vnoise(vRest * 16. + stain * 1.4) - .5);
+            vein = (1. - smoothstep(.014, .047, vessel)) * smoothstep(.45, .68, vnoise(vRest * 8. + 9.));
+            vein *= (.28 + .72 * rot) * sick * detail;
+          }
+          float bruise = (1. - smoothstep(.21, .43, stain)) * rot * detail;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.22,.28,.088), smoothstep(.56,.78,stain) * .51 * rot * detail);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.061,.045,.13), bruise * .55);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.025,.045,.12), vein * .66);
+          diffuseColor.rgb *= 1.04 + (grain - .5) * .26 * micro;
+          if (vKind < 1.2) {
+            float lum = dot(diffuseColor.rgb, vec3(.3,.55,.15));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.,.5,.33) * (.2 + lum * 2.7), uHeal * .88);
+          } else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + .015, uHeal);
+          finish = .62 - .22 * bruise - .13 * vein;
+          relief = (stain - .5) * .005 * detail + (grain - .5) * .0015 * micro + vein * .002;
+        } else if (vKind >= 1.5 && vKind < 2.5) {
           float coarse = 1. - .75 * step(2.2, vKind);
-          diffuseColor.rgb *= mix(1., .74 + folds * .52, coarse) + weave * .08 * nearby;
-          // Grave dirt: caked below the knees, only dusted above
-          float low = smoothstep(1.15, .25, vRest.y);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.085, .06, .05), smoothstep(.56, .74, blotch) * mix(.16, .7, low) * mix(.6, 1., coarse) * sick);
+          float low = 1. - smoothstep(.25, 1.15, vRest.y);
+          float folds = .5, twill = 0., grit = 0.;
+          if (detail > 0.) {
+            folds = fbm2(vRest * vec3(15., 5., 15.));
+            float dirt = vnoise(vRest * 26. + folds);
+            grit = smoothstep(.54,.76,dirt) * mix(.15,.71,low) * mix(.6,1.,coarse) * sick * detail;
+            // Offset diagonal ridges between the threads like a heavy twill.
+            vec2 uv = vec2(vRest.x + .67*vRest.z, vRest.y - .33*vRest.z) * 480.;
+            twill = sin(uv.x + uv.y + folds * 5.) * cos(uv.y - uv.x * .45) * micro;
+          }
+          diffuseColor.rgb *= 1. + (folds - .5) * .78 * coarse * detail + twill * .14;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.078,.051,.036), grit);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.22 + .012, uHeal);
-          pore = folds * .01 * coarse + fine * .0014 * nearby;
-        } else if (vKind > 3.1 && vKind < 3.5) { // fur: strands lying back and down, mange between them
-          float strands = fbm2(vRest * vec3(95., 60., 22.)), clump = fbm2(vRest * vec3(24., 15., 8.));
-          diffuseColor.rgb *= .74 + strands * .34 * nearby + .17 * (1. - nearby) + clump * .12;
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09, .065, .05), smoothstep(.6, .78, blotch) * mix(.2, .65, smoothstep(.55, .1, vRest.y)) * sick);
-          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .01, uHeal);
-          pore = (strands * .0032 + clump * .0012) * nearby;
+          relief = (folds - .5) * .013 * coarse * detail + twill * .00036 + grit * .002;
+          finish = .74 + .15 * coarse - .22 * grit;
+          nap = .4;
+        } else if (vKind >= 2.5 && vKind < 3.5) {
+          float fur = step(3.1, vKind);
+          float locks = .5, strand = .5;
+          if (detail > 0.) {
+            vec3 axis = mix(vec3(22., 5., 16.), vec3(23., 14., 7.), fur);
+            locks = vnoise(vRest * axis);
+            strand = fbm2(vRest * axis * vec3(4.4,3.5,3.) + locks * 1.4);
+          }
+          float pile = (locks - .5) * .37 * detail + (strand - .5) * .54 * micro;
+          diffuseColor.rgb *= 1. + pile;
+          float mud = (1. - smoothstep(.1,.55,vRest.y)) * smoothstep(.55,.8,locks) * sick * fur;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.09,.065,.05), mud * .68 * detail);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.2 + .01, uHeal * fur);
+          relief = pile * .006;
+          finish = .51 + .22 * fur - .17 * pile;
+          nap = .78 + pile;
+        } else if (isGlow < .5 && detail > 0.) {
+          // Enamel on buckles, masks and the pixel-art fighters.
+          float patina = (vnoise(vRest * 40.) - .5) * detail;
+          diffuseColor.rgb *= 1. + .19 * patina;
+          finish = .49 + .24 * patina;
         }`)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n if (pore != 0.) normal = bumpNormal(normal, pore);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = finish;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = bumpNormal(normal, relief);')
       .replace('#include <emissivemap_fragment>', /* glsl */ `
         #include <emissivemap_fragment>
         totalEmissiveRadiance *= diffuseColor.rgb;
-        float edge = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-        totalEmissiveRadiance += (diffuseColor.rgb * .7 + vec3(.04, .06, .13) * (1. - .75 * step(2.5, vKind))) * edge * .7;
+        float grazing = 1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
+        float edge = grazing * grazing;
+        totalEmissiveRadiance += (diffuseColor.rgb * .48 + vec3(.042,.087,.14) * (.72 + nap)) * edge;
         totalEmissiveRadiance += uPulse * vein * (.12 + uBeat * .55); // the chain is what keeps him moving
         float daylight = mix(.04, 1., smoothstep(-1.15, .12, vAbove)); // little light gets down into his hole
         diffuseColor.rgb *= daylight; totalEmissiveRadiance *= daylight;

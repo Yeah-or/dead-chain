@@ -1,5 +1,7 @@
 // Pip: a cheerful seedling who came to bury a chain. Built and animated in code.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { NOISE, uniforms } from './materials.js';
 import { leafMaps, leafGeometry } from './leaf.js';
 
 // Body silhouette: an egg, wider at the bottom. Everything on the face is
@@ -12,28 +14,39 @@ const radiusAt = (y) => {
 const frontAt = (x, y) => DEEP * Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x));
 
 // Standard material plus a soft rim so he stays readable at night.
-function soft(color, { glow = 0.06, rim = 0.4, ...o } = {}) {
+function soft(color, { glow = 0.06, rim = 0.4, velvet = false, ...o } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.56, emissive: color, emissiveIntensity: glow, ...o });
   m.onBeforeCompile = (s) => {
+    if (velvet) {
+      s.uniforms.uNoise = uniforms.uNoise;
+      s.vertexShader = 'varying vec3 vPeel;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPeel = position;');
+      s.fragmentShader = NOISE + 'varying vec3 vPeel;\n' + s.fragmentShader.replace('#include <color_fragment>', /* glsl */ `
+        #include <color_fragment>
+        float fuzz = 1. - smoothstep(.005, .019, length(fwidth(vPeel)));
+        float grain = (vnoise(vPeel * 105.) - .5) * fuzz;
+        diffuseColor.rgb *= 1. + .15 * grain;
+        diffuseColor.rgb += vec3(.014, .012, .001) * smoothstep(.3, .75, vPeel.y);`);
+    }
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
       #include <emissivemap_fragment>
       float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
       totalEmissiveRadiance += diffuseColor.rgb * fres * ${rim.toFixed(2)};
+      ${velvet ? 'totalEmissiveRadiance += vec3(.043,.108,.021) * fres * (1. + grain);' : ''}
       #ifdef USE_COLOR
         totalEmissiveRadiance *= vColor.rgb;
       #endif`);
   };
-  m.customProgramCacheKey = () => `soft-${rim}`;
+  m.customProgramCacheKey = () => `soft-${rim}-${velvet}`;
   return m;
 }
-const GREEN = '#00c277';
-const skin = soft(GREEN, { vertexColors: true });
-const limb = soft('#00b26b');
+const GREEN = '#39cd6a';
+const skin = soft(GREEN, { vertexColors: true, velvet: true, glow: 0.10, rim: .53, roughness: .71 });
+const limb = soft('#23b964', { velvet: true, roughness: .68 });
 const stem = soft('#22cf57', { glow: 0.08 });
 const black = new THREE.MeshStandardMaterial({ color: '#050607', roughness: 0.16 });
 const white = new THREE.MeshBasicMaterial({ color: '#dde5e6' }) /* just under the bloom threshold */;
-const blush = soft('#f08f92', { glow: 0.25, rim: 0, roughness: 0.8 });
-const rope = new THREE.MeshStandardMaterial({ color: '#b08a58', roughness: 0.95 });
+const blush = soft('#ff969e', { glow: 0.25, rim: 0, roughness: 0.8, vertexColors: true });
+const rope = new THREE.MeshStandardMaterial({ color: '#d3a464', roughness: 0.86, vertexColors: true });
 const stone = new THREE.MeshStandardMaterial({ color: '#98a2b0', roughness: 0.9 });
 
 function add(parent, geo, mat, [x, y, z] = [0, 0, 0], [sx, sy, sz] = [1, 1, 1], [rx, ry, rz] = [0, 0, 0]) {
@@ -64,7 +77,13 @@ function eggGeometry() {
   const p = g.attributes.position, c = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
     const k = THREE.MathUtils.lerp(0.62, 1.06, THREE.MathUtils.smoothstep(p.getY(i), -0.72, 0.1));
-    c[i * 3] = k; c[i * 3 + 1] = k; c[i * 3 + 2] = k;
+    // Lime crown and cooler underside. Bake the stem's contact shadow
+    // into the egg so the join remains shaded without dynamic shadows.
+    const top = THREE.MathUtils.smoothstep(p.getY(i), -.15, .78);
+    const shade = 1 - .28 * THREE.MathUtils.smoothstep(p.getY(i), .744, .78);
+    c[i * 3] = k * (1 + 2.6 * top) * shade;
+    c[i * 3 + 1] = k * (1 + .085 * top) * shade;
+    c[i * 3 + 2] = k * (1.28 - .56 * top) * shade;
   }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3));
   // Lathe seams sit at the back, hidden behind the headstone.
@@ -139,6 +158,17 @@ function inscription(name = 'Injective') {
     for (const k of [-1, 1]) { g.beginPath(); g.moveTo(S / 2 + k * 56, 503); g.lineTo(S / 2 + k * 260, 503); g.stroke(); }
     g.beginPath(); g.moveTo(S / 2, 481); g.lineTo(S / 2 + 22, 503); g.lineTo(S / 2, 525); g.lineTo(S / 2 - 22, 503); g.closePath(); g.stroke(); g.fill();
   }
+  // An incised two-leaf crest in the stone's arch. Keep it above the type.
+  for (const [g, dark, light] of [[x, '#222d35', '#c8edbd'], [y, '#303030', '#5a5a5a']]) {
+    for (const side of [-1, 1]) {
+      g.beginPath(); g.moveTo(512, 169);
+      g.quadraticCurveTo(512 + 12*side, 109, 512 + 112*side, 111);
+      g.quadraticCurveTo(512 + 89*side, 175, 512, 169);
+      g.strokeStyle = dark; g.lineWidth = 12; g.stroke(); g.fillStyle = light; g.fill();
+      g.beginPath(); g.moveTo(512, 168); g.lineTo(512 + 76*side, 129);
+      g.lineWidth = 5; g.stroke();
+    }
+  }
   // A crack running down from the shoulder
   const crack = (px, py, a, n, w) => { const pts = [[px, py]]; for (let i = 0; i < n; i++) { a += (rnd() - 0.5) * 1.1; px += Math.cos(a) * 30; py += Math.sin(a) * 30; pts.push([px, py]); if (w > 5 && i % 4 === 2) crack(px, py, a + (rnd() < 0.5 ? 0.9 : -0.9), 3, w * 0.5); }
     for (const [g, col, o, k] of [[x, 'rgba(225,232,240,.4)', 4, 1], [x, 'rgba(12,16,23,.95)', 0, 1], [y, '#101010', 0, 1.3]]) { g.strokeStyle = col; g.lineWidth = w * k; g.beginPath(); pts.forEach(([u, v], i) => (i ? g.lineTo(u + o, v + o) : g.moveTo(u + o, v + o))); g.stroke(); } };
@@ -193,7 +223,15 @@ export function createPip() {
     spot(0.005, -0.04, 0.026, 0.029);
     eyes.push(eye);
     const cx = s * 0.44, cy = -0.07;
-    add(onFace(cx, cy), decal(cx, cy, oval(0.105, 0.062), 0.006), blush).castShadow = false;
+    const cheek = decal(cx, cy, oval(0.105, 0.062), 0.006, .003);
+    const at = cheek.attributes.position, pink = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) {
+      const u = at.getX(i) / .105, v = at.getY(i) / .062;
+      const light = 1 - (u*u + v*v) * .32 + v * .18;
+      pink.set([.96 + light * .08, light * 1.19, light * 1.1], i * 3);
+    }
+    cheek.setAttribute('color', new THREE.BufferAttribute(pink, 3));
+    add(onFace(cx, cy), cheek, blush).castShadow = false;
   }
   // A small closed smile, drawn along the curve of the body.
   const smile = [];
@@ -269,6 +307,18 @@ export function createPip() {
   const earth = new THREE.MeshStandardMaterial({ color: '#4a3a33', roughness: 1 });
   for (let i = 0; i < 13; i++) add(tomb, new THREE.IcosahedronGeometry(0.03 + rnd() * 0.028, 1), earth, [-0.35 + i * 0.058 + rnd() * 0.02, -0.485 + rnd() * 0.02, -0.07 + (rnd() - 0.5) * 0.12], [1.3, 0.75, 1], [rnd() * 3, rnd() * 3, 0]);
   for (let i = 0; i < 9; i++) { const u = (i < 5 ? -1 : 1) * (0.2 + rnd() * 0.16); add(tomb, new THREE.ConeGeometry(0.009, 0.09 + rnd() * 0.07, 4).translate(0, 0.04, 0), weed, [u, -0.4, -0.12], [1, 1, 0.5], [-0.25 + rnd() * 0.2, 0, (rnd() - 0.5) * 0.9]); }
+  // Static parts move with the whole stone, even when Pip puts it down.
+  // Bake local transforms once, keeping the transparent nameplate separate.
+  function batch(group, mat) {
+    const parts = group.children.filter(m => m.material === mat);
+    const merged = mergeGeometries(parts.map(m => {
+      m.updateMatrix();
+      return m.geometry.applyMatrix4(m.matrix);
+    }));
+    group.remove(...parts);
+    add(group, merged, mat);
+  }
+  for (const mat of [stone, earth, weed]) batch(tomb, mat);
   // Tied round stone and all; with the stone off it hangs loose round his belly
   const ropes = [true, false].map((tight) => {
   const loop = [], tied = joint(body, 0, 0, 0);
@@ -283,8 +333,17 @@ export function createPip() {
   for (const side of [0, Math.PI]) {
     const strand = [];
     for (let i = 0; i < N; i++) { const a = side + (i / N) * 6.2832 * 46; strand.push(path.getPointAt(i / N).addScaledVector(frames.normals[i], Math.cos(a) * 0.0135).addScaledVector(frames.binormals[i], Math.sin(a) * 0.0135)); }
-    add(tied, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strand, true), 620, 0.0165, 5, true), rope);
+    // Colour the ridges of the twist once; no fibre shader needed at runtime.
+    const braid = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strand, true), 620, .0165, 5, true);
+    const t = braid.attributes.uv, flax = new Float32Array(t.count * 3);
+    for (let v = 0; v < t.count; v++) {
+      const k = .85 + .15 * Math.cos(Math.PI * 2 * (t.getX(v) * 90 - t.getY(v))) + .10 * (side ? -1 : 1);
+      flax.set([k, k, k], v * 3);
+    }
+    braid.setAttribute('color', new THREE.BufferAttribute(flax, 3));
+    add(tied, braid, rope);
   }
+  batch(tied, rope);
   return tied;
   });
   ropes[1].visible = false;
@@ -491,7 +550,7 @@ export function createPip() {
     // The same stone with another name cut in it: the one that comes down on him at the end
     epitaph(name) {
       const s = tomb.clone(), ink = inscription(name);
-      s.traverse((o) => { if (o.material?.emissiveMap) { o.material = o.material.clone(); o.material.map = o.material.emissiveMap = ink.map; o.material.bumpMap = ink.bumpMap; } });
+      s.traverse((o) => { if (o.material?.map === face.map) { o.material = o.material.clone(); o.material.map = o.material.emissiveMap = ink.map; o.material.bumpMap = ink.bumpMap; } });
       return s;
     },
     // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)

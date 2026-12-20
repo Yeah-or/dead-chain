@@ -27,8 +27,8 @@ const UP = [0.5, 1.95, 40]; // how high a step each of them manages
 const NOWHERE = -60;
 
 export class Site {
-  constructor({ id, name, dir, radius }, turn = 0) {
-    Object.assign(this, { id, name, dir, radius, solids: [], wells: [], halls: [], paves: [], lamps: [], pools: [], gates: [], wards: [] }); // wards: rooms only Pip may go into
+  constructor({ id, name, dir, radius, halfSide }, turn = 0) {
+    Object.assign(this, { id, name, dir, radius, halfSide, solids: [], wells: [], halls: [], paves: [], lamps: [], pools: [], gates: [], wards: [] }); // wards: rooms only Pip may go into
     this.forward = anyTangent(dir).applyAxisAngle(dir, turn);
     this.right = new THREE.Vector3().crossVectors(dir, this.forward);
     this.fields = [0, 1, 2].map(() => ({ at: -1, dist: null }));
@@ -151,7 +151,7 @@ export class Site {
   // One square per metre, in two layers: the ground with everything on it, and
   // the cellar. A field says how many squares it is from each of them to Pip.
   chart() {
-    const half = Math.ceil(this.radius + 3), n = half * 2, h = new Float32Array(n * n * 2).fill(NaN);
+    const half = Math.ceil((this.halfSide ?? this.radius) + 3), n = half * 2, h = new Float32Array(n * n * 2).fill(NaN);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const x = i + 0.5 - half, z = j + 0.5 - half, well = this.wells.some((w) => inside(w, x, z, 0));
       let y = well ? NOWHERE : 0, deep = this.halls.some((q) => inside(q, x, z, 0.35)) ? -4.2 : NaN;
@@ -272,11 +272,18 @@ export const area = (x, z, w, d, ry = 0, r = 0) => ({ x, z, hw: w / 2, hd: d / 2
 const back = new THREE.Vector3(), t2 = new THREE.Vector3(), p0 = { x: 0, z: 0 }, lerpTo = (a, b, k) => a + (b - a) * k;
 export function createPlaces(sites) {
   const p = { x: 0, z: 0 };
+  // Insert in map order so overlapping sites keep the original priority.
+  // The arc radius bounds the shorter chord. Only the dot test admits a site.
+  const nearby = new Hash(16, 6);
+  for (const site of sites) nearby.add({ dir: site.dir, r: site.radius, site });
   let turn = 0, wait = 0, clock = 0;
   return {
     sites,
     // The site around a point, if any
-    find(dir) { for (const s of sites) if (s.dir.dot(dir) > s.near) return s; return null; },
+    find(dir) {
+      for (const { site } of nearby.near(dir)) if (site.dir.dot(dir) > site.near) return site;
+      return null;
+    },
     floor(dir, alt, step, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step, pad); },
     top(dir, alt, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.top(p.x, p.z, alt, pad); },
     grip(dir, from, alt, reach, tall) { const s = this.find(dir); if (!s) return null; s.local(dir, p); s.local(from, p0); return s.grip(p.x, p.z, p0.x, p0.z, alt, reach, tall); },
@@ -318,7 +325,10 @@ export function createPlaces(sites) {
       if (!s) for (const o of sites) { const d = o.dir.angleTo(up) * R - o.radius; if (d < 45 && d < far) { far = d; s = o; } } // he has just left it: to the edge, then
       if (!s) return;
       s.local(up, p);
-      const l = Math.hypot(p.x, p.z), k = l > s.radius + 1.5 ? (s.radius + 1.5) / l : 1;
+      // A square maze only needs a square pathfinding field, even though
+      // the world must reserve a circle wide enough to include its corners.
+      const l = s.halfSide ? Math.max(Math.abs(p.x), Math.abs(p.z)) : Math.hypot(p.x, p.z);
+      const edge = (s.halfSide ?? s.radius) + 1.5, k = l > edge ? edge / l : 1;
       s.seek(turn = (turn + 1) % 3, p.x * k, p.z * k, k < 1 ? 0 : alt); s.heard = clock;
     },
   };

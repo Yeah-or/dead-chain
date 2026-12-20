@@ -3,7 +3,7 @@
 // reserved sites that currently look like ordinary graveyard. Sites early in
 // the list end up closer to where Pip starts.
 import * as THREE from 'three';
-import { R, SPAWN, anyTangent, walk, flattenGround } from './sphere.js';
+import { R, SPAWN, anyTangent, walk, flatten, flattenGround } from './sphere.js';
 
 const PLAN = [
   { id: 'sprout', name: 'Sprout Grove', radius: 30, built: true },
@@ -76,15 +76,16 @@ for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir
 
 // Small yards for climbing, on level ground of their own: one not far from where Pip starts,
 // the rest in the widest stretches of graveyard between the places
+const PARK_CLEARANCE = 13; // collision lookup reaches 6 m past each site's footprint
 export const PARKS = (() => {
   const built = LOCATIONS.filter((l) => l.built), out = [], NAMES = ['Candle Climb', 'The Ledger', 'The Crypt', 'Fallen Gates', 'The Mast', 'Dead Freight'], KIND = [0, 3, 4, 5, 1, 2], RADIUS = 8;
-  const fits = (d) => d.angleTo(SPAWN) * R > 30 && built.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + 10) && out.every((p) => d.angleTo(p.dir) * R > 70);
+  const fits = (d) => d.angleTo(SPAWN) * R > 30 && built.every((l) => d.angleTo(l.dir) * R > l.radius + RADIUS + PARK_CLEARANCE) && out.every((p) => d.angleTo(p.dir) * R > 70);
   const add = (d) => { if (out.length < 7 && fits(d)) out.push({ id: 'park' + out.length, name: NAMES[out.length % 6], kind: KIND[out.length % 6], dir: d, radius: RADIUS }); };
   for (let i = 0; i < 12 && !out.length; i++) add(walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 2.2 + i * 0.52), 40));
   const pairs = [];
-  for (const a of built) for (const b of built) if (a.id < b.id) { const far = a.dir.angleTo(b.dir) * R, gap = far - a.radius - b.radius; if (gap > 2 * RADIUS + 20 && gap < 130) pairs.push({ a, b, far, gap, near: Math.min(a.dir.angleTo(SPAWN), b.dir.angleTo(SPAWN)) }); }
+  for (const a of built) for (const b of built) if (a.id < b.id) { const far = a.dir.angleTo(b.dir) * R, gap = far - a.radius - b.radius; if (gap > 2 * (RADIUS + PARK_CLEARANCE) && gap < 130) pairs.push({ a, b, gap, near: Math.min(a.dir.angleTo(SPAWN), b.dir.angleTo(SPAWN)) }); }
   pairs.sort((p, q) => p.near - q.near || p.gap - q.gap);
-  for (const { a, b, far, gap } of pairs) add(a.dir.clone().lerp(b.dir, (a.radius + gap / 2) / far).normalize());
+  for (const { a, b, gap } of pairs) add(walk(a.dir, flatten(b.dir.clone(), a.dir), a.radius + gap / 2));
   return out;
 })();
 // Four labyrinths in the widest gaps left, the first within a short run of the start. As big as the gap allows
@@ -96,8 +97,13 @@ for (const [near, far] of [[55, 115], [120, 999], [70, 999], [70, 999]]) {
     const free = Math.min(...LOCATIONS.filter((l) => l.built).map((l) => d.angleTo(l.dir) * R - l.radius), ...PARKS.map((p) => d.angleTo(p.dir) * R - p.radius));
     if (free > room) { room = free; best = d; }
   }
-  // Every cell is 4.2 m across: as many of them as the gap will hold, an odd number so there is a middle
-  let cells = Math.min(13, Math.floor((room - 1.5) / 2.1)); if (cells % 2 === 0) cells--;
-  if (best && cells >= 5) PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius: Math.ceil(cells * 2.1 + 1.5), cells });
+  // Reserve the full diagonal of the square paving, including the steps at
+  // its corners. The maze still needs an odd cell count for its central gate.
+  for (let cells = 13; best && cells >= 5; cells -= 2) {
+    const halfSide = cells * 2.1 + 2, radius = Math.ceil(Math.SQRT2 * halfSide);
+    if (radius + PARK_CLEARANCE > room) continue;
+    PARKS.push({ id: 'park-maze' + PARKS.length, name: 'The Labyrinth', kind: 6, dir: best, radius, halfSide, cells });
+    break;
+  }
 }
 for (const p of PARKS) flattenGround(p.dir, p.radius, 9);

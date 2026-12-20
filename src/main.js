@@ -3,6 +3,9 @@ import '@fontsource/barlow-condensed/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/700.css';
 import './style.css';
+import { checkpoint, createLeaf, clues, nextStop } from './route.js';
+import { createGallery, createPacer } from './preview.js';
+const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
@@ -34,13 +37,19 @@ const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
 // The loading screen: what is being done, and how far along. Each stage hands the page back for a moment so that it is seen
-const TIPS = ['Every zombie you will meet is a real order placed on Injective a moment ago.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
+const TIPS = ['Open Characters to see all sixteen models up close.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
 $('boot-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
 await boot('Cutting the letters', 0.18);
 // Headstones are drawn with the title font, so it has to be ready first.
 await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 
+if (!$('view').getContext('webgl2', { powerPreference: 'high-performance', alpha: true })) {
+  $('boot').classList.add('failed');
+  $('boot-stage').textContent = 'WebGL 2 is required. Enable graphics acceleration and reopen the file in Chrome.';
+  $('boot-pct').textContent = '';
+  await new Promise(() => {});
+}
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -54,6 +63,7 @@ const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
 const hemi = new THREE.HemisphereLight('#7fa6d8', '#1d2333', 1.15);
 const moonLight = new THREE.DirectionalLight('#b4cfff', 3.1);
 moonLight.castShadow = true;
+moonLight.shadow.camera.layers.enable(1);
 moonLight.shadow.mapSize.set(2048, 2048);
 Object.assign(moonLight.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 130 });
 moonLight.shadow.bias = -0.0004;
@@ -77,12 +87,14 @@ const pipeline = createPipeline(renderer);
 const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
 const softest = () => Math.min(sharpest(), 1);
 let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below one pixel to the pixel, when nothing else is enough
-function resize() {
+function resize(viewport = true) {
   const ratio = lerp(softest(), sharpest(), quality) * under;
-  camera.aspect = innerWidth / innerHeight;
-  camera.fov = camera.aspect < 1 ? 72 : 58;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
+  if (viewport) {
+    camera.aspect = innerWidth / innerHeight;
+    camera.fov = camera.aspect < 1 ? 72 : 58;
+    camera.updateProjectionMatrix();
+  }
+  renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
   pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
 }
 addEventListener('resize', resize);
@@ -137,18 +149,52 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 // --- The chain --------------------------------------------------------------
 // What shows on Pip's face: a fright when something dead is close, glad for a few seconds after a proof of life, hurt when he slips or is stuck
 const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
-function showDeeds(n, of) { enemies.level = n; if (n > proofs) glad = 3; proofs = n; if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
-const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
+const leaf = createLeaf();
+function showDeeds(n, of, id) {
+  enemies.level = n;
+  if (id && !tour && !horde) {
+    leaf.record(n);
+    if (n === 3 || n === 4 || n === 8) {
+      $('place').textContent += n === 3 ? ' · Rescue leaf ready' : ' · Checkpoint saved';
+    }
+  }
+  $('rescue').hidden = !leaf.ready;
+  if (n > proofs) glad = 3;
+  proofs = n;
+  if (of && n === of && !tour && !horde) queueMicrotask(() => finale.arm());
+  const d = $('deeds');
+  d.innerHTML = '';
+  for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : '';
+  d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`;
+  d.classList.remove('tick');
+  void d.offsetWidth;
+  if (n) d.classList.add('tick');
+}
+let tour = new URLSearchParams(location.search).has('tour'), horde = false; // ?tour: nobody rises, look around in peace
 await boot('Burying the dead', 0.72);
-const enemies = createEnemies(scene, world, { sound, camera, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); return state.floor; }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
+const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
+  // A fox charm is spent first. A leaf never cancels the same hit twice.
+  const savedByCharm = doings.spare();
+  if (savedByCharm || leaf.use()) {
+    if (!savedByCharm) {
+      $('rescue').hidden = true;
+      announce('Rescue leaf · Go!', 'deed');
+      dust(12, 1.4, '#a9ff91'); sound.play('wings');
+    }
+    state.stuck = state.slip = 0;
+    enemies.shock(up, 12, 0, 3);
+    return false;
+  }
+  die(e.order, e.who, e.up, e.how, e.size);
+  return state.floor; }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, get peace() { return tour || horde; }, get practice() { return horde; } });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
 // The ending: see finale.js
 const finale = createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake: (p) => { tremor = Math.max(tremor, p); }, world, onEnd: () => { state.mode = 'run'; document.body.classList.remove('finale'); document.body.classList.add('alive'); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); view.copy(heading); }, onWalk: () => { if (freeCam) input.lock(); } });
 if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
 const minimap = createMinimap($('map'), world.sites.sites); $('map').hidden = !doings.mapped;
-let replay = 0, omen = 0, tremor = 0;
+let replay = 0, offlineWait = 5, omen = 0, tremor = 0;
 
 // The biggest ones darken the sky and shake the ground on their way up
 function onDread(order) {
@@ -179,16 +225,20 @@ const spring = { on: false, r: 0 };
 const NIGHT = { sky: new THREE.Color('#7fa6d8'), ground: new THREE.Color('#1d2333'), rim: new THREE.Color('#7a6bff') }, MORNING = { fog: new THREE.Color('#6fa9d6'), sun: new THREE.Color('#fff0d2'), sky: new THREE.Color('#cfe8ff'), ground: new THREE.Color('#5f8a3c'), rim: new THREE.Color('#ffd7a0') };
 function bloom(from) { spring.on = true; spring.r = 0.01; uniforms.uLifeO.value.copy(from).normalize(); }
 // ?parade: made-up orders of every size in turn, to see who comes for how much. The chain is left out of it
-const parade = new URLSearchParams(location.search).has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
+const parade = standalone || new URLSearchParams(location.search).has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
 const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
 label('Looking for the chain');
+if (parade) {
+  $('intro').textContent = 'Practice run · sample orders';
+  $('run-info').textContent = 'Sample orders bring zombies. Bigger orders wake bigger ones.';
+}
 function march(dt) {
-  if (state.mode !== 'run' || (parade.in -= dt) > 0) return;
+  if (tour || horde || state.mode !== 'run' || (parade.in -= dt) > 0) return;
   const i = parade.n++ % parade.usd.length;
   parade.in = i === 5 ? 14 : 6;
   arrive({ usd: parade.usd[i] * (0.9 + Math.random() * 0.2), side: i % 2 ? 'sell' : 'buy', ticker: 'Sample', sample: true });
 }
-function arrive(order) { if (state.mode === 'run' && !state.paused && !tour && !finale.after) enemies.offer(order); }
+function arrive(order) { if (state.mode === 'run' && !state.paused && !tour && !horde && !finale.after) enemies.offer(order); }
 // With the seed in his hands everything under the ground wants it: the nearer the grove, the faster they come up
 let press = 0, seedTick = 0;
 function pressOn(dt) {
@@ -196,9 +246,9 @@ function pressOn(dt) {
   press = lerp(2.6, 0.55, p);
   // Each of them is still one real transaction: the last ones the chain sent, up again for the seed. Made-up ones only if it has sent none
   const real = chain.last.length ? chain.last[Math.floor(Math.random() * chain.last.length)] : null;
-  arrive(real ? { ...real, at: Date.now(), again: true, tight: p > 0.6, note: 'It came up for the seed.' } : { usd: 14 * 10 ** (Math.random() * (0.9 + 0.9 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
+  arrive(real ? { ...real, at: Date.now(), again: true, seed: true, tight: p > 0.6, note: 'It came up for the seed.' } : { usd: 14 * 10 ** (Math.random() * (0.9 + 0.9 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, seed: true, tight: p > 0.6, note: 'It came up for the seed.' });
 }
-const chain = connectChain({
+const chain = parade ? { last: [], live: false } : connectChain({
   onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
   onOrder: (order) => { if (!state.paused) burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
   onStatus(live) {
@@ -210,7 +260,17 @@ const chain = connectChain({
 // With no connection, the last real orders seen rise again.
 function haunt(dt) {
   if (parade) { march(dt); return; }
-  if (chain.live || !chain.last.length || (replay -= dt) > 0) return;
+  if (chain.live || state.mode !== 'run' || horde || tour) return;
+  if (!chain.last.length) {
+    // A first visit with no socket must still offer a playable chase.
+    if ((offlineWait -= dt) <= 0) {
+      offlineWait = 4.5;
+      label('Offline · sample orders');
+      arrive({ usd: 12 + Math.random() ** 2 * 265, ticker: 'Sample', side: 'buy', sample: true });
+    }
+    return;
+  }
+  if ((replay -= dt) > 0) return;
   replay = 0.55;
   const order = chain.last[Math.floor(Math.random() * chain.last.length)];
   arrive({ ...order, at: Date.now(), again: true });
@@ -250,6 +310,11 @@ function die(order, who, from = null, how = '', by = 1) {
   $('details').textContent = order.note ? order.note : order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
+  const banked = checkpoint(proofs);
+  $('again').textContent = banked ? 'Continue · ' + banked + '/12' : 'Run again';
+  $('retry-note').textContent = banked === 12 ? 'You still have the seed. Reach the grove.' :
+    banked ? 'Checkpoint saved. Finish ' + (12 - banked) + ' more proofs.' :
+    'Reach 3 proofs for a rescue leaf and 4 for a checkpoint.';
   const proven = !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
@@ -258,10 +323,12 @@ function die(order, who, from = null, how = '', by = 1) {
 function again() {
   if (state.mode !== 'dead') return;
   up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0 });
+  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0, slip: 0, edgeTime: 0 });
   sunk = null; pipDepth(false); omen = tremor = 0; water.reset(); moves.reset(); visited = null;
   lesson = null; blessed = bathing = 0; bathed = false;
-  enemies.reset(); burial.reset(); doings.reset(finale.armed); fates.reset(); finale.reset(); // the seed, once he has it, is his for good
+  enemies.reset({ retry: true }); burial.reset();
+  leaf.retry(checkpoint(proofs));
+  doings.reset(finale.armed); fates.reset(); finale.reset(); // the seed, once he has it, is his for good
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
@@ -270,14 +337,22 @@ $('again').addEventListener('click', again);
 
 let hint = 0; // seconds the first directions stay up
 function start() {
-  if (state.mode === 'run') return;
+  if (state.mode === 'run' || gallery.open) return;
+  if (tour || horde) {
+    document.body.classList.add('trial');
+    $('next').hidden = false;
+    $('next').textContent = horde ? 'Regroup (H)' : 'Next place (N)';
+  }
   state.mode = 'run';
-  input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire();
-  hint = 9;
+  input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
+  hint = (tour || horde || proofs) ? 0 : 4;
+  if (horde) { announce('Horde practice · invincible'); state.blend = 1; enemies.previewHorde(up, view); }
   if (freeCam) input.lock();
+  document.activeElement?.blur?.();
   document.body.classList.add('running');
   $('start').blur();
   sound.wake();
+  if (tour) nextPlace();
 }
 function setPaused(p) {
   state.paused = p;
@@ -285,12 +360,15 @@ function setPaused(p) {
   if (p) input.unlock(); else if (freeCam) input.lock();
   if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
   redraw = true;
-  if (p) sound.sleep(); else sound.wake();
+  if (p) sound.sleep(); else {
+    input.takeSlide(); input.takeLeaf(); input.takeTilt();
+    last = performance.now(); sound.wake();
+  }
 }
 $('start').addEventListener('click', start);
 // The instructions: always open on a wide screen; on a tall one open until he has run once
 { const tall = matchMedia('(max-aspect-ratio: 13/10)'), seen = () => { try { return !!localStorage.getItem('dead-chain:briefed'); } catch { return false; } }; const lay = () => { $('brief').open = !tall.matches || !seen(); }; lay(); tall.addEventListener('change', lay); $('brief').querySelector('summary').addEventListener('click', (e) => { if (!tall.matches) e.preventDefault(); }); $('start').addEventListener('click', () => { try { localStorage.setItem('dead-chain:briefed', '1'); } catch { /* private mode */ } lay(); }); }
-addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
+addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !gallery.open && e.target.tagName !== 'BUTTON' && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
 for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
 setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
@@ -309,19 +387,38 @@ $('sound').addEventListener('click', () => { setMuted(!sound.muted); $('sound').
 setMuted(sound.muted);
 
 // --- The tour: N, or the button, goes on to the next place
-if (tour) {
+const gallery = createGallery({ up, heading, enemies, pip, camera, state });
+$('horde').onclick = () => { tour = false; horde = true; start(); };
+$('tour').onclick = () => { tour = true; start(); };
+$('meter').onclick = () => { if (state.mode === 'run' && !state.paused) setPaused(true); };
+$('menu').onclick = () => location.reload();
+let nextPlace;
+{
   let at = -1;
+  // Only named places and the grove, skipping hundreds of prop colliders.
+  const tourSites = world.sites.sites.filter(s => s.name);
+  tourSites.push(null);
   const next = $('next');
-  const go = () => {
-    if (state.mode !== 'run' || state.paused) return;
-    const all = world.sites.sites, s = all[at = (at + 1) % all.length], z = -s.radius + 2;
-    up.copy(s.at(0, z)); heading.copy(flatten(s.facing(0, z, 0).clone(), up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-    Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, boost: 0 });
-    water.reset(); moves.reset(); burial.reset(); hint = 0; say(null);
+  nextPlace = () => {
+    if (state.mode !== 'run' || state.paused || doings.busy || finale.after) return;
+    if (horde) { enemies.previewHorde(up, view); return; }
+    if (!tour) return;
+    const site = tourSites[at = (at + 1) % tourSites.length];
+    if (site) jumpTo(site);
+    else {
+      const centre = finale.heart;
+      walk(centre, anyTangent(centre), 14, up);
+      flatten(heading.copy(centre).sub(up), up);
+      view.copy(heading); moonDir.copy(view).applyAxisAngle(up, .55);
+      Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
+      water.reset(); moves.reset(); announce('Sprout Grove');
+    }
+    next.textContent = 'Next place (N)  ·  ' + (at + 1) + ' / ' + tourSites.length;
+    state.boost = 0; state.blend = 1; camFloor = camAlt = 0;
+    burial.reset(); hint = 0; say(null);
   };
-  next.hidden = false;
-  next.addEventListener('click', () => { go(); next.blur(); });
-  addEventListener('keydown', (e) => { if (e.code === 'KeyN' && !e.repeat) go(); });
+  next.addEventListener('click', () => { nextPlace(); next.blur(); });
+  addEventListener('keydown', (e) => { if (e.code === (horde ? 'KeyH' : 'KeyN') && !e.repeat) nextPlace(); });
 }
 
 // --- Dust -------------------------------------------------------------------
@@ -371,6 +468,10 @@ function drift(dt) {
   }
 }
 function step(dt) {
+  // Allow a late jump just off a ledge. Never turn a fall into a grave,
+  // a slide or a second jump into another full launch.
+  state.edgeTime = state.grounded || water.busy || moves.busy || burial.busy || doings.busy
+    ? 0 : Math.max(0, (state.edgeTime || 0) - dt);
   if (state.mode === 'finale') { stage(dt); return; }
   const running = state.mode === 'run';
   if (running) pressOn(dt);
@@ -417,7 +518,9 @@ function step(dt) {
     const head = Math.min(world.places.ceiling(up, state.alt), world.places.ceiling(walk(up, heading, 0.7, probe), state.alt), world.places.ceiling(walk(up, heading, -0.45, probe), state.alt)) - state.alt;
     const under = state.grounded && head < TALL + 0.14 && head > SQUAT + 0.04, low = under || state.slide > 0, tall = low ? SQUAT : TALL; state.duck = damp(state.duck, low ? 1 : 0, 16, dt);
     const pressed = input.takeJump() && !under; if (pressed) state.slide = 0;
-    if (pressed && !state.grounded) moves.press(up, heading, state);
+    if (pressed && state.edgeTime > 0 && !moves.spread && head > TALL + .14 && state.vy <= 0) {
+      state.edgeTime = 0; state.vy = JUMP; sound.play('jump');
+    } else if (pressed && !state.grounded) moves.press(up, heading, state);
     else if (state.grounded && (pressed || moves.queued()) && !moves.over(up, heading, state)) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
@@ -464,7 +567,10 @@ function step(dt) {
     if (grave && floor < 0.2) { floor = -PIT; if (state.grounded && state.alt > -0.5) { state.grounded = false; state.vy = 0; state.slide = 0; } }
     sunk = grave;
     if (state.grounded) {
-      if (floor < state.alt - 0.5) { state.grounded = false; state.vy = 0; } // ran off an edge
+      if (floor < state.alt - 0.5) {
+        state.grounded = false; state.vy = 0;
+        if (!grave && state.slide <= 0 && state.alt > .5) state.edgeTime = .11;
+      }
       else state.alt = floor > state.alt ? Math.min(floor, state.alt + 7 * dt) : floor;
     }
     if (!state.grounded) {
@@ -553,6 +659,27 @@ function jumpTo(s) {
 }
 // Say where he is when he comes upon one of the places
 let visited = null;
+const routeSites = world.sites.sites.filter(s => doings.asks(s.id));
+const course = new THREE.Vector3();
+let destination = null, routeClock = 0;
+function guide(dt) {
+  if (tour || horde || finale.after || state.mode !== 'run' || state.paused) return;
+  if ((routeClock -= dt) > 0) return;
+  routeClock = .08;
+  const bird = doings.birdQuest;
+  destination = nextStop(routeSites, doings.did, up, destination, visited, bird);
+  const here = destination && visited === destination;
+  const dir = destination ? destination.dir : finale.heart;
+  const metres = Math.round(up.angleTo(dir) * R);
+  const title = destination ? destination.name : 'Sprout Grove';
+  const text = here ? (doings.hint(destination.id) || clues[destination.id]) : title + ' · ' + metres + ' m';
+  if ($('objective').textContent !== text) $('objective').textContent = text;
+  $('bearing').hidden = !!here;
+  if (!here) {
+    flatten(course.copy(dir), up);
+    $('bearing').style.transform = 'rotate(' + (-signedAngle(view, course, up)) + 'rad)';
+  }
+}
 function visit() {
   const s = world.places.find(up);
   if (s === visited) return;
@@ -648,6 +775,7 @@ function place(dt) {
 
   const filming = state.mode === 'finale';
   if (filming) { finale.shoot(camUp); uniforms.uCut.value = -1; } else if (uniforms.uCut.value < 0) uniforms.uCut.value = 1;
+  if (gallery.open) gallery.frame(pos, uniforms.uTime.value);
   sound.listen(camera.position, earSide.setFromMatrixColumn(camera.matrix, 0));
   uniforms.uUp.value.copy(filming ? camUp : up);
   uniforms.uPip.value.copy(pos);
@@ -669,6 +797,7 @@ function place(dt) {
 
 // --- Loop -------------------------------------------------------------------
 const ahead = new THREE.Vector3(), broke = new Set();
+let mapElapsed = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
   const raw = (now - last) / 1000;
@@ -688,15 +817,19 @@ function frame(now) {
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
     world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
   }
-  // Shadows are drawn again every other frame: nothing here moves fast enough to show it, and it is a fifth of the work
-  if (!state.paused || redraw) { moonLight.shadow.needsUpdate = !(state.mode === 'finale' && camera.position.length() > R + 150); pipeline.render(scene, camera); redraw = false; } // from high over the planet no shadow can be made out, and the whole of it is in the picture: that pass is left out
+  // Keep moving shadows synchronized with the frame.
+  if (!state.paused || redraw) { moonLight.shadow.needsUpdate = !(state.mode === 'finale' && camera.position.length() > R + 150); enemies.prepareView(); pipeline.render(scene, camera); redraw = false; } // from high over the planet no shadow can be made out, and the whole of it is in the picture: that pass is left out
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
-  if (doings.mapped && state.mode === 'run' && !state.paused) minimap.draw(dt, up, view, doings.did, visited, doings.asks);
+  guide(dt);
+  if (doings.mapped && state.mode === 'run' && !state.paused && (mapElapsed += dt) >= 1 / 30) {
+    minimap.draw(mapElapsed, up, view, doings.did, visited, doings.asks);
+    mapElapsed %= 1 / 30;
+  }
   if (d !== shown) $('distance').textContent = shown = d;
 
-  tune(raw);
+  tune(raw, state.mode === 'run', state.paused);
 }
 
 // The button: whatever can be done right here
@@ -712,7 +845,7 @@ function hud(dt) {
   if (hint > 0 && running && !state.paused) {
     hint -= dt;
     if (burial.phase) hint = 0;
-    else say(hint > 0 ? 'Follow the light' : null, 'Every beam stands over an open grave. Plant the stone at its head', 'low');
+    else say(hint > 0 ? 'Follow the arrow' : null, 'Earn 12 proofs. Every four secure a checkpoint.', 'low');
   }
   // A word about gates and about the pool
   const swims = running && water.busy;
@@ -741,49 +874,45 @@ $('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
 $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state); });
 
-// Trade sharpness for speed only when it really helps. If a drop doesn't make
-// frames faster (a throttled window, say), undo it and leave quality alone.
-const tuner = { n: 0, sum: 0, before: 0, step: 0, judge: false, done: false };
-// The last resort: less of the planet drawn, coarser models sooner, shadows redrawn every other frame; and, if the pixels were what cost, hard edges
-let lean = false;
+// Keep antialiasing, near textures and moving shadows on every profile.
+// Reduce distant geometry before spending less than one pixel per CSS pixel.
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
-// Shadows are drawn afresh every frame, always: drawn every other one, a running Pip is a step ahead of his own shadow half the time, and flickers.
-// And edges stay smoothed whatever the pace: hard edges crawl
-function slim() { lean = true; world.lean = 1; enemies.lean = true; }
-// Six rungs, each drawing less than the one before, and the last still nearly a pixel to the pixel: a soft picture is worse than
-// a slow one. It never stops watching: a machine that was fast for three runs and then got hot is caught on the fourth.
-// A step down that buys no speed (a throttled window, a busy machine) is taken back, and the picture left alone after that
-const RUNGS = [[1, 1], [0.7, 1], [0.4, 1], [0, 1], [0, 1], [0, 0.88]], SLIM = 4;
-function rung(k) { tuner.step = k; [quality, under] = RUNGS[k]; if (k >= SLIM && !lean) slim(true); resize(); }
-// What was settled on is kept for a day, but the next visit starts one rung better, in case it was only a bad hour
-const settle = () => { try { localStorage.setItem('dead-chain:pace4', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
-try { const was = JSON.parse(localStorage.getItem('dead-chain:pace4') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
-function tune(raw) {
-  if (raw > 0.25 || state.paused || state.mode !== 'run') { tuner.n = tuner.sum = 0; return; }
-  if (++tuner.n <= 30) return; // let things settle
-  tuner.sum += raw;
-  if (tuner.n < 120) return;
-  const avg = tuner.sum / 90;
-  tuner.n = tuner.sum = 0;
-  if (tuner.done) return;
-  if (tuner.judge) { // did the last step down buy anything?
-    tuner.judge = false;
-    if (avg > tuner.before * 0.93 && tuner.step < SLIM) { rung(tuner.from); tuner.done = true; settle(); return; }
+const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.77]];
+const tune = createPacer((level) => {
+  const lean = level >= 2;
+  world.lean = Number(lean); enemies.lean = lean;
+  pipeline.setBudget(level);
+  snow.setBudget(lean);
+  const size = level >= 3 ? 1024 : lean ? 1536 : 2048;
+  if (size !== moonLight.shadow.mapSize.x) {
+    moonLight.shadow.mapSize.set(size, size);
+    moonLight.shadow.needsUpdate = true;
   }
-  if (avg <= 0.024 || tuner.step >= RUNGS.length - 1) return;
-  tuner.from = tuner.step; tuner.before = avg; tuner.judge = true;
-  rung(Math.min(RUNGS.length - 1, tuner.step + (avg > 0.045 ? 2 : 1)));
-  settle();
-}
+  const [q, scale] = budgets[level];
+  const old = renderer.getPixelRatio();
+  quality = q; under = scale;
+  if (Math.abs(old - lerp(softest(), sharpest(), q) * scale) > .001) resize(false);
+  redraw = true;
+}, () => {
+  let n = 0;
+  for (const e of enemies.pool) if (e.mode !== 'off') n++;
+  return n;
+});
 await boot('Lighting the lamps', 0.84);
 place(0);
 // Shadows are part of every one of these pictures: what throws one has a second shader for it, and that has to be met here too, not in the middle of a run
-const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); };
+const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.warm(scene, camera); };
+const shadowSize = moonLight.shadow.mapSize.clone();
+moonLight.shadow.mapSize.set(16, 16);
 world.warm(preview);
+world.update(uniforms.uTime.value, pos, camera.position);
 world.meadow.warm(preview);
 world.meadow.update(up, ahead.copy(view).negate(), true);
 enemies.warm(preview);
 finale.warm(preview);
+moonLight.shadow.mapSize.copy(shadowSize);
+moonLight.shadow.needsUpdate = true;
+pipeline.finishWarm();
 pipeline.compile(scene, camera);
 await boot('Listening for the chain', 0.96);
 last = performance.now();
@@ -791,4 +920,4 @@ renderer.setAnimationLoop(frame);
 // Two frames drawn, and the curtain goes up
 { const up = () => { boot('Ready', 1); $('boot').classList.add('done'); setTimeout(() => $('boot').remove(), 900); }; let left = 2; const tick = () => (--left ? requestAnimationFrame(tick) : up()); requestAnimationFrame(tick); setTimeout(() => { if ($('boot') && !$('boot').classList.contains('done')) up(); }, 2500); }
 
-if (import.meta.env.DEV) window.__dead = { bloom, spring, finale, slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

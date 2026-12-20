@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { R, rng } from '../sphere.js';
 import { uniforms, weathered, water, CUTOUT, VERT_HEAD, VERT_WP } from '../materials.js';
+import { finishFor, mapSurface, slabAt, surfaceMap } from './finishes.js';
 import { Site, area } from '../places.js';
 
 export const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
@@ -14,10 +15,10 @@ export const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif', SERIF = 'G
 // --- Materials shared by every place ----------------------------------------
 const floorOf = (o) => weathered({ floor: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...o });
 const MATERIALS = {
-  stone: () => weathered({ bump: 0.06, scale: 2.4, moss: 0.45 }),
-  plaster: () => weathered({ bump: 0.03, scale: 1.1, moss: 0.22, roughness: 0.95 }),
-  wood: () => weathered({ bump: 0.06, scale: 4.5, moss: 0.1, roughness: 0.82 }),
-  iron: () => weathered({ bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55 }),
+  stone: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 2.4, moss: 0.45 }),
+  plaster: (detailMap) => weathered({ detailMap, bump: 0.03, scale: 1.1, moss: 0.22, roughness: 0.95 }),
+  wood: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 4.5, moss: 0.1, roughness: 0.82 }),
+  iron: (detailMap) => weathered({ detailMap, bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55 }),
   railPink: () => weathered({ bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55, paint: '#ff8fc4' }), // graveyard railing: black iron until the planet is alive, then pink
   railBlue: () => weathered({ bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55, paint: '#63b4ff' }), // or blue
   plain: () => weathered({ bump: 0.008, scale: 1.3, moss: 0.04, roughness: 0.5 }),
@@ -25,11 +26,11 @@ const MATERIALS = {
   paint: () => weathered({ bump: 0.02, scale: 1.8, moss: 0.06, roughness: 0.55, worn: 0.75 }), // old paint, coming off
   logo: () => weathered({ bump: 0.012, scale: 0.9, moss: 0, roughness: 0.42, worn: 1, glow: 0.42 }),
   leaf: () => weathered({ bump: 0, scale: 3, moss: 0, roughness: 0.8, glow: 0.1, side: THREE.DoubleSide }),
-  floor: () => floorOf({ bump: 0.03, scale: 1.6, moss: 0.22 }),
-  indoor: () => weathered({ bump: 0.008, scale: 1.3, moss: 0, roughness: 0.62, snow: -2 }), // under a roof: no snow settles on it
-  cloth: () => weathered({ bump: 0.012, scale: 7, moss: 0, roughness: 0.96, snow: -2 }), // woven, and indoors
+  floor: (detailMap) => floorOf({ detailMap, bump: 0.03, scale: 1.6, moss: 0.22 }),
+  indoor: (detailMap) => weathered({ detailMap, bump: 0.008, scale: 1.3, moss: 0, roughness: 0.62, snow: -2 }), // under a roof: no snow settles on it
+  cloth: (detailMap) => weathered({ detailMap, bump: 0.012, scale: 7, moss: 0, roughness: 0.96, snow: -2 }), // woven, and indoors
   skin: () => weathered({ bump: 0.006, scale: 6, moss: 0, roughness: 0.72, snow: -2 }),
-  mats: () => floorOf({ bump: 0.02, scale: 1.6, moss: 0, snow: -2 }),
+  mats: (detailMap) => floorOf({ detailMap, bump: 0.02, scale: 1.6, moss: 0, snow: -2 }),
   sand: () => floorOf({ bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }),
   glow: () => signal(null),
   water,
@@ -57,7 +58,9 @@ const printed = (map) => {
   return mat;
 };
 const made = {};
-export const material = (name) => (made[name] ||= MATERIALS[name]());
+export function material(name, finish) {
+  return made[name + (finish || '')] ||= MATERIALS[name](surfaceMap(finish));
+}
 
 // --- Pictures: one sheet per place ------------------------------------------
 class Sheet {
@@ -143,18 +146,20 @@ export class Build {
   }
   // Paving: loose slabs, a few of them gone
   pave(x, z, w, d, { tile = 1.4, color = ['#5c6068', '#666b74', '#555960'], miss = 0.05, gap = 0.03, ry = 0, round = false, mat = 'floor', lift = 0.035, ragged = 0.35 } = {}) {
-    const nx = Math.max(1, Math.round(w / tile)), nz = Math.max(1, Math.round(d / tile)), tx = w / nx, tz = d / nz, pos = [], col = [], c = Math.cos(ry), s = Math.sin(ry), k = new THREE.Color();
+    const nx = Math.max(1, Math.round(w / tile)), nz = Math.max(1, Math.round(d / tile)), tx = w / nx, tz = d / nz, pos = [], col = [], slabs = [], c = Math.cos(ry), s = Math.sin(ry), k = new THREE.Color();
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const cx = (i + 0.5 - nx / 2) * tx, cz = (j + 0.5 - nz / 2) * tz, edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
       const roll = this.rand(), roll2 = this.rand(), tint = this.rand();
       if (round && Math.hypot(cx / (w / 2), cz / (d / 2)) > 1 - 0.1 * roll) continue;
       if (roll < miss || (edge && roll2 < ragged) || (lift > 0 && (this.site.wells.some((o) => Math.abs(x + cx - o.x) < o.hw + tx / 2 - 0.05 && Math.abs(z + cz - o.z) < o.hd + tz / 2 - 0.05) || this.site.pools.some((o) => Math.hypot(x + cx - o.x, z + cz - o.z) < o.r + 0.5 + tx / 2)))) continue;
+      slabs.push(slabAt(this.site.id, roll2, gap));
       k.set(this.pick(color)).multiplyScalar(0.86 + 0.28 * tint);
       const a = tx / 2 - gap, b = tz / 2 - gap, lean = gap ? (this.rand() - 0.5) * 0.02 : 0, up = lift + (gap ? this.rand() * 0.015 : 0);
       const p = [[-a, -b], [-a, b], [a, b], [a, -b]].map(([px, pz]) => { const X = cx + px, Z = cz + pz; return [x + X * c + Z * s, up + lean * Math.sign(px), z - X * s + Z * c]; });
       for (const q of [0, 1, 2, 0, 2, 3]) { pos.push(...p[q]); col.push(k.r, k.g, k.b); }
     }
     const g = new THREE.BufferGeometry();
+    g.userData.slabs = slabs;
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.computeVertexNormals();
     (this.parts[mat] ||= []).push(g);
     if (lift > 0) this.site.paves.push(area(x, z, w - tile * 0.5, d - tile * 0.5, ry, round ? Math.min(w, d) / 2 - tile * 0.4 : 0));
@@ -203,7 +208,7 @@ export class Build {
     if (Object.keys(this.sheet.names).length) { const t = this.sheet.texture(), H = this.sheet.c.height; for (const n of ['lit', 'print', 'rug']) for (const g of this.parts[n] || []) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) / H); } this.mats = { lit: signal(t), print: printed(t), rug: floorOf({ map: t, bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }) }; }
     // What can be seen from above can be stood on: every level face of the place goes into a map of heights, two storeys of it,
     // so that nothing he lands on lets him through just because nobody remembered to make it solid
-    const CELL = 0.4, half = Math.ceil((site.radius + 3) / CELL) * CELL, M = Math.round((half * 2) / CELL), lo = new Float32Array(M * M), hi = new Float32Array(M * M);
+    const CELL = 0.4, half = Math.ceil(((site.halfSide ?? site.radius) + 3) / CELL) * CELL, M = Math.round((half * 2) / CELL), lo = new Float32Array(M * M), hi = new Float32Array(M * M);
     const level = (g) => {
       const P = g.attributes.position, ix = g.index, count = ix ? ix.count : P.count;
       for (let i = 0; i < count; i += 3) {
@@ -225,15 +230,21 @@ export class Build {
     site.field = { cell: CELL, half, n: M, lo, hi };
     for (const [name, list] of Object.entries(this.parts)) {
       const g = mergeGeometries(list, false), P = g.attributes.position, N = g.attributes.normal;
+      // The finished normals are unit vectors. Normalised 16-bit values keep
+      // their direction to 0.002 degrees and pay for the packed surface UVs.
+      const normals = new THREE.BufferAttribute(new Int16Array(P.count * 3), 3, true);
+      const finish = finishFor(name, site.id);
+      if (finish) mapSurface(g, list, finish, site);
       for (let i = 0; i < P.count; i++) {
         p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i);
         site.at(p.x, p.z, d); q.setFromUnitVectors(site.dir, d);
         w.copy(d).multiplyScalar(R + p.y + (this.base || 0)); P.setXYZ(i, w.x, w.y, w.z);
         w.copy(site.right).multiplyScalar(n.x).addScaledVector(site.dir, n.y).addScaledVector(site.forward, n.z).applyQuaternion(q);
-        N.setXYZ(i, w.x, w.y, w.z);
+        normals.setXYZ(i, w.x, w.y, w.z);
       }
+      g.setAttribute('normal', normals);
       const shines = ['lit', 'glow', 'tape', 'board', 'water'].includes(name);
-      const mesh = new THREE.Mesh(g, this.mats?.[name] || live[name] || material(name));
+      const mesh = new THREE.Mesh(g, this.mats?.[name] || live[name] || material(name, finish));
       mesh.castShadow = !shines && !FLAT.includes(name); mesh.receiveShadow = !shines;
       if (FLAT.includes(name)) mesh.renderOrder = 0.5;
       mesh.matrixAutoUpdate = false; g.computeBoundingSphere();

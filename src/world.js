@@ -466,6 +466,11 @@ export function createWorld(scene, sound, renderer) {
     return l;
   });
   // { p, color, power }: where they hang, see sites/kit.js for the coloured ones
+  // Batch LOD and shadow switches by their shared chunk centre.
+  for (const c of chunks.values()) { c.models = []; c.shady = []; }
+  for (const m of models) chunks.get(chunkOf(m.center)).models.push(m);
+  for (const m of shady) chunks.get(chunkOf(m.center)).shady.push(m);
+  const closest = [null, null, null];
   const lamps = lanterns.map((l) => ({ color: new THREE.Color('#ff9a45'), power: 46, still: false, ...l, d: 0 }));
 
   return {
@@ -485,6 +490,7 @@ export function createWorld(scene, sound, renderer) {
       }
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
       built.warm(draw);
+      for (const c of list) c.near = undefined;
     },
     lean: 0, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
@@ -493,18 +499,41 @@ export function createWorld(scene, sound, renderer) {
       const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
       const HORIZON = whole ?? SIGHT[this.lean], FINE = whole === null ? DETAIL[this.lean] : 2;
       const thin = high > 190; if (thin !== this.thin) { this.thin = thin; for (const m of specks) m.visible = !thin; } // from there the whole planet is in the picture, and only what can be seen is drawn
-      for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
-      lamps.sort((a, b) => a.d - b.d);
+      // Only three point lights exist. Select them without sorting the planet.
+      let a = Infinity, b = Infinity, c3 = Infinity;
+      for (const n of lamps) {
+        const d = n.p.distanceToSquared(pipPos);
+        if (d >= c3) continue;
+        n.d = d;
+        if (d < a) {
+          closest[2] = closest[1]; closest[1] = closest[0]; closest[0] = n;
+          c3 = b; b = a; a = d;
+        } else if (d < b) {
+          closest[2] = closest[1]; closest[1] = n; c3 = b; b = d;
+        } else { closest[2] = n; c3 = d; }
+      }
       lights.forEach((l, i) => {
-        const d = Math.sqrt(lamps[i].d);
-        l.position.copy(lamps[i].p);
-        l.color.copy(lamps[i].color);
-        l.intensity = (this.dim ?? 1) * lamps[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (lamps[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + lamps[i].p.x) * Math.sin(time * 5.3));
+        const d = Math.sqrt(closest[i].d);
+        l.position.copy(closest[i].p);
+        l.color.copy(closest[i].color);
+        l.intensity = (this.dim ?? 1) * closest[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (closest[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + closest[i].p.x) * Math.sin(time * 5.3));
       });
       const cd = seen.copy(camPos).normalize();
-      for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
-      for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
-      here.copy(pipPos).normalize(); for (const m of shady) m.mesh.castShadow = m.center.dot(here) > SHADE;
+      here.copy(pipPos).normalize();
+      for (const c of chunks.values()) {
+        const d = c.center.dot(cd);
+        c.group.visible = d > HORIZON;
+        if (!c.group.visible) continue;
+        const near = d > FINE, shadow = c.center.dot(here) > SHADE;
+        if (near !== c.near) {
+          for (const m of c.models) m.mesh.geometry = near ? m.near : m.far;
+          c.near = near;
+        }
+        if (shadow !== c.shadow) {
+          for (const m of c.shady) m.mesh.castShadow = shadow;
+          c.shadow = shadow;
+        }
+      }
       for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
       built.update(time, cd, this.lean, whole);
       { const l = lights[2], f = this.flare; if (f) { l.position.copy(f.p); l.color.set(f.color); l.intensity = f.power; l.distance = 60; l.decay = 1.4; } else { l.distance = 16; l.decay = 1.6; } }

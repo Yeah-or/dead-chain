@@ -1,6 +1,7 @@
 // The map from the top of Hydro: the whole planet laid out round Pip, the way he
 // is looking at the top. Near things keep their distance, the far side of the
 // planet is squeezed in round the rim.
+import { R } from './sphere.js';
 import { LOCATIONS } from './locations.js';
 import * as THREE from 'three';
 
@@ -11,7 +12,7 @@ export function createMinimap(canvas, sites) {
   const sheet = (w, draw) => { const k = document.createElement('canvas'); k.width = k.height = w; draw(k.getContext('2d')); return k; };
   const marks = sites.filter((s) => !s.id.startsWith('park') && s.id !== 'metro').map((s) => ({ s }));
   const paper = sheet(S, (g) => { g.beginPath(); g.arc(c, c, c - 4, 0, 7); g.fillStyle = 'rgba(9, 16, 30, 0.72)'; g.fill(); g.lineWidth = 3; g.strokeStyle = 'rgba(232, 226, 208, 0.7)'; g.stroke();
-    g.strokeStyle = 'rgba(232, 226, 208, 0.12)'; g.lineWidth = 2; for (const m of [100, 300]) { g.beginPath(); g.arc(c, c, RIM * Math.sqrt(m / 240 / Math.PI), 0, 7); g.stroke(); } });
+    g.strokeStyle = 'rgba(232, 226, 208, 0.12)'; g.lineWidth = 2; for (const m of [100, 300]) { g.beginPath(); g.arc(c, c, RIM * Math.sqrt(m / R / Math.PI), 0, 7); g.stroke(); } });
   const grove = LOCATIONS.find((l) => l.id === 'sprout'); if (grove?.dir && !marks.some((m) => m.s.id === 'sprout')) marks.push({ s: grove });
   const t = new THREE.Vector3(), right = new THREE.Vector3(), at = { x: 0, y: 0 };
   const put = (up, view, dir) => { // where a place falls on the paper

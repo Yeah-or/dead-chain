@@ -136,6 +136,12 @@ export function createSites(scene, locations, api) {
     sign.position.copy(l.dir).multiplyScalar(R + 9 + TALL + 4); sign.scale.setScalar(19); sign.renderOrder = 12; scene.add(sign);
     return { m, sign, dir: l.dir };
   });
+  // Site vertices are baked in planet coordinates. Animate their uniforms only.
+  for (const b of built) {
+    b.group.updateMatrixWorld(true);
+    b.group.matrixAutoUpdate = false;
+    b.group.updateMatrixWorld = () => {};
+  }
   let last = 0;
   return {
     sites, live, gates: built.flatMap((b) => b.gates),

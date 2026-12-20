@@ -1,0 +1,86 @@
+// Practice views share the game's rigs, lighting, map and animation loop.
+import { Vector3 } from 'three';
+
+const roster = [
+  ['pip','Pip'], ['benny','Benny'], ['nonja','Nonja'], ['xiii','XIII'],
+  ['ninja','Ninja'], ['ninjacat','Ninja Cat'], ['kira','Kira'],
+  ['anonRed','Anon · Red'], ['anonDenim','Anon · Denim'], ['anonBeanie','Anon · Beanie'],
+  ['king','King'], ['santa','Santa'], ['blockPale','Premier · Pale'],
+  ['blockKing','Premier · King'], ['blockCross','Premier · Cross'], ['blockSkull','Premier · Skull'],
+];
+const $ = id => document.getElementById(id);
+export function createGallery({ up, heading, enemies, pip, camera, state }) {
+  let current = -1, actor = null, angle = 0, drag = null;
+  const facing = new Vector3(), target = new Vector3();
+  function show(i) {
+    if (state.mode !== 'title') return;
+    if (actor) enemies.dismiss(actor);
+    current = i; angle = .17; drag = null;
+    const open = i >= 0;
+    document.body.classList.toggle('viewing', open);
+    $('viewer').hidden = !open;
+    $('title').inert = open;
+    pip.root.visible = i <= 0;
+    actor = i > 0 ? enemies.cast(roster[i][0], up, heading, 1) : null;
+    if (!open) { $('cast').focus(); return; }
+    $('model').textContent = roster[i][1];
+    $('number').textContent = String(i+1).padStart(2,'0') + ' / ' + roster.length;
+  }
+  const move = n => show((current + n + roster.length) % roster.length);
+  $('cast').onclick = () => { show(0); $('forward').focus(); };
+  $('previous').onclick = () => move(-1);
+  $('forward').onclick = () => move(1);
+  $('back').onclick = () => show(-1);
+  addEventListener('keydown', e => {
+    if (current < 0) return;
+    if (e.code === 'Escape') show(-1);
+    else if (e.code === 'ArrowLeft') move(-1);
+    else if (e.code === 'ArrowRight') move(1);
+  });
+  const area = $('orbit');
+  area.onpointerdown = e => { area.setPointerCapture(e.pointerId); drag = e.clientX; };
+  area.onpointermove = e => { if (drag !== null) { angle -= (e.clientX-drag)*.009; drag=e.clientX; } };
+  area.onlostpointercapture = () => { drag=null; };
+  return {
+    get open() { return current >= 0; },
+    frame(pos, time) {
+      const h = actor ? Math.max(1.4, actor.zombie.height * 1.09) : 1.92;
+      const beast = actor && actor.beast === actor.zombie;
+      const d = Math.max(1.85, h * 1.44) * Math.max(1, (beast ? 1.26 : .78) / camera.aspect);
+      facing.copy(heading).applyAxisAngle(up, angle + .08*Math.sin(time*.55));
+      target.copy(pos).addScaledVector(up, h*.40);
+      camera.position.copy(target).addScaledVector(facing, d).addScaledVector(up, h*.22);
+      camera.lookAt(target);
+    },
+  };
+}
+
+// Track real frame intervals, including slow frames. Resolution changes and
+// pause transitions restart the sample. Display updates at most twice a second.
+export function createPacer(apply, actors) {
+  let level = 0, lock = 0, good = 0, bad = 0, n = 0, seconds = 0, slow = 0, policy = 'auto';
+  function reset() { seconds = n = slow = good = bad = 0; lock = 1.25; }
+  function set(i) { level = i; apply(i); reset(); }
+  for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
+    policy = b.dataset.quality;
+    for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el === b));
+    set(policy === 'fast' ? 3 : 0); b.blur();
+  };
+  addEventListener('resize', reset);
+  document.addEventListener('visibilitychange', reset);
+  return (raw, active, paused) => {
+    if (paused || document.hidden || raw <= 0 || raw >= 1) { reset(); return; }
+    n++; seconds += raw; if (raw > .023) slow++;
+    if (seconds < .6) return;
+    const fps = n/seconds, heavy = slow/n;
+    const node = $('meter');
+    node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + actors() + ' active  Ⅱ' : '');
+    lock -= seconds;
+    n = slow = seconds = 0;
+    if (policy !== 'auto' || !active || lock > 0) return;
+    bad = fps < 49 || heavy > .24 ? bad + 1 : 0;
+    good = fps > 57 && heavy < .05 ? good + 1 : 0;
+    if ((bad >= 2 || fps < 31) && level < 4) set(Math.min(4, level + (fps < 31 ? 2 : 1)));
+    else if (good >= 16 && level > 0) { set(level-1); lock = 2; }
+  };
+}

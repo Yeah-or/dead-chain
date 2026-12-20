@@ -1,3 +1,4 @@
+import { rewind } from './route.js';
 // Things to do in the places: bet his life on a chart, ring a bell, drink what
 // the trader left on his desk. Each place says where its things stand
 // (site.spots); this file makes the parts that move and decides what happens.
@@ -16,21 +17,23 @@ function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
 const here3 = new THREE.Vector3();
 const fixed = (mesh, m) => { mesh.matrixAutoUpdate = false; mesh.matrix.copy(m); mesh.frustumCulled = false; return mesh; };
 
-export function createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, onMap, feet, pip, peace = false }) {
-  const raise = (order) => { if (!peace) enemies.offer(order); }; // ?tour: nobody rises, whatever Pip does
+export function createDoings(scene, world, options) {
+  const { enemies, sound, state, announce, jumpTo, dust, heading, view, shake, onDeed, onArm, onMap, feet, pip } = options;
+  const raise = (order) => { if (!options.peace) enemies.offer(order); }; // ?tour: nobody rises, whatever Pip does
   const sites = world.sites.sites, site = (id) => sites.find((s) => s.id === id);
   const been = new Set(), here = { x: 0, z: 0 };
   const things = [];
   let hold = null, calm = null; // what has hold of Pip, and where nobody can follow him
 
-  // One thing to get done in each place. What is done stays done, whatever becomes of Pip
+  // One thing to get done in each place. Bank each group of four in the order earned
   const DEEDS = ['choice', 'wall-street', 'times-square', 'hackers', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
-  const done = new Set(); // every run starts with none of them done
+  const done = new Set();
+  const hints = new Map(); // Multi-step objectives show the next action inside the venue.
   // Once he has taken the slingshot the canary comes first: nothing else can be begun or finished till it is caged
   let quest = () => false, nagged = -1e9;
   const nag = () => { const now = performance.now(); if (now - nagged > 7000) { nagged = now; announce('The canary first'); } };
   const deed = (id, text) => {
-    if (done.has(id)) return false;
+    if (options.practice || !DEEDS.includes(id) || done.has(id)) return false;
     if (id !== 'canary' && id !== 'lounge' && quest()) { nag(); return false; } // the dance is done when it is done, canary or no canary
     done.add(id);
     announce(text, 'deed'); sound.play('notes', { gain: 0.9, rate: 1.25 }); dust(18, 2, '#9dffb0'); onDeed?.(done.size, DEEDS.length, id);
@@ -130,6 +133,9 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     screen.material.color.setScalar(1.25); scene.add(screen);
     const middle = choice.at((booth.x0 + booth.x1) / 2, (booth.z0 + booth.z1) / 2);
     const T = 6.2, N = 96;
+    let secondTry = false, mustExit = false;
+    hints.set('choice', () => mustExit ? (phase === 'idle' ? 'Leave the booth to try again' : 'Watch the chart') :
+      cool > 0 ? `Gates reopen in ${Math.ceil(cool)} s` : 'Enter a Long or Short gate');
     let phase = 'idle', t = 0, cool = 0, pick = '', won = false, path = [], drawn = -1, idle = 0, seat = null, ahead = null;
     const text = (str, px, py, size, color, align = 'left', weight = 700) => { x.font = `${weight} ${size}px ${SANS}`; x.textAlign = align; x.fillStyle = color; x.fillText(str, px, py); };
     function paint(k) {
@@ -157,13 +163,15 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     paint(0); tex.needsUpdate = true;
     things.push({
       site: choice,
-      reset() { phase = 'idle'; cool = t = 0; drawn = -1; paint(0); tex.needsUpdate = true; if (hold === this) hold = null; if (calm?.by === this) calm = null; },
+      reset() { mustExit = false; phase = 'idle'; cool = t = 0; drawn = -1; paint(0); tex.needsUpdate = true; if (hold === this) hold = null; if (calm?.by === this) calm = null; },
       update(dt, l, inside, up) {
         cool = Math.max(0, cool - dt);
         if (phase === 'idle') {
           if ((idle += dt) > 0.5 && drawn !== -1) { drawn = -1; paint(0); tex.needsUpdate = true; }
-          if (!inside || cool > 0 || quest() || state.alt > 1.2 || l.x < booth.x0 || l.x > booth.x1 || l.z < booth.z0 || l.z > booth.z1) return;
-          pick = l.x < booth.mid ? 'long' : 'short'; won = Math.random() < 0.5; phase = 'bet'; t = 0; hold = this; calm = { by: this, up: middle, ring: 8.5 };
+          if (!inside || l.x < booth.x0 || l.x > booth.x1 || l.z < booth.z0 || l.z > booth.z1) { mustExit = false; return; }
+          if (mustExit || cool > 0 || quest() || state.alt > 1.2 || options.practice || done.has('choice')) return;
+          mustExit = true;
+          pick = l.x < booth.mid ? 'long' : 'short'; won = secondTry || Math.random() < 0.5; secondTry = !won; phase = 'bet'; t = 0; hold = this; calm = { by: this, up: middle, ring: 8.5 };
           // A walk that wanders, and ends well clear of where it began
           const end = (won === (pick === 'long') ? 1 : -1) * (0.5 + Math.random() * 0.4); let v = 0, wob = 0; path = [];
           for (let i = 0; i < N; i++) { const k = i / (N - 1); wob = wob * 0.86 + (Math.random() - 0.5) * 0.3; v = end * k ** 2.2 * (k > 0.72 ? 1 : 0.35) + wob * (1 - k * 0.75) + 0.34 * Math.sin(k * 9 + end * 3) * (1 - k); path.push(clamp(v, -1.3, 1.3)); }
@@ -180,15 +188,15 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           if (n !== drawn) { drawn = n; paint(t / T); tex.needsUpdate = true; if (n % 12 === 0) sound.play('step', { gain: 0.5, rate: 1.6 }); }
           if (t >= T) { phase = 'result'; t = 0; paint(1); tex.needsUpdate = true; sound.play(won ? 'gate' : 'slab'); }
         } else if (t > 1.5) {
-          phase = 'idle'; idle = 0; cool = 14; hold = null; calm = null;
+          phase = 'idle'; idle = 0; cool = won ? 14 : 6; hold = null; calm = null;
           if (won) {
             deed('choice', 'Called it');
-            const big = sites.filter((s) => s !== choice && !s.id.startsWith('park')), fresh = big.filter((s) => !been.has(s.id)), from = fresh.length ? fresh : big, to = from[Math.floor(Math.random() * from.length)];
-            enemies.reset(); jumpTo(to); dust(14, 1.8, '#fbbf12');
+            const big = sites.filter((s) => s !== choice && DEEDS.includes(s.id) && !done.has(s.id)), fresh = big.filter((s) => !been.has(s.id)), from = fresh.length ? fresh : big, to = from[Math.floor(Math.random() * from.length)];
+            if (to) { enemies.reset({ retry: true }); jumpTo(to); dust(14, 1.8, '#fbbf12'); }
           } else { // more of them than usual, and one very big one
-            for (let i = 0; i < 7; i++) raise({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
+            for (let i = 0; i < 3; i++) raise({ usd: 4 + Math.random() * 60, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
             raise({ usd: 2600, side: 'sell', ticker: 'Liquidation', note: 'Pip went ' + pick + ' at Choice with his life as margin.', tight: true });
-            announce('Liquidated', 'omen');
+            announce('Liquidated. Leave and re-enter in 6 s', 'omen');
           }
         }
       },
@@ -323,6 +331,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   const zen = site('zen'), hush = zen?.spots?.hush;
   if (hush) {
     const middle = zen.at(hush.x, hush.z); let told = false, still = 0;
+    hints.set('zen', () => still > 0 ? `Breathe · ${Math.max(1, Math.ceil(3 - still))} s` : 'Stand still with the team for 3 s');
     const quiet = { site: zen, reset() { told = false; still = 0; if (calm?.by === quiet) calm = null; },
       update(dt, l, inside) {
         const within = inside && Math.abs(l.x - hush.x) < hush.hw && Math.abs(l.z - hush.z) < hush.hd && state.alt < hush.top;
@@ -461,6 +470,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     for (const m of [plume, core, drops, boil]) { m.frustumCulled = false; m.renderOrder = 9; gush.add(m); }
     gush.matrixAutoUpdate = false; gush.matrix.copy(at); gush.visible = false; scene.add(gush);
     const centre = hydro.at(vent.x, vent.z); let open = [false, false, false], flow = 0, lift = 0, cool = 0, clock = 0;
+    hints.set('hydro', () => flow > 0 ? `Ride the jet · ${Math.ceil(flow)} s` : `Open red valves · ${open.filter(Boolean).length}/3`);
     // The works: valve wheels that turn when they are opened, needles that will not keep still, steam at the joints, a light on every gauge
     const spots = hydro.spots, rot = new THREE.Matrix4(), mv = new THREE.Matrix4(), red = new THREE.MeshStandardMaterial({ color: '#c22a17', roughness: 0.45, metalness: 0.35 });
     const wheels = (spots.wheels || []).map(([x, y, z, ry]) => {
@@ -546,7 +556,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     roll.traverse((o) => { o.frustumCulled = false; o.castShadow = true; }); roll.visible = false; roll.scale.setScalar(1 / SIZE); roll.position.set(0.74, -0.2, 0.1); roll.rotation.set(Math.PI / 2 - 0.3, 0, -0.12); pip.body.add(roll);
     const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4();
     let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; home();
-    things.push({ site: talis, reset() { has = false; took = 0; gone = false; art.visible = true; roll.visible = false; gear.roll = 0; if (hold === this) hold = null; home(); },
+    hints.set('talis', () => has ? 'Run out of the gallery' : 'Take Pip #1 from the wall');
+    things.push({ site: talis, reset() { has = false; took = 0; gone = done.has('talis'); art.visible = !gone; roll.visible = false; gear.roll = 0; if (hold === this) hold = null; home(); },
       offer(up) { if (has || gone || took || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
       act() { took = 0.001; hold = this; gear.reach = 1; own(hung4.setFromMatrixPosition(hung), gear.to, true); sound.play('slab'); },
       update(dt, l, inside, up) {
@@ -594,6 +605,12 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     // Is the canary where he is looking? He has to turn to it himself
     const lined = () => { side.copy(pos).sub(feet); c.copy(feet).normalize(); side.addScaledVector(c, -side.dot(c)).normalize(); return side.dot(view) > 0.975; };
     const loose = () => mode === 'perch' || mode === 'fly';
+    hints.set('canary', () => {
+      if (mode === 'down' || mode === 'fall') return 'Pick up the fallen canary';
+      if (mode === 'held' || mode === 'scoop') return 'Return it to the cage';
+      if (!has) return 'Take the slingshot at the cage';
+      return mode === 'fly' ? 'Wait for it to land' : 'Face the canary and shoot';
+    });
     const thing = { site: canary, quest: true, reset: () => start(),
       offer(up) {
         if (hold === thing || world.places.find(up) !== canary) return ''; const l = canary.local(up, here);
@@ -668,6 +685,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     // The floor of light, and three places on it for whoever comes in after him
     const FLOOR = { x: 0, z: -1, half: 4.2 }, floor = lounge.at(FLOOR.x, FLOOR.z), places = [[-2.7, -0.4], [2.7, -0.4], [0, -3.6]].map(([x, z]) => lounge.at(x, z)), ring = { by: null, up: floor, ring: 7.2 };
     let laugh = 0, air = 0;
+    hints.set('lounge', () => show > 0 ? `Keep dancing · ${Math.max(1, Math.ceil(10 - show))} s` :
+      party > 1.6 ? 'Get on the dance floor' : cool > 0 ? `Record ready in ${Math.ceil(cool)} s` : 'Play the record at the DJ booth');
     const stop = (ran) => { if (calm === ring && (ran || laugh <= 0)) calm = null; enemies.drop(ran); show = told = 0; };
     things.push({ site: lounge, reset() { party = cool = laugh = 0; met = false; stop(true); sound.music(false); },
       offer(up) { if (cool > 0 || world.places.find(up) !== lounge) return ''; const l = lounge.local(up, here); return Math.hypot(l.x - deck.x, l.z - deck.z) < deck.near ? 'Play the record' : ''; },
@@ -696,12 +715,14 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   return {
     get busy() { return !!hold; },
     get safe() { return calm; },
+    get birdQuest() { return quest(); },
+    hint: id => hints.get(id)?.(),
     get deeds() { return [done.size, DEEDS.length]; },
     get mapped() { return mapped; },
     did: (id) => done.has(id),
     asks: (id) => DEEDS.includes(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
-    reset(keep = false) { if (!keep) done.clear(); onDeed?.(done.size, DEEDS.length); been.clear(); hold = calm = null; gear.dance = 0; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
+    reset(keep = false) { if (!keep) rewind(done); onDeed?.(done.size, DEEDS.length); been.clear(); hold = calm = null; gear.dance = 0; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
     // After Pip has been put where he stands: whatever he carries follows his hands

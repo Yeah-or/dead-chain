@@ -13,7 +13,15 @@ npm install
 npm run dev
 ```
 
-`npm run build` writes a static site to `dist/`.
+`npm run build` writes a static site to `dist/`. Run `npm test` to check routes, spacing, graphics formats and chase pacing.
+
+## Finishing a run
+
+Follow the arrow to a nearby unfinished place or choose your own route. Inside a venue the arrow gives way to a hint. Each of the twelve proofs gives Pip a short break from new ordinary spawns. The third earns one rescue leaf. If Pip also has the shrine charm he spends that first.
+
+Every four proofs become a checkpoint. Getting caught after seven brings Pip back to the start with the first four still complete. With all twelve, carry the seed to Sprout Grove. You keep the seed if caught. Returning to the main menu or reloading starts a fresh journey.
+
+Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 24 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
 
 ## Controls
 
@@ -25,10 +33,11 @@ npm run dev
 | Jump | Space | Tap |
 | Vault something low | Space right in front of it | Tap right in front of it |
 | Grab an edge and climb | Space twice | Tap twice |
-| Leaf parachute | Opens by itself high up; Space lets go | Tap lets go |
+| Leaf parachute | Q to open or fold | Leaves button |
 | Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
 | Climb into a ring in the pool | Click it, or E | Tap it |
-| Pause | P or Esc | |
+| Slide | Shift or C | Flick down |
+| Pause and graphics | P, Esc or the FPS counter | Tap the FPS counter |
 | Shoot the slingshot, or make and throw a snowball | F | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |
 
@@ -38,7 +47,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 
 ## What works
 
-- A real sphere to run on (radius 240 m, well over two minutes to run around), with a horizon that hides what's ahead
+- A real sphere to run on (radius 200 m), with a horizon that hides what's ahead
 - **It is winter** (`src/snow.js`). Snow lies on everything that faces the sky, from headstones to taxi roofs, and keeps falling. The glowing veins of the chain are warm and melt it back. Pip and everyone after him leave tracks
 - **New Year trees** (`src/firs.js`), one of each kind by the start and by every place, and more among the graves. The lovely ones have baubles, a garland, twinkling lights and presents; the dreadful ones have skulls, eyes and bones, bad wiring, a coffin with a ribbon, and a face
 - Graves, crypts, fences, trees, lanterns, mist, grass that bends around Pip
@@ -57,23 +66,23 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - Everyone but the cat towers over Pip: the Anons stand over four metres tall, Benny over five, those who come for $1,000 seven, and for $5,000 nine or more
 - **Anyone can come for any order**: Benny, Nonja, the Cult of Anons, the Premier Ninjas and XIII take turns, and now and then Kira or Ninja, who never stand taller than Pip. **The size of the order decides how big he is**: about twice Pip for a small one, a two-storey giant from $1,000, and from $5,000 the most dreadful of them, bigger still
 - **An order of $5,000 or more is an event.** The sky goes dark, the moon turns red and the ground shakes while something nine metres tall or more hauls itself out, and every step it takes can be felt from far away
-- **One transaction, one zombie.** Once up, nobody goes back under the ground: they chase Pip for as long as he runs, keep up when he loses sight of them, and gather round his grave. There is room for 24 at once. When all of them are up, a new order takes the place of the one furthest away, only where the player can't see it and never instead of a more expensive one; otherwise it waits
+- **Chase pacing** (`src/pacing.js`). Ordinary orders can fill seven slots at the outset, rising gradually to fifteen. Special events and the last run to the grove can use the full pool of 24. Stale orders expire. Nearby crowds and giants slow down new arrivals. If a first connection fails and there is nothing to replay, the game labels and uses sample orders.
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
 - **Planting the stone** (`src/burial.js`). Open graves stand under beams of light, visible over the horizon. At the head of each, Pip can swing the headstone off his back and drive it into the ground. It takes six seconds of silence. Every real order pushes it back up, and even if it goes all the way in, the next block throws it out. He can tear it out and run at any moment: the stone flips back over his head while he is already on the move. Replayed orders never count against him, and with no connection nothing moves at all
-- **Long or short, with his life as margin** (`src/doings.js`). At Choice there is a room with two gates. Walk through one, and Pip is held in front of the chart while it moves for six seconds. Right, and he is withdrawn to a place he has not seen yet. Wrong, and he is liquidated: more zombies than usual rise all round him, one of them huge. Hard to get away from, not impossible
+- **Choice**. Step through either gate. A win sends Pip to another unfinished place if one remains. A loss calls in up to four zombies. Leave the booth and return after six seconds for a guaranteed second chance.
 - **The fan in the pagoda**: every floor has the middle torn out and the roof is broken through. The front door is boarded up and half the porch has come down, so the way in is round the back. Step on the fan and Pip is thrown twenty metres up, over the roof, with his leaves open
 - **The opening bell** on the trading floor. Come near and a dozen of them get up all round it at once. Climb to the bell and ring it: most of them fall to pieces, and the rest stand dazed for three or four seconds
 - **The quiet room** in the dry garden. The Injective team sits there with their eyes shut: suits, jeans, a hoodie, every one of them masked, every one with a badge. Nobody knows who is under the masks. Nothing dead can cross the sill, so Pip can catch his breath there
 - **NO SLEEP**: two of the cans in the trader's room are open, with a straw bent down to Pip's height. One drink and he runs a third faster for fifteen seconds
 - **Towers to leap from**: ledges wind round a pillar up to a deck, and from there the leaves carry him a long way
 - **The liquidity pool** by Choice, the one safe place on the planet. It is deep enough to swim in, with two rings to climb into and float about. Zombies line up along the edge and stare. Metres don't count while Pip is in the water
-- **Proofs of life** (`src/doings.js`). Every place has one thing to get done, and a row of marks in the corner counts them; they stay done between runs. Run the whole INJ Express from one end to the other; call the market right at Choice; ring the bell on Wall Street; reach the top of the INJC tower and the top of the Helix strands; go up through the pagoda roof; sit still for three seconds among the team in the Dry Garden; drink a NO SLEEP and then press BUY INJ in the trader's room; open all three valves at Hydro and stand on the outlet when the yield comes up; steal Pip #1 from Talis and get out with the alarm ringing; take the slingshot from the cage at Canary, shoot the canary down while it sits, and put it back; play the record at the Inj Lounge; leave something in the offering box at the shrine, which also gives a charm that turns one zombie aside
+- **Proofs of life**. Win at Choice, ring the bell, reach the top of the INJC tower, pull the launch lever, stand still with the team, press BUY INJ, scale Helix, ride the Hydro jet, escape with Pip #1, return the canary, cross the red gates and dance at the lounge. Any order works.
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **A light over every place** in its own colour, with its logo or sign in a ring at the top: the Helix wave, the Choice mark, a torii over the shrine, a cocktail over the Inj Lounge. They show over the horizon, so there is always somewhere to run to
 - **Pip can fight back, a little** (F). The slingshot from the cage at Canary drops a small zombie and leaves a big one seeing stars; it takes a second to draw between shots. Until the canary is back in its cage the stones never run out; after that he gets three, and more only at the cage. Without it he packs a snowball in one second, slowed while he does, and whoever it hits runs at under half speed for five seconds
-- **Red gates are fast**: run through any of the 21 torii, from either side, and Pip is 30% faster for eight seconds
+- **Red gates are fast**: run through a torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
 - Sound made entirely in code: a heartbeat on every block that grows louder as a Benny closes in, Benny's voice, soil, steps, birds and wind. Each comes from where it happens
@@ -86,7 +95,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 
 ## The map
 
-Twelve places stand around the planet, with at least 97 m of open graveyard between neighbours. Signposts point the way and a thin light rises over each. Every one has something to run round, jump over or climb: most zombies have to go the long way, and only Kira and Nonja can follow Pip over the top.
+The twelve proof locations, the metro and the grove share the planet with parks, woods and mazes. The median gap between the edges of neighbouring main sites is about 91 m. Signposts, lights and the objective arrow help with navigation.
 
 | Place | What is there |
 |---|---|
@@ -100,7 +109,7 @@ Twelve places stand around the planet, with at least 97 m of open graveyard betw
 | Hydro | A DeFi place with tiles to climb |
 | A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |
 | Zen garden, shrine, pagoda | Japanese places that have seen better days, with red gates here and elsewhere. The shrine keeps a portrait of a Premier Ninja |
-| Inj Lounge | A bar that never closed, a short run from the start: neon, bottles lit from behind, a floor of light under a mirror ball, sofas, and Santa's armchair by the fire with an empty sack. Play the one record on the deck and every zombie within 45 m has to dance for seven seconds. Speakers stack up to the truss |
+| Inj Lounge | A bar that never closed, a short run from the start: neon, bottles lit from behind, a floor of light under a mirror ball, sofas, and Santa's armchair by the fire with an empty sack. Play the record and stay on the floor for ten seconds to win the dance-off. Speakers stack up to the truss |
 | Candle Climb, The Mast, Dead Freight | Seven small yards in the widest stretches of graveyard, and one not far from the start: chart candles each a jump higher than the last, a mast with steps round it, freight boxes stacked crosswise. Up by jumps, off the top on his leaves, a hundred metres and more |
 
 Logos and names belong to their projects. Dead Chain is a fan game and is not affiliated with any of them.
