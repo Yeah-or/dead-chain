@@ -61,7 +61,8 @@ export class Site {
   // far over an edge his feet still hold
   floor(x, z, alt, step, pad = 0.1) {
     for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r) return p.deep; if (l < p.r + RIM) return p.rim; }
-    let best = this.wells.some((w) => inside(w, x, z, 0)) || this.under(x, z, alt) ? NOWHERE : 0;
+    const well = this.wells.some((w) => inside(w, x, z, 0)); // a hole in the ground: stairs down. Only what is built in it can be stood on
+    let best = well || this.under(x, z, alt) ? NOWHERE : 0;
     for (const s of this.solids) {
       if (Math.abs(x - s.x) > s.hw + s.hd + 1 || Math.abs(z - s.z) > s.hw + s.hd + 1 || !inside(s, x, z, pad)) continue;
       const y = topOf(s, x, z);
@@ -69,7 +70,7 @@ export class Site {
     }
     // And whatever else there is to see under his feet, solid by name or not
     const f = this.field;
-    if (f && best !== NOWHERE) {
+    if (f && best !== NOWHERE && !well) {
       const xi = Math.floor((x + f.half) / f.cell), zi = Math.floor((z + f.half) / f.cell);
       if (xi >= 0 && zi >= 0 && xi < f.n && zi < f.n) { const k = zi * f.n + xi, a = f.hi[k], b = f.lo[k]; if (a > best && a <= alt + step) best = a; else if (b > best && b <= alt + step) best = b; }
     }
