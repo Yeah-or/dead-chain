@@ -92,7 +92,12 @@ body #title {
               linear-gradient(0deg, #020619ac, transparent 25%);
   overscroll-behavior: contain;
 }
-body:has(#boot:not(.done)) #title { visibility: hidden; }
+/* Fade the printed title before the live menu appears. */
+body:has(#boot:not(.done)) #title { visibility: hidden; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  #boot.done .boot-brand, #boot.done .boot-progress { opacity: 0; transition: opacity .15s; }
+  body:has(#boot.done):not(.running) #title { transition-delay: .16s; }
+}
 body:not(.running) #chain {
   z-index: 1; left: max(6vw, env(safe-area-inset-left), 24px);
   bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px));

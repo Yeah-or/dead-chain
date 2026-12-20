@@ -447,8 +447,18 @@ let nextPlace;
   const trailNames = { qunt: 'QUNT ruins', wardrobe: 'Benny’s wardrobe', inj: 'INJ steps',
     quants: 'Injective Quants', nonja: 'Nonja’s dojo', washout: 'Washout', flyover: 'Flyover', switchback: 'Switchback' };
   const all = world.sites.sites;
+  // The camera starts behind the course boundary. Pick a clear approach
+  // for the tour without clearing trees along the regular running routes.
+  function tourTrail(kind) {
+    const choices = all.filter(s => s.trail === kind);
+    return choices.find(site => {
+      const behind = site.at(0, site.radius + 3);
+      const near = spot => behind.dot(spot.dir) > Math.cos(5.5 / R);
+      return !world.trees.some(near) && !world.sprouts.some(s => s.r > .12 && near(s));
+    }) || choices[0];
+  }
   const tourSites = [...all.filter(s => s.name), null,
-    ...Object.keys(trailNames).map(kind => all.find(s => s.trail === kind)).filter(Boolean), BOARD];
+    ...Object.keys(trailNames).map(tourTrail).filter(Boolean), BOARD];
   const next = $('next'), choose = $('tour-go');
   const first = new URLSearchParams(location.search).get('tour');
   let showBlooms = first === 'greenhouse' && new URLSearchParams(location.search).get('bloom') === '1';
