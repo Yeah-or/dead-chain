@@ -139,7 +139,7 @@ const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 function showDeeds(n, of) { enemies.level = n; if (n > proofs) glad = 3; proofs = n; if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 await boot('Burying the dead', 0.72);
-const enemies = createEnemies(scene, world, { sound, camera, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const enemies = createEnemies(scene, world, { sound, camera, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); return state.floor; }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
@@ -225,6 +225,17 @@ function die(order, who, from = null, how = '', by = 1) {
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
+  // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
+  if (state.alt > 0.5 || state.floor > 0.5) {
+    const earth = (d) => Math.abs(world.places.floor(d, 0.2, 0.25, GRIP)) < 0.3 && world.places.open(d, 2.4);
+    let found = earth(up) ? probe.copy(up) : null;
+    for (const r of [1.5, 2.5, 4, 6, 9, 13, 18, 26]) { if (found) break; for (let i = 0; i < 12 && !found; i++) { side.copy(heading).applyAxisAngle(up, (i / 12) * Math.PI * 2); if (earth(walk(up, side, r, probe))) found = probe; } }
+    if (found) {
+      surfacePoint(up, 0, dragged); surfacePoint(found, 0, side); dragged.sub(side); drag = 1;
+      up.copy(found); flatten(heading, up); flatten(view, up);
+      state.floor = world.places.floor(up, 0.2, 0.25, GRIP);
+    }
+  }
   dust(6, 1.2);
   const fate = fates.start(who, up, heading, from, by);
   sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
@@ -558,11 +569,13 @@ const earSide = new THREE.Vector3();
 let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
 
 let camFloor = 0, camHold = 0, squeeze = 0;
+const dragged = new THREE.Vector3(); let drag = 0;
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
   const buried = fates.on ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
   if (state.dead) state.alt = damp(state.alt, state.floor, 14, dt);
   surfacePoint(up, state.alt - buried, pos);
+  if (drag > 0) { drag = Math.max(0, drag - dt / 0.28); pos.addScaledVector(dragged, drag * drag * (3 - 2 * drag)); } // on his way down to where he will be buried
   right.crossVectors(up, heading);
   pip.root.position.copy(pos);
   pip.root.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, heading));
