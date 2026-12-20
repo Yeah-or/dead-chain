@@ -731,6 +731,12 @@ export function createZombie(clothes) {
         joints.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(from.q[i]).slerp(qa, w); });
         P.copy(B.hips.position); B.hips.position.lerpVectors(from.p, P, w);
       }
+      // Nobody wades. Whatever the stride has done, the lower ankle ends the height of a sole above the ground: the hips come up by what is missing
+      if (mode === 'run' || mode === 'go' || mode === 'dance' || mode === 'laugh' || mode === 'greet') {
+        let low = 9;
+        for (const l of legs) { l.foot.updateWorldMatrix(true, false); low = Math.min(low, rig.worldToLocal(X.setFromMatrixPosition(l.foot.matrixWorld)).y); }
+        if (low < 0.064) B.hips.position.y += 0.064 - low;
+      }
       // The tie hangs straight down whatever he does, and swings
       const prone = smoothstep(B.hips.rotation.x, 0.5, 1.1), tilt = (B.hips.rotation.x + B.chest.rotation.x + B.upper.rotation.x) * (1 - prone) + 0.15 * prone, d = Math.min(dt, 0.04);
       swingV += (-swing * 60 - swingV * 5 + (running ? Math.sin(phase * 2) * 16 * (0.5 + fast) : 0)) * d;
