@@ -78,7 +78,7 @@ export function createWeapons(scene) {
     return { o, g, by: null, past: [], cold: 0 };
   });
   // --- Notes
-  const MANY = 90, notes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.17, 4, 1), new THREE.MeshStandardMaterial({ map: note(), side: THREE.DoubleSide, roughness: 0.8, emissive: '#3f7a48', emissiveIntensity: 0.35 }), MANY);
+  const MANY = 150, notes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.17, 4, 1), new THREE.MeshStandardMaterial({ map: note(), side: THREE.DoubleSide, roughness: 0.8, emissive: '#3f7a48', emissiveIntensity: 0.35 }), MANY);
   notes.frustumCulled = false; notes.castShadow = true; notes.visible = false; scene.add(notes);
   const bits = Array.from({ length: MANY }, () => ({ life: 0, hot: false, p: V(0, 0, 0), v: V(0, 0, 0), s: 0, floor: 0 }));
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = V(0, 0, 0), one = V(1, 1, 1);
@@ -95,8 +95,11 @@ export function createWeapons(scene) {
       if (s.past.length > LONG) s.past.pop();
     },
     // from: where; v: metres a second; floor: how high the ground is there
-    shoot(from, v, floor) { const b = bits[at++ % MANY]; b.p.copy(from); b.v.copy(v); b.life = 3.4; b.hot = true; b.s = Math.random() * 9; b.floor = floor; busy = true; },
+    shoot(from, v, floor) { const b = bits[at++ % MANY]; b.p.copy(from); b.v.copy(v); b.life = 9; b.hot = true; b.still = false; b.s = Math.random() * 9; b.floor = floor; busy = true; },
     reset() { bits.forEach((b, i) => { b.life = 0; notes.setMatrixAt(i, m.makeScale(0, 0, 0)); }); notes.instanceMatrix.needsUpdate = true; notes.visible = busy = false; for (const s of streaks) { s.by = null; s.past = []; s.o.visible = false; } },
+    get littered() { return busy; },
+    // Is a note lying within r of this point? Whoever asks has just trodden on it, and it is kicked away
+    under(at, r) { for (const b of bits) if (b.life > 0.4 && b.still && b.p.distanceToSquared(at) < r * r) { b.life = 0.4; b.still = false; return true; } return false; },
     warm(on) { notes.visible = on; for (const s of streaks) s.o.visible = on; },
     // target: the middle of Pip. hit() when a note slaps into him
     update(dt, time, target, hit) {
@@ -117,13 +120,13 @@ export function createWeapons(scene) {
         if (b.hot) {
           b.v.addScaledVector(up, -3 * dt);
           if (target && b.p.distanceToSquared(target) < 0.5) { b.hot = false; b.v.multiplyScalar(0.12).addScaledVector(up, 1.6); hit(b.p); }
-          else if (b.life < 2.65 || low < 0.06) { b.hot = false; b.v.multiplyScalar(0.3); }
+          else if (b.life < 8.25 || low < 0.06) { b.hot = false; b.v.multiplyScalar(0.3); }
         } else if (low > 0.04) { // drifts down, rocking
           b.v.multiplyScalar(Math.exp(-dt * 2.2)).addScaledVector(up, -3.4 * dt);
           b.v.x += Math.sin(time * 5 + b.s) * dt * 3; b.v.z += Math.cos(time * 4.3 + b.s) * dt * 3;
         } else b.v.set(0, 0, 0);
         b.p.addScaledVector(b.v, dt);
-        const still = !b.hot && low <= 0.04, spin = still ? 0 : 1;
+        const still = b.still = !b.hot && low <= 0.04, spin = still ? 0 : 1;
         q.setFromUnitVectors(one.set(0, 0, 1), up).multiply(new THREE.Quaternion().setFromEuler(e.set(Math.sin(time * 9 + b.s) * 0.9 * spin + 0.06, Math.sin(time * 7 + b.s * 2) * 0.9 * spin, b.s)));
         notes.setMatrixAt(i, b.life > 0 ? m.compose(b.p, q, one.setScalar(Math.min(1, b.life * 3))) : m.makeScale(0, 0, 0));
       });

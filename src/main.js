@@ -137,7 +137,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 function showDeeds(n, of) { if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
 await boot('Burying the dead', 0.72);
-const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
+const enemies = createEnemies(scene, world, { sound, camera, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
@@ -405,7 +405,7 @@ function step(dt) {
     else if (state.grounded && (pressed || moves.queued()) && !moves.over(up, heading, state)) { dust(4); state.vy = JUMP; state.grounded = false; sound.play('jump'); }
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
-    state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt);
+    state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt); state.slip = Math.max(0, (state.slip || 0) - dt);
     state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * Math.max(state.boost > 0 ? SWIFT : 1, state.slide > 0 ? 1.2 : 0) * (under ? 0.72 : 1), state.stuck > 0 || under || state.slide <= 0 && state.speed > RUN_SPEED * SWIFT ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
@@ -486,7 +486,7 @@ function step(dt) {
 
   water.update(dt, up, state);
   heart.update(dt);
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose });
+  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   drift(dt);

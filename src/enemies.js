@@ -87,7 +87,7 @@ function holeGeometry() {
 }
 
 const crowd = [];
-export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, onStomp, camera, sound }) {
+export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, onFoot, onStomp, camera, sound }) {
   const { places } = world, eye = camera.position, weapons = createWeapons(scene);
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
   const pitch = new THREE.MeshBasicMaterial({ color: '#04050f' });
@@ -538,9 +538,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           surfacePoint(walk(pip.up, pip.heading, pip.speed * T * 0.9, tmp), alt + 0.7, aim).sub(body3).normalize().multiplyScalar(v).add(push.randomDirection().multiplyScalar(1.5)).addScaledVector(e.up, 1.5 * T);
           weapons.shoot(body3, aim, e.alt); noise('notes', e, 1, 1);
         }
-        if (e.fire <= 0) e.act2 = 5 + Math.random() * 6;
+        if (e.fire <= 0) e.act2 = 2 + Math.random() * 2.6;
       } else if (e.act2 <= 0) {
-        if (gap > 5 && gap < 15 && e.sees && Math.abs(alt - e.alt) < 2.5 && facing(e, pip) > 0.8 && Math.random() < 0.55) { e.fire = 1.35; noise('draw', e, 0.6, 0.8); } else e.act2 = 1.2 + Math.random() * 1.6;
+        if (gap > 4 && gap < 19 && e.sees && Math.abs(alt - e.alt) < 2.5 && facing(e, pip) > 0.75 && Math.random() < 0.85) { e.fire = 1.35; noise('draw', e, 0.6, 0.8); } else e.act2 = 1.2 + Math.random() * 1.6;
       }
     } else if (e.who === 'ninja') { // runs in bursts, then has to get his breath back
       if (e.dash > 0) { e.dash -= dt; pace = 0.62; } else if (e.act2 <= 0) { e.dash = 2.4 + Math.random() * 1.6; e.act2 = e.dash + 2.2 + Math.random() * 1.8; }
@@ -850,6 +850,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
 
       props.update(dt, time);
       weapons.update(dt, time, playing && !pip.safe ? surfacePoint(pip.up, alt + 0.6, body3) : null, (at) => { sound.play('slap', { at }); onPaid?.(); });
+      // Money on the ground is slippery, for him and for them alike
+      if (weapons.littered) {
+        if (playing && !pip.safe && pip.grounded && pip.speed > 3 && weapons.under(surfacePoint(pip.up, alt + 0.05, body3), 0.36)) onSlip?.();
+        for (const e of pool) if (e.mode === 'run' && e.ground && e.zombie === e.man && !(e.daze > 0) && e.fire <= 0 && !e.still && weapons.under(surfacePoint(e.up, e.alt + 0.05, body3), 0.3 * e.size)) { e.daze = 1.2; e.slow = 2.5; e.slash = 0; noise('strain', e, 0.9); dig(e.up, 4, 0.5); }
+      }
       let moving = false;
       bits.forEach((b, i) => {
         if (b.life <= 0) return;
