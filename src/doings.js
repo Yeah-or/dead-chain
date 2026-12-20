@@ -466,7 +466,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     art.material.color.setScalar(0.92); const big = new THREE.Vector3(pic.s, pic.s, 1), home = () => { art.matrix.copy(hung).scale(big); art.matrixWorldNeedsUpdate = true; };
     scene.add(art);
     const where = talis.at(pic.x, pic.z + 6), GUARD = (usd) => ({ usd, side: 'sell', ticker: 'Talis security', note: 'Pip took the one picture at Talis that was not for sale.', tight: where });
-    // Off the wall it is a roll of canvas with a ribbon round it: in his fist while he runs for it, across his back once he is clear
+    // Off the wall it is a roll of canvas with a ribbon round it: across his back from the moment it is off the wall
     const paper = new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.85 }), inside2 = new THREE.MeshStandardMaterial({ color: '#2f7d4c', roughness: 0.8 }), ribbon = new THREE.MeshStandardMaterial({ color: '#b3261c', roughness: 0.6 }), roll = new THREE.Group();
     { const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.86, 16, 1, true), paper), core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 12), inside2), lap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.86, 0.07), paper); lap.position.set(0.086, 0, 0.02); roll.add(tube, core, lap);
       for (const y of [-0.16, 0.16]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 6, 16).rotateX(Math.PI / 2), ribbon); t.position.y = y; roll.add(t); } const bow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(2.2, 1, 1), ribbon); bow.position.set(0, 0.16, 0.1); roll.add(bow); }
@@ -480,7 +480,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         if (took) { // both hands up to it, and it comes off the wall rolling itself shut
           took += dt; const k = Math.min(1, took / 0.75);
           art.matrix.copy(hung).scale(big).multiply(M.makeScale(Math.max(0.04, 1 - k), 1, 1)); art.matrixWorldNeedsUpdate = true;
-          if (k >= 1) { took = 0; hold = null; has = true; art.visible = false; roll.visible = true; gear.reach = 0; gear.roll = 1; sound.play('bell', { gain: 0.5, rate: 2.2 }); sound.play('rope'); shake?.(0.3); announce('Alarm. Run out of the gallery with it', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); }
+          if (k >= 1) { took = 0; hold = null; has = true; art.visible = false; roll.visible = true; gear.reach = 0; gear.roll = 0; sound.play('bell', { gain: 0.5, rate: 2.2 }); sound.play('rope'); shake?.(0.3); announce('Alarm. Run out of the gallery with it', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); }
           return;
         }
         if (has && !inside && world.places.find(up) !== talis) { has = false; gone = true; gear.roll = 0; dust(14, 1.6, '#efe6cf'); sound.play('notes', { gain: 0.8, rate: 1.3 }); if (!deed('talis', 'Got away with Pip #1. It rides on his back now')) announce('Got away with it'); }
@@ -488,8 +488,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       late(up) {
         if (!roll.visible) return;
         X.crossVectors(up, heading).normalize();
-        if (has) { pip.palm(1, at); Yv.copy(heading).multiplyScalar(0.75).addScaledVector(up, 0.66).normalize(); Z.crossVectors(X, Yv).normalize(); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.addScaledVector(Yv, 0.12)); }
-        else { Yv.copy(X).multiplyScalar(0.8).addScaledVector(up, 0.6).normalize(); Z.crossVectors(X, Yv).normalize(); X.crossVectors(Yv, Z); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.copy(feet).addScaledVector(up, 0.78).addScaledVector(heading, -0.52)); } // slung across the headstone
+        // Off the wall and straight on to his back, behind the stone: both hands are free to run with
+        { Yv.copy(X).multiplyScalar(0.8).addScaledVector(up, 0.6).normalize(); Z.crossVectors(X, Yv).normalize(); X.crossVectors(Yv, Z); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.copy(feet).addScaledVector(up, 0.78).addScaledVector(heading, -0.52)); } // slung across the headstone
         roll.matrixWorldNeedsUpdate = true;
       } });
   }
