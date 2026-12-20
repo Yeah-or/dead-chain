@@ -5,6 +5,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // --- Playback ---------------------------------------------------------------
 // base loudness, how much echo, shortest gap between two of a kind, most at once
 const KINDS = {
+  salute: [0.9, 0.52, 0.18, 4],
   heart: [0.5, 0, 0.1, 2], step: [0.3, 0.03, 0.05, 3], dig: [0.5, 0.25, 0.09, 5], scrape: [0.26, 0.15, 0.1, 4],
   burst: [0.6, 0.3, 0.12, 4], slab: [0.8, 0.3, 0, 2], tamp: [0.5, 0.15, 0.1, 2], heave: [0.5, 0.1, 0, 2], rope: [0.5, 0.1, 0, 1],
   groan: [0.62, 0.45, 0.45, 4], strain: [0.42, 0.35, 0.3, 4], caught: [0.7, 0.35, 0, 1], jump: [0.2, 0.05, 0, 1], land: [0.42, 0.06, 0, 1],

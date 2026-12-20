@@ -2,6 +2,7 @@
 // somebody who trades on all of them. Each mark stands there for real, scratched
 // and leaning, where it fell.
 import * as THREE from 'three';
+import { HELIX_TOP } from './machinery.js';
 import { Build, tower, hurdle, V, SANS, SLIM, GOTHIC, fit, chart, pipe, turned, slabOf, candle, middle } from './kit.js';
 import { nft, nameOf } from './nft.js';
 import { wallOf } from './prices.js';
@@ -28,22 +29,21 @@ export function helix(loc, api) {
   for (const [n, t, d] of [['c1', 'INJ / USDT PERP', 0.12], ['c2', 'MY PORTFOLIO', 0.16], ['c3', 'TRUMP / SLEEP', 0.0]].map((a, i) => (i === 2 ? ['c3', 'COFFEE / SLEEP', 0.02] : a))) b.art(n, 560, 340, (x, w, h) => { x.fillStyle = '#0a1120'; x.fillRect(0, 0, w, h); L.helix(x, 36, 34, 50); fit(x, 'Helix', 70, 47, 120, 40, `700 %px ${SANS}`, '#fff'); fit(x, t, w - 18, 45, 260, 32, `700 %px ${SLIM}`, '#9fd6ff', 'right'); chart(x, 0, 70, w, h - 70, b.rand, { n: 34, start: 0.1 + d, back: '#0a1120' }); });
   b.art('book', 360, 480, (x, w, h) => { x.fillStyle = '#0a1120'; x.fillRect(0, 0, w, h); fit(x, 'Order book', 16, 38, 200, 34, `700 %px ${SANS}`, '#fff'); for (let i = 0; i < 14; i++) { const ask = i < 7, y = 58 + i * 28 + (ask ? 0 : 30), k = ask ? (7 - i) / 7 : (i - 6) / 7, W = w * (0.2 + 0.7 * k * (0.6 + b.rand() * 0.4)); x.fillStyle = ask ? 'rgba(255,71,87,.28)' : 'rgba(25,214,139,.28)'; x.fillRect(w - W, y, W, 25); fit(x, (4.2 + (7 - i) * 0.01 + (ask ? 0.01 : 0)).toFixed(2), 14, y + 21, 90, 24, `700 %px ${SLIM}`, ask ? '#ff5a68' : '#2ee08f'); fit(x, Math.round(40 + b.rand() * 900) + '', w - 12, y + 21, 90, 24, `500 %px ${SLIM}`, '#dfe8f5', 'right'); } fit(x, 'spread 0.01', w / 2, 279, 200, 24, `700 %px ${SLIM}`, '#fff', 'center'); });
   sign(b, 'spread', 640, 150, ['MIND THE SPREAD', 'bids this way, asks that way'], { accent: '#9fd6ff' });
-  sign(b, 'lev', 400, 300, ['LEVERAGE', '100x', 'do not touch'], { back: '#c8281e', accent: '#fff', ink: '#ffe26a' });
+  sign(b, 'lev', 400, 300, ['100× HALT', 'Lock the steps', '15 seconds'], { back: '#c8281e', accent: '#fff', ink: '#ffe26a' });
   epitaph(b, 'e1', ['LONGED', 'THE TOP', '100x']); epitaph(b, 'e2', ['SHORTED', 'THE BOTTOM', 'TWICE']);
   b.pave(0, 0, 50, 50, { tile: 1.7, round: true, color: ['#27303f', '#2c3647', '#222a37'], miss: 0.07 });
   // The mark
   const t = { x: 0, y: 4.3, z: 20, ry: Math.PI, rz: 0.13, rx: 0.1, s: 1.75 }, wave = HELIX.wave();
   raise(b, [[new THREE.TubeGeometry(wave, 70, 0.43, 18), BLUE], ...[0, 1].map((k) => { const p = wave.getPoint(k); return [new THREE.SphereGeometry(0.43, 18, 12).translate(p.x, p.y, 0), BLUE]; }), ...HELIX.bars.map(([x, y, h], i) => [new THREE.CapsuleGeometry(0.21, h * 2, 6, 14).translate(x, y, 0), HELIX.colors[i]])], t);
   b.site.solid(-4.4, 20, 7, 1.4, 3); b.site.solid(4.4, 20, 7, 1.2, 9, { y0: 4 }); for (const x of [-2.4, 2.6]) b.box(x, 20.1, 2.4, 1.6, 0.7, { color: '#49505c', ry: 0.1 * x }); b.lamp(0, 4.5, 15.5, '#5aa8ff', 150);
-  // Two strands going up round each other. Up by one, down by the other
-  const N = 15, RAD = 4.2, cz = -1, spin = (i, k) => i * 0.46 + k * Math.PI, rise = 0.56;
-  for (const k of [0, 1]) {
-    const pts = []; for (let i = -1; i <= N + 4; i += 0.5) pts.push([Math.sin(spin(i, k)) * (RAD + 0.95), Math.max(-0.3, (i + 1) * rise + 0.5), cz + Math.cos(spin(i, k)) * (RAD + 0.95)]);
-    b.put('logo', pipe(pts, 0.17, 110, 10), (x, y, z, c) => c.set(k ? TEAL : '#4670fb').lerp(new THREE.Color(k ? '#4f93f3' : '#62d9d4'), Math.min(1, y / 11)));
-    for (let i = 0; i < N; i++) { const a = spin(i, k), x = Math.sin(a) * RAD, z = cz + Math.cos(a) * RAD, y = (i + 1) * rise; b.box(x, z, 1.5, 1.9, 0.2, { y: y - 0.2, ry: a, mat: 'plain', color: '#2a3850' }); b.at('glow', new THREE.BoxGeometry(1.4, 0.04, 0.06).translate(0, y - 0.02, 0.96), k ? TEAL : BLUE, { x, z, ry: a }, 1.5); if (i % 2) b.put('plain', pipe([[x * 0.9, y - 0.1, cz + (z - cz) * 0.9], [x * 0.1, y - 0.1, cz + (z - cz) * 0.1]], 0.06, 2, 6, false), '#6f8fc0'); }
-  }
-  const top = N * rise + 0.4; b.drum(0, cz, 0.45, top, { mat: 'iron', color: '#39465c' }); b.drum(0, cz, 3.2, 0.25, { y: top - 0.25, mat: 'plain', color: '#2a3850', sides: 32 }); b.at('glow', new THREE.TorusGeometry(3.2, 0.05, 6, 48).rotateX(Math.PI / 2), TEAL, { x: 0, y: top, z: cz }, 1.5); b.lamp(0, 4, cz, '#58c8ff', 60); b.lamp(0, top + 1, cz, '#62d9d4', 50);
-  b.hang('lev', 0, top + 1.2, cz, 1.4, 1.05, { lit: 1.1, back: {} }); b.hang('lev', 0, top + 1.2, cz - 0.15, 1.4, 1.05, { ry: Math.PI, lit: 1.1, back: {} }); b.drum(0, cz, 0.08, 1, { y: top, mat: 'iron', color: '#888', solid: false }); b.site.drum(0, cz, 0.35, top + 1.7);
+  // Only the mast and the crown are fixed. Baking the steps here would leave
+  // invisible floors in the height map when the two strands rotate.
+  const cz = 0, top = HELIX_TOP;
+  b.drum(0, cz, 0.45, top, { mat: 'iron', color: '#39465c' });
+  b.drum(0, cz, 3.35, 0.25, { y: top - 0.25, mat: 'plain', color: '#2a3850', sides: 32 });
+  b.at('glow', new THREE.TorusGeometry(3.35, 0.05, 6, 48).rotateX(Math.PI / 2), TEAL, { x: 0, y: top, z: cz }, 1.5);
+  b.lamp(0, 4, cz, '#58c8ff', 60); b.lamp(0, top + 1, cz, '#62d9d4', 50);
+
   // The order book, laid out on the ground: hop the rows, or run all the way round
   for (let r = 0; r < 5; r++) for (const k of [-1, 1]) {
     const w = 3 + r * 1.35 + b.r(1), z = -8.2 - r * 2.9, x = k * (1.5 + w / 2), c = k < 0 ? '#19d68b' : '#ff4757', h = 1.15 + (r % 3) * 0.18;
@@ -59,9 +59,11 @@ export function helix(loc, api) {
   b.box(0, 10, 6, 0.7, 1.35, { mat: 'plain', color: '#2a3850' }); b.hang('spread', 0, 0.75, 9.62, 4, 0.94, { ry: Math.PI, lit: 1 }); b.hang('spread', 0, 0.75, 10.38, 4, 0.94, { lit: 1 });
   stand(b, 'c1', -16, 2, 4.6, 2.8, 1.2); stand(b, 'c2', 16, 1, 4.6, 2.8, -1.2); stand(b, 'c3', -14.5, -12, 4, 2.4, 0.7); b.tape(0, 5.6, 10.1, 12, 0.6); b.tape(0, 5.6, 9.9, 12, 0.6, { ry: Math.PI }); for (const x of [-6, 6]) b.at('iron', new THREE.CylinderGeometry(0.06, 0.06, 2.4, 8), '#3a4454', { x, y: 4.8, z: 10 });
   // The lever nobody should have pulled
-  const s = V(15, 0, -12); b.box(s.x, s.z, 2.2, 1.6, 1.1, { mat: 'paint', color: '#d8a51c' }); b.hang('lev', s.x, 0.6, s.z - 0.83, 1.1, 0.82, { ry: Math.PI, lit: 0.7 }); b.put('iron', pipe([[s.x, 1, s.z], [s.x + 1.1, 3.1, s.z]], 0.09, 2, 10, false), '#a5adb8'); b.at('paint', new THREE.SphereGeometry(0.34, 18, 12), '#d32a20', { x: s.x + 1.16, y: 3.2, z: s.z });
+  const s = V(15, 0, -12); b.box(s.x, s.z, 2.2, 1.6, 1.1, { mat: 'paint', color: '#d8a51c' }); b.hang('lev', s.x, 0.6, s.z - 0.83, 1.1, 0.82, { ry: Math.PI, lit: 0.7 });
+  b.hang('lev', s.x, 0.6, s.z + 0.83, 1.1, 0.82, { lit: 0.7 });
+  b.box(s.x, s.z, 0.3, 1.04, 0.05, { y: 1.1, mat: 'plain', color: '#111318', solid: false });
   grave(b, 11, -19, 'e1', 2.8); grave(b, -9.5, -21, 'e2', 3.4); candle(b, -20, -4, { h: 1.3, up: true }); candle(b, -19.2, -7, { h: 2.6, up: true }); candle(b, 20, -4.5, { h: 1.4, up: false }); candle(b, 20.5, 7, { h: 2.1, up: false });
-  b.site.spots = { top: { x: 0, z: cz, r: 3.3, y: top } };
+  b.site.spots = { top: { x: 0, z: cz, r: 3.3, y: top }, lever: { x: s.x, y: 1.1, z: s.z, near: 2.55 } };
   return b;
 }
 
@@ -201,7 +203,6 @@ export function hydro(loc, api) {
   for (const [x, y, z, ry, s] of [[-15, 2.3, 5.6, Math.PI, 1.5], [15.5, 2.6, 4.2, Math.PI, 1.6], [14.5, 2.2, -12, Math.PI, 1.2]]) b.hang('gauge', x, y, z - 0.1, s, s, { ry, lit: 0.6 });
   stand(b, 'hy', 8.5, 14.5, 4.4, 1.4, 2.6, 1.3); stand(b, 'apy', -16.5, -15, 3.4, 1.2, 0.8, 1.2); stand(b, 'health', 18.5, -3, 3.4, 1.2, -1.4, 1.2); b.hang('leak', -15, 1.6, 5.35, 1.7, 0.52, { ry: Math.PI, lit: 0.5 }); grave(b, 6.2, -19, 'e1', 3);
   // Three valves somebody shut. Open them all and the yield comes up out of the ground
-  for (const [x, z] of [[-15.6, -2], [11.6, -3], [0, -13.6]]) { b.at('glow', new THREE.RingGeometry(0.95, 1.05, 30).rotateX(-Math.PI / 2), ORANGE, { x, y: 0.06, z }, 0.9); }
   sign(b, 'valves', 460, 150, ['OPEN ALL THREE VALVES', 'then stand on the outlet'], { back: '#151313', accent: ORANGE }); stand(b, 'valves', -5.6, 10.6, 3, 1, 2.4, 1.1);
   b.site.spots = { valves: [[-15.6, -2], [11.6, -3], [0, -13.6]].map(([x, z]) => ({ x, z, near: 2.3 })), vent: { x: -9, z: 8.6, r: 1.9, y: 0.3 }, wheels: [[-15.6, 0.9, -2, -Math.PI / 2], [11.6, 0.9, -3, Math.PI / 2], [0, 0.9, -13.6, Math.PI]], gauges: [[-15, 2.3, 5.6, 1.5], [15.5, 2.6, 4.2, 1.6], [14.5, 2.2, -12, 1.2]], steam: [[-15, 1.35, -9], [11, 1.35, 0.5], [-19, 1.35, -12], [-6, 1.35, -13], [15.5, 5.9, 7]], map: { x: 0, y: 8.95, z: -2.2, floor: 7.8 } };
   return b;
@@ -316,7 +317,7 @@ export function room(loc, api) {
   // Two of them are open, with a straw bent down to where a seedling can reach it
   b.site.spots = { cans: [[5.6, 9.2, -2.2], [4.2, -8.8, 0.7]].map(([x, z, a]) => { const dx = Math.sin(a), dz = Math.cos(a), pts = [[x + dx * 0.12, 0.9, z + dz * 0.12], [x + dx * 0.16, 1.5, z + dz * 0.16], [x + dx * 0.24, 1.86, z + dz * 0.24], [x + dx * 0.5, 1.98, z + dz * 0.5], [x + dx * 0.78, 1.8, z + dz * 0.78], [x + dx * 0.9, 1.3, z + dz * 0.9], [x + dx * 0.93, 0.92, z + dz * 0.93]];
     b.put('glow', pipe(pts, 0.045, 28, 8, false), '#ff5fb0', 0.85); for (let i = 0; i < 5; i++) b.at('glow', new THREE.TorusGeometry(0.05, 0.012, 5, 10).rotateX(Math.PI / 2), '#fff3da', { x: x + dx * 0.915, y: 1.02 + i * 0.07, z: z + dz * 0.915 }, 0.9);
-    b.at('iron', new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2), '#0a0a0c', { x: x + dx * 0.12, y: 1.462, z: z + dz * 0.12 }); b.at('glow', new THREE.RingGeometry(0.62, 0.7, 36).rotateX(-Math.PI / 2), '#ff5fb0', { x, y: 0.05, z }, 0.7); b.lamp(x + dx * 0.9, 1.2, z + dz * 0.9, '#ff5fb0', 10);
+    b.at('iron', new THREE.CircleGeometry(0.1, 14).rotateX(-Math.PI / 2), '#0a0a0c', { x: x + dx * 0.12, y: 1.462, z: z + dz * 0.12 }); b.lamp(x + dx * 0.9, 1.2, z + dz * 0.9, '#ff5fb0', 10);
     return { x: x + dx * 0.93, z: z + dz * 0.93, near: 1.5, pts, a }; }) };
   // Toilet paper, for the days that went the other way
   const paper = (x, z, { y = 0, r = 0.62, h = 1.06, lie = false, ry = 0, band = true, solid = true } = {}) => { const rz = lie ? Math.PI / 2 : 0, Y = y + (lie ? r : h / 2), core = r * 0.36, o = { x, y: Y, z, ry, rz };

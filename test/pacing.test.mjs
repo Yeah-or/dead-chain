@@ -95,3 +95,16 @@ test('final seed orders keep their own cadence and original transaction', () => 
     assert.equal(spawned, seed);
   }
 });
+
+test('a paid continuation gets four seconds of protection, a new run clears it', () => {
+  const p = createPacing();
+  p.reset({ retry: true, revive: true });
+  p.advance(3.99, 11, [], false, () => false);
+  assert.ok(p.protected);
+  p.advance(.02, 11, [], false, () => false);
+  assert.ok(!p.protected);
+  p.reset({ retry: true, revive: true });
+  assert.ok(p.protected);
+  p.reset({ retry: true });
+  assert.ok(!p.protected);
+});

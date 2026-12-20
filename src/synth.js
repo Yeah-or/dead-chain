@@ -236,7 +236,20 @@ export function synthesize() {
     for (let i = 0; i < n; i++) a[i] = Math.tanh((a[i] / top) * 1.6) * 0.8;
     return [a];
   })();
-  return { dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  // Skyrocket whistle, double report and a rain of tiny delayed pops.
+  const salute = set(2, () => {
+    const boom = filter(), sparks = filter(), pitch = 680 + rand() * 160;
+    let crackle = 0;
+    return make(1.7, 0.94, (t) => {
+      const d = t - 0.25;
+      if (d < 0) return (0.13 * Math.sin(TAU * t * (pitch + t * 960)) + 0.04 * noise()) * Math.sin(Math.PI * t / 0.25);
+      const hit = Math.exp(-d * 6) + (d > 0.08 ? 0.65 * Math.exp(-(d - 0.08) * 8) : 0);
+      const bass = boom(noise(), 72 + 160 * Math.exp(-d * 18), 1.7).lo * 4;
+      crackle = d > 0.14 && rand() < 0.0017 ? rand() : crackle * 0.993;
+      return hit * (bass + 0.35 * noise()) + 0.54 * sparks(noise(), 3300, 0.9).bd * crackle * Math.exp(-d * 1.4);
+    });
+  });
+  return { salute, dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

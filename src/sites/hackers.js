@@ -69,9 +69,12 @@ export function hackers(loc, api) {
   b.hang('building', SX, 6.3, SZ - 1.42, 4.3, 1.35, { ry: Math.PI, lit: 1.1, back: {}, depth: 0.08 }); b.hang('building', SX, 6.3, SZ + 1.42, 4.3, 1.35, { lit: 1.1, back: {}, depth: 0.08 });
   b.lamp(SX, 6.9, SZ, '#ffcf5a', 40);
   // A crane arm over the yard with a block hanging from it, and cones, pallets and a barrier round the works
-  b.box(9.6, -4.2, 0.5, 0.5, 9.4, { mat: 'paint', color: YELLOW, soft: 0 }); b.box(6.6, -4.2, 8.6, 0.36, 0.36, { y: 9.2, mat: 'paint', color: YELLOW, soft: 0, solid: false });
-  b.box(11.2, -4.2, 1.5, 0.9, 0.9, { y: 8.9, mat: 'plain', color: '#2b2f38', soft: 0, solid: false });
-  b.at('iron', new THREE.CylinderGeometry(0.025, 0.025, 4.6, 5), '#1c1f26', { x: 3.6, y: 6.9, z: -4.2 }); b.box(3.6, -4.2, 1.5, 1.5, 1.1, { y: 3.5, mat: 'stone', color: '#7b828e', solid: false });
+  b.box(9.6, -4.2, 0.5, 0.5, 9.4, { mat: 'paint', color: YELLOW, soft: 0 });
+  // Twin launchers flank the stage.
+  for (const x of [-9, 9]) {
+    b.box(x, 6, 0.7, 0.7, 0.32, { mat: 'iron', color: STEEL });
+    b.drum(x, 6, 0.19, 0.14, { y: 0.32, mat: 'paint', color: YELLOW, solid: false });
+  }
   b.hang('ship', 6.4, 1.5, -8.6, 3.2, 1.15, { lit: 1.05, back: {}, depth: 0.1 }); for (const k of [-1, 1]) b.box(6.4 + k * 1.3, -8.6, 0.12, 0.12, 2.1, { mat: 'iron', color: STEEL, soft: 0, solid: false });
   for (const [x, z] of [[4.4, -1.4], [5.6, -6.6], [-4.6, -7.4], [-5.4, 0.4], [1.9, -8.2], [10.6, 1.6]]) { b.drum(x, z, 0.22, 0.06, { mat: 'plain', color: '#1c1f26', sides: 10, solid: false }); b.drum(x, z, 0.16, 0.62, { y: 0.06, top: 0.03, mat: 'paint', color: '#f0642a', sides: 12, solid: false }); }
   for (const [x, z, ry] of [[8.8, 4.4, 0.2], [-10.4, 4.6, -0.3]]) for (let i = 0; i < 3; i++) b.box(x + i * 0.05, z, 1.5, 1.2, 0.16, { y: i * 0.16, mat: 'wood', color: i % 2 ? '#8a6238' : '#7a5632', ry: ry + i * 0.05, soft: 0 });
