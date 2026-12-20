@@ -74,23 +74,122 @@ export function createCollection(storage = browserStorage()) {
 }
 export const collection = createCollection();
 
-// Small botanical illustrations share the colours and shapes of the 3D beds.
-// They need neither another WebGL context nor a frame loop in the shop.
+// A botanist's plate for each bed. Draw once, when the shop first opens.
+// Local SVG ids let every plate reuse petals without extra image requests.
+const repeat = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
+const plates = {
+  piplet: ({ fill }) => `
+    <path fill="#619f38" d="M64 52Q68 41 64 31H71L72 52Z"/>
+    <path fill="${fill('foliage')}" d="M68 36Q35 44 25 10Q55 3 68 36Q78 5 112 9Q105 43 68 36"/>
+    <path fill="none" stroke="#c5f985" stroke-width="1.8" d="M36 15Q54 22 68 36Q85 21 101 14"/>
+    <path fill="${fill('fruit')}" d="M68 42C104 42 115 118 68 118S32 42 68 42"/>
+    ${[-1, 1].map(k => `<g transform="translate(${68 + k * 12} 78)">
+      <ellipse rx="5" ry="6.5" fill="#102126"/><circle cx="-1.5" cy="-2.4" r="1.8" fill="white"/>
+      <ellipse cx="${k * 7}" cy="10" rx="5" ry="3.4" fill="#ffa3aa"/>
+    </g>`).join('')}
+    <path stroke="#183230" stroke-width="2.6" stroke-linecap="round" fill="none" d="M63 87Q68 94 73 87"/>`,
+  sun: ({ stem, uid, use, fill }) => `${stem}
+    <defs><g id="${uid('ray')}">
+      <path fill="${fill('bloom')}" stroke="#ed8b29" d="M0-12Q-14-30 0-45Q13-27 0-12"/>
+      <path fill="#c66029" opacity=".52" d="M0-16Q-4-20 0-34L2-16Z"/>
+    </g></defs>
+    <g transform="translate(68 49)">
+      ${repeat(21, i => use('ray', `rotate(${i * 360 / 21}) scale(1 ${i % 2 ? .91 : 1})`))}
+      <circle r="20" fill="#8d421f" stroke="#ffdb57" stroke-width="2"/>
+      <circle r="13" fill="#572928"/>
+      ${repeat(45, i => `<circle transform="rotate(${i * 137.51})" cy="${(2.65 * Math.sqrt(i)).toFixed(2)}" r="1.45" fill="${i < 13 ? '#ce7132' : '#ffbd4c'}"/>`)}
+    </g>`,
+  bells: ({ uid, use, fill }) => `
+    <path d="M68 116C58 42 44 4 83 13M57 45Q34 15 30 34M62 74Q84 25 107 45M66 94Q34 53 26 68M64 86Q61 51 74 61"
+      fill="none" stroke="#79be6f" stroke-width="4" stroke-linecap="round"/>
+    <defs><g id="${uid('bell')}">
+      <path fill="${fill('bloom')}" d="M-18 29C-8 21-16 1 0 0C15 0 9 21 18 29Z"/>
+      <path fill="#ecfffc" opacity=".65" d="M-12 26Q-9 2-2 4Q-7 13-7 24Z"/>
+      <ellipse cy="28" rx="18" ry="4" fill="#216675" stroke="#bcffff" stroke-width="2"/>
+      <path stroke="#fcd998" stroke-width="2" d="M0 26V36"/><circle cy="36" r="3.6" fill="#ffeb9a"/>
+      <path fill="#6fcb87" d="M0-3L10 4L2 3L0 9L-3 3L-10 4Z"/>
+    </g></defs>
+    ${use('bell', 'translate(83 13) rotate(-18)')}
+    ${use('bell', 'translate(30 32) rotate(12) scale(.81)')}
+    ${use('bell', 'translate(107 45) rotate(-16) scale(.72)')}
+    ${use('bell', 'translate(26 68) rotate(10) scale(.78)')}
+    ${use('bell', 'translate(74 60) rotate(-5)')}`,
+  rose: ({ stem, fill }) => `${stem}
+    <g stroke="#ce3555" stroke-linejoin="round" stroke-width="1.5" fill="${fill('bloom')}">
+      <path d="M34 38C26 26 38 11 51 15Q74-1 92 22C116 23 116 55 92 66L64 82L26 52Z"/>
+      <path d="M42 41C35 10 76 10 85 30Q74 60 42 41"/>
+      <path d="M94 51C104 9 65 20 54 32Q74 59 94 51"/>
+      <path fill="#9d1a46" d="M45 32Q68 14 88 34Q71 54 45 32"/>
+      <path d="M51 44C52 20 87 23 76 35Q57 30 64 45Z"/>
+      <path d="M66 64C36 49 71 25 93 32Q75 39 79 55Z"/>
+      <path d="M54 66C33 56 30 25 49 31C55 46 75 43 82 65Z"/>
+      <path d="M22 39Q24 29 39 35C54 64 86 49 92 70C63 95 20 66 22 39"/>
+      <path d="M114 35C112 66 94 83 60 80Q47 77 49 69C57 58 82 65 94 40Q101 30 114 35"/>
+      <path d="M31 65Q41 53 66 67Q83 77 95 70Q62 103 31 65"/>
+    </g>`,
+  fern: ({ uid, use, fill }) => `
+    <defs>
+      <g id="${uid('pinna')}">
+        <path fill="${fill('bloom')}" d="M0 0Q-17 0-21-17L-13-13L-13-17Q-4-12 0 0"/>
+        <path fill="#573cb1" d="M0 0L-15-12L-4-5Z"/>
+      </g>
+      <g id="${uid('frond')}">
+        <path stroke="#ebd4ff" stroke-width="2" fill="none" d="M0 0V-95"/>
+        ${repeat(7, i => `<g transform="translate(0 ${-24-i*10}) scale(${(1.05 - i*i*.017).toFixed(2)})">
+          ${use('pinna', 'translate(0 1)')}${use('pinna', 'translate(0 -3) scale(-1 1)')}
+        </g>`)}
+        <path fill="${fill('bloom')}" d="M0-88Q-10-95 0-108Q10-95 0-88"/>
+      </g>
+    </defs>
+    ${[-54, 54, -27, 27, 0].map(a => use('frond', `translate(68 114) rotate(${a}) scale(${a === 0 ? 1 : Math.abs(a) === 27 ? .83 : .62})`)).join('')}`,
+  lily: ({ stem, uid, use, fill }) => `${stem}
+    <defs><g id="${uid('lobe')}">
+      <path fill="${fill('bloom')}" stroke="#cfecff" d="M0 0Q-26-15-3-49Q23-26 0 0"/>
+      <path fill="#4b76df" opacity=".6" d="M0 0Q3-28-3-43Q9-25 0 0"/>
+      <path fill="#c4dfff" d="M0 0Q-14-24-6-35Q-7-24 0 0"/>
+    </g></defs>
+    <g transform="translate(68 54)">
+      ${[0, 120, 240, 60, 300].map(a => use('lobe', `rotate(${a})`)).join('')}
+      ${repeat(7, i => `<g transform="rotate(${(i-3)*22})">
+        <path stroke="#fbf1af" stroke-width="1.65" d="M0 0V${-22+i%2*6}"/>
+        <ellipse cy="${-22+i%2*6}" rx="2.5" ry="4" fill="#ffb944" stroke="#ffe989"/>
+      </g>`)}
+      ${use('lobe', 'rotate(180) scale(1 .67)')}
+    </g>`,
+};
+
 function illustration({ id, color, light }) {
-  const ring = (n, draw) => Array.from({ length: n }, (_, i) => draw(i)).join('');
-  const leaf = '<path fill="#52cca0" d="M50 87Q22 90 17 63Q40 62 50 87M50 78Q51 52 84 53Q80 76 50 78"/>';
-  const stem = '<path d="M50 98Q43 72 50 37" fill="none" stroke="#6cce8d" stroke-width="4"/>' + leaf;
-  const rotations = (n, path) => ring(n, i => `<path transform="rotate(${360*i/n} 50 36)" d="${path}"/>`);
-  const flower = {
-    piplet: '<path d="M50 43Q11 44 11 12Q40 9 50 43M50 43Q60 7 89 13Q87 44 50 43"/><ellipse cx="50" cy="68" rx="24" ry="29"/><g fill="#173b31"><circle cx="40" cy="65" r="3"/><circle cx="60" cy="65" r="3"/></g><path stroke="#173b31" fill="none" stroke-width="2" d="M46 72Q50 77 54 72"/>',
-    sun: stem + rotations(14, 'M50 36Q39 20 50 3Q61 22 50 36') + '<circle cx="50" cy="36" r="14" fill="#774025"/><circle cx="50" cy="36" r="9" stroke="#ffbb47" stroke-dasharray="2 3" stroke-width="5" fill="none"/>',
-    bells: leaf + '<path stroke="#84dba5" stroke-width="4" fill="none" d="M50 98Q37 -14 76 18M47 42Q24 17 21 33"/>' +
-      [[74, 16], [22, 31], [51, 39]].map(([x, y]) => `<g transform="translate(${x} ${y})"><path d="M-13 24Q-10 -19 1 0Q8 1 13 24Z"/><circle cy="27" r="4" fill="#ffef99"/></g>`).join(''),
-    rose: stem + rotations(7, 'M50 51C-3 10 68 -9 70 37Q59 58 50 51') + '<path d="M52 35Q61 26 44 25Q25 32 43 47Q67 58 73 25" fill="none" stroke="#bc3159" stroke-width="5"/>',
-    fern: ring(3, j => `<g transform="rotate(${(j-1)*31} 50 94)"><path d="M50 94V16" stroke="#cebcff" stroke-width="3"/>${ring(6, i => `<path transform="translate(50 ${20+i*10}) scale(${.65+i*.05})" d="M0 0Q-24 -4 -13 -14L0 -3L13 -14Q24 -4 0 0"/>`)}</g>`),
-    lily: stem + rotations(6, 'M50 38Q31 27 50 1Q69 27 50 38') + '<circle cx="50" cy="36" r="8" fill="#ffe18d"/>',
-  }[id];
-  return `<svg aria-hidden="true" viewBox="0 0 100 119"><defs><linearGradient id="bud-${id}" x2="0" y2="1"><stop stop-color="${light}"/><stop offset="1" stop-color="${color}"/></linearGradient></defs><g fill="url(#bud-${id})">${flower}</g><path fill="#ba7361" d="M27 92H73L67 117H33Z"/><path fill="#f5c583" d="M24 88H76V96H24ZM36 102H64V105H36Z"/></svg>`;
+  const uid = part => `plate-${id}-${part}`;
+  const fill = part => `url(#${uid(part)})`;
+  const use = (part, move) => `<use href="#${uid(part)}" transform="${move}"/>`;
+  const gradient = (name, stops, axis = 'x2="0" y2="1"') =>
+    `<linearGradient id="${uid(name)}" ${axis}>${stops.map((c,i) => `<stop offset="${i/(stops.length-1)}" stop-color="${c}"/>`).join('')}</linearGradient>`;
+  const stem = `<path d="M68 116Q57 82 69 47" stroke="#6dbd62" fill="none" stroke-width="5"/>
+    ${use('leaf', 'translate(64 100) rotate(11)')}${use('leaf', 'translate(65 94) scale(-1 1)')}`;
+  return `<svg viewBox="0 0 136 156" aria-hidden="true" focusable="false">
+    <defs>
+      ${gradient('bloom', [light, color, '#47264d'])}
+      ${gradient('foliage', ['#bcf275', '#3eba78', '#155049'])}
+      ${gradient('clay', ['#743848', '#ea9760', '#ba5448', '#65314b'], 'x2="1" y2="0"')}
+      ${gradient('gold', ['#ad6c31', '#fff0a2', '#e5a74a', '#ffdb8b', '#a36336'], 'x2="1" y2="0"')}
+      <radialGradient id="${uid('fruit')}" cx=".35" cy=".25" r=".78">
+        <stop stop-color="${light}"/><stop offset=".53" stop-color="${color}"/><stop offset="1" stop-color="#57b458"/>
+      </radialGradient>
+      <g id="${uid('leaf')}">
+        <path fill="${fill('foliage')}" d="M0 0Q-37 4-42-23Q-13-27 0 0"/>
+        <path fill="none" stroke="#a5f096" stroke-width="1.5" d="M0 0L-34-19M-17-10L-23-19M-24-14L-33-13"/>
+      </g>
+    </defs>
+    <ellipse cx="68" cy="147" rx="47" ry="8" fill="#030e18" opacity=".6"/>
+    <ellipse cx="68" cy="112" rx="34" ry="7" fill="#452727" stroke="${fill('gold')}" stroke-width="3"/>
+    ${plates[id]({ stem, uid, use, fill })}
+    ${use('leaf', 'translate(70 116) scale(.72 .7)')}${use('leaf', 'translate(66 115) scale(-.82 .7)')}
+    <path d="M36 116H100L92 145Q68 153 44 145Z" fill="${fill('clay')}"/>
+    <path fill="none" stroke="#67344b" stroke-width="2" opacity=".62" d="M44 119L50 146M52 120L56 147M84 120L80 147M92 119L86 146"/>
+    <path fill="${fill('gold')}" d="M33 111Q68 122 103 111L102 120Q68 132 34 120ZM43 141Q68 150 93 141L92 146Q68 154 44 146Z"/>
+    <path fill="none" stroke="${color}" stroke-width="2.4" d="M35 116Q68 127 101 116"/>
+    <path fill="#ffdf95" d="M67 137Q58 137 58 129Q67 129 68 135Q70 129 78 129Q78 137 69 137V141H67Z"/>
+  </svg>`;
 }
 
 export function createGarden({ state, setPaused, sound }) {
@@ -98,18 +197,21 @@ export function createGarden({ state, setPaused, sound }) {
   const after = document.getElementById('garden-dead');
   const nearby = document.createElement('button');
   nearby.id = 'garden-near'; nearby.type = 'button'; nearby.hidden = true;
+  nearby.innerHTML = '<kbd class="desktop">G</kbd>Greenhouse<span></span>';
+  const availableSeed = nearby.querySelector('span');
   const dialog = document.createElement('dialog');
   dialog.id = 'garden'; dialog.setAttribute('aria-labelledby', 'garden-title');
   document.body.append?.(nearby, dialog);
   let open = false, resume = false, ready = false;
   const buttons = [];
-  let status, balance;
+  let status, balance, progress;
   function draw() {
-    const message = 'Greenhouse · ' + book.balance + ' SEED';
-    after.textContent = message;
-    nearby.textContent = 'G  ·  ' + message;
+    const seed = book.balance + ' SEED';
+    after.textContent = 'Greenhouse · ' + seed;
+    availableSeed.textContent = seed;
     if (!open) return;
-    balance.textContent = book.balance + ' SEED  ·  ' + book.count + ' / ' + PLANTS.length + ' planted';
+    balance.textContent = seed;
+    progress.textContent = book.count + ' / ' + PLANTS.length + ' planted';
     for (const [i, p] of PLANTS.entries()) {
       const button = buttons[i], grown = book.has(p.id);
       button.disabled = grown || book.balance < p.price;
@@ -127,13 +229,22 @@ export function createGarden({ state, setPaused, sound }) {
     else after.focus();
   }
   function setup() {
-    dialog.innerHTML = `<header><div><p>Sprout Grove</p><h2 id="garden-title">Pip’s Greenhouse</h2></div>
+    dialog.innerHTML = `<header><p>Sprout Grove</p><h2 id="garden-title">Pip’s Greenhouse</h2>
       <button type="button" class="garden-close" aria-label="Close greenhouse">×</button></header>
-      <strong></strong><p>Earn 3 SEED per new proof and 1 per bonus course. Keep your plants after a loss.</p>
+      <div class="garden-ledger">
+        <svg aria-hidden="true" viewBox="0 0 32 32">
+          <circle cx="16" cy="16" r="14.5" fill="#975639" stroke="#f8d48a" stroke-width="2"/>
+          <circle cx="16" cy="16" r="11.5" fill="#623737" stroke="#deb271"/>
+          <path fill="#ffdf8c" d="M15 19Q7 19 7 12Q14 12 16 17Q17 10 25 9Q25 18 17 19V24H15Z"/>
+        </svg>
+        <strong></strong><span></span>
+      </div>
+      <p>Earn 3 SEED per new proof and 1 per bonus stunt.</p>
       <div class="garden-beds"></div><p role="status"></p>
       <footer>Saving is unavailable. Your plants will last for this session.</footer>`;
     status = dialog.querySelector('[role="status"]');
     balance = dialog.querySelector('strong');
+    progress = dialog.querySelector('.garden-ledger span');
     dialog.querySelector('.garden-close').onclick = hide;
     for (const plant of PLANTS) {
       const button = document.createElement('button');
@@ -156,7 +267,7 @@ export function createGarden({ state, setPaused, sound }) {
     if (resume) setPaused(true);
     open = true;
     document.body.classList.add('gardening');
-    status.textContent = 'Your plants grow in the glasshouse, even between runs.';
+    status.textContent = 'Plants stay in your greenhouse after each run.';
     book.refresh();
     dialog.showModal();
   }

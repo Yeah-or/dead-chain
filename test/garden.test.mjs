@@ -85,12 +85,29 @@ test('The greenhouse leaves the finale clear, shelters a passable route and batc
   assert.ok(vertices < 65536);
   const index = canopy.geometry.index;
   let count = canopy.geometry.drawRange.count;
+  const flex = canopy.geometry.attributes.aFlex;
+  assert.equal(flex.count, vertices);
+  assert.ok(flex.array.slice(0, count).every(v => v === 0));
+  assert.ok(flex.array.some(v => v > 0));
+  site.previewPlants(true);
+  assert.equal(canopy.geometry.drawRange.count, vertices);
+  assert.equal(book.count, 0);
+  assert.equal(book.balance, 0);
+  site.previewPlants(false);
+  assert.equal(canopy.geometry.drawRange.count, count);
   for (const id of Object.keys(clues)) book.reward(id);
   for (const p of PLANTS) {
     assert.ok(book.plant(p.id));
     assert.equal(canopy.geometry.index, index);
     assert.ok(canopy.geometry.drawRange.count > count);
     count = canopy.geometry.drawRange.count;
+    const balance = book.balance, plants = book.count;
+    site.previewPlants(true);
+    assert.equal(canopy.geometry.drawRange.count, vertices);
+    site.previewPlants(false);
+    assert.equal(canopy.geometry.drawRange.count, count);
+    assert.equal(book.balance, balance);
+    assert.equal(book.count, plants);
   }
   assert.equal(count, vertices);
   assert.ok(index.array.every((value, i) => value === i));

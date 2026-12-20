@@ -1,42 +1,76 @@
 // A sheltered passage through the wood. Every pot has a permanent place,
 // including plants earned or bought from the game-over screen.
 import * as THREE from 'three';
-import { Build, GOTHIC, SLIM, pipe } from './kit.js';
+import { Build, pipe } from './kit.js';
+import { houseSign, houseFinishes, previewSwitch, pane, pot, fittings, breeze } from './conservatory-interior.js';
 import { area } from '../places.js';
 import { R } from '../sphere.js';
+import { indexScenery } from '../index-scenery.js';
 import { GREENHOUSE, PLANTS, collection } from '../garden.js';
 export { GREENHOUSE };
 
 const PI = Math.PI, TAU = 2 * PI;
 const brass = '#eab675', frame = '#21635d', rim = '#97f8c8', amber = '#ffe2a4';
 
-// A folded, curved blade with a central vein. Used for ivy, petals and
-// leaves, with a gradient from the stem to the tip.
-function blade(b, x, y, z, angle, length, width, rise, curl, root, tip, tilt = 0) {
-  const pos = [], color = [], c = new THREE.Color(), a = new THREE.Color(root), d = new THREE.Color(tip);
-  const sin = Math.sin(angle), cos = Math.cos(angle);
-  function point(i, side) {
-    const t = i / 5, taper = Math.sin(PI * t) ** .8;
-    const w = width * taper, across = w * side, along = length * t;
-    pos.push(x + cos * along - sin * across, y + rise * t + curl * taper +
-      w * (.28 * (1 - Math.abs(side)) + side * tilt), z + sin * along + cos * across);
-    c.lerpColors(a, d, t).multiplyScalar(side ? 1 : 1.48).toArray(color, color.length);
-  }
-  for (let i = 0; i < 5; i++) for (const s of [-1, 0]) {
-    if (i) { point(i, s); point(i, s + 1); point(i + 1, s); }
-    if (i < 4) { point(i + 1, s); point(i, s + 1); point(i + 1, s + 1); }
+// Smooth normals across each blade without welding the creases of
+// neighbouring leaves together. The purchase ranges use triangle order.
+function surface(b, columns, rows, point, pointed = false) {
+  const pos = [], color = [], indices = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= columns; i++) {
+      const p = (columns + 1) * j + i, q = p + columns + 1;
+      point(i * 2 / columns - 1, j / rows, pos, color);
+      if (i === columns || j === rows) continue;
+      if (j || !pointed) indices.push(p, p+1, q);
+      if (j < rows-1 || !pointed) indices.push(q, p+1, q+1);
+    }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  g.setIndex(indices);
   g.computeVertexNormals();
-  (b.parts.leaf ||= []).push(g);
+  (b.parts.leaf ||= []).push(g.toNonIndexed());
+}
+
+function blade(b, x, y, z, angle, length, width, rise, curl, root, tip, tilt = 0) {
+  const c = new THREE.Color(), a = new THREE.Color(root), d = new THREE.Color(tip);
+  const sin = Math.sin(angle), cos = Math.cos(angle), large = width >= .115 && length > .3;
+  surface(b, large ? 4 : 2, large ? 8 : 5, (side,t,pos,color) => {
+    const taper = Math.sin(PI * t) ** .8;
+    const w = width * taper, across = w * side, along = length * t;
+    pos.push(x + cos * along - sin * across, y + rise * t + curl * taper +
+      w * (.28 * (1 - Math.abs(side)) + side * tilt), z + sin * along + cos * across);
+    c.lerpColors(a,d,t).multiplyScalar(side ? .92 + .18 * side * side : 1.53).toArray(color,color.length);
+  }, true);
+}
+
+// A quarter turn of overlap between layers, with broad turned-back lips.
+function rose(b, x, y, z) {
+  const base = new THREE.Color('#8e0b48'), top = new THREE.Color('#ff737e'), c = new THREE.Color();
+  for (let layer=0; layer<5; layer++) {
+    const n = 7 - layer, scale = 1 - layer*.192;
+    for (let i=0; i<n; i++) {
+      const angle = i*TAU/n + layer*1.35;
+      surface(b, 7, 5, (u,t,pos,color) => {
+        const a = angle + u*PI/n*(.52+1.08*t) + t*.34;
+        const r = (.046 + .42*Math.sin(t*1.51) + .06*t**6 + .033*u)*scale;
+        const edge = .04*Math.sin(4*u + i) - .095*u*u;
+        const h = 1.05 + layer*.035 + (.32 + .045*layer)*t - .095*t**6 + t*t*edge;
+        pos.push(x + Math.cos(a)*r, y + h, z + Math.sin(a)*r);
+        c.lerpColors(base,top,t*t).multiplyScalar(1.25-.085*layer+.18*u).toArray(color,color.length);
+      });
+    }
+  }
 }
 
 function specimen(b, p, x, y, z) {
   const { id, color, light } = p;
-  const bud = (u, v, w, sx, sy, sz, shade, twist = 0) =>
-    b.at('leaf', new THREE.SphereGeometry(1, 10, 7), shade, { x: x + u, y: y + v, z: z + w, s: [sx, sy, sz], rz: twist }, 1.35);
+  const bud = (u, v, w, sx, sy, sz, shade, twist = 0) => {
+    const sides = sy > .2 ? 20 : sy < .03 ? 6 : 10;
+    b.at('leaf', new THREE.SphereGeometry(1, sides, Math.ceil(.65*sides)), shade,
+      { x:x+u, y:y+v, z:z+w, s:[sx, sy, sz], rz:twist }, 1.25);
+  };
   const stem = (points, r = .035) =>
     b.at('leaf', pipe(points, r, 9, 5), '#59ad62', { x, y, z });
   const ring = (count, h, radius, width, rise, curl, base, tip, offset = 0) => {
@@ -48,12 +82,12 @@ function specimen(b, p, x, y, z) {
     bud(0, .50, 0, .35, .45, .35, color);
     stem([[0, .86, 0], [0, 1, 0], [0, 1.06, 0]], .055);
     for (const side of [-1, 1]) {
-      blade(b, x, y + 1.03, z, side > 0 ? -.5 : PI - .5, .50, .195, .36, .07, '#489d46', '#b7ff62', .65);
+      blade(b, x, y + 1.03, z, side * PI/2, .49, .205, .33, .095, '#176843', '#95ed58', side*.72);
       // The little face looks into the aisle.
       const a = side * .42, dx = -Math.sign(x) * Math.cos(a);
-      bud(dx * .34, .54, .34 * Math.sin(a), .038, .056, .048, '#172733');
-      bud(dx * .37, .56, .34 * Math.sin(a) - .012, .012, .016, .012, '#fff');
-      bud(dx * .309, .477, .46 * Math.sin(a), .022, .022, .044, '#ffa69c');
+      bud(dx * .345, .54, .34 * Math.sin(a), .043, .066, .055, '#08111d');
+      bud(dx * .389, .564, .34 * Math.sin(a) - .015, .014, .016, .014, '#fff');
+      bud(dx * .32, .475, .46 * Math.sin(a), .022, .024, .044, '#ffa69c');
     }
     b.at('leaf', pipe([[0, .45, -.052], [0, .415, 0], [0, .45, .052]], .009, 6, 4), '#25482f', { x: x - Math.sign(x) * .345, y, z });
     return;
@@ -63,6 +97,8 @@ function specimen(b, p, x, y, z) {
       const a = f * 2.4, c = Math.cos(a), s = Math.sin(a), h = 1.6 - .13 * f, radius = .12 + .085 * f;
       const at = t => [c * radius * t, h * Math.sin(t * 1.74), s * radius * t];
       stem([at(0), at(.33), at(.66), at(1)], .017);
+      const [tipX,tipY,tipZ] = at(1);
+      bud(tipX, tipY, tipZ, .026, .044, .026, light);
       for (let i = 2; i <= 9; i++) {
         const [u, v, w] = at(i / 10);
         for (const sign of [-1, 1]) blade(b, x + u, y + v, z + w, a + sign * 1.24, .23 - .012 * i,
@@ -71,17 +107,24 @@ function specimen(b, p, x, y, z) {
     }
     return;
   }
-  stem([[0, 0, 0], [.07, .45, .03], [-.03, .84, .04], [0, 1.18, 0]]);
-  for (let i = 0; i < 5; i++) blade(b, x, y + .27 + i * .125, z, i * 2.4, .45 - .025 * i, .116,
-    .14, .11, '#0f6744', '#9bf79a', .48);
+  const stemAt = t => [.062*Math.sin(t*5.32), t, .043*Math.sin(t*2.66)];
+  stem(Array.from({length:7}, (_,i) => stemAt(i*1.18/6)));
+  for (let i = 0; i < 5; i++) {
+    const [u,v,w] = stemAt(.27 + i*.125);
+    blade(b, x+u, y+v, z+w, i*2.4, .45-.025*i, .116, .14, .11, '#0f6744', '#9bf79a', .48);
+  }
   if (id === 'bells') {
     for (let i = 0; i < 5; i++) {
       const a = i * 2.4, u = .41 * Math.sin(a), w = .41 * Math.cos(a), h = 1.02 + i * .11;
-      stem([[0, .75 + i * .09, 0], [u * .68, h + .13, w * .68], [u, h, w]], .019);
-      const bell = new THREE.LatheGeometry([[.18, -.28], [.12, -.21], [.115, -.06], [.08, 0], [.02, .02]]
-        .map(([x, y]) => new THREE.Vector2(x, y)), 12);
-      b.at('leaf', bell, color, { x: x + u, y: y + h, z: z + w }, 1.5);
-      b.at('leaf', new THREE.TorusGeometry(.18, .014, 4, 12), light, { x: x + u, y: y + h - .28, z: z + w, rx: PI / 2 }, 2);
+      stem([stemAt(.75 + i * .09), [u * .68, h + .13, w * .68], [u, h, w]], .019);
+      const base = new THREE.Color('#2779cd'), rim = new THREE.Color(light), c = new THREE.Color(color);
+      surface(b, 20, 6, (side,t,pos,col) => {
+        const a = side*PI, scallop = Math.cos(5*a);
+        const r = .014 + .099*Math.sin(t*2.25)**.66 + t**5*(.09+.018*scallop);
+        pos.push(x+u+r*Math.cos(a), y+h+.017-.30*t-.025*scallop*t**4, z+w+r*Math.sin(a));
+        c.lerpColors(base,rim,t).multiplyScalar(1.4+.22*scallop).toArray(col,col.length);
+      });
+      stem([[u,h-.13,w],[u,h-.31,w]],.009);
       bud(u, h - .315, w, .044, .077, .044, amber);
     }
   } else if (id === 'sun') {
@@ -94,14 +137,14 @@ function specimen(b, p, x, y, z) {
       b.at('leaf', petal, i % 2 ? light : color, { x: x - face * .12 * s, y: y + h, z: z + .33 * c }, 1.6);
     }
     bud(0, 1.17, 0, .118, .218, .218, '#793e24', face * .39);
-    for (let i = 0; i < 21; i++) {
-      const t = .183 * Math.sqrt(i / 21), a = i * 2.4;
-      bud(face * (.116 - .35 * t * Math.sin(a) - t * t * 1.4), 1.21 + t * Math.sin(a), t * Math.cos(a), .022, .022, .022, '#ed9644');
+    for (let i = 0; i < 55; i++) {
+      const t = .196 * Math.sqrt(i / 55), a = i * 2.399963;
+      const dx = .118*Math.sqrt(1 - (t/.218)**2), dy = t*Math.sin(a);
+      bud(face*(.925*dx-.38*dy),1.17+.38*dx+.925*dy,t*Math.cos(a), .019,.021,.019,i%4?'#ed9644':'#ffcd68');
     }
   } else if (id === 'rose') {
-    for (let k = 0; k < 4; k++) ring(7 - k, 1.06 + .045 * k, .49 - .119 * k, .196 - .031 * k,
-      .19 + .055 * k, -.055, '#991038', k < 2 ? light : color, .7 * k);
-    bud(0, 1.32, 0, .079, .155, .073, color);
+    rose(b,x,y,z);
+    bud(0, 1.44, 0, .08, .15, .075, color);
   } else {
     ring(6, 1.08, .56, .15, .18, .17, color, light);
     ring(6, 1.09, .36, .135, .44, -.06, '#6b8ef6', light, PI / 6);
@@ -114,14 +157,12 @@ function specimen(b, p, x, y, z) {
 }
 
 export function greenhouse(scene, live, api, book = collection) {
-  const b = new Build(GREENHOUSE, api, { turn: .45, sheet: [768, 306] });
+  const b = new Build(GREENHOUSE, api, { turn: .45, sheet: [1180, 412] });
   const beam = (x, y, z, w, h, d, color = frame, rz = 0, mat = 'iron') =>
     b.box(x, z, w, d, h, { y, mat, color, soft: 0, solid: false, rz });
-  const orb = (x, y, z, r, color = amber) => b.at('glow', new THREE.SphereGeometry(r, 8, 5), color, { x, y, z }, 2.2);
-  const pane = (x, y, z, width, height, ry, rx = 0) =>
-    b.at('glass', new THREE.PlaneGeometry(width, height, 3, 2), '#aaf5e9', { x, y, z, ry, rx });
+  const orb = (x, y, z, r, color = amber) => b.at('glow', new THREE.SphereGeometry(r, r < .08 ? 6 : 12, r < .08 ? 4 : 8), color, { x, y, z }, 2.2);
   b.pave(0, 0, 7.8, 8.2, { mat: 'floor', color: ['#334748', '#325353', '#315358'], tile: .9, miss: 0, ragged: 0, gap: .014 });
-  b.pave(0, 0, 2.6, 13, { mat: 'floor', color: ['#807961', '#b0986d'], tile: .63, miss: 0, ragged: 0, lift: .067 });
+  b.pave(0, 0, 2.6, 13, { mat: 'floor', color: ['#959c88', '#bbac91', '#a99a7b'], tile: .63, miss: 0, ragged: 0, lift: .067 });
   // The aisle remains a usable escape route with two open ends.
   b.site.wards.push(area(0, 0, 7.4, 8));
   const pitch = Math.atan2(1.65, 3.8), slope = Math.hypot(3.8, 1.65);
@@ -134,8 +175,11 @@ export function greenhouse(scene, live, api, book = collection) {
     beam(k * 3.8, 1.95, 0, .11, .06, 8.1);
     beam(k * 3.8, 3.4, 0, .21, .18, 8.35);
     beam(k * 1.9, 4.29, 0, .11, .11, 8.28, brass);
-    pane(k * 3.8, 2.01, 0, 8, 2.8, k * PI / 2);
-    pane(k * 1.9, 4.32, 0, 8, slope, k * PI / 2, -PI / 2 + pitch);
+    for (const z of [-3, -1, 1, 3]) {
+      for (const y of [1.27, 2.7]) pane(b, k*3.8, y, z, 2, 1.43, k*PI/2);
+      for (const side of [-1,1])
+        pane(b, k*(1.9+.95*side), 4.32-.4125*side, z, 2, slope*.5, k*PI/2, -PI/2 + pitch);
+    }
     for (let j = -2; j <= 2; j++) {
       beam(k * 3.8, 0, j * 2, .15, 3.55, .15);
       beam(k * 1.9, 4.24, j * 2, slope + .36, .15, .14, frame, -k * pitch);
@@ -145,7 +189,8 @@ export function greenhouse(scene, live, api, book = collection) {
       beam(k * 1.4, 0, end, .19, 4.53, .17, brass);
       beam(k * 2.6, 0, end, 2.4, .58, .17);
       beam(k * 2.6, 2.02, end, 2.4, .065, .12);
-      pane(k * 2.6, 2.03, end, 2.4, 2.9, 0);
+      for (const x of [2,3.2]) for (const y of [1.305,2.755])
+        pane(b, k*x, y, end, 1.2, 1.45, 0);
       b.site.solid(k * 2.6, end, 2.55, .14, 3.5);
       beam(k * 1.11, 3, end, .92, .10, .13, brass, k * PI / 4);
       orb(k * 1.4, 2.6, end, .103, rim);
@@ -153,8 +198,8 @@ export function greenhouse(scene, live, api, book = collection) {
     beam(k * 1.28, .082, 0, .05, .023, 8, rim, 0, 'glow');
     // Slatted benches hold the six collectible plants.
     b.box(k * 2.56, 0, 1.48, 6.93, .72, { color: '#5f3a25', mat: 'wood', soft: 0 });
-    for (let j = -3; j <= 3; j++) beam(k * 2.56, .15, j, 1.53, .47, .065, brass);
-    beam(k * 2.56, .72, 0, 1.62, .11, 7, '#ce905a', 0, 'wood');
+    for (const z of [-3.35,-1.12,1.12,3.35]) beam(k * 2.56, .09, z, 1.55, .63, .065, brass);
+    beam(k * 2.56, .72, 0, 1.62, .068, 7, '#ce905a', 0, 'wood');
     // Trailing ivy runs under the gutter. It stays green before any purchase.
     for (let i = 0; i < 42; i++) {
       const t = i * .19;
@@ -164,14 +209,8 @@ export function greenhouse(scene, live, api, book = collection) {
     }
   }
   beam(0, 5.06, 0, .22, .21, 8.45, brass);
-  b.art('house', 380, 80, (ctx, w, h) => {
-    ctx.fillStyle = '#123734'; ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#ffd695'; ctx.lineWidth = 3; ctx.strokeRect(5, 5, w - 10, h - 10);
-    ctx.textAlign = 'center'; ctx.fillStyle = '#f8ffce'; ctx.font = '700 40px ' + GOTHIC;
-    ctx.fillText('Pip’s Greenhouse', w / 2, 42, w - 20);
-    ctx.font = '700 18px ' + SLIM; ctx.fillStyle = rim;
-    ctx.fillText('S P R O U T    G R O V E', w / 2, 67);
-  });
+  houseSign(b);
+  fittings(b, beam, orb, blade);
   for (const z of [-4, 4]) {
     beam(0, 3.35, z, 7.65, .15, .21);
     beam(0, 3.18, z, 3.99, .89, .22, frame);
@@ -184,7 +223,7 @@ export function greenhouse(scene, live, api, book = collection) {
     beam(0, 4, z, .035, 1.14, .035, brass);
     b.at('iron', new THREE.CylinderGeometry(.086, .35, .19, 12), brass, { x: 0, y: 4.05, z });
     orb(0, 3.9, z, .163);
-    if (z) b.lamp(0, 3.68, z, '#ffe2a6', 32);
+    if (z) b.lamp(0, 3.68, z, '#ffe7b6', 39);
   }
 
   // One merged leaf mesh. Rebuild only its index on purchase, keeping
@@ -194,39 +233,27 @@ export function greenhouse(scene, live, api, book = collection) {
   const spans = [start()];
   PLANTS.forEach((p, i) => {
     const x = i % 2 ? 2.56 : -2.56, z = (Math.floor(i / 2) - 1) * 2.24;
-    b.drum(x, z, .37, .49, { y: .83, top: .53, mat: 'wood', sides: 16, color: '#b96648', solid: false });
-    b.drum(x, z, .57, .115, { y: 1.26, mat: 'iron', sides: 16, color: brass, solid: false });
-    b.drum(x, z, .506, .065, { y: 1.32, mat: 'wood', sides: 16, color: '#3d241c', solid: false });
-    b.at('glow', new THREE.TorusGeometry(.449, .016, 4, 16), p.color, { x, y: 1.064, z, rx: PI / 2 });
-    b.art(p.id, 122, 32, (ctx, w, h) => {
-      ctx.fillStyle = '#102829'; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = p.light; ctx.font = '700 21px ' + SLIM;
-      ctx.textAlign = 'center'; ctx.fillText(p.name, w / 2, 23, w - 10);
-    });
-    b.hang(p.id, Math.sign(x) * 1.725, .69, z, .91, .238, {
-      ry: -Math.sign(x) * PI / 2, rx: -.28, back: { color: brass }, depth: .046,
-    });
-    for (let n = 0; n < 8; n++) {
-      const a = n * 2.4, r = .34 + .052 * Math.sin(n);
-      b.at('wood', new THREE.IcosahedronGeometry(.057), n % 2 ? '#8c563a' : '#614533',
-        { x: x + r * Math.cos(a), y: 1.395, z: z + r * Math.sin(a), s: [1, .6, 1.3] });
-    }
+    pot(b, p, i, x, z);
     specimen(b, p, x, 1.39, z);
     spans.push(start());
   });
   const leafIndex = Object.keys(b.parts).indexOf('leaf');
-  const glass = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .135,
-    side: THREE.DoubleSide, depthWrite: false, forceSinglePass: true });
-  const built = b.finish(scene, { ...live, glass });
-  built.reach = built.near = Math.cos((62 + GREENHOUSE.radius) / R);
-  for (const m of built.group.children) if (m.material === glass) m.castShadow = m.receiveShadow = false;
+  const finishes = houseFinishes(b);
+  const built = b.finish(scene, { ...live, ...finishes });
   const mesh = built.group.children[leafIndex];
+  breeze(mesh, built.site, spans[0], R);
+  const viewing = previewSwitch(built.group);
+  built.reach = built.near = Math.cos((62 + GREENHOUSE.radius) / R);
+  for (const m of built.group.children) {
+    if (m.material === finishes.glass) m.castShadow = m.receiveShadow = false;
+    if (m.material === finishes.glow) indexScenery(m.geometry);
+  }
   mesh.castShadow = false;
   const index = new THREE.BufferAttribute(new Uint16Array(mesh.geometry.attributes.position.count), 1);
   mesh.geometry.setIndex(index);
   let prior = -1;
-  book.subscribe(() => {
-    const mask = PLANTS.reduce((bits, p, i) => bits | (book.has(p.id) ? 1 << i : 0), 0);
+  function updateBeds() {
+    const mask = viewing.value ? (1 << PLANTS.length) - 1 : PLANTS.reduce((bits, p, i) => bits | (book.has(p.id) ? 1 << i : 0), 0);
     if (mask === prior) return;
     prior = mask;
     let n = 0;
@@ -236,6 +263,11 @@ export function greenhouse(scene, live, api, book = collection) {
     }
     index.needsUpdate = true;
     mesh.geometry.setDrawRange(0, n);
-  });
+  }
+  book.subscribe(updateBeds);
+  built.site.previewPlants = on => {
+    viewing.value = !!on;
+    updateBeds();
+  };
   return built;
 }

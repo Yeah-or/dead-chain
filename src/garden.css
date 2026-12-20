@@ -1,9 +1,9 @@
 #garden-near, #dead #garden-dead {
   border: 1px solid #98edbb92;
   border-radius: 14px 14px 5px 5px;
-  padding: 10px 20px;
+  padding: 10px 17px;
   background: #092629ed;
-  color: #c0ffd2;
+  color: #d4ffe2;
   margin: 0;
   font: 700 18px/1.12 'Barlow Condensed', sans-serif;
 }
@@ -11,56 +11,161 @@
   position: fixed;
   z-index: 4;
   left: max(12px, env(safe-area-inset-left));
-  bottom: max(50px, calc(env(safe-area-inset-bottom) + 44px));
+  bottom: max(52px, calc(env(safe-area-inset-bottom) + 44px));
 }
+#garden-near kbd {
+  background: #aeebcb; color: #092629; font: inherit;
+  margin-right: 8px; border-radius: 4px; padding: 1px 6px;
+}
+#garden-near span { margin-left: 8px; color: #ffda93; font-weight: 500; }
 #garden-near:hover, #dead #garden-dead:hover { background: #17534c; }
 .gardening #paused, .gardening #garden-near { display: none; }
+
+/* A brass-edged field guide. Only the open dialog draws these layers. */
 #garden {
-  width: min(560px, 95vw);
-  max-height: 94dvh;
+  width: min(626px, 96vw);
+  max-width: 96vw;
+  max-height: 95dvh;
   margin: auto;
-  padding: clamp(12px, 3vw, 26px);
-  border: 1px solid #91e1b783;
-  border-radius: 30px 30px 10px 10px;
-  background: radial-gradient(ellipse at 76% 0%, #204743, #0d1a29 65%);
-  box-shadow: inset 0 0 0 5px #071824, 0 20px 80px #03081d9c;
-  color: #eafff0;
-  font: 500 17px/1.3 'Barlow Condensed', sans-serif;
+  overflow-y: auto;
   overscroll-behavior: contain;
+  padding: clamp(14px, 3vw, 25px);
+  border: 1px solid #efc784;
+  border-radius: 34px 34px 12px 12px;
+  background: radial-gradient(ellipse at 50% -15%, #24554e, #0d292f 49%, #081922 92%);
+  box-shadow: inset 0 0 0 4px #0d292f, inset 0 0 0 5px #be976288, 0 16px 70px #020912b3;
+  color: #fff7df;
+  font: 500 clamp(15px, 2.6vw, 17px)/1.24 'Barlow Condensed', sans-serif;
+  text-align: center;
+  scrollbar-color: #b88b5c #0a2a30;
 }
-#garden::backdrop { background: #030a18b8; }
-#garden header { display: flex; align-items: center; justify-content: space-between; }
-#garden header p { color: #fdd596; font-size: 14px; letter-spacing: .22em; text-transform: uppercase; }
-#garden h2 { font: 700 clamp(30px, 8vw, 48px)/1 'Grenze Gotisch', serif; }
-#garden .garden-close { background: transparent; color: #eafff0; margin: 0; padding: 7px; width: 44px; height: 44px; font: 400 28px/1 sans-serif; }
+#garden::backdrop { background: #030b18b8; }
+#garden header { position: relative; }
+#garden header p {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  color: #fdd596; font-size: 13px; font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
+}
+#garden header p::before, #garden header p::after {
+  content: ''; width: min(9vw, 64px); height: 6px;
+  background: linear-gradient(90deg, transparent, #e4bb70) left center / calc(100% - 6px) 1px no-repeat,
+              radial-gradient(circle at calc(100% - 3px), #e4bb70 2px, transparent 2.5px);
+}
+#garden header p::after { transform: scaleX(-1); }
+#garden h2 { margin: 3px 0 12px; font: 700 clamp(27px, 7.3vw, 48px)/1 'Grenze Gotisch', serif; }
+#garden .garden-close {
+  position: absolute; right: -6px; top: -6px;
+  background: transparent; color: #fdf2d5; margin: 0; padding: 0;
+  width: 42px; height: 42px; font: 400 28px/1 sans-serif;
+}
 #garden .garden-close:hover { color: #ffc168; }
-#garden strong { display: block; margin: 10px 0 3px; color: #b4ffc0; font-size: 21px; }
-#garden p { color: #c3d7e5; }
-.garden-beds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 16px 0 12px; }
+#garden .garden-ledger {
+  display: flex; align-items: center; gap: 7px;
+  border-block: 1px solid #b998675e;
+  padding: 6px 8px;
+  margin-bottom: 8px;
+  font-variant-numeric: tabular-nums;
+  font-size: 1.14em;
+  color: #a1eac8;
+}
+.garden-ledger svg { width: 25px; height: 25px; }
+.garden-ledger strong { font-size: 1.13em; color: #ffda94; }
+.garden-ledger span { margin-left: auto; }
+#garden p { color: #c8dfda; }
+.garden-beds {
+  display: grid; grid-template-columns: repeat(3, 1fr);
+  gap: clamp(5px, 1.9vw, 14px); margin: 15px 0;
+}
 .garden-beds button {
-  min-width: 0; padding: 10px 2px; margin: 0;
-  border: 1px solid #c2f3d34d;
-  border-radius: 55px 55px 6px 6px;
-  background: radial-gradient(ellipse at 50% 40%, #2c564c, #091521 73%);
-  color: #f3fff0;
-  font: 700 clamp(16px, 3.2vw, 21px)/1.25 'Barlow Condensed', sans-serif;
+  position: relative;
+  isolation: isolate;
+  min-width: 0; padding: 11px 3px 10px; margin: 0;
+  border: 1px solid #86ac9d86;
+  border-radius: 50% 50% 8px 8px / 40% 40% 8px 8px;
+  background: #081d25;
+  box-shadow: inset 0 0 0 3px #081d25, inset 0 0 0 4px #71978c42;
+  color: #fff9e7;
+  font: 700 clamp(16px, 3.6vw, 21px)/1.13 'Barlow Condensed', sans-serif;
+}
+/* Coloured light through a fanlight. Keep inaccessible specimens legible. */
+.garden-beds button::before {
+  content: ''; position: absolute; inset: 5px 5px 25%; z-index: -1;
+  border-radius: 50% 50% 4px 4px / 55% 55% 4px 4px;
+  background: linear-gradient(transparent 56%, #081d25 100%),
+    repeating-conic-gradient(from -15deg at 50% 48%, #ffffff5e 0deg 1deg, transparent 1deg 30deg),
+    radial-gradient(ellipse at 50% 48%, var(--petal), transparent 84%);
+  opacity: .32;
 }
 .garden-beds button:disabled { cursor: default; transform: none; }
-.garden-beds button:enabled:hover, .garden-beds button:focus-visible { border-color: var(--petal); }
-.garden-beds svg { display: block; margin: 2px auto 8px; height: clamp(50px, min(21vw, 14vh), 108px); max-width: 96%; overflow: visible; }
-.garden-beds small { display: block; color: #b4ffc0; font-weight: 500; font-size: .82em; }
-.garden-beds button:disabled:not(.grown) small { color: #b4c2d7; }
-.garden-beds button:disabled:not(.grown) svg { opacity: .66; }
-.garden-beds .grown { border-color: #77dca8; background: #0a3834; }
+.garden-beds button:enabled { border-color: #ddb479; }
+.garden-beds button:enabled:hover, .garden-beds button:focus-visible {
+  border-color: var(--petal); box-shadow: inset 0 0 0 3px #081d25, inset 0 0 0 4px var(--petal);
+}
+.garden-beds svg {
+  display: block; margin: 0 auto 4px;
+  height: clamp(65px, min(23vw, 18dvh), 155px); max-width: 96%;
+}
+.garden-beds small {
+  display: block; width: fit-content; margin: 6px auto 0;
+  border-radius: 4px; padding: 3px clamp(4px, 1vw, 10px);
+  background: #f2cf8d; color: #192927;
+  font-size: max(13px, .8em); font-weight: 700;
+}
+.garden-beds button:disabled small { background: transparent; color: #b8ced2; font-weight: 500; }
+.garden-beds button.grown { border-color: #88eac2; }
+.garden-beds button.grown small { color: #95ffc1; }
+.garden-beds .grown small::before { content: '✓ '; }
+#garden [role="status"] { color: #b4e9cb; text-wrap: balance; }
 #garden footer { margin-top: 7px; color: #ffd28a; }
 @media (prefers-reduced-motion: no-preference) {
   .garden-beds .grown svg { transform-origin: 50% 90%; animation: take-root .58s ease-out; }
-  @keyframes take-root { from { transform: scale(.24); } 65% { transform: scale(1.08); } }
-}
-@media (max-width: 500px) {
-  #garden-near { font-size: 16px; padding: 9px 10px; bottom: max(65px, calc(env(safe-area-inset-bottom) + 55px)); }
-  .garden-beds { gap: 5px; }
+  @keyframes take-root { from { transform: scale(.24); } 65% { transform: scale(1.06); } }
 }
 @media (max-width: 680px), (max-height: 500px) {
   #dead #garden-dead { font-size: 16px; padding: 8px; }
+}
+@media (max-width: 640px) {
+  #garden-near {
+    left: max(8px, env(safe-area-inset-left)); max-width: 36vw;
+    bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px));
+    font-size: 16px; padding: 10px 9px;
+  }
+  #garden-near span { display: none; }
+  #garden-near kbd { margin-right: 4px; }
+}
+@media (max-width: 380px) {
+  #garden-near kbd { display: none; }
+  #garden .garden-close { width: 36px; height: 36px; }
+}
+@media (max-height: 650px) {
+  #garden { padding-block: 14px; }
+  #garden h2 { font-size: min(8vw, 35px); margin-bottom: 6px; }
+  .garden-beds { margin: 8px 0; row-gap: 7px; }
+  .garden-beds button { padding-block: 7px; font-size: 16px; }
+  .garden-beds small { margin-top: 2px; }
+}
+@media (max-height: 470px) and (min-width: 600px) {
+  #garden { width: min(900px, 97vw); }
+  #garden header p { display: none; }
+  .garden-beds { grid-template-columns: repeat(6, 1fr); column-gap: 5px; }
+}
+
+/* Inside the glasshouse, keep the specimen clear of the running controls. */
+body.blooming :is(#hud,#route,#place,#arm,#act,#leaf,#chain,#next,#garden-near,#deeds,#bury,#map,#meter) { display: none !important; }
+#bloom-view:not([hidden]) {
+  position: fixed; z-index: 8; bottom: max(18px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 10px; width: max-content; max-width: 96vw;
+  padding: 8px; background: rgba(5, 25, 25, .95); border: 1px solid #af9868; border-radius: 32px;
+  box-shadow: 0 5px 22px #03121966; color: #fffae6; text-align: center;
+}
+#bloom-view span { width: 172px; font: 600 17px/1.25 Georgia, serif; }
+#bloom-view small { display: block; color: #e5c888; font: 600 10px/1.5 system-ui; text-transform: uppercase; letter-spacing: .12em; }
+#bloom-view button { height: 44px; min-width: 44px; border: 1px solid #8f875e; border-radius: 50px; color: #f7e6b7; background: #153832; font: 26px/1 system-ui; padding: 0; }
+#bloom-view #bloom-close { font: 600 14px/1 system-ui; padding: 0 16px; color: #133128; background: #cbefba; }
+#bloom-view button:is(:hover,:focus-visible) { outline: 2px solid #fff2ba; }
+body:has(#paused:not([hidden])) #bloom-view { visibility: hidden; }
+@media (max-width: 455px) {
+  #bloom-view:not([hidden]) { gap: 5px; padding: 5px; }
+  #bloom-view span { width: min(37vw, 151px); font-size: 14px; }
+  #bloom-view small { font-size: 8px; letter-spacing: .04em; }
+  #bloom-view #bloom-close { padding: 0 9px; font-size: 12px; }
 }
