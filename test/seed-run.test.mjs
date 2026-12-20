@@ -9,7 +9,7 @@ function setup(t) {
   Math.random = rng(27);
   t.after(() => { Math.random = random; });
   const world = { places: { open: () => true }, solids: { near: () => [] } };
-  const pool = Array.from({length: 24}, () => ({mode:'off'}));
+  const pool = Array.from({length: 20}, () => ({mode:'off'}));
   const heart = SPAWN.clone(), path = anyTangent(heart);
   const up = walk(heart, path, 130), heading = flatten(heart.clone(), up);
   return { run: createSeedRun(world, pool), world, pool, heart, path, pip: { up, heading } };

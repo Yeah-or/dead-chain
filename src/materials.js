@@ -1,5 +1,6 @@
 // Shared uniforms and the procedural material patches used across the world.
 import * as THREE from 'three';
+import { MAX_ACTIVE } from './pacing.js';
 import { R, rng } from './sphere.js';
 
 // Use the same distance in the centre and corners of the frame as the
@@ -124,7 +125,7 @@ function noiseTexture() {
   return t;
 }
 
-export const HOLES = 24; // as many as there can be zombies
+export const HOLES = MAX_ACTIVE; // as many as there can be zombies
 const PIT_HALF = HOLES / 2, PIT_THRESHOLD = 6;
 const pitUniforms = {
   uPitN: { value: 0 },

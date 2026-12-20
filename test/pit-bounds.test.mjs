@@ -7,7 +7,7 @@ import { rng } from '../src/sphere.js';
 test('each uploaded box encloses every full grass cut, even after regrouping', () => {
   const pits = uniforms.uPits.value, boxes = uniforms.uPitBounds.value;
   const rand = rng(41), f = Math.fround;
-  for (const n of [0, 1, 5, 6, 12, 13, 24, 7, 20, 0]) {
+  for (const n of [0, 1, 5, 6, HOLES/2, HOLES/2+1, HOLES, 7, HOLES-1, 0]) {
     uniforms.uPitN.value = n;
     // Inactive slots can contain arbitrary data from past camera positions.
     for (let i = 0; i < HOLES; i++) {
@@ -55,10 +55,10 @@ test('pit bounds preserve all holes, including cuts between two boxes', () => {
       for (const scale of [.6, 1]) {
         const cut = p => (p.x-x)**2+(p.y-y)**2+(p.z-z)**2 < p.w*scale;
         let result = false;
-        for (let k = 0; k < n; k += 12) {
-          const c = boxes[k/6], r = boxes[k/6+1];
+        for (let k = 0; k < n; k += HOLES/2) {
+          const c = boxes[k/(HOLES/4)], r = boxes[k/(HOLES/4)+1];
           if (n >= 6 && (Math.abs(x-c.x)>r.x || Math.abs(y-c.y)>r.y || Math.abs(z-c.z)>r.z)) continue;
-          for (let i = k; i < Math.min(n,k+12); i++) result ||= cut(pits[i]);
+          for (let i = k; i < Math.min(n,k+HOLES/2); i++) result ||= cut(pits[i]);
         }
         assert.equal(result, live.some(cut));
       }

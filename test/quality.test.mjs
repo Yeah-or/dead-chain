@@ -13,7 +13,7 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   globalThis.document = {
     addEventListener: noop, querySelectorAll: () => controls, getElementById: () => meter,
   };
-  let active = 24;
+  let active = 20;
   const pace = createPacer(level => levels.push(level), () => active);
   const frames = (count, fps, running = true, paused = false) => {
     for (let n = 0; n < count; n++) pace(1/fps, running, paused, !running);
@@ -22,7 +22,7 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   assert.deepEqual(levels, [2]);
   frames(90, 18);
   assert.deepEqual(levels, [2,4,5]);
-  assert.match(meter.textContent, /24 active/);
+  assert.match(meter.textContent, /20 active/);
   frames(120, 60);
   assert.equal(levels.at(-1), 5);
   frames(750, 60);
@@ -51,7 +51,7 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
 
 test('practice reports actual close-pack intervals, including hitches, excluding pauses and approaches', () => {
   const stats = createHordeStats();
-  const pack = Array.from({ length: 24 }, () => ({ mode: 'run', away: 3 }));
+  const pack = Array.from({ length: 20 }, () => ({ mode: 'run', away: 3 }));
   pack[0].away = 6.01;
   stats.frame(.5, pack);
   pack[0].away = 6;
@@ -68,7 +68,7 @@ test('practice reports actual close-pack intervals, including hitches, excluding
 });
 
 test('close-pack resolution refers to the measured frames, even across resizes', () => {
-  const stats = createHordeStats(), pack = Array.from({ length: 24 }, () => ({ mode: 'run', away: 1 }));
+  const stats = createHordeStats(), pack = Array.from({ length: 20 }, () => ({ mode: 'run', away: 1 }));
   stats.frame(.02, pack, 2560, 1440);
   stats.frame(.02, pack, 1280, 720);
   assert.match(stats.report(), /2560×1440$/);
@@ -77,11 +77,11 @@ test('close-pack resolution refers to the measured frames, even across resizes',
 });
 
 test('practice measures the preceding update and rounds the farthest pursuer outwards', () => {
-  const stats = createHordeStats(), pack = Array.from({length:24}, () => ({mode:'run', away:1.2}));
+  const stats = createHordeStats(), pack = Array.from({length:20}, () => ({mode:'run', away:1.2}));
   pack[5].away = 3.73;
   stats.frame(.016, pack, 2560, 1440, 1.75);
   pack[5].away = 11;
   stats.frame(.016, pack, 2560, 1440, 100);
-  assert.match(stats.report(), /All 24 within 3.8 m/);
+  assert.match(stats.report(), /All 20 within 3.8 m/);
   assert.match(stats.report(), /Game update 1.8 ms p95/);
 });

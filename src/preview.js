@@ -1,6 +1,8 @@
 // Practice views share the game's rigs, lighting, map and animation loop.
 import { Vector3 } from 'three';
 
+import { MAX_ACTIVE } from './pacing.js';
+
 const roster = [
   ['pip','Pip'], ['benny','Benny'], ['nonja','Nonja'], ['xiii','XIII'],
   ['ninja','Ninja'], ['ninjacat','Ninja Cat'], ['kira','Kira'],
@@ -83,7 +85,7 @@ export function createPacer(apply, actors) {
     const node = $('meter');
     const count = active ? actors() : 0;
     node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + count + ' active  Ⅱ' : '');
-    if (count < 20) clearProbes();
+    if (count < MAX_ACTIVE) clearProbes();
     else {
       probing -= seconds;
       for (let i = 0; i < retry.length; i++) retry[i] -= seconds;
@@ -108,7 +110,7 @@ export function createPacer(apply, actors) {
     if (fps < 22 && level < 4) set(4);
     else if (overloaded && level < 5) set(level === 4 ? 5 : Math.min(4, level + (fps < 31 ? 2 : 1)));
     else if (good >= 16 && level > 0 && retry[level-1] <= 0) {
-      set(level-1); lock = 2; probing = count >= 20 ? 10 : 0;
+      set(level-1); lock = 2; probing = count >= MAX_ACTIVE ? 10 : 0;
     }
   };
 }
@@ -136,7 +138,7 @@ export function createHordeStats() {
       priorWidth = width;
       priorHeight = height;
       radius = 0; update = updateMs;
-      close = pool.length === 24;
+      close = pool.length === MAX_ACTIVE;
       for (const e of pool) {
         if (e.mode === 'off' || !(e.away <= 6)) { close = false; break; }
         radius = Math.max(radius, e.away);
@@ -164,7 +166,7 @@ export function createHordeStats() {
       const logic = update95 ? '\nGame update ' + update95.toFixed(1) + ' ms p95  ·  ' : '\n';
       const size = i => widths[i] + '×' + heights[i];
       const resolution = widths[lo] ? logic + size(lo) + (lo === hi ? '' : ' – ' + size(hi)) : '';
-      return 'All 24 within ' + (Math.ceil(farthest*10)/10).toFixed(1) + ' m  ·  ' + (total / 1000).toFixed(1) + ' s  ·  ' + ms.length + ' frames\n' +
+      return 'All ' + MAX_ACTIVE + ' within ' + (Math.ceil(farthest*10)/10).toFixed(1) + ' m  ·  ' + (total / 1000).toFixed(1) + ' s  ·  ' + ms.length + ' frames\n' +
         (ms.length * 1000 / total).toFixed(1) + ' FPS avg  ·  ' + p95.toFixed(1) + ' ms p95' + resolution;
     },
   };

@@ -1,11 +1,13 @@
 // Game time only. Pausing, a background tab, or a large block must not accrue
 // a debt of monsters to be paid on the next frame.
+export const MAX_ACTIVE = 20;
 const RECENT = 10, WAVE = 16;
 export function createPacing() {
   const orders = [], scripted = [];
   let now, next, nextPair, giantAt, opening, rest, shield, seed;
-  function reset({ retry = false } = {}) {
-    now = nextPair = rest = shield = 0;
+  function reset({ retry = false, revive = false } = {}) {
+    now = nextPair = rest = 0;
+    shield = revive ? 4 : 0;
     opening = next = retry ? 5 : 2.5;
     giantAt = retry ? 13 : 9;
     seed = null;
@@ -74,7 +76,7 @@ export function createPacing() {
         if (e.order.usd >= 1000) giants++;
       }
       // Soft ceiling for ordinary orders only. Approaching a landmark can
-      // still fill the 24 slots. Check again soon when the pack breaks up.
+      // still fill the available slots. Check again soon when the pack breaks up.
       next = now + 0.25;
       const cap = 7 + Math.floor(2 * level / 3);
       if (count > cap || close >= 3 + Math.floor(level / 5)) return;

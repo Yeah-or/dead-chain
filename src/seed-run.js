@@ -81,7 +81,7 @@ export function createSeedRun(world, pool) {
       if (!active) return false;
       if (distance <= CLEARING || pip.safe || protectedNow || wait > 0) return true;
       const progress = Math.min(1, (APPROACH - distance) / (APPROACH - 18));
-      const target = Math.min(pool.length, 9 + Math.floor(15 * progress));
+      const target = Math.min(pool.length, 9 + Math.floor((pool.length - 9) * progress));
       let count = 0, giants = 0;
       for (const e of pool) {
         if (e.mode === 'off') continue;

@@ -58,7 +58,7 @@ export const TIERS = [
   { from: 0, who: 'all', size: [1, 1.6] }, { from: 50, who: 'all', size: [2, 2.2] }, { from: 100, who: 'all', size: [2.2, 2.45] },
   { from: 300, who: 'all', size: [2.5, 2.85] }, { from: 1000, who: 'all', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
 ];
-const KEEPS = 3; // original pursuit rule used by the 24-zombie showcase
+const KEEPS = 3; // original pursuit rule used by the 20-zombie showcase
 const SMALL = 5; // dollars: an order under this is not worth a grave
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
@@ -330,7 +330,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     e.horde = !!formation; e.tier = tierOf(order.usd); e.age = 0;
     if (flank) e.act2 = Math.max(e.act2, 1.1);
     if (formation) {
-      // No 24 simultaneous burst sounds or a frame of particles in a preview.
+      // No 20 simultaneous burst sounds or a frame of particles in a preview.
       e.mode = 'run'; e.speed = speedOf(order.usd, 100, who); e.grow = 1;
       e.moan = 0.8 + e.n * 0.23; e.think = 1 + 0.12 * e.n;
       e.look = e.n * 0.005; e.still = false;
@@ -747,13 +747,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         'ninja', 'benny', 'nonja', 'kira', 'anonRed', 'ninjacat',
         'xiii', 'blockKing', 'king', 'anonDenim', 'santa', 'blockCross',
         'ninjacat', 'blockPale', 'anonBeanie', 'nonja', 'blockSkull', 'benny',
-        'king', 'blockSkull', 'xiii', 'santa', 'anonRed', 'ninja',
+        'king', 'ninja',
       ];
       const at = new THREE.Vector3(), stride = new THREE.Vector3();
       for (const e of pool) {
-        const row = Math.floor(e.n / 6), col = e.n % 6;
+        const row = Math.floor(e.n / 5), col = e.n % 5;
         const depth = 9 + 5.4 * row + 0.45 * (col % 3);
-        const x = (col - 2.5 + (row % 2 ? 0.21 : -0.21)) * (2.8 + row * 0.8);
+        const x = (col - 2 + (row % 2 ? 0.21 : -0.21)) * (2.8 + row * 0.8);
         stride.copy(forward).multiplyScalar(depth).addScaledVector(across, x);
         const length = stride.length();
         walk(up, stride.normalize(), length, at);
@@ -903,7 +903,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       for (const e of pool) {
         if (e.mode === 'off') continue;
         // The practice lineup starts running immediately, without a dig.
-        // Its decorative pits otherwise cost 24 extra checks per terrain
+        // Its decorative pits otherwise cost 20 extra checks per terrain
         // pixel and blade of grass. Gameplay emergence stays intact.
         if (e.horde && e.mode !== 'stage') e.pit.visible = !pressure;
         if (e.pit.visible) {

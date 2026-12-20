@@ -90,8 +90,8 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   const lean = geometryCounts();
   enemies.emergency = true; enemies.prepareView();
   const reduced = geometryCounts();
-  assert.equal(lean.actors, 24);
-  assert.equal(reduced.actors, 24);
+  assert.equal(lean.actors, 20);
+  assert.equal(reduced.actors, 20);
   assert.equal(reduced.pits, 0);
   assert.ok(reduced.triangles < lean.triangles * .75);
   assert.ok(reduced.vertices < lean.vertices * .8);
@@ -110,6 +110,6 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   enemies.update(1/60, now += 1/60, prey, { playing: true, alt: 0, distance: 100 });
   assert.ok(deferred.some(e => e.animDebt === 0));
   frames(118);
-  assert.equal(active().length, 24);
+  assert.equal(active().length, 20);
   assert.equal(new Set(active().map(e => e.who)).size, 15);
 });
