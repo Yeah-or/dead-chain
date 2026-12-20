@@ -195,7 +195,7 @@ export function createDoings(scene, world, options) {
         if (p.target.e) {
           loose('stone', p.target.e, up, pocket);
           arm.ammo--; told();
-          if (!arm.ammo) announce('Last stone · F to throw the slingshot');
+          if (!arm.ammo) announce('Last stone · E or F to throw the slingshot');
         } else p.target.go(pocket);
       }
       if (p.t > DRAW + 0.35) arm.pull = null;
@@ -873,6 +873,8 @@ export function createDoings(scene, world, options) {
     // After Pip has been put where he stands: whatever he carries follows his hands
     late(up) { inHand(up); for (const t of things) t.late?.(up); },
     fire(up) { fire(up); },
+    // E shoots too, when there is something in his hand and something to shoot at: the canary while that is being settled, or one of them within reach
+    shoots(up) { if (hold || !(arm.sling || arm.ball)) return ''; if (arm.sling && arm.ammo === Infinity) return 'Shoot'; return enemies.aim(up, view, arm.sling ? (arm.ammo ? 34 : 22) : 28) ? (arm.sling ? (arm.ammo ? 'Shoot' : 'Throw the slingshot') : 'Throw the snowball') : ''; },
     update(dt, running, up) {
       if (running) arms(dt, up);
       const at = world.places.find(up); if (at && running) been.add(at.id);

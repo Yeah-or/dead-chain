@@ -1058,7 +1058,7 @@ function frame(now) {
 // The button: whatever can be done right here
 function act() {
   if (moves.busy || state.paused) return;
-  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy) burial.begin(state);
+  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy) burial.begin(state);
 }
 let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
@@ -1085,7 +1085,7 @@ function hud(dt) {
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
   const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';
-  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the INJ headstone' : '';
+  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the INJ headstone' : !burial.phase && !water.busy ? doings.shoots(up) : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const wing = !running || water.busy || burial.busy ? '' : moves.spread ? 'Fold the leaves' : moves.roomy(up, state) ? 'Open the leaves' : '';
   if (wing !== winged) { winged = wing; $('leaf').hidden = !wing; if (wing) $('leaves').textContent = wing; }
