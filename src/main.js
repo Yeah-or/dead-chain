@@ -11,7 +11,7 @@ import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, createNavigation } from './route.js';
 import { createPacer, createHordeStats } from './preview.js';
-import { menuBackdrop } from './title-places.js';
+import { menuBackdrop, stackedPortrait } from './title-places.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
@@ -403,6 +403,7 @@ $('revive').onclick = () => restart(true);
 let hint = 0; // seconds the first directions stay up
 function start() {
   if (state.mode !== 'title') return;
+  titleLayout?.disconnect();
   // Only the camera was visiting a landmark. The player has never left
   // the spawn point (or the saved revive position).
   state.blend = 1;
@@ -865,6 +866,21 @@ const backdrop = (() => {
   return spot;
 })();
 
+// Measure only when the menu layout changes. A saved record, text wrap
+// or display cutout can all move the edges of the space available to Pip.
+const identity = $('title').querySelector('.identity');
+const options = $('title').querySelector('.play-options');
+let portrait = stackedPortrait(1, .3, .7);
+function fitTitle() {
+  if (camera.aspect > 1.3) return;
+  const top = identity.getBoundingClientRect().bottom;
+  const bottom = options.getBoundingClientRect().top;
+  if (bottom > top) portrait = stackedPortrait(innerHeight, top, bottom);
+}
+const titleLayout = typeof ResizeObserver === 'function' ? new ResizeObserver(fitTitle) : null;
+for (const panel of [$('title'), identity, options]) titleLayout?.observe(panel);
+fitTitle();
+
 function place(dt) {
   const onTitle = state.mode === 'title';
   const { up, heading, view, moonDir } = onTitle ? backdrop : runFrame;
@@ -885,9 +901,8 @@ function place(dt) {
   // Title: in front of Pip, drifting gently, with room for the title on the left.
   const a = Math.sin(uniforms.uTime.value * 0.16) * 0.13 * calm - 0.35;
   const t = titleT.copy(heading).applyAxisAngle(up, a), tr = titleR.crossVectors(t, up);
-  const square = smoothstep(camera.aspect, 0.5, 1); // lift Pip clear of the title below him
-  camA.copy(pos).addScaledVector(t, (wide ? 4.3 : lerp(5.4, 6.4, square)) * PIP).addScaledVector(up, 1.45 * PIP);
-  lookA.copy(pos).addScaledVector(up, (wide ? 1.35 : lerp(0.55, -0.55, square)) * PIP).addScaledVector(tr, wide ? 1.35 * PIP : 0);
+  camA.copy(pos).addScaledVector(t, (wide ? 4.3 : portrait.distance) * PIP).addScaledVector(up, 1.45 * PIP);
+  lookA.copy(pos).addScaledVector(up, (wide ? 1.35 : portrait.aim) * PIP).addScaledVector(tr, wide ? 1.35 * PIP : 0);
 
   // Run: behind and above. The camera only half-follows jumps.
   // Jumps count for half, floors in full. Indoors and against walls it comes closer.
@@ -935,7 +950,7 @@ function place(dt) {
       .addScaledVector(up, 1.66 + stride).addScaledVector(right, .30), tunnel);
     lookB.lerp(probe.copy(pos).addScaledVector(view, 8.2).addScaledVector(up, 1.26), tunnel);
   }
-  const open = (camera.aspect < 1 ? 72 : 58) + k * 1.5 * (1 - tunnel) + 9 * swift + 6 * tunnel;
+  const open = onTitle && !wide ? portrait.fov : (camera.aspect < 1 ? 72 : 58) + k * 1.5 * (1 - tunnel) + 9 * swift + 6 * tunnel;
   swift = damp(swift, state.boost > 0 && state.mode === 'run' ? clamp(state.boost, 0, 1) * clamp(state.speed / RUN_SPEED, 0, 1) : 0, 3, dt);
   if (state.mode !== 'finale' && !finale.holdShot && !flowers.open && Math.abs(camera.fov - open) > 0.02) { camera.fov = open; camera.updateProjectionMatrix(); }
   water.draw(up);

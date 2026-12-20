@@ -345,11 +345,20 @@ body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
   #title .mission { margin-top: 6px; font-size: 16px; }
 }
 @media (max-height: 660px) and (max-aspect-ratio: 13/10) {
+  body #title { padding-bottom: max(20px, env(safe-area-inset-bottom)); }
   #title .landing { --space: 6px; }
+  #title .identity { width: 100%; }
+  #title .identity h1 { width: min(100%, 43vh); margin-inline: auto; }
   #title .ribbon { display: none; }
   #title .mission { font-size: 16px; margin-top: 6px; }
   #title .cams button { min-height: 32px; font-size: 16px; }
   #boot .tip { display: none; }
+}
+@media (max-height: 580px) and (max-aspect-ratio: 13/10) {
+  body #title { padding-top: max(18px, env(safe-area-inset-top)); }
+  #title .identity h1 { width: min(43vh, 100vw - 136px); }
+  #title #start { min-height: 43px; font-size: 24px; }
+  #title #brief summary { min-height: 38px; }
 }
 @media (max-width: 470px) {
   #title #brief dl { grid-template-columns: 1fr; }

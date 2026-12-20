@@ -4,7 +4,7 @@ import { GREENHOUSE } from '../src/garden.js';
 import { LOCATIONS, location } from '../src/locations.js';
 import { Site } from '../src/places.js';
 import { SPAWN, walk } from '../src/sphere.js';
-import { menuBackdrop } from '../src/title-places.js';
+import { menuBackdrop, stackedPortrait } from '../src/title-places.js';
 
 test('menu landmarks stay behind Pip throughout the camera sweep, without repeating', () => {
   const sites = [...LOCATIONS.filter(l => l.built), GREENHOUSE].map((loc, i) => new Site(loc, i * 0.32));
@@ -47,4 +47,18 @@ test('a missing scene falls back to a fresh copy of spawn', () => {
   assert.notEqual(up, SPAWN);
   assert.ok(up.equals(SPAWN));
   assert.ok(Math.abs(heading.dot(up)) < 1e-9);
+});
+
+test('the stacked menu leaves space for the leaf tips and feet above Play', () => {
+  for (const [height, top, bottom] of [[844, 244, 637], [686, 201, 493], [568, 148, 414], [660, 206, 485], [800, 220, 580], [460, 128, 305]]) {
+    const { distance, aim, fov } = stackedPortrait(height, top, bottom);
+    assert.ok(distance * .74 <= 5);
+    const pitch = Math.atan((aim - 1.45) / distance);
+    const project = (y, towardCamera) => {
+      const angle = Math.atan((y - 1.45) / (distance - towardCamera));
+      return height * (.5 - .5 * Math.tan(angle - pitch) / Math.tan(fov * Math.PI / 360));
+    };
+    assert.ok(project(2.62, .42) > top, 'leaves under the record at ' + height);
+    assert.ok(project(0, .54) < bottom, 'feet above Play at ' + height);
+  }
 });

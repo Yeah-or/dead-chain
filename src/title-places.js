@@ -41,3 +41,16 @@ export function menuBackdrop(sites, previousId, random = Math.random) {
   }
   return { id: 'start', up: SPAWN.clone(), heading: anyTangent(SPAWN) };
 }
+
+// The stacked menu leaves a window between the last line and Play. Frame
+// the entire gesture cycle, including the raised leaves, inside that space.
+// The lens stays within the same 5 m of snow checked by clearSweep.
+export function stackedPortrait(height, top, bottom) {
+  const span = Math.max(7.35, 3.18 * height / Math.max(height * .22, bottom - top));
+  const distance = 6.4;
+  return {
+    distance,
+    aim: 1.26 + span * ((top + bottom) / (2 * height) - .5),
+    fov: 2 * Math.atan(span / (2 * distance)) * 180 / Math.PI,
+  };
+}
