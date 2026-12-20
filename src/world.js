@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { indexScenery } from './index-scenery.js';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, updateImpacts, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, updateImpacts, weathered, cutsGround, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
@@ -122,14 +122,16 @@ export function createWorld(scene, sound, renderer) {
   // All the ground and what stands on it never moves: three need not work out ten thousand matrices a frame
   const land = new THREE.Group(); land.updateMatrixWorld = () => {}; scene.add(land);
 
-  const soil = groundMaterial(bakeGround(renderer));
+  const terrainMaps = bakeGround(renderer);
+  const soil = groundMaterial(terrainMaps), solid = groundMaterial(terrainMaps, true);
+  const visibleGround = [];
   const patches = groundPatches();
   for (const { geometry, center } of patches) {
     const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
     ground.receiveShadow = true;
     ground.renderOrder = 1; // last, so its costly shader only runs where ground shows
     group.add(ground); land.add(group);
-    chunks.set(chunkOf(center), { group, center });
+    chunks.set(chunkOf(center), { group, center, ground, fixedOpening: false });
   }
 
   const randomDir = () => {
@@ -444,7 +446,9 @@ export function createWorld(scene, sound, renderer) {
   const apertureGroups = [];
   for (const { geometry, center } of patches) {
     geometry.computeBoundingBox();
-    if (openings.some(box => box.intersectsBox(geometry.boundingBox))) apertureGroups.push(chunks.get(chunkOf(center)).group);
+    const chunk = chunks.get(chunkOf(center));
+    chunk.fixedOpening = openings.some(box => box.intersectsBox(geometry.boundingBox));
+    if (chunk.fixedOpening) apertureGroups.push(chunk.group);
   }
   const places = createPlaces(built.sites);
   const pitfalls = new Hash(6, 3);
@@ -539,6 +543,7 @@ export function createWorld(scene, sound, renderer) {
         for (const p of c.props) p.mesh.visible = true;
         c.visibility = undefined;
       }
+      list[0].ground.material = solid;
       for (const near of [true, false]) {
         for (const m of models) m.mesh.geometry = near ? m.near : m.far;
         for (let s = 0; s < SLICES; s++) {
@@ -546,6 +551,7 @@ export function createWorld(scene, sound, renderer) {
           draw();
         }
       }
+      list[0].ground.material = soil;
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
       // Only the giant leaves have a third mesh. Upload it in a single pass.
       for (const m of models) if (m.medium) {
@@ -559,6 +565,15 @@ export function createWorld(scene, sound, renderer) {
       built.warm(draw);
       skyline.visible = false;
       for (const c of list) c.near = c.tier = undefined;
+    },
+    // No discard instruction on unbroken ground. Let the GPU reject
+    // fragments hidden by the crowd before running the terrain shader.
+    prepareGround() {
+      const count = uniforms.uPitN.value, pits = uniforms.uPits.value;
+      for (const c of visibleGround) {
+        const ground = c.ground;
+        ground.material = c.fixedOpening || cutsGround(ground.geometry.boundingBox, pits, count) ? soil : solid;
+      }
     },
     lean: 0, emergency: false, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
@@ -599,10 +614,12 @@ export function createWorld(scene, sound, renderer) {
       eye.copy(camPos);
       const cd = seen.copy(camPos).normalize();
       here.copy(pipPos).normalize();
+      visibleGround.length = 0;
       for (const c of chunks.values()) {
         const d = c.center.dot(cd);
         c.group.visible = !skyline.visible && d > HORIZON;
         if (!c.group.visible) continue;
+        visibleGround.push(c);
         // Restore each visible chunk when the camera rises or spring begins.
         // During a slow night, use a 3 m hysteresis band at the edge of fog.
         const hereLife = night ? -1 : c.center.dot(uniforms.uLifeO.value);

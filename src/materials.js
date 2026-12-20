@@ -367,7 +367,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
 
 // The ground: soil with pebbles, moss with fallen leaves, and glowing cracks that
 // light up with the pulse. textures: from bakeGround().
-export function groundMaterial(textures) {
+export function groundMaterial(textures, solid = false) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.96 });
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
@@ -378,6 +378,7 @@ export function groundMaterial(textures) {
         .replace('void main() {', BUMP + SNOW + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
+          ${solid ? '' : `
           if (uOpenings) {
             for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
             vec3 w = (uPool * vec4(vWP, 1.)).xyz;
@@ -385,6 +386,7 @@ export function groundMaterial(textures) {
           }
           // Open where something has dug its way out; pit.js shows what is below
           if (inPit(vWP, .6)) discard;
+          `}
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
           // The common scale cancels when the ninth powers are normalized.
           vec3 lean = vec3(0.), p1 = abs(vWP) / ${R.toFixed(1)}, p2 = p1 * p1;
@@ -480,7 +482,22 @@ export function groundMaterial(textures) {
             + (front * .2 + ripples * .16) * (.45 + fine) + ring * 1.1 + scorch * (anyCrack * 1.4 + .07));
           totalEmissiveRadiance += hot * (core * (packets * .7 + min(1.2, front + wake * .4 + scorch)) + ring * ring * .3);`);
   };
+  mat.customProgramCacheKey = () => solid ? 'soil-solid' : 'soil-cut';
   return mat;
+}
+
+// Coordinates are world space. An expanded box conservatively includes
+// every point where the fragment test could cut through a patch, including
+// pits crossing the cube seams and the edge of a moving camera frustum.
+export function cutsGround(box, pits, count) {
+  for (let i = 0; i < count; i++) {
+    const p = pits[i];
+    const dx = Math.max(box.min.x - p.x, p.x - box.max.x, 0);
+    const dy = Math.max(box.min.y - p.y, p.y - box.max.y, 0);
+    const dz = Math.max(box.min.z - p.z, p.z - box.max.z, 0);
+    if (dx*dx + dy*dy + dz*dz <= p.w + .001) return true;
+  }
+  return false;
 }
 
 // Grass sways in gusts, bends away from Pip, and lights up from below as the

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ShaderLib } from 'three';
-import { groundMaterial, uniforms, updateImpacts } from '../src/materials.js';
+import { cutsGround, groundMaterial, uniforms, updateImpacts } from '../src/materials.js';
 
 test('terrain compacts live orders in slot order and preserves both moving radii', () => {
   uniforms.uTime.value = 20;
@@ -56,4 +56,23 @@ test('terrain fast paths retain branches that contribute outside the main cracks
         const args = [zone, ridge, twig, fine, scorch];
         assert.deepEqual(effects(...args, false), effects(...args, true));
       }
+});
+
+
+test('solid terrain skips discard only outside all active pit volumes', () => {
+  const a = groundMaterial({}), b = groundMaterial({}, true);
+  const normal = { ...ShaderLib.standard, uniforms: {} }, solid = { ...ShaderLib.standard, uniforms: {} };
+  a.onBeforeCompile(normal); b.onBeforeCompile(solid);
+  assert.notEqual(a.customProgramCacheKey(), b.customProgramCacheKey());
+  assert.match(normal.fragmentShader, /inPit\(vWP, .6\)\) discard/);
+  assert.doesNotMatch(solid.fragmentShader, /discard;/);
+  const box = { min: {x:0, y:0, z:0}, max: {x:1, y:1, z:1} };
+  const pits = [{x:3,y:0,z:0,w:1}, {x:1.4,y:-.4,z:1.4,w:1}];
+  assert.equal(cutsGround(box, pits, 0), false);
+  assert.equal(cutsGround(box, pits, 1), false);
+  assert.equal(cutsGround(box, pits, 2), true);
+  for (const axis of ['x','y','z']) for (const d of [-.77, 1.77]) {
+    assert.equal(cutsGround(box, [{x:0,y:0,z:0,w:1,[axis]:d}], 1), true);
+  }
+  a.dispose(); b.dispose();
 });
