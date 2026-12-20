@@ -27,9 +27,15 @@ Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** 
 
 Walk up to the front of the board and press **B** or tap **Read world map**. The same printed map opens at reading size and pauses the run. On a phone you can swipe across the index. Press **B**, **Esc** or **Back to Pip** to resume. The top of the compass points along Pip's initial heading. The distances are from the spawn point. You can jump to the sign in World tour with `?tour=board-start`.
 
+## Inside Pip’s Greenhouse
+
+[View the whole collection in bloom](https://yeah-or.github.io/dead-chain/?tour=greenhouse&bloom=1) and choose **Explore**. The left and right arrows cycle between the aisle and six specimen views. **Esc** or **Back to Pip** restores your own pots. The preview costs no SEED and leaves the collection unchanged. To plant a specimen, press **G** near the greenhouse in Sprout Grove.
+
 ## Checking a close chase
 
-Start **Horde 24** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 24 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+[Open Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra), start **Horde 24** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 24 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+
+For a 1440p comparison, check that the pause report shows **2560×1440** without a size range. The reported distance covers the farthest pursuer in the entire sample. **Game update** times the simulation and scene preparation up to the rendering call. The frame interval includes rendering and scheduling. A 60 FPS run has about 16.7 ms per frame. Check the slow frames as well as the average.
 
 ## Beyond the twelve proofs
 
