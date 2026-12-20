@@ -73,7 +73,8 @@ scene.add(pip.root);
 const pipeline = createPipeline(renderer);
 
 // Render as sharp as the screen allows, within a sane pixel budget.
-const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(2.2e6 / (innerWidth * innerHeight)));
+// The budget is a full Retina laptop screen or near it: a machine that cannot keep up with that is found out by the tuner within seconds and given less
+const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
 const softest = () => Math.min(sharpest(), 1);
 let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below one pixel to the pixel, when nothing else is enough
 function resize() {
@@ -747,14 +748,14 @@ moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
 // Shadows are drawn afresh every frame, always: drawn every other one, a running Pip is a step ahead of his own shadow half the time, and flickers.
 // And edges stay smoothed whatever the pace: hard edges crawl
 function slim() { lean = true; world.lean = 1; enemies.lean = true; }
-// Five rungs, each drawing less than the one before, and the last still nearly a pixel to the pixel: a soft picture is worse than
+// Six rungs, each drawing less than the one before, and the last still nearly a pixel to the pixel: a soft picture is worse than
 // a slow one. It never stops watching: a machine that was fast for three runs and then got hot is caught on the fourth.
 // A step down that buys no speed (a throttled window, a busy machine) is taken back, and the picture left alone after that
-const RUNGS = [[1, 1], [0.5, 1], [0, 1], [0, 1], [0, 0.88]];
-function rung(k) { tuner.step = k; [quality, under] = RUNGS[k]; if (k >= 3 && !lean) slim(true); resize(); }
+const RUNGS = [[1, 1], [0.7, 1], [0.4, 1], [0, 1], [0, 1], [0, 0.88]], SLIM = 4;
+function rung(k) { tuner.step = k; [quality, under] = RUNGS[k]; if (k >= SLIM && !lean) slim(true); resize(); }
 // What was settled on is kept for a day, but the next visit starts one rung better, in case it was only a bad hour
-const settle = () => { try { localStorage.setItem('dead-chain:pace3', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
-try { const was = JSON.parse(localStorage.getItem('dead-chain:pace3') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
+const settle = () => { try { localStorage.setItem('dead-chain:pace4', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
+try { const was = JSON.parse(localStorage.getItem('dead-chain:pace4') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
 function tune(raw) {
   if (raw > 0.25 || state.paused || state.mode !== 'run') { tuner.n = tuner.sum = 0; return; }
   if (++tuner.n <= 30) return; // let things settle
@@ -765,7 +766,7 @@ function tune(raw) {
   if (tuner.done) return;
   if (tuner.judge) { // did the last step down buy anything?
     tuner.judge = false;
-    if (avg > tuner.before * 0.93 && tuner.step < 3) { rung(tuner.from); tuner.done = true; settle(); return; }
+    if (avg > tuner.before * 0.93 && tuner.step < SLIM) { rung(tuner.from); tuner.done = true; settle(); return; }
   }
   if (avg <= 0.024 || tuner.step >= RUNGS.length - 1) return;
   tuner.from = tuner.step; tuner.before = avg; tuner.judge = true;

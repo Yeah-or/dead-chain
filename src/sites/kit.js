@@ -72,7 +72,7 @@ class Sheet {
     const W = this.c.width; // up and down in pixels until the sheet is done
     return (this.names[name] = { u0: (X + 1) / W, u1: (X + w - 1) / W, v0: -(Y + h - 1), v1: -(Y + 1) });
   }
-  texture() { const t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
+  texture() { const t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; }
 }
 
 // --- Geometry helpers ------------------------------------------------------

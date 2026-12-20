@@ -88,7 +88,7 @@ export function bakeGround(renderer) {
   const maps = [0, 1].map((kind) => {
     const t = new THREE.WebGLRenderTarget(1024, 1024, {
       depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter,
-      wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 4,
+      wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8,
     });
     mat.uniforms.kind.value = kind;
     renderer.setRenderTarget(t); renderer.render(scene, camera);
