@@ -161,7 +161,7 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
     scene.add(mesh);
     return { mesh, at: -1, kind: i % 2, tufts: 0, seen: -1 };
   });
-  let tick = 0;
+  let tick = 0, share = 1; // share: how much of every patch's grass is drawn
   const owner = new Map(); // patch → pool entry
   const dir = new THREE.Vector3(), p = new THREE.Vector3(), m = new THREE.Matrix4(), mid = new THREE.Vector3();
 
@@ -205,6 +205,8 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
       }
       for (const e of pool) { e.mesh.frustumCulled = true; e.mesh.visible = false; e.mesh.count = e.tufts; }
     },
+    // Sparser grass for the fastest profile: the tufts of a patch are in no order, so any first part of them is spread evenly
+    setBudget(k) { share = k; },
     // Keep grass under and ahead of someone at `up`, looking along `view`
     update(up, view, all = false, orbit = false) {
       if (orbit) {
@@ -247,7 +249,7 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
         if (e.at < 0) continue;
         const d = centers[e.at].distanceTo(up) * R;
         e.mesh.geometry = (d < 6 ? near : far)[e.kind];
-        e.mesh.count = Math.ceil(e.tufts * (1 - 0.45 * smooth(d, 11, 18))); // thinner where the fog takes over
+        e.mesh.count = Math.ceil(e.tufts * share * (1 - 0.45 * smooth(d, 11, 18))); // thinner where the fog takes over
       }
     },
   };

@@ -124,7 +124,8 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
   // The loader needs shaders, texture uploads and geometry bindings only.
   // Keep the HDR format and sample count but skip the full-size bloom passes.
   const warmTarget = new THREE.WebGLRenderTarget(8, 8, buffers);
-  let levels = LEVELS, probe;
+  let levels = LEVELS, probe, shift = 2, width = 2, height = 2;
+  const sizeGlow = () => mips.forEach((m, i) => m.setSize(Math.max(2, width >> (i + shift)), Math.max(2, height >> (i + shift))));
   // A full overwrite needs no load from the previous frame. The additive
   // up-passes are the exception: they accumulate on the down-pyramid.
   const colour = [gl.COLOR_ATTACHMENT0], depth = [gl.DEPTH_ATTACHMENT];
@@ -147,12 +148,14 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
       // Some drivers offer 4x but no 2x. Keep the final edge filter in
       // every mode, even when dropping the multisampled HDR attachment.
       levels = level >= 4 ? 3 : level >= 2 ? 4 : LEVELS;
-      const next = level >= 3 ? 0 : level === 2 ? reduced : samples;
+      // Fastest keeps 2x smoothing, and makes its glow at half the usual size.
+      const next = level === 6 || level === 2 ? reduced : level >= 3 ? 0 : samples;
+      const half = level === 6 ? 3 : 2; if (half !== shift) { shift = half; sizeGlow(); }
       if (scene.samples !== next) { scene.dispose(); scene.samples = next; }
     },
     setSize(w, h) {
       scene.setSize(w, h); display.setSize(w, h);
-      mips.forEach((m, i) => m.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))));
+      width = w; height = h; sizeGlow();
     },
     // Every shader the world will ever ask for, built now rather than the first time something comes into view
     compile(world, camera) { renderer.setRenderTarget(scene); try { renderer.compile(world, camera); } catch { /* it will build them as it meets them */ } renderer.setRenderTarget(null); },

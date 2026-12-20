@@ -1,6 +1,8 @@
 import { MAX_ACTIVE } from './pacing.js';
 
 const $ = id => document.getElementById(id);
+// Fastest: a profile of its own, never chosen by Auto. No shadows at all, and less of everything that is not the run itself.
+export const LITE = 6;
 
 // Track real frame intervals, including slow frames. Resolution changes and
 // pause transitions restart the sample. Display updates at most twice a second.
@@ -18,7 +20,7 @@ export function createPacer(apply, actors) {
     clearProbes();
     policy = b.dataset.quality;
     for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el === b));
-    set(policy === 'fast' ? 4 : 0); b.blur();
+    set(policy === 'fast' ? 4 : policy === 'lite' ? LITE : 0); b.blur();
   };
   addEventListener('resize', () => { clearProbes(); reset(); });
   document.addEventListener('visibilitychange', reset);

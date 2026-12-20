@@ -10,7 +10,8 @@ import { BOARD, createAtlasReader } from './sites/atlas.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, createNavigation } from './route.js';
-import { createPacer, createHordeStats } from './preview.js';
+import { createPacer, createHordeStats, LITE } from './preview.js';
+import { MAX_ACTIVE } from './pacing.js';
 import { menuBackdrop, stackedPortrait } from './title-places.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
@@ -1025,7 +1026,7 @@ function frame(now) {
     const orbital = state.mode === 'finale' && camera.position.length() > R + 80;
     const reuse = crowded && state.mode === 'run' && !redraw && !moonLight.shadow.needsUpdate &&
       lastShadow > 0 && now - lastShadow < 25 && camera.position.distanceToSquared(shadowEye) < 1;
-    moonLight.shadow.needsUpdate = !orbital && !reuse;
+    moonLight.shadow.needsUpdate = !orbital && !reuse && !shadowless;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
     // prepareView updates the camera and both matrices after the last
     // movement step. Only use the current view for conservative occlusion.
@@ -1100,10 +1101,14 @@ $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state
 // Reduce distant geometry before spending less than one pixel per CSS pixel.
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
 let crowded = false;
-const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.81], [0,.72]];
+const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.81], [0,.72], [0,1]];
+let shadowless = false; // the fastest profile draws no shadows: the pass is left out, and what is on the map is not shown
 const tune = createPacer((level) => {
   const lean = level >= 2;
   crowded = level >= 4;
+  const lite = level === LITE;
+  shadowless = lite; moonLight.shadow.intensity = lite ? 0 : crowded ? .8 : 1;
+  world.meadow.setBudget(lite ? 0.55 : 1); enemies.most = lite ? 12 : MAX_ACTIVE; enemies.sparse = lite;
   enemies.emergency = crowded;
   world.lean = Number(lean); enemies.lean = lean;
   pipeline.setBudget(level);
@@ -1116,7 +1121,7 @@ const tune = createPacer((level) => {
     moonLight.shadow.mapSize.set(size, size);
     Object.assign(moonLight.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent });
     moonLight.shadow.camera.updateProjectionMatrix();
-    moonLight.shadow.intensity = crowded ? .8 : 1;
+    moonLight.shadow.intensity = lite ? 0 : crowded ? .8 : 1;
     moonLight.shadow.needsUpdate = true;
   }
   const [q, scale] = budgets[level];

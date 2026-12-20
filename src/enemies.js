@@ -28,7 +28,7 @@ import { CLIMB as ANYWHERE } from './places.js';
 import { malletSwing, actFor, strokeAt } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
-import { createPacing } from './pacing.js';
+import { createPacing, MAX_ACTIVE } from './pacing.js';
 import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
 import { blockDepth } from './skin-cache.js';
@@ -728,7 +728,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     flatten(e.heading.copy(pip.up).sub(e.up), e.up);
   }
 
+  let most = MAX_ACTIVE; // how many may be up at once
   function spawn(order, rotate = false, flank = null, limitGiant = false) {
+    if (most < MAX_ACTIVE) { let n = 0; for (const o of pool) if (o.mode !== 'off') n++; if (n >= most) return false; }
     const e = spare(order, prey.up, rotate);
     if (!e) return false;
     rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading, null, flank, limitGiant);
@@ -737,6 +739,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
 
   return {
     pool,
+    set most(n) { most = n; },
+    sparse: false, // the fastest profile: those a little way off are posed every other frame
     dig,
     // A repeatable full-pool chase, started only by the local preview control.
     previewHorde(up, view) {
@@ -1067,7 +1071,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         // strides until the picture is drawn. Never defer a weapon, climb,
         // lunge or jump. Movement and contacts use every substep.
         const offscreen = !e.inView && away > 10 + 3 * e.size;
-        const stride = offscreen ? 5 : e.seen > (this.emergency ? 15 : 34) ? 2 : 1;
+        const stride = offscreen ? 5 : e.seen > (this.sparse ? 9 : this.emergency ? 15 : 34) ? 2 : 1;
         const elapsed = dt + e.animDebt;
         const skipPose = (this.lean && intermediate && elapsed < .068 && !e.plan && e.lunge <= 0 && e.jeer <= 0) ||
           (stride > 1 && (frameIndex + e.n) % stride && elapsed < (offscreen ? 0.08 : 0.034));
