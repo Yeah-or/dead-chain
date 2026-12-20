@@ -8,12 +8,12 @@ import { createGarden } from './garden.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, clues, nextStop } from './route.js';
-import { createGallery, createPacer } from './preview.js';
+import { createGallery, createPacer, createHordeStats } from './preview.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
-import { uniforms, FOG } from './materials.js';
+import { uniforms, FOG, updatePitBounds } from './materials.js';
 import { createFinale } from './finale.js';
 import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
@@ -82,6 +82,8 @@ await boot('Waking Pip', 0.62);
 const snow = createSnow(scene, world);
 const pip = createPip();
 pip.root.scale.setScalar(PIP);
+// Let the depth test reject expensive scenery hidden by the foreground.
+pip.root.traverse(part => { if (part.isMesh && !part.material.transparent) part.renderOrder = -2; });
 scene.add(pip.root);
 
 const pipeline = createPipeline(renderer);
@@ -355,7 +357,7 @@ function start() {
   survival.start(!tour && !horde);
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   hint = (tour || horde || proofs) ? 0 : 4;
-  if (horde) { announce('Horde practice · invincible'); state.blend = 1; enemies.previewHorde(up, view); }
+  if (horde) { practiceStats = createHordeStats(); announce('Horde practice · invincible'); state.blend = 1; enemies.previewHorde(up, view); }
   if (freeCam) input.lock();
   document.activeElement?.blur?.();
   document.body.classList.add('running');
@@ -363,7 +365,15 @@ function start() {
   sound.wake();
   if (tour) nextPlace();
 }
+let practiceStats;
 function setPaused(p) {
+  if (horde && practiceStats) {
+    const info = $('horde-stats');
+    if (p) {
+      info.textContent = practiceStats.report();
+      info.hidden = !info.textContent;
+    } else practiceStats.reset();
+  }
   state.paused = p;
   $('paused').hidden = !p;
   $('tour-go').hidden = !tour || horde || doings.busy;
@@ -435,7 +445,7 @@ let nextPlace;
   };
   nextPlace = () => {
     if (state.mode !== 'run' || state.paused || doings.busy || finale.after) return;
-    if (horde) { enemies.previewHorde(up, view); return; }
+    if (horde) { practiceStats.reset(); enemies.previewHorde(up, view); return; }
     if (!tour) return;
     const site = tourSites[at = (at + 1) % tourSites.length];
     choose.value = String(at);
@@ -884,7 +894,9 @@ function frame(now) {
       lastShadow > 0 && now - lastShadow < 25 && camera.position.distanceToSquared(shadowEye) < 1;
     moonLight.shadow.needsUpdate = !orbital && !reuse;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
-    enemies.prepareView(); pipeline.render(scene, camera);
+    enemies.prepareView();
+    updatePitBounds();
+    pipeline.render(scene, camera);
     redraw = false;
   }
   const d = Math.floor(state.distance);
@@ -898,6 +910,7 @@ function frame(now) {
   if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;
 
+  if (horde && !state.paused) practiceStats.frame(raw, enemies.pool);
   tune(raw, state.mode === 'run', state.paused || finale.holdShot, state.mode === 'title' && !gallery.open);
 }
 

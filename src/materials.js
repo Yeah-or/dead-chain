@@ -5,6 +5,15 @@ import { R, rng } from './sphere.js';
 // Use the same distance in the centre and corners of the frame as the
 // scenery culler. Interpolating the position keeps large triangles accurate.
 const chunks = THREE.ShaderChunk;
+// No energy reaches an unlit or back-facing fragment. Skip the expensive
+// specular lobe there. Clearcoat has a separate normal and must still run.
+chunks.lights_physical_pars_fragment = chunks.lights_physical_pars_fragment.replace(
+  'vec3 irradiance = dotNL * directLight.color;',
+  `#ifndef USE_CLEARCOAT
+    if (dotNL <= 0.0 || !directLight.visible) return;
+  #endif
+  $&`
+);
 for (const name of ['fog_pars_vertex', 'fog_pars_fragment']) {
   chunks[name] = chunks[name].replace('varying float vFogDepth;', 'varying vec3 vFogView;');
 }
@@ -67,6 +76,55 @@ function noiseTexture() {
 }
 
 export const HOLES = 24; // as many as there can be zombies
+const PIT_HALF = HOLES / 2, PIT_THRESHOLD = 6;
+const pitUniforms = {
+  uPitN: { value: 0 },
+  uPits: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, // centre and squared radius
+  uPitBounds: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, // two centre/half-size pairs
+};
+
+// After camera culling, enclose the front and back halves of the pit list
+// separately. Slots are already contiguous, so each shader needs just one
+// loop, even where both boxes overlap. No changes to the order or radii.
+export function updatePitBounds() {
+  const n = pitUniforms.uPitN.value;
+  if (n < PIT_THRESHOLD) return;
+  const pits = pitUniforms.uPits.value, boxes = pitUniforms.uPitBounds.value;
+  for (let first = 0, box = 0; first < n; first += PIT_HALF, box += 2) {
+    const end = Math.min(first + PIT_HALF, n);
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity;
+    let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (let i = first; i < end; i++) {
+      const p = pits[i];
+      // Grass uses the full radius. Allow for float32 rounding on upload.
+      const r = Math.sqrt(p.w) + 0.01;
+      x0 = Math.min(x0, p.x - r); x1 = Math.max(x1, p.x + r);
+      y0 = Math.min(y0, p.y - r); y1 = Math.max(y1, p.y + r);
+      z0 = Math.min(z0, p.z - r); z1 = Math.max(z1, p.z + r);
+    }
+    boxes[box].set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    boxes[box + 1].set((x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2);
+  }
+}
+
+const PIT_TEST = /* glsl */ `
+uniform int uPitN;
+uniform vec4 uPits[${HOLES}];
+uniform vec3 uPitBounds[4];
+bool inPit(vec3 p, float scale) {
+  int first = 0, end = uPitN;
+  if (uPitN >= ${PIT_THRESHOLD}) {
+    if (any(greaterThan(abs(p - uPitBounds[0]), uPitBounds[1]))) first = ${PIT_HALF};
+    if (uPitN > ${PIT_HALF} && any(greaterThan(abs(p - uPitBounds[2]), uPitBounds[3]))) end = ${PIT_HALF};
+  }
+  for (int i = first; i < end; ++i) {
+    vec3 d = p - uPits[i].xyz;
+    if (dot(d, d) < uPits[i].w * scale) return true;
+  }
+  return false;
+}
+`;
+
 export const uniforms = {
   uNoise: { value: noiseTexture() },
   uTime: { value: 0 },
@@ -74,8 +132,7 @@ export const uniforms = {
   uWaveR: { value: 0 }, // radius of the pulse wave, metres
   uWaveOrigin: { value: new THREE.Vector3(0, 1, 0) },
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
-  uPitN: { value: 0 }, // how many of the slots below are worth looking at
-  uPits: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, // open holes: where, and radius squared
+  ...pitUniforms,
   uWells: { value: [0, 1].map(() => new THREE.Matrix4().makeTranslation(9, 9, 9)) }, // where stairs go down: world → a box from -1 to 1
   uPool: { value: new THREE.Matrix4().makeTranslation(9, 9, 9) }, // the same for a round hole with water in it
   uDread: { value: 0 }, // 1 while something very expensive is on its way up
@@ -181,10 +238,11 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
   const coat = paint ? new THREE.Color(paint) : null;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, roughnessMap: detailMap, ...opts });
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN; alive(s);
+    s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; alive(s);
+    if (floor) Object.assign(s.uniforms, pitUniforms);
     s.vertexShader = (turn ? TURN_HEAD : '') + VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP.replace('#include <begin_vertex>', '#include <begin_vertex>' + turning(turn)));
     s.fragmentShader =
-      'uniform float uCut; uniform int uPitN; uniform vec4 uPits[' + HOLES + '];\n' + VERT_HEAD + NOISE +
+      'uniform float uCut;\n' + (floor ? PIT_TEST : '') + VERT_HEAD + NOISE +
       s.fragmentShader
         // Store relief in the roughness map, keeping alpha shadows intact. One mip-filtered read
         // instead of two of the high-frequency 3D noise samples.
@@ -199,7 +257,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
         .replace('void main() {', BUMP + SNOW + '\nvoid main() { float snow = 0.;')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          ${floor ? `for (int i = 0; i < ${HOLES}; i++) { if (i >= uPitN) break; vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }` : CUTOUT}
+          ${floor ? 'if (inPit(vWP, .6)) discard;' : CUTOUT}
           ${worn ? /* glsl */ `
           vec3 own = diffuseColor.rgb;
           float bare = smoothstep(.6, .66, fbm(vWP * 1.7 + 9.)) * ${worn.toFixed(2)};
@@ -240,7 +298,7 @@ export function groundMaterial(textures) {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform int uPitN; uniform vec4 uHits[8], uPits[' + HOLES + ']; uniform mat4 uWells[2], uPool;\n' + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8]; uniform mat4 uWells[2], uPool;\n' + PIT_TEST + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + SNOW + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
@@ -249,7 +307,7 @@ export function groundMaterial(textures) {
           for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
           { vec3 w = (uPool * vec4(vWP, 1.)).xyz; if (dot(w.xz, w.xz) < 1. && abs(w.y) < 1.) discard; }
           // Open where something has dug its way out; pit.js shows what is below
-          for (int i = 0; i < ${HOLES}; i++) { if (i >= uPitN) break; vec3 d = vWP - uPits[i].xyz; if (dot(d, d) < uPits[i].w * .6) discard; }
+          if (inPit(vWP, .6)) discard;
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
           vec3 lean = vec3(0.), pw = abs(normalize(vWP));
           pw = pow(pw, vec3(9.)); pw /= pw.x + pw.y + pw.z;
@@ -345,7 +403,7 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, { uPulse: { value: PULSE } });
     s.vertexShader =
-      'uniform float uTime, uWaveR; uniform vec3 uPip, uWaveOrigin; varying vec3 vBlade, vTip; uniform int uPitN; uniform vec4 uPits[' + HOLES + '];\n' + NOISE +
+      'uniform float uTime, uWaveR; uniform vec3 uPip, uWaveOrigin; varying vec3 vBlade, vTip;\n' + PIT_TEST + NOISE +
       s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         #include <begin_vertex>
         {
@@ -367,7 +425,7 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
           transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
           ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed
-          for (int i = 0; i < ${HOLES}; i++) { if (i >= uPitN) break; vec3 d = root - uPits[i].xyz; if (dot(d, d) < uPits[i].w) transformed *= 0.; }
+          if (inPit(root, 1.)) transformed *= 0.;
           vBlade = vec3(color.x, color.z, front);
           float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
           vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), vnoise(root * .9)), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);

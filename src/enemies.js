@@ -131,7 +131,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     shape.bind(body.skeleton, body.bindMatrix);
     shape.boundingSphere = body.boundingSphere;
     shape.customDepthMaterial = skinDepth;
-    shape.matrixAutoUpdate = false;
+    // This child never has an offset from the body. Read its transforms
+    // directly instead of computing the same inverse for every shadow.
+    shape.matrixAutoUpdate = shape.matrixWorldAutoUpdate = false;
+    shape.matrixWorld = body.matrixWorld;
+    shape.bindMatrixInverse = body.bindMatrixInverse;
+    shape.updateMatrixWorld = THREE.Object3D.prototype.updateMatrixWorld;
     shape.layers.set(shadowLayer);
     shape.visible = false; shape.castShadow = true;
     body.add(shape);

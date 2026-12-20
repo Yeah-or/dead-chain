@@ -253,3 +253,5 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
 #tour-go { max-width:min(84vw,360px); border-radius:9px; border:1px solid #9eeab9a8; color:#b4fac9; padding:8px 16px; background:#102133; font:500 18px 'Barlow Condensed',sans-serif; margin-top:10px; cursor:pointer }
 #dead #run-options #garden-dead { margin:0 }
 #tour-go:focus-visible { outline:2px solid #91f6be; outline-offset:3px }
+
+#paused #horde-stats { font:500 18px/1.35 'Barlow Condensed',sans-serif; color:#b5f4df; max-width:92vw; text-align:center; white-space:pre-line }

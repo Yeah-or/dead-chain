@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HalfFloatType, UnsignedByteType, ShaderChunk, ShaderLib } from 'three';
-import { sceneFormat } from '../src/render.js';
+import { createPipeline, sceneFormat } from '../src/render.js';
 import { water } from '../src/materials.js';
 
 test('MSAA samples must be supported by colour and depth buffers', () => {
@@ -32,4 +32,22 @@ test('Three and the pool share radial fog in view space', () => {
     assert.match(shader.fragmentShader, /#include <fog_fragment>/);
   }
   pool.dispose();
+});
+
+test('HDR and MSAA are preserved while only colour is resolved for postprocessing', () => {
+  const targets = [];
+  const pipe = createPipeline({
+    getContext: () => ({ getExtension: () => true, getInternalformatParameter: () => [4, 2] }),
+    setRenderTarget: t => { if (t?.depthBuffer) targets.push(t); },
+    render() {},
+  });
+  pipe.warm(); pipe.setSize(1280, 720); pipe.render();
+  assert.equal(targets.length, 2);
+  for (const t of targets) {
+    assert.equal(t.texture.type, HalfFloatType);
+    assert.equal(t.samples, 4);
+    assert.equal(t.resolveDepthBuffer, false);
+    assert.equal(t.storeMultisampledDepthBuffer, false);
+  }
+  assert.match(ShaderChunk.lights_physical_pars_fragment, /#ifndef USE_CLEARCOAT\s+if \(dotNL <= 0.0 \|\| !directLight.visible\) return;/);
 });

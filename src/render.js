@@ -36,7 +36,10 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
   const { type, samples, reduced } = sceneFormat(renderer.getContext());
   if (type === THREE.UnsignedByteType) threshold *= .8;
   const half = { type, depthBuffer: false };
-  const scene = new THREE.WebGLRenderTarget(1, 1, { type, samples });
+  // Depth is needed while drawing the scene, but no subsequent pass reads
+  // it. Resolve every colour sample and discard only the spent MSAA depth.
+  const buffers = { type, samples, resolveDepthBuffer: false, storeMultisampledDepthBuffer: false };
+  const scene = new THREE.WebGLRenderTarget(1, 1, buffers);
   const display = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, half));
 
@@ -87,7 +90,7 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
 
   // The loader needs shaders, texture uploads and geometry bindings only.
   // Keep the HDR format and sample count but skip the full-size bloom passes.
-  const warmTarget = new THREE.WebGLRenderTarget(8, 8, { type, samples });
+  const warmTarget = new THREE.WebGLRenderTarget(8, 8, buffers);
   let levels = LEVELS;
   const run = (quad, from, to) => {
     const u = quad.material.uniforms;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPacer } from '../src/preview.js';
+import { createHordeStats, createPacer } from '../src/preview.js';
 
 test('Auto responds to slow frames, recovers slowly and respects graphics overrides', t => {
   const noop = () => {}, meter = {}, levels = [];
@@ -35,4 +35,22 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   controls[0].onclick();
   frames(100, 12, true, true);
   assert.equal(levels.at(-1), 0);
+});
+
+test('practice reports actual close-pack intervals, including hitches, excluding pauses and approaches', () => {
+  const stats = createHordeStats();
+  const pack = Array.from({ length: 24 }, () => ({ mode: 'run', away: 3 }));
+  pack[0].away = 6.01;
+  stats.frame(.5, pack);
+  pack[0].away = 6;
+  stats.frame(.5, pack);
+  assert.equal(stats.report(), '');
+  for (let i = 0; i < 90; i++) stats.frame(.01, pack);
+  for (let i = 0; i < 10; i++) stats.frame(.11, pack);
+  assert.match(stats.report(), /2.0 s.*100 frames\n50.0 FPS avg.*110.0 ms p95/);
+  stats.reset();
+  stats.frame(10, pack);
+  assert.equal(stats.report(), '');
+  for (let i = 0; i < 5000; i++) stats.frame(.02, pack);
+  assert.match(stats.report(), /15.0 s.*750 frames\n50.0 FPS avg/);
 });

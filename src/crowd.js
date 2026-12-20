@@ -24,18 +24,23 @@ export function packInfluences(geometry) {
 // than multiplying two 4×4 matrices for every vertex in the crowd.
 // All transforms here are affine, so three full-precision RGBA texels store
 // one joint's three rows. The omitted row is always (0, 0, 0, 1).
-const world = new Matrix4(), local = new Matrix4();
+const world = new Matrix4();
 function updateSkin() {
-  const { bones, boneInverses, boneMatrices, boneTexture, body } = this;
-  const rows = boneTexture.image.data;
+  const { bones, boneInverses, boneMatrices, boneTexture } = this;
+  const rows = boneTexture.image.data, b = this.toLocal.elements;
   for (let i = 0, at = 0; i < bones.length; i++, at += 12) {
     world.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
     world.toArray(boneMatrices, i * 16);
-    local.multiplyMatrices(body.bindMatrixInverse, world);
-    const a = local.elements;
-    rows[at] = a[0]; rows[at + 1] = a[4]; rows[at + 2] = a[8]; rows[at + 3] = a[12];
-    rows[at + 4] = a[1]; rows[at + 5] = a[5]; rows[at + 6] = a[9]; rows[at + 7] = a[13];
-    rows[at + 8] = a[2]; rows[at + 9] = a[6]; rows[at + 10] = a[10]; rows[at + 11] = a[14];
+    // Write the three rows of bindMatrixInverse × world directly into
+    // texture memory. Keep the ordinary world palette for CPU consumers.
+    const a = world.elements;
+    for (let j = 0; j < 3; j++) {
+      const k = at + j * 4, x = b[j], y = b[j + 4], z = b[j + 8];
+      rows[k]     = x * a[0] + y * a[1] + z * a[2];
+      rows[k + 1] = x * a[4] + y * a[5] + z * a[6];
+      rows[k + 2] = x * a[8] + y * a[9] + z * a[10];
+      rows[k + 3] = x * a[12] + y * a[13] + z * a[14] + b[j + 12];
+    }
   }
   boneTexture.needsUpdate = true;
 }
@@ -51,7 +56,7 @@ export function prepareSkin(body, depth) {
   // Multiplying the rest inverse by it would have no effect.
   const s = body.skeleton, count = s.bones.length;
   s.boneTexture = new DataTexture(new Float32Array(count * 12), 3, count, RGBAFormat, FloatType);
-  s.body = body;
+  s.toLocal = body.bindMatrixInverse;
   s.update = updateSkin;
   body.customDepthMaterial = depth;
   body.matrixAutoUpdate = false; // only the enclosing root and the rig move

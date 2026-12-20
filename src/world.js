@@ -11,6 +11,7 @@ import { GREENHOUSE } from './garden.js';
 import { createSites } from './sites/index.js';
 import { fir, lightsMaterial, FIR } from './firs.js';
 import { orbitalView, farFir, farTree } from './skyline.js';
+import { createPlantCuller, GRASS_END } from './plant-culling.js';
 import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
 const EPITAPHS = [
@@ -358,7 +359,8 @@ export function createWorld(scene, sound, renderer) {
   const small = saplings(sproutGeometry, smallMat, 4);
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3, revive: 1 };
   const bigDead = foliage(witheredGeometry, leafy(dead, { sway: 0.02, ...dry }));
-  const smallDead = saplings(witheredGeometry, leafy(dead, { sway: 0.04, shy: 1, ...dry }), 3);
+  const smallDryMat = leafy(dead, { sway: 0.04, shy: 1, ...dry });
+  const smallDead = saplings(witheredGeometry, smallDryMat, 3);
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
   let bigs = 0, smalls = 0;
@@ -438,7 +440,8 @@ export function createWorld(scene, sound, renderer) {
   for (const g of graves) pitfalls.add({ dir: g.dir, r: 0.3 });
 
   // Taller tussocks all the way to the horizon; the meadow fills in around Pip
-  const blades = grassMaterial({ tall: 1.5, fade: [34, 48] });
+  const blades = grassMaterial({ tall: 1.5, fade: [34, GRASS_END] });
+  const eye = new THREE.Vector3(), cullPlants = createPlantCuller(eye);
   const grass = [0, 1, 2].map(() => batch(tuft(rand, { blades: 15, segments: 3, spread: 0.24, height: 0.62, width: 0.017, arch: 0.7 }), blades, {
     cast: false, distant: tuft(rand, { blades: 9, segments: 1, spread: 0.3, height: 0.6, width: 0.036, arch: 0.5 }),
   }));
@@ -478,6 +481,7 @@ export function createWorld(scene, sound, renderer) {
       // centre. A tree at the front of a chunk stays until it too is in fog.
       const small = span < 1.9, radius = mesh.boundingSphere.radius;
       const grass = b.material === blades;
+      if (grass || b.material === smallMat || b.material === smallDryMat) cullPlants(mesh, list, grass, far);
       const cutoff = (grass ? 51 : small ? 54 : 60) + radius;
       const normal = (grass ? 51 : small ? 64 : 71) + radius;
       chunks.get(k).props.push({ mesh, small, winter: b.depth === going.depth, spring: b.depth === coming.depth || b.material === panes,
@@ -578,6 +582,7 @@ export function createWorld(scene, sound, renderer) {
         l.color.copy(closest[i].color);
         l.intensity = (this.dim ?? 1) * closest[i].power * THREE.MathUtils.smoothstep(32 - d, 0, 14) * (closest[i].still ? 1 : 0.9 + 0.1 * Math.sin(time * 9 + closest[i].p.x) * Math.sin(time * 5.3));
       });
+      eye.copy(camPos);
       const cd = seen.copy(camPos).normalize();
       here.copy(pipPos).normalize();
       for (const c of chunks.values()) {
