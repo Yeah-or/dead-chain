@@ -536,17 +536,30 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
 
   // --- Coming for Pip ----------------------------------------------------
   // Every few seconds he thinks again about how to go about it
-  function ponder(e, gap) {
+  function ponder(e, gap, pip) {
     const r = Math.random();
     e.think = 1.6 + Math.random() * 2.6;
     e.style = swordsman(e.who) && r > 0.62 && gap > 4 && gap < 22 ? 'pass' : r < 0.4 ? 'direct' : r < 0.72 ? 'cut' : 'flank';
     if (Math.random() < 0.4) e.hand = -e.hand;
+    // He looks before he chooses. With Pip running at him he stands his line; left behind by a Pip who is quick he cuts the corner;
+    // and with one of his own already nearer on the same line he goes round the other side instead of queueing behind
+    if (pip && e.style !== 'pass' && gap > 5) {
+      tmp.copy(e.up).sub(pip.up); const ahead = tmp.dot(pip.heading) * R;
+      if (pip.speed > 4 && ahead > gap * 0.6) e.style = 'direct'; else if (pip.speed > 4 && ahead < 0 && r < 0.8) e.style = 'cut';
+      flatten(tmp, pip.up); side.crossVectors(pip.up, tmp);
+      for (const o of pool) {
+        if (o === e || o.mode !== 'run' || o.daze > 0) continue;
+        const far = metres(o.up, pip.up); if (far > gap - 1 || far < 1.5) continue;
+        flatten(push.copy(o.up).sub(pip.up), pip.up); if (push.dot(tmp) < 0.9) continue; // not on his line
+        e.style = 'flank'; e.hand = push.dot(side) >= 0 ? -1 : 1; break;
+      }
+    }
     e.surge = Math.random() < 0.35 && gap > 3 ? 1.12 + Math.random() * 0.12 : 0.94 + Math.random() * 0.1;
   }
   const flat2 = { x: 0, z: 0 }, pip2 = { x: 0, z: 0 }, way2 = { x: 0, z: 0 };
   // Leaves in `aim` which way to run
   function steer(e, pip, gap, alt, dt) {
-    const lead = e.style === 'cut' ? clamp(gap / 13, 0, 1.6) : clamp(gap / 24, 0, 0.9);
+    const lead = e.style === 'cut' ? clamp(gap / Math.max(8, e.speed * 1.15), 0, 1.7) : clamp(gap / 24, 0, 0.9); // cutting the corner: about as long as it will take him to get there
     walk(pip.up, pip.heading, pip.speed * lead, aim);
     if (e.style === 'pass') { // alongside him, stride for stride, then past, and in from the side
       side.crossVectors(pip.up, pip.heading); tmp.copy(e.up).sub(pip.up); const ahead = tmp.dot(pip.heading) * R, across = tmp.dot(side) * R, hand = across < 0 ? -1 : 1;
@@ -568,6 +581,23 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       if (e.sees) { if (gap < 9) walk(pip.up, pip.heading, pip.speed * clamp(gap / 24, 0, 0.5), aim); } else if (e.path && metres(e.path, e.up) > 0.2) aim.copy(e.path);
     } else e.sees = !places.find(pip.up) || gap < 5;
     flatten(aim.sub(e.up), e.up);
+    // Out in the open he sees what stands in his way a few strides off and starts round it, instead of running into it and sliding along
+    if (!site?.solids.length && e.ground && e.scaling === null) {
+      if ((e.scan = (e.scan || 0) - dt) <= 0) { e.scan = 0.1 + Math.random() * 0.06; e.veer = around(e); }
+      if (e.veer) { side.crossVectors(e.up, aim); aim.addScaledVector(side, e.veer).normalize(); }
+    } else e.veer = 0;
+  }
+  const probe = new THREE.Vector3();
+  function around(e) {
+    const far = 1.8 + e.speed * 0.38; walk(e.up, e.heading, far * 0.6, probe); side.crossVectors(e.up, e.heading);
+    let veer = 0, first = far;
+    for (const c of world.solids.near(probe)) {
+      if (c.h < 0.5 || e.alt > c.h - 0.15 || (e.hops && c.h < 1.95)) continue; // under his feet, or low enough to clear
+      tmp.copy(c.dir).sub(e.up); const along = tmp.dot(e.heading) * R, off = tmp.dot(side) * R, room = c.r + 0.32 * e.size + 0.3;
+      if (along < 0 || along - c.r > first || Math.abs(off) > room) continue;
+      first = along - c.r; veer = (off >= 0 ? -1 : 1) * clamp(0.4 + (room - Math.abs(off)) / room, 0, 1.2);
+    }
+    return veer;
   }
   // Through the air at where he is going to be
   function pounce(e, pip, gap) {
@@ -653,7 +683,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   }
   function chase(e, dt, pip, alt) {
     const gap = metres(e.up, pip.up); e.still = false;
-    if ((e.think -= dt) <= 0) ponder(e, gap);
+    if ((e.think -= dt) <= 0) ponder(e, gap, pip);
     if (e.fly > 0) { // a cat in the air
       e.fly -= dt; e.zombie.lunge = 1;
       settle(e, walk(e.up, e.heading, e.leap * dt, next), dt); feet(e, dt);
