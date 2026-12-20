@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { rng } from './sphere.js';
 import {
   Q, q, V, PLAIN, SKIN, CLOTH, FINE, HAIR, GLOW, UPPER, FORE, THIGH, SHIN, bell, blend, spine, palette,
-  loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm, shank,
+  loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, mend, hand, forearm, shank,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -116,7 +116,7 @@ function head(add) {
     add(sweep(rimPts, (t) => 0.0098 * (1 - 0.5 * t ** 4), { sides: q(7, 4), color: C.skin, kind: SKIN }), 'skull');
     add(place(ball(10, 8), C.skinDark, SKIN, ex + s * 0.008, -0.006, -0.026, 0.011, 0.04, 0.028, 0, s * 0.3, 0), 'skull');
     add(place(ball(8, 6), C.skin, SKIN, ex + s * 0.006, -0.046, -0.012, 0.011, 0.015, 0.012), 'skull');
-    add(place(ball(6, 5), C.wound, PLAIN, ex + s * 0.0165, -0.004, -0.022, 0.005, 0.015, 0.009), 'skull');
+    if (!mend.on) add(place(ball(6, 5), C.wound, PLAIN, ex + s * 0.0165, -0.004, -0.022, 0.005, 0.015, 0.009), 'skull');
 
     // Heavy-lidded eyes. The left one went blind and glows with the chain.
     const x = s * EYE, y = EYE_Y, blind = s > 0;
@@ -159,9 +159,9 @@ function head(add) {
   stitches(add, 'skull', z, [[0.062, -0.108], [0.09, -0.085], [0.128, -0.04]], 6, 0.013);
   stitches(add, 'skull', z, [[-0.104, 0.128], [-0.112, 0.06], [-0.126, -0.02]], 6, 0.011);
   // Hole in the other cheek, with teeth behind it
-  add(oval(z, -0.1, -0.112, 0.03, 0.021, 0.0035, C.wound), 'skull');
-  add(oval(z, -0.1, -0.112, 0.024, 0.0155, 0.0055, C.mouth), 'skull');
-  for (let i = 0; i < 4; i++) { const tx = -0.116 + i * 0.0108; for (const k of [-1, 1]) add(place(ball(6, 5), C.tooth, PLAIN, tx, -0.112 + k * 0.0065, z(tx, -0.112) + 0.006, 0.005, 0.0062, 0.004), 'skull'); }
+  if (!mend.on) add(oval(z, -0.1, -0.112, 0.03, 0.021, 0.0035, C.wound), 'skull');
+  if (!mend.on) add(oval(z, -0.1, -0.112, 0.024, 0.0155, 0.0055, C.mouth), 'skull');
+  for (let i = 0; i < 4 && !mend.on; i++) { const tx = -0.116 + i * 0.0108; for (const k of [-1, 1]) add(place(ball(6, 5), C.tooth, PLAIN, tx, -0.112 + k * 0.0065, z(tx, -0.112) + 0.006, 0.005, 0.0062, 0.004), 'skull'); }
   hair(add);
   neck(add);
 }
@@ -199,7 +199,7 @@ function mouth(add, open) {
       const lo = cy - 0.052 + x * x * 9;
       if (i !== 1) add(place(ball(7, 6), C.tooth, PLAIN, x * 0.85, lo, z(x, lo) + 0.013, 0.0066, 0.0105 + ((i + 1) % 2) * 0.003, 0.006), 'skull', bone);
     }
-  } else add(sweep(curve([-1, -0.5, 0, 0.5, 1].map((t) => V(t * 0.052, cy + 0.004 - t * t * 0.006, z(t * 0.052, cy) + 0.0275)), 12), (t) => 0.0036, { sides: 5, color: C.ink }), 'skull', bone);
+  } else add(sweep(curve([-1, -0.5, 0, 0.5, 1].map((t) => V(t * 0.052, mend.on ? cy - 0.007 + t * t * 0.017 : cy + 0.004 - t * t * 0.006, z(t * 0.052, cy) + 0.0275)), 12), (t) => 0.0036, { sides: 5, color: C.ink }), 'skull', bone);
 }
 
 // --- Suit -------------------------------------------------------------------
@@ -273,7 +273,7 @@ function torso(add, { tie = true, lapels = true, buttons = true, open = null } =
   for (const s of [-1, 1]) put(sweep(curve([[0.185, 0.44], [0.16, 0.3], [0.128, 0.1], [0.14, -0.1], [0.15, -0.2]].map(([x, y]) => V(s * x, y, back(s * x, y) - 0.001)), 14), () => 0.0024, { sides: 4, color: C.suitDark }));
   // Ribs through a rip in his side
   rip(add, 'chest', spine, z, -0.165, 0.205, 0.04, 0.066, C.wound, C.suit);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4 && !mend.on; i++) {
     const y = 0.16 + i * 0.03, w = 0.036 * Math.sqrt(1 - ((y - 0.205) / 0.07) ** 2);
     put(sweep(curve([-1, 0, 1].map((k) => V(-0.165 + k * w, y + k * 0.008, z(-0.165 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0078, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
   }
@@ -297,7 +297,7 @@ const worn = (dirt) => (x, y, z, c) => { c.copy(col.suit).lerp(col.suitDark, (z 
 // Skin from inside the sleeve to the knuckles in one piece, so the wrist bends
 // instead of hinging. Bare on his right side, worn to the bone.
 function arm(add, s, n) {
-  const up = 'arm' + n, low = 'fore' + n, torn = s < 0 && !whole;
+  const up = 'arm' + n, low = 'fore' + n, torn = s < 0 && !whole && !mend.on;
   const elbow = blend(up, low, -UPPER, 0.075);
   const sleeve = worn((y) => 0.1 + 0.4 * bell(0, y, 0, -UPPER, 1, 0.07));
   // The sleeve starts inside the chest, rounds the shoulder and runs down the arm
@@ -321,7 +321,7 @@ function arm(add, s, n) {
 }
 
 function leg(add, s, n) {
-  const up = 'thigh' + n, low = 'shin' + n, foot = 'foot' + n, bare = s > 0 && !whole;
+  const up = 'thigh' + n, low = 'shin' + n, foot = 'foot' + n, bare = s > 0 && !whole && !mend.on;
   const bend = blend(up, low, -THIGH, 0.085), end = bare ? -THIGH - 0.21 : -THIGH - SHIN + 0.03;
   // Cloth over the hip gives way between pelvis and thigh
   const knee = (x, y) => { const h = smoothstep(y, -0.13, 0.07); return h > 0 ? [['hips', h], [up, 1 - h]] : bend(x, y); };

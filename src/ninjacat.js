@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import {
   Q, q, V, PLAIN, SKIN, CLOTH, FINE, FUR, GLOW, UPPER, FORE, THIGH, SHIN, bell, blend, spine, palette,
-  at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm, shank,
+  at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, mend, hand, forearm, shank,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -121,7 +121,7 @@ function head(add) {
   add(place(ball(10, 8), C.nose, PLAIN, 0, -0.057, face(0, -0.057) + 0.012, 0.018, 0.011, 0.011), 'skull');
   headband(add);
   stitches(add, 'skull', face, [[0.115, -0.05], [0.145, -0.085], [0.15, -0.125]], 5, 0.015);
-  if (Q > 0.3) add(oval(face, -0.15, -0.1, 0.03, 0.022, 0.003, (x, y, z, c) => c.copy(col.pink).lerp(col.wound, 0.45), SKIN), 'skull'); // mange on a cheek
+  if (Q > 0.3 && !mend.on) add(oval(face, -0.15, -0.1, 0.03, 0.022, 0.003, (x, y, z, c) => c.copy(col.pink).lerp(col.wound, 0.45), SKIN), 'skull'); // mange on a cheek
 }
 
 // A tooth that comes to a point, k: -1 hanging, 1 standing
@@ -212,7 +212,7 @@ function torso(add) {
 
   // Ribs through a tear in his side, and a place where somebody sewed him up
   rip((g) => put(g), 'chest', body, z, -0.135, 0.16, 0.04, 0.056, C.wound, C.robeDark);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4 && !mend.on; i++) {
     const y = 0.12 + i * 0.027, w = 0.035 * Math.sqrt(1 - ((y - 0.16) / 0.062) ** 2);
     put(sweep(curve([-1, 0, 1].map((k) => V(-0.135 + k * w, y + k * 0.008, z(-0.135 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0072, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
   }

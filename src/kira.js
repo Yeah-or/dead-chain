@@ -1,7 +1,7 @@
 // Kira, the blue kitten, some lives later: huge round eyes, a white muzzle, a
 // tuft between the ears, and fur that has seen better days.
 import * as THREE from 'three';
-import { Q, q, V, PLAIN, SKIN, FINE, FUR, GLOW, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, palette } from './zombie.js';
+import { Q, q, V, PLAIN, SKIN, FINE, FUR, GLOW, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, mend, palette } from './zombie.js';
 import { barrel, along, flank, ribs, paw, mange, teeth } from './beast.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -24,15 +24,15 @@ function head(add) {
   for (const s of [-1, 1]) for (const [y, l] of [[-0.03, 0.042], [-0.075, 0.034]]) lock([V(s * 0.265, y + 0.02, 0.03), V(s * 0.297, y, 0.02), V(s * (0.29 + l), y - 0.012, 0.005)], 0.021);
 
   for (const s of [-1, 1]) {
-    const bone = s < 0 ? 'earL' : 'earR', torn = s > 0, secs = [[-0.07, 0.1, 0.052, 0], [0.0, 0.1, 0.05, 0], [0.07, 0.07, 0.036, 0], [0.13, 0.035, 0.02, 0], ...(torn ? [[0.137, 0.026, 0.014, 0]] : [[0.165, 0.011, 0.009, 0], [0.175, 0.003, 0.003, 0]])];
+    const bone = s < 0 ? 'earL' : 'earR', torn = s > 0 && !mend.on, secs = [[-0.07, 0.1, 0.052, 0], [0.0, 0.1, 0.05, 0], [0.07, 0.07, 0.036, 0], [0.13, 0.035, 0.02, 0], ...(torn ? [[0.137, 0.026, 0.014, 0]] : [[0.165, 0.011, 0.009, 0], [0.175, 0.003, 0.003, 0]])];
     const turn = (g) => g.rotateZ(-s * 0.36).rotateY(s * 0.2).translate(s * 0.02, 0, 0), z = surface(secs, 2.1);
     add(turn(loft(secs, (x, y, zz, c) => c.copy(col.fur).lerp(col.shade, 0.5 * smoothstep(-zz, 0, 0.03)), FUR, { seg: 22, rows: 12, n: 2.1 })), bone);
     add(turn(cloth(z, -0.035, 0.115, (y) => -0.072 * (1 - (y + 0.035) / 0.18), (y) => 0.072 * (1 - (y + 0.035) / 0.18), 0.005, (x, y, zz, c) => c.copy(col.shade).lerp(col.pink, torn ? 0.45 : 0.12), SKIN, { rows: 6, cols: 5 })), bone);
     for (const k of [-1, 0, 1]) add(turn(sweep(curve([V(k * 0.034, -0.04, 0.03), V(k * 0.04, 0.0, 0.052), V(k * 0.026, 0.05 - Math.abs(k) * 0.012, 0.04)], 6), (t) => 0.012 * (1 - t * 0.8), { sides: 5, color: C.white, kind: FUR })), bone);
-    if (torn && Q > 0.5) add(turn(sweep(curve([V(0.045, 0.11, 0.012), V(0.01, 0.075, 0.034), V(0.03, 0.045, 0.044)], 6), (t) => 0.012 * (1 - t), { sides: 5, color: C.wound })), bone);
+    if (torn && Q > 0.5 && !mend.on) add(turn(sweep(curve([V(0.045, 0.11, 0.012), V(0.01, 0.075, 0.034), V(0.03, 0.045, 0.044)], 6), (t) => 0.012 * (1 - t), { sides: 5, color: C.wound })), bone);
 
     // Enormous eyes. One still shines, the other glows with the chain.
-    const x = s * 0.122, y = 0.012, blind = s < 0;
+    const x = s * 0.122, y = 0.012, blind = s < 0 && !mend.on;
     add(oval(face, x, y, 0.078, 0.08, 0.003, C.ink), 'skull');
     add(oval(face, x, y, 0.07, 0.072, 0.006, blind ? '#b9cbe6' : '#f4f6f2', PLAIN, { dome: 0.016 }), 'skull');
     const px = x - s * 0.012;

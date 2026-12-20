@@ -49,6 +49,7 @@ const build = (pos, idx) => {
 };
 // rag: how far the bottom edge is torn up. shape: last word on each vertex.
 export function loft(secs, color, kind, { seg = 22, n = 2.5, rows = 18, rag = 0, shape = null, levels = null } = {}) {
+  if (mend.on) rag = Math.min(rag, 0.004); // a hem, not a tear
   seg = q(seg, 8); if (levels) rows = levels.length - 1; else rows = q(rows, Math.min(rows, 3));
   const pos = [], idx = [], y0 = secs[0][0], y1 = secs[secs.length - 1][0], v = V();
   const pw = (u) => Math.sign(u) * Math.abs(u) ** (2 / n);
@@ -77,6 +78,7 @@ export const levels = (...spans) => {
 // A limb that follows a bent centre line: [x, y, z, halfWidth, halfDepth], depth
 // along z. Remembers how far along each vertex is, counted in sections.
 export function limb(secs, color, kind, { seg = 22, rows = 30, rag = 0, fold = null } = {}) {
+  if (mend.on) rag = Math.min(rag, 0.004);
   seg = q(seg, 8); rows = q(rows, 8);
   const pos = [], idx = [], along = [], last = secs.length - 1, P = V(), A = V(), T = V(), B = V(), F = V(0, 0, 1);
   const get = (u, k) => {
@@ -180,7 +182,10 @@ export const bell = (x, y, cx, cy, rx, ry) => Math.exp(-(((x - cx) / rx) ** 2) -
 export const blend = (a, b, y0, r) => (x, y) => { const w = smoothstep(y, y0 - r, y0 + r); return [[a, w], [b, 1 - w]]; };
 export const spine = (x, y) => { const a = smoothstep(y, -0.1, 0.1), b = smoothstep(y, BEND - 0.12, BEND + 0.1); return [['hips', 1 - a], ['chest', a * (1 - b)], ['upper', b]]; };
 // A hole ripped in cloth: dark inside, frayed edge bent outwards.
+// While this is on, bodies are made as they were before the grave: no wounds, no seams, no rags. See wardrobe()
+export const mend = { on: false };
 export function rip(add, bone, weights, z, cx, cy, a, b, inside, edge) {
+  if (mend.on) return;
   add(oval(z, cx, cy, a, b, 0.003, inside), bone, weights);
   const n = q(15, 8);
   for (let i = 0; i < n; i++) {
@@ -190,6 +195,7 @@ export function rip(add, bone, weights, z, cx, cy, a, b, inside, edge) {
 }
 
 export const stitches = (add, bone, z, pts, n, size) => {
+  if (mend.on) return;
   const path = new THREE.CatmullRomCurve3(pts.map(([x, y]) => V(x, y, z(x, y) + 0.002)));
   add(sweep(path.getPoints(q(14, 4)), (t) => 0.0034 * (1 - (2 * t - 1) ** 4), { sides: 5, color: '#4a1520' }), bone);
   if (Q < 1) return;
@@ -317,7 +323,8 @@ function material() {
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.07, .075, .14), smoothstep(.4, .26, blotch) * .4 * rot); // bruises
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.03, .05, .13), vein * .5);
           diffuseColor.rgb *= .95 + fine * .18;
-          { float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .5, .33) * (.2 + lum * 2.7), uHeal * .88); } // blood in it again
+          if (vKind < 1.2) { float lum = dot(diffuseColor.rgb, vec3(.3, .55, .15)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .5, .33) * (.2 + lum * 2.7), uHeal * .88); } // blood in it again
+          else diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.16 + .015, uHeal); // or his own colour, only brighter
           pore = blotch * .006 + fine * .0016 * nearby + vein * .003;
         } else if (isCloth > .5) {
           float weave = sin((vRest.x + vRest.y) * 900.) * sin((vRest.z - vRest.y) * 900.);
@@ -353,8 +360,13 @@ function material() {
 export const NEAR = 2, MIDDLE = 1, FAR = 0;
 export let cloak = null; // one material for everybody
 // Everything that is shared by all the zombies of one kind
-export function wardrobe(models, list = BONES) {
+export function wardrobe(models, list = BONES, well = false) {
   cloak ??= material();
+  if (well) { // the same people, mended: made with the flag up, and their skin keeps the colour it is, Benny's green included
+    mend.on = true; const out = wardrobe(models, list); mend.on = false;
+    for (const levels of Object.values(out)) for (const g of levels) { const k = g.attributes.kind?.array; if (k) for (let i = 0; i < k.length; i++) if (k[i] === SKIN) k[i] = RAW; }
+    return out;
+  }
   return Object.fromEntries(Object.entries(models).map(([who, model]) => {
     if (model.blocks) return [who, [0.3, 0.42, 1].map((detail) => geometry(model, detail, list))]; // made of cubes: smaller ones up close
     const middle = geometry(model, 0.42, list);
@@ -376,7 +388,7 @@ export const swordsman = (who) => who === 'nonja' || who === 'ninjacat' || who.s
 export const OUT = 0.72;
 
 // clothes: what wardrobe() made. One rig can be anybody, see wear().
-export function createZombie(clothes) {
+export function createZombie(clothes, mended = null) {
   let who = Object.keys(clothes)[0], level = NEAR;
   const root = new THREE.Group(), rig = new THREE.Group(), bones = skeleton();
   const mesh = new THREE.SkinnedMesh(clothes[who][NEAR], cloak);
@@ -455,8 +467,10 @@ export function createZombie(clothes) {
     reset() { this.lunge = this.close = this.slash = this.aim = 0; run = drawn = gun = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
     get tread() { return Math.floor(phase / Math.PI - 0.5); }, // goes up by one with every foot he puts down
-    wear(name) { who = name; held.wear(who); this.detail(level); },
-    detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
+    wear(name) { who = name; this.well = false; held.wear(who); this.detail(level); },
+    well: false, // himself again: the body without a mark on it
+    mend(on) { this.well = on; this.detail(level); },
+    detail(l) { level = l; const g = ((this.well && mended?.[who]) || clothes[who])[l]; if (mesh.geometry !== g) mesh.geometry = g; },
     // mode: 'climb' (k 0..1), 'run', 'gloat'
     update(dt, mode, k, speed, time) {
       if (mode !== from.mode) {

@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng } from './sphere.js';
 import {
   Q, q, V, PLAIN, SKIN, RAW, UPPER, FORE, THIGH, CLOTH, FINE, HAIR, FUR, GLOW, bell, spine, palette, tint,
-  loft, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, at,
+  loft, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, mend, at,
 } from './zombie.js';
 import { suited, TORSO } from './benny.js';
 
@@ -87,7 +87,7 @@ function head(add, c0, { paint = null, bald = false, beard = 0, beardAt = fullBe
   for (const s of [-1, 1]) { line([[s * 0.098, -0.03], [s * 0.1, -0.05], [s * 0.092, -0.075]], 0.0032, c0.ink); line([[s * 0.03, -0.066], [s * 0.045, -0.085], [s * 0.053, -0.108]], 0.0026); line([[s * 0.012, 0.082], [s * 0.04, 0.094], [s * 0.07, 0.09]], 0.002); line([[s * 0.092, 0.018], [s * 0.104, 0.012], [s * 0.113, 0.016]], 0.0018); }
   line([[-0.018, -0.15], [0, -0.154], [0.018, -0.15]], 0.0026);
   // Hole in one cheek, a seam in the other
-  if (hole) {
+  if (hole && !mend.on) {
   add(oval(z, -0.086, -0.085, 0.024, 0.018, 0.0035, c0.wound), 'skull');
   add(oval(z, -0.086, -0.085, 0.0185, 0.013, 0.0055, c0.mouth), 'skull');
   for (let i = 0; i < 4; i++) { const tx = -0.099 + i * 0.0088; for (const k of [-1, 1]) add(place(ball(6, 5), c0.tooth, PLAIN, tx, -0.085 + k * 0.0055, z(tx, -0.085) + 0.006, 0.0042, 0.0052, 0.0035), 'skull'); }
@@ -96,7 +96,7 @@ function head(add, c0, { paint = null, bald = false, beard = 0, beardAt = fullBe
 
   for (const open of [false, true]) {
     const bone = open ? 'scream' : 'pout', cy = open ? -0.128 : -0.12, put = (g) => add(g, 'skull', bone);
-    if (!open && smile) { // a wide, tired grin
+    if (!open && (smile || mend.on)) { // a wide grin: tired on the dead, and on every one of them once they are well
       const wide = 0.043, up = (x) => cy + 0.006 + 2.2 * x * x, low = (x) => cy - 0.015 + 7.5 * x * x;
       put(cloth(z, cy - 0.02, cy + 0.014, () => -wide - 0.005, () => wide + 0.005, 0.0015, c0.lip, SKIN, { dome: 0.003 }));
       for (let i = 0; i < 8; i++) { const x = (i - 3.5) * 0.0108, a = up(x), b = low(x); put(place(ball(7, 6), i === 5 ? c0.mouth : '#e9e6d6', PLAIN, x, (a + b) / 2, z(x, cy) + 0.004, 0.0056, Math.max(0.003, (a - b) / 2), 0.004)); }
@@ -324,7 +324,7 @@ export function santa(raw) {
   const col = palette(SANTA), snow = new THREE.Color('#f3f1ea'), shade = new THREE.Color('#aeb0ba'), red = new THREE.Color('#bb1a1f'), deep = new THREE.Color('#5e080d'), put = (g) => add(g, 'chest', spine);
   const fur = (x, y, z, c) => c.copy(snow).lerp(shade, 0.4 * smoothstep(Math.sin(x * 90 + y * 70 + z * 60), 0.1, 1)).lerp(col.soil, 0.25 * smoothstep(Math.sin(x * 31 + y * 47), 0.75, 1));
   const fluff = (k) => (v) => { const j = k * Math.sin(v.x * 80 + v.y * 60) * Math.sin(v.z * 70 + v.y * 95); v.x *= 1 + j; v.z *= 1 + j; };
-  suited(add, SANTA, { tie: false, lapels: false, buttons: false, ragged: true });
+  suited(add, SANTA, { tie: false, lapels: false, buttons: false, ragged: !mend.on });
   head(add, SANTA, { beard: 1, brow: 0.5, crop: true });
   // The beard: a great bib of it, and a moustache that hides his mouth
   whiskers(add, col, 560, 0.05, 0.0058, 0.012, 21);
@@ -358,7 +358,7 @@ export function santa(raw) {
   for (const [n, s] of [['L', -1], ['R', 1]]) {
     add(place(new THREE.TorusGeometry(1, 0.42, q(8, 5), q(18, 9)), '#f3f1ea', FUR, 0, -FORE + 0.045, 0, 0.042, 0.047, 0.042, Math.PI / 2), 'fore' + n);
     add(place(new THREE.TorusGeometry(1, 0.4, q(8, 5), q(18, 9)), '#f3f1ea', FUR, 0, -0.17, 0, 0.066, 0.07, 0.066, Math.PI / 2), 'shin' + n);
-    if (s > 0) add(place(new THREE.BoxGeometry(1, 1, 1), '#131316', PLAIN, 0, -0.3, 0.02, 0.105, 0.24, 0.12), 'shin' + n); // one boot left; the other foot is bare bone and cloth
+    if (s > 0 || mend.on) add(place(new THREE.BoxGeometry(1, 1, 1), '#131316', PLAIN, 0, -0.3, 0.02, 0.105, 0.24, 0.12), 'shin' + n); // one boot left; the other foot is bare bone and cloth
   }
 }
 santa.far = [0.3, 0.03];

@@ -3,7 +3,7 @@
 // has outlived him burning between the ears.
 import * as THREE from 'three';
 import {
-  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm,
+  Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, blend, spine, palette, bell, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, mend, hand, forearm,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -90,7 +90,7 @@ function body(add) {
   const z = surface(BODY, 2.1), put = (g) => add(g, 'chest', spine);
   put(loft(BODY, (x, y, zz, c) => c.copy(col.skin).lerp(col.skinDark, 0.75 * smoothstep(x * 0.6 - y * 0.5 - zz * 0.4, 0.06, 0.24) + 0.5 * smoothstep(y, 0.3, 0.4)), SKIN, { seg: 56, rows: 46, n: 2.1 }));
   rip(put, null, null, z, 0.12, 0.1, 0.07, 0.085, C.wound, C.skinDark);
-  for (let i = 0; i < 4; i++) { const y = 0.045 + i * 0.038, w = 0.062 * Math.sqrt(1 - ((y - 0.1) / 0.095) ** 2); put(sweep(curve([-1, 0, 1].map((k) => V(0.12 + k * w, y - k * 0.008, z(0.12 + k * w, y) + 0.006 + 0.01 * (1 - k * k))), 8), () => 0.0105, { sides: 7, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) })); }
+  for (let i = 0; i < 4 && !mend.on; i++) { const y = 0.045 + i * 0.038, w = 0.062 * Math.sqrt(1 - ((y - 0.1) / 0.095) ** 2); put(sweep(curve([-1, 0, 1].map((k) => V(0.12 + k * w, y - k * 0.008, z(0.12 + k * w, y) + 0.006 + 0.01 * (1 - k * k))), 8), () => 0.0105, { sides: 7, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) })); }
   stitches((g) => put(g), null, z, [[-0.16, 0.06], [-0.11, 0.0], [-0.04, -0.03]], 6, 0.026);
 }
 
@@ -112,7 +112,7 @@ function leg(add, s, n) {
   const up = 'thigh' + n, low = 'shin' + n, foot = 'foot' + n, bend = blend(up, low, -THIGH, 0.085), knee = (x, y) => { const h = smoothstep(y, -0.13, 0.07); return h > 0 ? [['hips', h], [up, 1 - h]] : bend(x, y); };
   const secs = [[-THIGH - 0.3, 0.052, 0.058, 0], [-THIGH - 0.13, 0.06, 0.068, -0.008], [-THIGH, 0.063, 0.07, 0.002], [-0.26, 0.072, 0.08, 0.002], [-0.12, 0.088, 0.1, 0], [0.0, 0.098, 0.116, -0.004], [0.08, 0.08, 0.1, -0.002]];
   add(loft(secs, (x, y, z, c) => c.copy(col.suit).lerp(col.suitDark, 0.5 * smoothstep(-z, 0, 0.07)).lerp(col.soil, 0.35 * smoothstep(-y, THIGH + 0.05, THIGH + 0.3)), CLOTH, { rows: 60, seg: 30, n: 2.1, shape: (v) => { const r = Math.hypot(v.x, v.z) || 1, out = 0.005 * Math.sin(v.y * 110 + v.x * 22) * bell(0, v.y, 0, -THIGH, 1, 0.07); v.x *= 1 + out / r; v.z *= 1 + out / r; } }), up, knee);
-  if (s > 0) { const z = surface(secs, 2.1); rip((g) => add(g, up, bend), null, null, z, 0, -THIGH + 0.01, 0.034, 0.042, C.skinDark, C.suit); add(place(ball(9, 7), C.bone, PLAIN, 0, -THIGH + 0.012, z(0, -THIGH) - 0.002, 0.022, 0.026, 0.014), up, bend); }
+  if (s > 0) { const z = surface(secs, 2.1); rip((g) => add(g, up, bend), null, null, z, 0, -THIGH + 0.01, 0.034, 0.042, C.skinDark, C.suit); if (!mend.on) add(place(ball(9, 7), C.bone, PLAIN, 0, -THIGH + 0.012, z(0, -THIGH) - 0.002, 0.022, 0.026, 0.014), up, bend); }
   // Brown boots, turned over at the top
   const ankle = blend(low, foot, -SHIN + 0.03, 0.05), leather = (x, y, z, c) => c.copy(col.boot).lerp(col.bootDark, 0.7 * smoothstep(x * s * 0.6 - z * 0.25, -0.01, 0.06) + 0.25 * smoothstep(Math.sin(x * 40 + y * 30 + z * 22), 0.4, 1)).lerp(col.sole, smoothstep(-y, 0.479, 0.483)).lerp(col.soil, 0.4 * smoothstep(-y, 0.43, 0.47));
   add(loft([[-0.508, 0.083, 0.168, 0.062], [-0.484, 0.089, 0.176, 0.063], [-0.455, 0.087, 0.162, 0.056], [-0.42, 0.079, 0.122, 0.032], [-0.385, 0.072, 0.086, 0.006], [-0.34, 0.072, 0.078, 0], [-0.28, 0.08, 0.087, 0], [-0.262, 0.079, 0.086, 0], [-0.255, 0.06, 0.066, 0]], leather, FINE, { rows: 34, seg: 36, n: 2.15, shape: (v) => { v.x *= lerp(1, lerp(0.84, 1.07, smoothstep(v.z, -0.05, 0.1)), smoothstep(-v.y, 0.42, 0.47)); } }), low, ankle);

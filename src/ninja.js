@@ -1,7 +1,7 @@
 // Ninja, a shiba who was buried in his black gi: orange fur gone thin, the
 // steel-blue headband plate, a curled tail and one eye that glows with the chain.
 import * as THREE from 'three';
-import { Q, q, V, PLAIN, SKIN, CLOTH, FINE, FUR, GLOW, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, palette } from './zombie.js';
+import { Q, q, V, PLAIN, SKIN, CLOTH, FINE, FUR, GLOW, bell, at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, stitches, mend, palette } from './zombie.js';
 import { barrel, along, flank, ribs, paw, mange, teeth } from './beast.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -39,7 +39,7 @@ function head(add) {
     add(turn(cloth(z, -0.02, 0.11, (y) => -0.042 * (1 - (y + 0.02) / 0.15), (y) => 0.042 * (1 - (y + 0.02) / 0.15), 0.009, (x, y, zz, c) => c.copy(col.inner).lerp(col.pink, chewed ? 0.45 : 0), SKIN, { rows: 6, cols: 4 })), bone);
 
     // Narrow, angry eyes; the left one glows
-    const x = s * 0.107, y = 0.022, blind = s > 0;
+    const x = s * 0.107, y = 0.022, blind = s > 0 && !mend.on;
     add(oval(face, x, y, 0.056, 0.04, 0.004, C.ink), 'skull');
     add(oval(face, x, y - 0.002, 0.048, 0.032, 0.007, blind ? '#c3d3e6' : C.eye, PLAIN, { dome: 0.01 }), 'skull');
     const px = x - s * 0.007;

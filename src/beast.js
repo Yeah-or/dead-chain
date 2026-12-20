@@ -70,7 +70,7 @@ export function mange(add, z, frame, cx, cy, a, b, look, follow) {
 export const teeth = (add, bone, z, list, color) => { for (const [x, y, w, h, tilt = 0] of list) add(place(ball(7, 6), color, PLAIN, x, y, z(x, y) + 0.01, w, h, 0.0075, 0, 0, tilt), 'skull', bone); };
 
 // --- Rig --------------------------------------------------------------------
-export function createBeast(clothes) {
+export function createBeast(clothes, mended = null) {
   let who = Object.keys(clothes)[0], level = NEAR;
   const root = new THREE.Group(), rig = new THREE.Group(), bones = skeleton(BONES);
   const mesh = new THREE.SkinnedMesh(clothes[who][NEAR], cloak);
@@ -89,8 +89,10 @@ export function createBeast(clothes) {
     root, rig, mesh, bones: B, lunge: 0, close: 0, height: BEAST_HEIGHT,
     trunk: null, // the tree he is in: height above the ground → [x, z, radius]
     reset() { this.lunge = this.close = run = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
-    wear(name) { who = name; this.detail(level); },
-    detail(l) { level = l; const g = clothes[who][l]; if (mesh.geometry !== g) mesh.geometry = g; },
+    wear(name) { who = name; this.well = false; this.detail(level); },
+    well: false, // as it was before the grave: see wardrobe()
+    mend(on) { this.well = on; this.detail(level); },
+    detail(l) { level = l; const g = ((this.well && mended?.[who]) || clothes[who])[l]; if (mesh.geometry !== g) mesh.geometry = g; },
     // mode: climb, tree, run, go, pee, sniff, greet, spat, brawl, gloat.
     // k: 0..1 for climb and tree, otherwise how long it has been going on
     update(dt, mode, k, speed, time) {

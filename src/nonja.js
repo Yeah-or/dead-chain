@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import {
   Q, q, V, PLAIN, SKIN, CLOTH, FINE, GLOW, UPPER, FORE, THIGH, SHIN, bell, blend, spine, palette,
-  at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, hand, forearm, shank,
+  at, loft, limb, surface, cloth, oval, place, ball, tube, sweep, curve, rip, stitches, mend, hand, forearm, shank,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -180,7 +180,7 @@ function torso(add) {
   }
   // Ribs through a tear in his side
   rip((g) => put(g), 'chest', body, z, -0.135, 0.13, 0.042, 0.06, C.wound, C.suitDark);
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 4 && !mend.on; i++) {
     const y = 0.088 + i * 0.028, w = 0.037 * Math.sqrt(1 - ((y - 0.13) / 0.066) ** 2);
     put(sweep(curve([-1, 0, 1].map((k) => V(-0.135 + k * w, y + k * 0.008, z(-0.135 + k * w, y) + 0.006 + 0.006 * (1 - k * k))), 7), () => 0.0075, { sides: 6, color: (t, j, c) => c.copy(col.bone).multiplyScalar(j < 3 ? 1 : 0.7) }));
   }
@@ -196,7 +196,7 @@ function torso(add) {
 
 // His right sleeve is torn off at the elbow; the other one ends in a glove.
 function arm(add, s, n) {
-  const up = 'arm' + n, low = 'fore' + n, torn = s < 0, elbow = blend(up, low, -UPPER, 0.075);
+  const up = 'arm' + n, low = 'fore' + n, torn = s < 0 && !mend.on, elbow = blend(up, low, -UPPER, 0.075);
   const cloth0 = gi((y) => 0.08 + 0.3 * bell(0, y, 0, -UPPER, 1, 0.06));
   const cut = torn ? [[0, -0.36, 0, 0.0415, 0.0455], [0, -0.41, 0, 0.0435, 0.048]] : [[0, -0.37, 0, 0.0405, 0.0445], [0, -0.45, 0, 0.0365, 0.0415], [0, -0.545, 0, 0.033, 0.039]];
   add(limb([[-s * 0.15, -0.03, 0, 0.058, 0.08], [-s * 0.085, -0.02, 0, 0.058, 0.08], [-s * 0.034, -0.03, 0, 0.057, 0.073], [-s * 0.002, -0.07, 0, 0.052, 0.062], [s * 0.002, -0.14, 0, 0.0485, 0.055], [0.002 * s, -0.21, 0, 0.0455, 0.05], [0, -UPPER, -0.002, 0.0425, 0.047], ...cut], (x, y, z, c) => { cloth0(x, y, z, c); stripe(c, y + (torn ? 0.2 : 0.37) + s * x * 0.75 - z * 0.15, 0.024); }, CLOTH, {

@@ -99,9 +99,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   const ring = holeGeometry(), disc = new THREE.CircleGeometry(0.62, 26).rotateX(-Math.PI / 2);
 
   const clothes = wardrobe({ benny, nonja, ninjacat, xiii, anonRed, anonDenim, anonBeanie, king, santa, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
+  const well = wardrobe({ benny, nonja, ninjacat, xiii, anonRed, anonDenim, anonBeanie, king, santa }, undefined, true), tame = wardrobe(BEASTS, BEAST_BONES, true); // the same people, and their pets, as they are once the planet is alive again
   const props = createProps(scene);
   const pool = Array.from({ length: POOL }, (_, n) => {
-    const zombie = createZombie(clothes), beast = createBeast(furs), hole = new THREE.Group();
+    const zombie = createZombie(clothes, well), beast = createBeast(furs, tame), hole = new THREE.Group();
     const rim = new THREE.Mesh(ring, soil), dark = new THREE.Mesh(disc, pitch);
     rim.receiveShadow = rim.castShadow = true; dark.position.y = 0.05;
     hole.add(rim, dark);
@@ -631,6 +632,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     feud: (e) => feud(e, prey.up),
     // For the ending. Everybody who is up stops hunting and waits to be told; the rest go back under
     stage() { queue.length = 0; const cast = []; for (const e of pool) { if (e.mode === 'off') continue; if (e.mode === 'climb' || e.mode === 'tree' || e.mode === 'cling' || e.size > 3.2) { clear(e); continue; } Object.assign(e, { mode: 'stage', plan: null, tree: null, faint: 0, tilt: 0, fly: 0, slash: 0, fire: 0, daze: 0, jeer: 0, scaling: null, cast: { pose: 'run', k: 0, speed: 0, rate: 1, pitch: 0, lift: 0 } }); e.zombie.lunge = 0; cast.push(e); } weapons.reset(); return cast; },
+    dismiss(e) { clear(e); }, // one too many for the scene: gone
     // One more of them, standing at `at`, without the digging
     cast(who, at, facing, size) {
       const e = pool.find((o) => o.mode === 'off'); if (!e) return null;
