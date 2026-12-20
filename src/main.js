@@ -532,7 +532,7 @@ if (tour || horde) {
   let at = -1;
   // Include one example of each trail. Extra stops never enter the proof list.
   const trailNames = { qunt: 'QUNT ruins', wardrobe: 'Benny’s wardrobe', inj: 'INJ steps',
-    quants: 'Injective Quants', nonja: 'Nonja’s dojo', washout: 'Washout', flyover: 'Flyover', switchback: 'Switchback' };
+    quants: '$QUNT yard', nonja: 'Nonja’s dojo', washout: 'Washout', flyover: 'Flyover', switchback: 'Switchback' };
   const all = world.sites.sites;
   // The camera starts behind the course boundary. Pick a clear approach
   // for the tour without clearing trees along the regular running routes.

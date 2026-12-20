@@ -18,8 +18,8 @@ export function benny(g, cx, cy, r, mood = 'grin') {
   g.fillStyle = C.dark; g.beginPath(); g.roundRect(cx - 0.3 * r, cy + 0.6 * r, 0.6 * r, 0.5 * r, 0.1 * r); g.fill();
   g.fillStyle = C.skin; for (const k of [-1, 1]) { e(k * 0.8, 0.06, 0.13, 0.2); g.fill(); }
   // The head: wide across the cheekbones, hollow under them
-  const skin = g.createRadialGradient(cx - 0.2 * r, cy - 0.3 * r, 0.1 * r, cx, cy, 1.15 * r); skin.addColorStop(0, '#79d2ac'); skin.addColorStop(0.6, C.skin); skin.addColorStop(1, C.dark);
-  g.fillStyle = skin; g.beginPath(); g.moveTo(cx - 0.76 * r, cy - 0.2 * r); g.bezierCurveTo(cx - 0.8 * r, cy - 1.05 * r, cx + 0.8 * r, cy - 1.05 * r, cx + 0.76 * r, cy - 0.2 * r); g.bezierCurveTo(cx + 0.78 * r, cy + 0.42 * r, cx + 0.42 * r, cy + 0.98 * r, cx, cy + 1 * r); g.bezierCurveTo(cx - 0.42 * r, cy + 0.98 * r, cx - 0.78 * r, cy + 0.42 * r, cx - 0.76 * r, cy - 0.2 * r); g.fill();
+  const skin = g.createRadialGradient(cx - 0.2 * r, cy - 0.3 * r, 0.1 * r, cx, cy, 1.15 * r); skin?.addColorStop(0, '#79d2ac'); skin?.addColorStop(0.6, C.skin); skin?.addColorStop(1, C.dark);
+  g.fillStyle = skin || C.skin; // a canvas that cannot shade still gets his colour g.beginPath(); g.moveTo(cx - 0.76 * r, cy - 0.2 * r); g.bezierCurveTo(cx - 0.8 * r, cy - 1.05 * r, cx + 0.8 * r, cy - 1.05 * r, cx + 0.76 * r, cy - 0.2 * r); g.bezierCurveTo(cx + 0.78 * r, cy + 0.42 * r, cx + 0.42 * r, cy + 0.98 * r, cx, cy + 1 * r); g.bezierCurveTo(cx - 0.42 * r, cy + 0.98 * r, cx - 0.78 * r, cy + 0.42 * r, cx - 0.76 * r, cy - 0.2 * r); g.fill();
   g.globalAlpha = 0.55; g.fillStyle = C.rot; e(0.46, 0.42, 0.17, 0.13, 0.5); g.fill(); e(-0.5, -0.52, 0.13, 0.09, -0.4); g.fill(); g.fillStyle = C.bruise; e(-0.52, 0.34, 0.12, 0.16, 0.3); g.fill(); g.globalAlpha = 1;
   g.globalAlpha = 0.3; g.fillStyle = C.dark; for (const k of [-1, 1]) { e(k * 0.5, 0.36, 0.15, 0.26, k * 0.35); g.fill(); } g.globalAlpha = 1; // hollow cheeks
   // Sockets, eyes and the brows over them
@@ -56,9 +56,9 @@ export function benny(g, cx, cy, r, mood = 'grin') {
 // A coin with his mark on it
 export function quntCoin(g, x, y, r, tilt = 0) {
   g.save(); g.translate(x, y); g.rotate(tilt); g.scale(1, 0.94);
-  const gold = g.createLinearGradient(-r, -r, r, r); gold.addColorStop(0, '#fff1a6'); gold.addColorStop(0.5, '#f0b93a'); gold.addColorStop(1, '#a9681a');
+  const gold = g.createLinearGradient(-r, -r, r, r); gold?.addColorStop(0, '#fff1a6'); gold?.addColorStop(0.5, '#f0b93a'); gold?.addColorStop(1, '#a9681a');
   g.fillStyle = '#7a4a10'; g.beginPath(); g.arc(0, r * 0.1, r, 0, 7); g.fill();
-  g.fillStyle = gold; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  g.fillStyle = gold || '#f0b93a'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
   g.strokeStyle = '#8a5514'; g.lineWidth = r * 0.07; g.beginPath(); g.arc(0, 0, r * 0.78, 0, 7); g.stroke();
   g.fillStyle = '#6b3f0c'; g.font = `800 ${r * 1.05}px "Helvetica Neue", Helvetica, Arial, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('Q', 0, r * 0.05);
   g.restore(); g.textBaseline = 'alphabetic';

@@ -141,7 +141,7 @@ test('Parkour shortcuts are traversable and the props use a bounded number of me
       }
     }
     assert.equal(kinds.size,8);
-    assert.equal(portraits.size,6);
+    assert.equal(portraits.size,4); // the middle frame of each display is Benny now, drawn, not one of the collection
   } finally {
     if (previous===undefined) delete globalThis.document;
     else globalThis.document=previous;

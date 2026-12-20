@@ -62,8 +62,8 @@ Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase
 
 - **Survival challenges.** The stopwatch counts active play in one life, including a restart from a checkpoint. Menus, pauses, practice and the ending film do not count. Use **Copy challenge link** after a loss or a win. The next player sees the target and whether they beat it. Times are local and links are friendly challenges without server verification.
 - **Bonus routes.** Try vaulting both Helix rails, landing on the steam vent at Hydro, chaining higher bounces on the bed or running along the shrine gates. A stunt grants five seconds of speed and can pay one SEED on the first success per run. The nineteen gates cover 29 m. Keep looking forward to move into a lower chase shot, or turn away to leave it.
-- **Times Square.** Five screens rotate between the original artwork, Injective Quants and Pip every seven seconds. Slide across the crosswalk to take over all five for five seconds.
-- **The road.** Forty-four routes include 21 large Flyover and Switchback courses, ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe.
+- **Times Square.** Five screens rotate between the original artwork, Benny's $QUNT memecoin and Pip every seven seconds. Slide across the crosswalk to take over all five for five seconds.
+- **The road.** Forty-four routes include 21 large Flyover and Switchback courses, ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, the $QUNT display and Benny's wardrobe.
 - **Hacker House.** Press **E** by the lever to drop the crane load on pursuers and set off fireworks on both sides of the stage.
 - **Helix.** Ride the moving spiral up to the crown. The 100× lever stops the stairs for 15 seconds and stuns nearby pursuers for seven.
 - **Greenhouse.** Plant in Sprout Grove or on the game-over screen. The story seed is separate. Practice does not award currency.
