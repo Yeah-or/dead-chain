@@ -190,6 +190,8 @@ export function shrine(loc, api) {
   torii(b, 0, -22, { w: 7.6, h: 8.6, tilt: 0.025 }); for (const [k, n] of [[-1, 'post1'], [1, 'post2']]) b.hang(n, k * 3.8, 3.4, -22.46, 0.5, 2.9, { ry: Math.PI, lit: 0 }); b.lamp(-5, 2.6, -24, '#ff6a3a', 50); b.lamp(5, 2.6, -20, '#ffb057', 40);
   // A tunnel of gates that winds a little
   for (let i = 0; i < 11; i++) { const z = -16 + i * 1.75, x = Math.sin(i * 0.45) * 1.1; torii(b, x, z, { w: 3.3, h: 3.5, ry: Math.cos(i * 0.45) * 0.25, tilt: i === 4 ? 0.09 : i === 8 ? -0.07 : b.r(0.03, -0.03), broken: i === 4 }); if (i % 3 === 1) { paperLantern(b, x, 2.45, z, 0.8); b.lamp(x, 2, z, '#ff6a3a', 24); } }
+  // Nothing dead goes in under the gates, or comes up out of the ground there
+  b.site.wards.push({ x: 0, z: -7.3, hw: 2.7, hd: 9.9, c: 1, s: 0 });
   // One that came down: a way up on to the rest
   b.at('paint', new THREE.CylinderGeometry(0.24, 0.28, 6.4, 14).rotateX(Math.PI / 2 - 0.36), '#b02415', { x: -5.4, y: 1.35, z: -11, ry: 0.15 }); b.site.solid(-5.4, -11, 0.75, 6, 1.62, { ry: 0.15, slope: 0.37 }); b.box(-5, -7.4, 1.8, 1.8, 2.6, { color: '#70757a' });
   // The shrine: steps, deck, red posts, a roof too big for it
