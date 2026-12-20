@@ -14,6 +14,7 @@ import { createGallery, createPacer, createHordeStats } from './preview.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
+import { installMoonCache } from './shadow-cache.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG, updatePitBounds } from './materials.js';
 import { createFinale } from './finale.js';
@@ -92,6 +93,8 @@ pip.root.traverse(part => { if (part.isMesh && !part.material.transparent) part.
 scene.add(pip.root);
 
 const pipeline = createPipeline(renderer);
+const profiling = new URLSearchParams(location.search).get('profile') === '1';
+let renderProbe;
 
 // Render as sharp as the screen allows, within a sane pixel budget.
 // The budget is a full Retina laptop screen or near it: a machine that cannot keep up with that is found out by the tuner within seconds and given less
@@ -384,6 +387,7 @@ function start() {
     $('next').textContent = horde ? 'Regroup (H)' : 'Next place (N)';
   }
   state.mode = 'run';
+  renderProbe?.reset();
   survival.start(!tour && !horde);
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   hint = (tour || horde || proofs) ? 0 : 4;
@@ -400,12 +404,20 @@ function setPaused(p) {
   if (horde && practiceStats) {
     const info = $('horde-stats');
     if (p) {
-      info.textContent = practiceStats.report();
+      const cache = renderProbe && moonCache ?
+        'Static shadows · ' + (moonCache.disabled ? 'native fallback' : moonCache.hits + ' reuses · ' + moonCache.casters + ' cached casters') : '';
+      info.textContent = [practiceStats.report(), renderProbe?.report(), cache].filter(Boolean).join('\n');
       info.hidden = !info.textContent;
     } else practiceStats.reset();
   }
   state.paused = p;
   $('paused').hidden = !p;
+  if (renderProbe && !horde) {
+    const info = $('horde-stats');
+    info.textContent = p ? renderProbe.report() : '';
+    info.hidden = !info.textContent;
+  }
+  if (!p) renderProbe?.reset();
   $('tour-go').hidden = !tour || horde || doings.busy;
   if (p) input.unlock(); else if (freeCam && !flowers.open) input.lock();
   if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
@@ -484,7 +496,7 @@ let nextPlace;
   };
   nextPlace = () => {
     if (state.mode !== 'run' || state.paused || doings.busy || finale.after) return;
-    if (horde) { practiceStats.reset(); enemies.previewHorde(up, view); return; }
+    if (horde) { renderProbe?.reset(); practiceStats.reset(); enemies.previewHorde(up, view); return; }
     if (!tour) return;
     flowers.close();
     const site = tourSites[at = (at + 1) % tourSites.length];
@@ -808,7 +820,7 @@ const basis = new THREE.Matrix4(), right = new THREE.Vector3(), pos = new THREE.
 const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.Vector3(), lookB = new THREE.Vector3(), camUp = new THREE.Vector3();
 const earSide = new THREE.Vector3();
 // A little more height at full reach reveals the curve of the smaller planet.
-const FOLLOW_HEIGHT = 4.12;
+const FOLLOW_HEIGHT = 4.54;
 let swift = 0, camAlt = 0, reach = 7.3, rise = FOLLOW_HEIGHT;
 
 let camFloor = 0, camHold = 0, squeeze = 0;
@@ -881,7 +893,7 @@ function place(dt) {
       .addScaledVector(up, 1.66 + stride).addScaledVector(right, .30), tunnel);
     lookB.lerp(probe.copy(pos).addScaledVector(view, 8.2).addScaledVector(up, 1.26), tunnel);
   }
-  const open = (camera.aspect < 1 ? 72 : 58) + 9 * swift + 6 * tunnel;
+  const open = (camera.aspect < 1 ? 72 : 58) + k * 1.5 * (1 - tunnel) + 9 * swift + 6 * tunnel;
   swift = damp(swift, state.boost > 0 && state.mode === 'run' ? clamp(state.boost, 0, 1) * clamp(state.speed / RUN_SPEED, 0, 1) : 0, 3, dt);
   if (state.mode !== 'finale' && !finale.holdShot && !flowers.open && Math.abs(camera.fov - open) > 0.02) { camera.fov = open; camera.updateProjectionMatrix(); }
   water.draw(up);
@@ -956,11 +968,17 @@ function frame(now) {
       lastShadow > 0 && now - lastShadow < 25 && camera.position.distanceToSquared(shadowEye) < 1;
     moonLight.shadow.needsUpdate = !orbital && !reuse;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
+    // prepareView updates the camera and both matrices after the last
+    // movement step. Only use the current view for conservative occlusion.
     enemies.prepareView();
+    world.sites.occlusion.update(camera, state.mode === 'run' && !flowers.open && !finale.after && !finale.holdShot);
+    world.prepareProps(camera);
     updatePitBounds();
     world.prepareGround();
     if (horde) updateMs = performance.now() - began;
-    pipeline.render(scene, camera);
+    const sample = renderProbe && state.mode === 'run' && !state.paused &&
+      (!horde || enemies.pool.every(e => e.mode !== 'off' && e.away <= 6));
+    pipeline.render(scene, camera, sample);
     redraw = false;
   }
   const d = Math.floor(state.distance);
@@ -1071,6 +1089,9 @@ moonLight.shadow.mapSize.copy(shadowSize);
 moonLight.shadow.needsUpdate = true;
 pipeline.finishWarm();
 pipeline.compile(scene, camera);
+const moonCache = installMoonCache(renderer, moonLight, () =>
+  uniforms.uLifeR.value === 0 && state.mode !== 'finale' && !finale.holdShot);
+if (profiling) renderProbe = pipeline.profile();
 await boot('Listening for the chain', 0.96);
 last = performance.now();
 renderer.setAnimationLoop(frame);
@@ -1090,4 +1111,4 @@ renderer.setAnimationLoop(frame);
   setTimeout(ready, 2500);
 }
 
-if (import.meta.env.DEV) window.__dead = { flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, moonCache, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

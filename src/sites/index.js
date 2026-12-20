@@ -1,6 +1,7 @@
 // Builds the themed places, the red gates and signposts out among the graves,
 // and the lights that show from far away where there is something to find.
 import { column } from '../column.js';
+import { createOcclusion } from '../occlusion.js';
 import * as THREE from 'three';
 import { R, SPAWN, height, walk, anyTangent, flatten, signedAngle } from '../sphere.js';
 import { uniforms } from '../materials.js';
@@ -141,6 +142,10 @@ export function createSites(scene, locations, api) {
     const pad = b.site.radius + (b.site.radius > 16 ? 6 : 3);
     b.haze = Math.cos((60 + pad) / R);
     b.heavy = Math.cos((50 + pad) / R);
+    // The top of a building rises into view before its footprint. Preserve
+    // the whole primary venue, the greenhouse and the yards to the limb.
+    b.skyline = Boolean(b.site.name || b.site.trail || b.site.radius >= 8);
+    b.rim = Math.acos((R - 1.5) / (R + (b.site.radius > 16 ? 32 : 9))) + pad / R;
     b.group.updateMatrixWorld(true);
     b.group.matrixAutoUpdate = false;
     b.group.updateMatrixWorld = () => {};
@@ -149,15 +154,19 @@ export function createSites(scene, locations, api) {
   let last = 0;
   return {
     sites, live, artwork, gates: built.flatMap((b) => b.gates),
+    occlusion: createOcclusion(built),
     warm(draw) { // one frame with everything in it, so no shader is left to compile on the way
       for (const b of built) b.group.visible = true;
       const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });
       draw(); for (const o of all) o.frustumCulled = true;
     },
     update(time, dir, whole = null, emergency = false, high = 0) {
-      for (const b of built) b.group.visible =
-        (high < 72 || b.site.radius >= (high > 92 ? 20 : 8)) &&
-        dir.dot(b.center) > (whole ?? (emergency ? b.heavy : b.haze));
+      const rim = whole === null ? 0 : Math.acos((R - 1.5) / (R + high));
+      for (const b of built) {
+        const cut = whole === null ? (emergency ? b.heavy : b.haze) :
+          b.skyline ? Math.cos(rim + b.rim) : 1 - (92 * 92 - high * high) / (2 * R * (R + high));
+        b.group.visible = dir.dot(b.center) > cut;
+      }
       const altitudeFade = 1 - THREE.MathUtils.smoothstep(high, 32, 90);
       for (const b of beams) {
         const d = dir.angleTo(b.dir) * R;

@@ -1,24 +1,70 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PlaneGeometry } from 'three';
-import { farTree, horizonGround } from '../src/skyline.js';
+import { PlaneGeometry, Matrix4, MeshBasicMaterial, Vector3 } from 'three';
+import { farTree, horizonGround, orbitalView, approachLimit, globeFov } from '../src/skyline.js';
 import { deadTree } from '../src/shapes.js';
 import { sproutGeometry, witheredGeometry } from '../src/leaf.js';
-import { rng } from '../src/sphere.js';
+import { R, rng } from '../src/sphere.js';
 
 test('Orbital ground keeps matching patch edges and shares a single index buffer', () => {
   const a = new PlaneGeometry(30, 30, 25, 25), b = a.clone().translate(30, 0, 0);
   const g = horizonGround([{ geometry: a }, { geometry: b }]);
   const p = g.attributes.position;
-  const n = Math.sqrt(p.count / 2);
-  assert.ok(Number.isInteger(n) && n < 14);
-  assert.equal(g.index.count, 12 * (n - 1) ** 2);
-  for (let y = 0; y < n; y++) {
-    const i = y * n + n - 1, j = n * n + y * n;
-    assert.equal(p.getX(i), p.getX(j));
-    assert.equal(p.getY(i), p.getY(j));
+  assert.ok(p.count / 2 < 14 * 14);
+  const seam = start => {
+    const points = [];
+    for (let i = start; i < start + p.count/2; i++) if (p.getX(i) === 15) points.push(p.getY(i));
+    return points.sort((x,y) => x - y);
+  };
+  assert.deepEqual(seam(0), seam(p.count/2));
+  assert.equal(seam(0).length, 26, 'every boundary vertex matches the full mesh');
+  const indices = g.index.array;
+  for (const i of indices) assert.ok(i < p.count);
+  let area = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const u = indices[i], v = indices[i+1], w = indices[i+2];
+    const twice = (p.getX(v)-p.getX(u))*(p.getY(w)-p.getY(u)) - (p.getX(w)-p.getX(u))*(p.getY(v)-p.getY(u));
+    assert.ok(twice < 0, 'no degenerate or reversed triangle');
+    area -= .5 * twice;
   }
-  for (const i of g.index.array) assert.ok(i < p.count);
+  assert.ok(Math.abs(area - 2 * 30 * 30) < 1e-5);
+});
+
+test('Terrain and foliage hand off together and restore without an empty frame', () => {
+  const eye = new Vector3(0,0,1);
+  const chunks = new Map([[7, { center: eye, group: { visible: true } }],
+    [9, { center: eye, group: { visible: false } }]]);
+  const geometry = new PlaneGeometry(30,30,25,25), material = new MeshBasicMaterial();
+  const cells = new Map([[7, [new Matrix4().makeTranslation(5,0,0)]], [9, [new Matrix4().makeTranslation(9,0,0)]]]);
+  const layer = orbitalView([{geometry},{geometry}], material, [{skyline: geometry, material, cells}], chunks);
+  const [ground, trees] = layer.children, index = ground.geometry.index;
+  const whole = index.array.slice();
+  layer.sync(eye, 54);
+  assert.equal(trees.count, 1);
+  assert.equal(trees.instanceMatrix.array[12], 9);
+  assert.ok(index.array.slice(0, index.count/2).every(i => i === 0));
+  assert.deepEqual(index.array.slice(index.count/2), whole.slice(index.count/2));
+  const revision = index.version;
+  layer.sync(eye,54);
+  assert.equal(index.version, revision);
+  chunks.get(7).group.visible = false;
+  layer.sync(eye, 280);
+  assert.equal(trees.count, 2); assert.deepEqual(index.array, whole);
+  layer.sync(eye.clone().negate(), 280);
+  assert.equal(trees.count, 0);
+  layer.sync(eye, 400);
+  assert.equal(trees.count, 2); assert.deepEqual(index.array, whole);
+});
+
+test('The orbital disc fits landscape and narrow phones while near coverage contracts smoothly', () => {
+  for (const aspect of [16/9, 1, 9/16, 390/844, .32]) {
+    const distance = R + 468;
+    const fov = globeFov(distance, aspect);
+    const half = Math.tan(Math.PI * fov / 360) * Math.min(1, aspect);
+    assert.ok(Math.sin(Math.atan(half)) * distance > R + 27);
+  }
+  for (let h = 40; h < 105; h++) assert.ok(approachLimit(h + 1) > approachLimit(h));
+  assert.equal(approachLimit(105), 1);
 });
 
 test('Distant foliage keeps seeded transforms, valid normals and fewer triangles', () => {

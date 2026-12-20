@@ -1,6 +1,7 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
 import { indexScenery } from './index-scenery.js';
+import { createPropBatches } from './prop-batches.js';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
 import { uniforms, PULSE, FOG, NOISE, updateImpacts, weathered, cutsGround, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
 import * as S from './shapes.js';
@@ -11,7 +12,7 @@ import { Hash, createPlaces } from './places.js';
 import { GREENHOUSE } from './garden.js';
 import { createSites } from './sites/index.js';
 import { fir, lightsMaterial, FIR } from './firs.js';
-import { orbitalView, farFir, farTree } from './skyline.js';
+import { orbitalView, farFir, farTree, approachLimit } from './skyline.js';
 import { createPlantCuller, GRASS_END } from './plant-culling.js';
 import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
@@ -361,7 +362,8 @@ export function createWorld(scene, sound, renderer) {
   const big = foliage(sproutGeometry, bigMat);
   const small = saplings(sproutGeometry, smallMat, 4);
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3, revive: 1 };
-  const bigDead = foliage(witheredGeometry, leafy(dead, { sway: 0.02, ...dry }));
+  const bigDryMat = leafy(dead, { sway: 0.02, ...dry });
+  const bigDead = foliage(witheredGeometry, bigDryMat);
   const smallDryMat = leafy(dead, { sway: 0.04, shy: 1, ...dry });
   const smallDead = saplings(witheredGeometry, smallDryMat, 3);
   const addMound = batch(S.sproutMound(), stone);
@@ -468,10 +470,12 @@ export function createWorld(scene, sound, renderer) {
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
 
-  const skyline = orbitalView(patches, soil, batches);
+  const skyline = orbitalView(patches, soil, batches, chunks);
   land.add(skyline);
   const models = []; // { mesh, near, far, center }: swapped by distance
   const shady = [], SHADE = Math.cos(36 / R), here = new THREE.Vector3(); // the heavy ones throw a shadow only where the moon's shadow is drawn at all
+  const colorBatches = createPropBatches(land, visibleGround, built.occlusion);
+  const bending = new Set([blades, bigMat, smallMat, bigDryMat, smallDryMat]);
   for (const chunk of chunks.values()) chunk.props = [];
   for (const b of batches) {
     if (!b.geometry.boundingSphere) b.geometry.computeBoundingSphere();
@@ -487,9 +491,13 @@ export function createWorld(scene, sound, renderer) {
     indexScenery(b.geometry);
     indexScenery(b.medium);
     indexScenery(far);
+    const draws = colorBatches.register(b, far, !bending.has(b.material));
     for (const [k, list] of b.cells) {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, list.length);
       list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      // These immutable placements only change their depth silhouettes
+      // during the finale, when the static moon cache is bypassed.
+      if (b.cast) mesh.userData.staticMoon = true;
       mesh.castShadow = b.cast; mesh.receiveShadow = b.receive; if (b.depth) mesh.customDepthMaterial = b.depth;
       mesh.matrixAutoUpdate = false;
       mesh.computeBoundingSphere();
@@ -502,7 +510,7 @@ export function createWorld(scene, sound, renderer) {
       if (grass || b.material === smallMat || b.material === smallDryMat) cullPlants(mesh, list, grass, far);
       const cutoff = (grass ? 51 : small ? 54 : 60) + radius;
       const normal = (grass ? 51 : small ? 64 : 71) + radius;
-      chunks.get(k).props.push({ mesh, small, winter: b.depth === going.depth, spring: b.depth === coming.depth || b.material === panes,
+      chunks.get(k).props.push({ mesh, draws, small, winter: b.depth === going.depth, spring: b.depth === coming.depth || b.material === panes,
         show: (cutoff - 3) ** 2, hide: cutoff ** 2, showNormal: (normal - 3) ** 2, hideNormal: normal ** 2 });
       if (b.cast && triangles(b.geometry) > 1200) shady.push({ mesh, center: chunks.get(k).center });
     }
@@ -534,6 +542,7 @@ export function createWorld(scene, sound, renderer) {
     trees: treeSpots, sprouts: sproutSpots,
     solids, places, sites: built, graves, tombs, flock, meadow,
     models,
+    prepareProps(camera) { colorBatches.prepare(camera, uniforms.uLifeR.value); },
     // Show the graphics card every part of the planet once while loading, a few
     // at a time, so nothing is met for the first time in the middle of a run
     warm(draw) {
@@ -578,20 +587,22 @@ export function createWorld(scene, sound, renderer) {
     lean: 0, emergency: false, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
     update(time, pipPos, camPos) {
-      // From high above, all of the planet that can be seen from there is drawn, down to its edge, and none of it finely
+      // Above the fog, landmarks and the ground use separate horizons.
       const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
       const night = uniforms.uLifeR.value <= 0;
       const emergency = this.emergency && whole === null && night;
-      const HORIZON = whole ?? SIGHT[this.lean], detail = DETAIL[emergency ? 2 : this.lean];
+      const HORIZON = whole === null ? SIGHT[this.lean] : approachLimit(high), detail = DETAIL[emergency ? 2 : this.lean];
       this.thin = high > 72;
-      skyline.visible = high > 92;
+      skyline.visible = whole !== null;
       const low = whole === null;
       // Chunks entirely behind or ahead of the spring front need only one
       // season. Leave a full chunk diagonal and the 10 m growing band.
       const life = uniforms.uLifeR.value;
       const edge = Math.cos(Math.min(Math.PI, (life + 27) / R));
       const grown = Math.cos(Math.max(0, (life - 37) / R));
-      const visibility = emergency ? 'fog' : this.thin ? (night ? 'night-orbit' : 'day-orbit') : night ? 'night' : 'day';
+      // Spread the detail hand-off over the ascent. A fast orbital pullback
+      // used to switch every nearby tree to its far mesh on the same frame.
+      const vertical = Math.max(0, high - 20) ** 2 / (2 * R * R);
       // Only three point lights exist. Select them without sorting the planet.
       let a = Infinity, b = Infinity, c3 = Infinity;
       for (const n of lamps) {
@@ -617,23 +628,20 @@ export function createWorld(scene, sound, renderer) {
       visibleGround.length = 0;
       for (const c of chunks.values()) {
         const d = c.center.dot(cd);
-        c.group.visible = !skyline.visible && d > HORIZON;
+        c.group.visible = d > HORIZON;
         if (!c.group.visible) continue;
         visibleGround.push(c);
-        // Restore each visible chunk when the camera rises or spring begins.
-        // During a slow night, use a 3 m hysteresis band at the edge of fog.
         const hereLife = night ? -1 : c.center.dot(uniforms.uLifeO.value);
         const season = night || hereLife < edge ? -1 : hereLife > grown || life > Math.PI * R + 37 ? 1 : 0;
-        if (low || !c.orbit || c.visibility !== visibility || c.season !== season) {
-          for (const p of c.props) {
-            const mesh = p.mesh;
-            mesh.visible = !(season < 0 && p.spring) && !(season > 0 && p.winter) && !(this.thin && p.small) &&
-              (!low || mesh.boundingSphere.center.distanceToSquared(camPos) <
-                (emergency ? (mesh.visible ? p.hide : p.show) : (mesh.visible ? p.hideNormal : p.showNormal)));
-          }
-          c.orbit = !low; c.visibility = visibility; c.season = season;
+        for (const p of c.props) {
+          const mesh = p.mesh;
+          const range = emergency ? (mesh.visible ? p.hide : p.show) : (mesh.visible ? p.hideNormal : p.showNormal);
+          // Sprouts and stones slip behind the mist by individual bounds.
+          // Large trees hand off to matching, pre-uploaded silhouettes.
+          mesh.visible = !(season < 0 && p.spring) && !(season > 0 && p.winter) &&
+            ((!low && !p.small) || mesh.boundingSphere.center.distanceToSquared(camPos) < range);
         }
-        const near = whole === null && d > (c.near ? detail.leave : detail.enter), shadow = c.center.dot(here) > SHADE;
+        const near = d > (c.near ? detail.leave : detail.enter) + vertical, shadow = c.center.dot(here) > SHADE;
         const tier = near ? (this.lean ? 1 : 2) : 0;
         if (tier !== c.tier) {
           for (const m of c.models) m.mesh.geometry = !tier ? m.far : tier === 1 && m.medium ? m.medium : m.near;
@@ -645,6 +653,7 @@ export function createWorld(scene, sound, renderer) {
           c.shadow = shadow;
         }
       }
+      if (skyline.visible) skyline.sync(cd, high);
       uniforms.uOpenings.value = skyline.visible || apertureGroups.some(group => group.visible);
       updateImpacts();
       for (const b of beams) b.mesh.visible = !this.thin && b.dir.dot(cd) > b.reach;

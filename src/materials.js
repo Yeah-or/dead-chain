@@ -13,6 +13,8 @@ chunks.lights_physical_pars_fragment = chunks.lights_physical_pars_fragment.repl
   `#ifndef USE_CLEARCOAT
     if (dotNL <= 0.0 || !directLight.visible) return;
   #endif
+    // A fully shadowed light also has no specular contribution.
+    if (directLight.color == vec3(0.)) return;
   $&`
 );
 // The attenuation window is exactly zero at and beyond the light's
@@ -29,11 +31,11 @@ chunks.lights_pars_begin = chunks.lights_pars_begin.replace(
 );
 // Each point light is evaluated by the same fragment, with the same normal.
 // If it lies behind the surface, skip even the distance and falloff. Match
-// only the standard material variant without a separate clearcoat normal.
+// Lambert grass and standard materials without a separate clearcoat normal.
 chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
   'getPointLightInfo( pointLight, geometryPosition, directLight );',
-  `#if defined( STANDARD ) && !defined( USE_CLEARCOAT )
-    if (dot(geometryNormal, pointLight.position - geometryPosition) <= 0.0) {
+  `#if (defined( STANDARD ) && !defined( USE_CLEARCOAT )) || defined( LAMBERT )
+    if (pointLight.color == vec3(0.) || dot(geometryNormal, pointLight.position - geometryPosition) <= 0.0) {
       directLight.direction = vec3(0.0, 0.0, 1.0);
       directLight.color = vec3(0.0);
       directLight.visible = false;
@@ -41,12 +43,12 @@ chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
   #endif
     { $& }`
 );
-// STANDARD has no direct diffuse or specular contribution on the back.
+// These surfaces have no direct diffuse or specular contribution on the back.
 // Test before the directional shadow lookup. Clearcoat has its own normal.
 chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `$&
-  #if defined( STANDARD ) && !defined( USE_CLEARCOAT )
+  #if (defined( STANDARD ) && !defined( USE_CLEARCOAT )) || defined( LAMBERT )
     directLight.visible = directLight.visible && dot(geometryNormal, directLight.direction) > 0.0;
   #endif`
 );
@@ -64,11 +66,19 @@ if (chunks.shadowmap_pars_fragment.includes(phase)) {
   chunks.shadowmap_pars_fragment = pcf;
 }
 
+// The main lit programs already interpolate exactly -mvPosition.xyz.
+// Reuse those three components. Custom fog shaders (water, pits) and
+// unlit materials still need their own view-space varying.
 for (const name of ['fog_pars_vertex', 'fog_pars_fragment']) {
-  chunks[name] = chunks[name].replace('varying float vFogDepth;', 'varying vec3 vFogView;');
+  chunks[name] = chunks[name].replace('varying float vFogDepth;', `
+    #if defined( STANDARD ) || defined( LAMBERT )
+      #define vFogView (-vViewPosition)
+    #else
+      varying vec3 vFogView;
+    #endif`);
 }
 chunks.fog_vertex = `
-  #ifdef USE_FOG
+  #if defined( USE_FOG ) && !defined( STANDARD ) && !defined( LAMBERT )
     vFogView = mvPosition.xyz;
   #endif
 `;
@@ -278,7 +288,12 @@ vec3 bumpNormal(vec3 n, float h){
 export const SNOW = /* glsl */ `
 float snowOn(vec3 p, vec3 n, float lots){
   if (dot(p, p) < ${((R - 0.9) ** 2).toFixed(1)}) return 0.; // none in the subway
-  return smoothstep(.5, .72, dot(n, normalize(p)) + (fbm2(p * 1.9) - .5) * .8 + lots) * (1. - lifeAt(p)); // and it melts where the green has come
+  // The two octaves stay in [0,1], so wind can change exposure by at
+  // most .4. No volume reads are needed on vertical walls or undersides.
+  float slope = dot(n, normalize(p));
+  if (slope + lots < .099) return 0.;
+  if (slope + lots > 1.121) return 1. - lifeAt(p);
+  return smoothstep(.5, .72, slope + (fbm2(p * 1.9) - .5) * .8 + lots) * (1. - lifeAt(p));
 }
 vec3 snowTint(vec3 p){ return mix(vec3(.33,.42,.58), vec3(.62,.69,.80), smoothstep(.25, .75, fbm2(p * .7 + 3.))); }
 // Single crystals that catch the moon, only up close
@@ -290,9 +305,11 @@ float glint(vec3 p, vec3 v, float snow){
 }
 `;
 // Goes after the normal is known. lots: how easily it settles, from -1 to 1
-export const snowed = (lots = 0, extra = '') => /* glsl */ `
+export const snowed = (lots = 0, extra = '', exposed = '') => /* glsl */ `
           { vec3 wn = inverseTransformDirection(normal, viewMatrix);
-          snow = snowOn(vWP, wn, ${lots.toFixed(2)})${extra};
+          snow = snowOn(vWP, wn, ${lots.toFixed(2)});
+          ${extra ? `if (snow > 0.) snow = snow${extra};` : ''}
+          ${exposed ? `if (snow < 1.) { ${exposed} }` : ''}
           if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP), snow);
           roughnessFactor = mix(roughnessFactor, .88, snow); metalnessFactor *= 1. - snow; }`;
 
@@ -312,6 +329,24 @@ export const CUTOUT = /* glsl */ `
 // paint: a colour it is given, new, when the green reaches it
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, detailMap = null, ...opts } = {}) {
   const coat = paint ? new THREE.Color(paint) : null;
+  // All volume reads below use explicit LOD. Keep the bump derivatives
+  // outside this branch so snow edges still receive the original relief.
+  const exposed = /* glsl */ `
+          float grime = fbm(vWP * ${scale.toFixed(2)});
+          diffuseColor.rgb *= .5 + grime;
+          float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);
+          float life = lifeAt(vWP);
+          if (life > 0.) { // washed clean, and then grown over: ivy from the ground up, and small flowers in the ivy
+            vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / (.5 + grime) * 1.12 + .02, life);
+            float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
+            vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
+            float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
+            leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
+            diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
+            ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${coat.r.toFixed(3)}, ${coat.g.toFixed(3)}, ${coat.b.toFixed(3)}) * (.82 + .3 * grime), life * .94);` : ''}
+          }`;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, roughnessMap: detailMap, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; alive(s);
@@ -341,25 +376,10 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           bare = max(bare, (smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.)) + smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.))) * ${worn.toFixed(2)});
           bare = clamp(bare, 0., 1.);
           diffuseColor.rgb = mix(own, vec3(.055, .05, .052), bare);` : ''}
-          ${detailMap ? 'diffuseColor.rgb += finishSample.rgb * .15;' : ''}
-          float grime = fbm(vWP * ${scale.toFixed(2)});
-          diffuseColor.rgb *= .5 + grime;
-          float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);
-          float life = lifeAt(vWP);
-          if (life > 0.) { // washed clean, and then grown over: ivy from the ground up, and small flowers in the ivy
-            vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / (.5 + grime) * 1.12 + .02, life);
-            float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
-            vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
-            float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
-            leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
-            diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
-            ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${coat.r.toFixed(3)}, ${coat.g.toFixed(3)}, ${coat.b.toFixed(3)}) * (.82 + .3 * grime), life * .94);` : ''}
-          }`)
+          ${detailMap ? 'diffuseColor.rgb += finishSample.rgb * .15;' : ''}`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
+          normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '', exposed)}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;`);
   };
   mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
@@ -415,7 +435,10 @@ export function groundMaterial(textures, solid = false) {
           float ridge = 1.;
           if (zone > 0.) {
             vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
-            ridge = abs(vnoise(cp) - .5) + (fbm2(vWP * 3.) - .5) * .022;
+            ridge = abs(vnoise(cp) - .5);
+            // Fine relief is bounded by ±.011. The widest crack ends at
+            // .2, and the melt mask has already saturated even with fine=0.
+            if (ridge < .212) ridge += (fbm2(vWP * 3.) - .5) * .022;
           }
           float crack = smoothstep(.013, .003, ridge) * zone;
           float halo = smoothstep(.1, .0, ridge) * zone;
@@ -445,18 +468,27 @@ export function groundMaterial(textures, solid = false) {
           #include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;
           vec3 gd = normalize(vWP);
-          float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
           // The beat: a thin bright front with a fading wake of finer ripples
           float ragged = (fine - .5) * 1.1;
-          float gap = uWaveR - wd + ragged; // metres behind the front
-          float reach = smoothstep(46., 6., uWaveR);
-          float front = exp(-gap * gap * 5.) * reach;
-          float wake = step(0., gap) * exp(-max(gap, 0.) * .34) * reach;
-          float ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+          float front = 0., wake = 0., ripples = 0.;
+          if (uWaveR < 46.) {
+            float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
+            float gap = uWaveR - wd + ragged;
+            float reach = smoothstep(46., 6., uWaveR);
+            front = exp(-gap * gap * 5.) * reach;
+            if (gap >= 0.) {
+              wake = exp(-gap * .34) * reach;
+              ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+            }
+          }
           // Where an order landed: two quick rings and cracks racing outwards
           float ring = 0., scorch = 0.;
           for (int i = 0; i < uImpactN; i++) {
-            float hd = length(gd - uImpact[i].xyz) * ${R.toFixed(1)} + ragged * .35;
+            vec3 delta = gd - uImpact[i].xyz;
+            // At 9 m even the outer ring (radius <= 6.5 m) underflows
+            // float32 after maximum displacement from the ground texture.
+            if (dot(delta, delta) > ${((9 / R) ** 2).toFixed(10)}) continue;
+            float hd = length(delta) * ${R.toFixed(1)} + ragged * .35;
             float fade = uImpact[i].w;
             vec2 offset = hd - uRadii[i];
             ring += (exp(-offset.x * offset.x * 34.) + .6 * exp(-offset.y * offset.y * 60.)) * fade;
@@ -515,31 +547,39 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
         {
           vec3 root = instanceMatrix[3].xyz;
           float bend = color.x * color.x * ${(0.34 * tall).toFixed(3)};
-          // Gusts roll over the ground as broad waves, each blade trembles a little on its own
-          float gust = vnoise(root * .16 + vec3(uTime * .42, uTime * .1, uTime * .3));
-          float own = uTime * (1.6 + color.y) + color.y * 40. + dot(root, vec3(.9, .7, 1.1));
-          vec3 wind = vec3(.8, .35, .5) * (gust * 1.25 - .3) + vec3(sin(own), 0., cos(own * .8)) * .12;
-          float wd = length(normalize(root) - uWaveOrigin) * ${R.toFixed(1)}, gap = uWaveR - wd;
-          float front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
-          wind += normalize(root - uWaveOrigin * ${R.toFixed(1)} + 1e-3) * front * .35;
-          vec3 push = wind * mat3(instanceMatrix);
-          transformed.xz += push.xz * bend;
+          float front = 0.;
+          if (uWaveR < 46.) {
+            float gap = uWaveR - length(normalize(root) - uWaveOrigin) * ${R.toFixed(1)};
+            front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
+          }
+          // Blade bases cannot bend. Skip their gust texture and both oscillators.
+          if (bend > 0.) {
+            float gust = vnoise(root * .16 + vec3(uTime * .42, uTime * .1, uTime * .3));
+            float own = uTime * (1.6 + color.y) + color.y * 40. + dot(root, vec3(.9, .7, 1.1));
+            vec3 wind = vec3(.8, .35, .5) * (gust * 1.25 - .3) + vec3(sin(own), 0., cos(own * .8)) * .12;
+            if (front > 0.) wind += normalize(root - uWaveOrigin * ${R.toFixed(1)} + 1e-3) * front * .35;
+            vec3 push = wind * mat3(instanceMatrix);
+            transformed.xz += push.xz * bend;
+          }
           vec3 away = root - uPip;
           float near = smoothstep(1.15, .25, length(away));
-          vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
-          transformed.xz += localAway.xz * near * color.x * .3;
+          if (near > 0.) {
+            vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
+            transformed.xz += localAway.xz * near * color.x * .3;
+          }
           transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
           ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed
           if (inPit(root, 1.)) transformed *= 0.;
           vBlade = vec3(color.x, color.z, front);
           float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
-          vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), vnoise(root * .9)), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);
+          float tint = vnoise(root * .9);
+          vTip = mix(mix(vec3(.07,.2,.07), vec3(.15,.265,.065), tint), vec3(.27,.225,.095), dry * .7) * (.7 + color.y * .55);
           vTip = mix(vTip, vec3(.46,.55,.68), .45 + .5 * vnoise(root * 1.7 + 2.)); // frost
           float life = lifeAt(root);
           if (life > 0.) { // thawed, stood up again, and some of it in flower
             transformed.y *= mix(1., 1.5, life);
-            vec3 fresh = mix(vec3(.1,.42,.08), vec3(.3,.62,.12), vnoise(root * .9)) * (.75 + color.y * .5);
+            vec3 fresh = mix(vec3(.1,.42,.08), vec3(.3,.62,.12), tint) * (.75 + color.y * .5);
             float fl = step(.83, vnoise(root * 3.7 + 1.)) * step(.5, vnoise(root * .19 + 70.)), kind = vnoise(root * .8 + 9.);
             fresh = mix(fresh, kind > .66 ? vec3(1.,.86,.22) : kind > .4 ? vec3(1.,.42,.66) : kind > .25 ? vec3(.96,.96,1.) : vec3(.62,.5,1.), fl * smoothstep(.55, .95, color.x));
             vTip = mix(vTip, fresh, life); vBlade.z = max(vBlade.z, life * (1. - life) * 4.);
@@ -559,6 +599,14 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
   };
   mat.customProgramCacheKey = () => `grass-${fade}-${tall}`;
   return mat;
+}
+
+// The leaf and epitaph maps are also their emissive maps. Reuse the
+// original sampled texel, before vertex colour, snow, or other modulation.
+function emissionMap(mat) {
+  return mat.map && mat.map === mat.emissiveMap
+    ? 'totalEmissiveRadiance *= sampledDiffuseColor.rgb;'
+    : '#include <emissivemap_fragment>';
 }
 
 // Sprouts: painted leaves that sway, with a faint glow so they read at night.
@@ -585,9 +633,9 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, revive = 0, ...
       .replace('void main() {', 'void main() { float snow = 0.;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + CUTOUT + (revive ? '\n { float life = lifeAt(vWP); float l = dot(diffuseColor.rgb, vec3(.35,.5,.15)); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03,.2,.06), vec3(.3,.8,.3), smoothstep(.02, .5, l * 1.6)), life); }' : ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + snowed(0.14, ' * .92'))
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= 1. - .6 * snow;');
+      .replace('#include <emissivemap_fragment>', emissionMap(mat) + '\n totalEmissiveRadiance *= 1. - .6 * snow;');
   };
-  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}-${revive}`;
+  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}-${revive}-${mat.map === mat.emissiveMap}`;
   return mat;
 }
 
@@ -610,7 +658,12 @@ export function enamel({ glow = 0.2, ...opts } = {}) {
 // White letters on a stone: fade together with it, and stay readable at night.
 export function lettering(map) {
   const mat = new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.3 });
-  mat.onBeforeCompile = (s) => { s.uniforms.uCut = uniforms.uCut; s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT); };
+  mat.onBeforeCompile = (s) => {
+    s.uniforms.uCut = uniforms.uCut;
+    s.fragmentShader = 'uniform float uCut;\n' + s.fragmentShader
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + CUTOUT)
+      .replace('#include <emissivemap_fragment>', emissionMap(mat));
+  };
   mat.customProgramCacheKey = () => 'lettering';
   return mat;
 }

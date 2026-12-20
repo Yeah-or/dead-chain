@@ -3,6 +3,7 @@
 // one mesh per material, so a whole place costs a handful of draw calls.
 import * as THREE from 'three';
 import { indexScenery } from '../index-scenery.js';
+import { collectWalls, wallSpans } from '../occlusion.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { R, rng } from '../sphere.js';
@@ -117,7 +118,14 @@ export class Build {
   r(a = 1, b = 0) { return b + (a - b) * this.rand(); }
   pick(list) { return list[Math.floor(this.rand() * list.length)]; }
   // Any geometry, already where it belongs
-  put(mat, g, color = '#fff', bright = 1) { g = dye(g, color, bright); for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', ...(mat === 'lit' || mat === 'print' || mat === 'tape' || mat === 'board' || mat === 'rug' ? ['uv'] : [])].includes(k)) g.deleteAttribute(k); (this.parts[mat] ||= []).push(g); return this; }
+  put(mat, g, color = '#fff', bright = 1) {
+    const spans = wallSpans(g);
+    g = dye(g, color, bright);
+    if (spans?.length) g.userData.wallSpans = spans;
+    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'color', ...(mat === 'lit' || mat === 'print' || mat === 'tape' || mat === 'board' || mat === 'rug' ? ['uv'] : [])].includes(k)) g.deleteAttribute(k);
+    (this.parts[mat] ||= []).push(g);
+    return this;
+  }
   at(mat, g, color, t, bright) { return this.put(mat, turned(g, t), color, bright); }
   // A box standing on y. Solid ones stop everybody, and can be stood on.
   box(x, z, w, d, h, { y = 0, mat = 'stone', color = '#8a919c', ry = 0, rx = 0, rz = 0, soft = 0.05, solid = true, bright = 1 } = {}) {
@@ -205,7 +213,7 @@ export class Build {
 
   // Bend everything on to the planet
   finish(scene, live) {
-    const { site } = this, group = new THREE.Group(), q = new THREE.Quaternion(), p = V(0, 0, 0), n = V(0, 0, 0), d = V(0, 0, 0), w = V(0, 0, 0);
+    const { site } = this, walls = [], group = new THREE.Group(), q = new THREE.Quaternion(), p = V(0, 0, 0), n = V(0, 0, 0), d = V(0, 0, 0), w = V(0, 0, 0);
     if (Object.keys(this.sheet.names).length) { const t = this.sheet.texture(), H = this.sheet.c.height; for (const n of ['lit', 'print', 'rug']) for (const g of this.parts[n] || []) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setY(i, 1 + uv.getY(i) / H); } this.mats = { lit: signal(t), print: printed(t), rug: floorOf({ map: t, bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }) }; }
     // What can be seen from above can be stood on: every level face of the place goes into a map of heights, two storeys of it,
     // so that nothing he lands on lets him through just because nobody remembered to make it solid
@@ -244,12 +252,19 @@ export class Build {
         normals.setXYZ(i, w.x, w.y, w.z);
       }
       g.setAttribute('normal', normals);
-      // The greenhouse, marquee and activity lights still attach per-corner
-      // indices or attributes after finish(). Keep their source order intact.
-      if (name !== 'leaf' && name !== 'lit' && name !== 'glow') indexScenery(g);
       const shines = ['lit', 'glow', 'tape', 'board', 'water'].includes(name);
       const mesh = new THREE.Mesh(g, this.mats?.[name] || live[name] || material(name, finish));
       mesh.castShadow = !shines && !FLAT.includes(name); mesh.receiveShadow = !shines;
+      // Only immutable, opaque builder materials. In particular exclude live
+      // screens, the greenhouse canopy, punched paving and anything with alpha.
+      if (mesh.castShadow && name !== 'leaf' && name !== 'mats' && !this.mats?.[name] &&
+          !live[name] && !mesh.material.transparent && !mesh.material.alphaTest && !mesh.material.map) {
+        mesh.userData.staticMoon = true;
+        collectWalls(walls, mesh, list);
+      }
+      // The greenhouse, marquee and activity lights still attach per-corner
+      // indices or attributes after finish(). Keep their source order intact.
+      if (name !== 'leaf' && name !== 'lit' && name !== 'glow') indexScenery(g);
       if (FLAT.includes(name)) mesh.renderOrder = 0.5;
       mesh.matrixAutoUpdate = false; g.computeBoundingSphere();
       group.add(mesh);
@@ -258,7 +273,7 @@ export class Build {
     this.parts = null; this.sheet = null;
     scene.add(group);
     const gates = site.gates.map((g) => { const n = site.facing(g.x, g.z, g.ry), p = site.at(g.x, g.z); return { p, n, side: new THREE.Vector3().crossVectors(p, n), w: g.w, h: g.h }; });
-    return { site, gates, group, center: site.dir, reach: Math.cos((92 + site.radius) / R), near: Math.cos((78 + site.radius) / R) };
+    return { site, gates, group, walls, center: site.dir, reach: Math.cos((92 + site.radius) / R), near: Math.cos((78 + site.radius) / R) };
   }
 }
 

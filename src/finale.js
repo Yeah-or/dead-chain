@@ -5,6 +5,7 @@
 import { column } from './column.js';
 import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
+import { globeFov } from './skyline.js';
 import { location as venue } from './locations.js';
 import { createBloom, impacts, makeRopes, pulseRing, seedFlight, setWave } from './finale-effects.js';
 import { uniforms, NOISE } from './materials.js';
@@ -432,7 +433,13 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       }
       // Keep the full globe and the group inside narrow portrait frames.
       const widen = T >= WIDE && T < HOME ? lerp(15, 22, ss(T, WIDE, AWAY + 1)) : 15;
-      const angle = fov + widen * ss(1 - camera.aspect, 0, .51);
+      let angle = fov + widen * ss(1 - camera.aspect, 0, .51);
+      if (T > AWAY && T < HOME) {
+        // Center the planet before the orbital hold. Ease towards the final
+        // envelope early so the zoom never snaps when the disc fits.
+        const endFov = globeFov(R + 468, camera.aspect);
+        angle += ss(T, AWAY, HOME - 1.2) * Math.max(0, endFov - 48 - 22 * ss(1 - camera.aspect, 0, .51));
+      }
       camera.up.copy(cameraUp.copy(upNow)); camera.lookAt(look);
       if (Math.abs(camera.fov - angle) > 0.02) { camera.fov = angle; camera.updateProjectionMatrix(); }
     },

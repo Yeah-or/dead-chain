@@ -3,28 +3,72 @@
 // transforms, with one draw for the planet and one per kind of tree.
 import * as THREE from 'three';
 import { paint, merge } from './shapes.js';
+import { R } from './sphere.js';
+
+// At a mixed-resolution edge every fine vertex must be present on both
+// sides, including its height and normal. Triangulate the boundary strips
+// as fans from an interior corner. Build that topology only once per globe.
+function patchGrid(size) {
+  const steps = Math.ceil((size - 1) / 3), sample = i => Math.round(i * (size - 1) / steps);
+  const samples = [], indices = [], map = new Map();
+  const corner = (x, y) => {
+    const slot = y * size + x;
+    if (!map.has(slot)) { map.set(slot, samples.length); samples.push(slot); }
+    return map.get(slot);
+  };
+  for (let y = 0; y < steps; y++) for (let x = 0; x < steps; x++) {
+    const l = sample(x), r = sample(x + 1), b = sample(y), t = sample(y + 1);
+    const perimeter = [corner(l,b)];
+    if (!y) for (let i = l + 1; i < r; i++) perimeter.push(corner(i,b));
+    perimeter.push(corner(r,b));
+    if (x === steps - 1) for (let i = b + 1; i < t; i++) perimeter.push(corner(r,i));
+    perimeter.push(corner(r,t));
+    if (y === steps - 1) for (let i = r - 1; i > l; i--) perimeter.push(corner(i,t));
+    perimeter.push(corner(l,t));
+    if (!x) for (let i = t - 1; i > b; i--) perimeter.push(corner(l,i));
+    const anchor = corner(x ? l : r, y ? b : t), start = perimeter.indexOf(anchor);
+    const at = i => perimeter[(start + i) % perimeter.length];
+    for (let i = 2; i < perimeter.length; i++) indices.push(anchor, at(i - 1), at(i));
+  }
+  return { samples, indices };
+}
 
 export function horizonGround(patches) {
-  const pos = [], normal = [], indices = [];
   const size = Math.round(Math.sqrt(patches[0].geometry.attributes.position.count));
-  const steps = Math.ceil((size - 1) / 3);
-  const sample = i => Math.round(i * (size - 1) / steps);
-  for (const {geometry} of patches) {
+  const { samples, indices } = patchGrid(size);
+  const vertices = samples.length * patches.length;
+  const pos = new Float32Array(vertices * 3), normal = new Float32Array(pos.length);
+  const index = new (vertices > 65535 ? Uint32Array : Uint16Array)(indices.length * patches.length);
+  let vertex = 0, cursor = 0;
+  for (const { geometry } of patches) {
     const { position: p, normal: n } = geometry.attributes;
-    for (let y = 0; y <= steps; y++) for (let x = 0; x <= steps; x++) {
-      const i = sample(y) * size + sample(x), base = pos.length / 3;
-      pos.push(p.getX(i), p.getY(i), p.getZ(i));
-      normal.push(n.getX(i), n.getY(i), n.getZ(i));
-      if (y === steps || x === steps) continue;
-      const next = base + steps + 1;
-      indices.push(base, base + 1, next + 1, base, next + 1, next);
+    for (const i of indices) index[cursor++] = vertex + i;
+    for (const i of samples) {
+      const k = 3 * vertex++;
+      pos[k] = p.getX(i); pos[k+1] = p.getY(i); pos[k+2] = p.getZ(i);
+      normal[k] = n.getX(i); normal[k+1] = n.getY(i); normal[k+2] = n.getZ(i);
     }
   }
   const mesh = new THREE.BufferGeometry();
-  mesh.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  mesh.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  mesh.setIndex(indices);
+  mesh.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  mesh.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+  mesh.setIndex(new THREE.BufferAttribute(index, 1).setUsage(THREE.DynamicDrawUsage));
   return mesh;
+}
+
+// The angle to the apparent rim is asin(radius / distance), not atan.
+// Leave room for the skyline even on a narrow portrait screen.
+export function globeFov(distance, aspect) {
+  const radius = R + 27;
+  const tangent = radius / Math.sqrt(distance * distance - radius * radius);
+  return 2 * THREE.MathUtils.RAD2DEG * Math.atan(tangent / (.91 * Math.min(1, aspect)));
+}
+
+// Once fog starts to lift, keep full patches around the camera while the
+// orbital layer fills everything beyond them. The near set shrinks with
+// altitude instead of expanding by hundreds of meshes in a single frame.
+export function approachLimit(height) {
+  return 1 - (105 * 105 - height * height) / (2 * R * (R + height));
 }
 
 export function farFir(scary) {
@@ -55,20 +99,61 @@ export function farTree(g, blossoms) {
   return merge(parts);
 }
 
-export function orbitalView(patches, soil, batches) {
-  const group = new THREE.Group();
-  group.add(new THREE.Mesh(horizonGround(patches), soil));
+export function orbitalView(patches, soil, batches, chunks) {
+  const group = new THREE.Group(), foliage = [];
+  const terrain = new THREE.Mesh(horizonGround(patches), soil);
+  terrain.renderOrder = 1;
+  group.add(terrain);
+  const index = terrain.geometry.index, original = index.array.slice();
+  const stride = index.count / patches.length;
+  // Ground patches and chunk keys were inserted in the same cube-face order.
+  const cells = [...chunks.values()], covered = new Uint8Array(cells.length);
   for (const b of batches) {
     if (!b.skyline) continue;
     let count = 0;
     for (const list of b.cells.values()) count += list.length;
     if (!count) continue;
-    const mesh = new THREE.InstancedMesh(b.skyline, b.material, count);
+    const mesh = new THREE.InstancedMesh(b.skyline, b.material, count), ranges = [];
     let i = 0;
-    for (const list of b.cells.values()) for (const m of list) mesh.setMatrixAt(i++, m);
+    for (const [key, list] of b.cells) {
+      ranges.push({ cell: chunks.get(key), start: i, end: i + list.length });
+      for (const m of list) mesh.setMatrixAt(i++, m);
+    }
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
+    foliage.push({ mesh, ranges, transforms: mesh.instanceMatrix.array.slice() });
     group.add(mesh);
   }
   group.visible = false;
+  group.sync = (eye, height) => {
+    // Allow for the tallest foliage beyond the true horizon, plus the
+    // half-diagonal of a patch. Never cull inside that angular margin.
+    const rim = Math.cos(Math.acos((R - 2) / (R + height)) + .69);
+    let changed = false;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      cell.farVisible = !cell.group.visible && cell.center.dot(eye) > rim;
+      const active = Number(!cell.farVisible);
+      if (covered[i] === active) continue;
+      covered[i] = active; changed = true;
+      const from = i * stride, to = from + stride;
+      // Degenerate only the coarse triangles covered by a full patch.
+      // No overlapping surfaces and no moving positions or normals.
+      if (active) index.array.fill(0, from, to);
+      else index.array.set(original.subarray(from, to), from);
+      index.addUpdateRange(from, stride);
+    }
+    if (!changed) return;
+    index.needsUpdate = true;
+    for (const { mesh, ranges, transforms } of foliage) {
+      const target = mesh.instanceMatrix;
+      let n = 0;
+      for (const r of ranges) if (r.cell.farVisible) {
+        for (let i = 16 * r.start; i < 16 * r.end; i++) target.array[n++] = transforms[i];
+      }
+      mesh.count = n / 16;
+      target.needsUpdate = true;
+    }
+  };
   return group;
 }
