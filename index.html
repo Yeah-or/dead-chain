@@ -64,7 +64,10 @@
     <button id="read-board" type="button" hidden><kbd class="desktop">B · </kbd>Read world map</button>
     <dialog id="board-view" aria-label="World map at the start">
       <div id="board-sheet" tabindex="0" role="img" aria-label="Landmarks, distances and objectives from Pip’s starting point"></div>
-      <button id="close-board" type="button">Back to Pip</button>
+      <div id="board-controls">
+        <span>← Swipe for places →</span>
+        <button id="close-board" type="button">Back to Pip</button>
+      </div>
     </dialog>
     <p id="deeds" aria-label="Proofs of life"></p>
     <p id="place" aria-live="polite"></p>

@@ -270,7 +270,9 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
 #board-view::backdrop { background:#030911e6 }
 #board-sheet { width:min(98vw, (100dvh - 66px)*1.81818); max-width:100vw; overflow:auto; touch-action:pan-x pan-y }
 #board-sheet canvas { display:block; width:max(100%, min(950px, (100dvh - 66px)*1.81818)); height:auto }
-#close-board { display:block; margin:10px auto 4px }
+#board-controls { display:flex; gap:16px; justify-content:center; align-items:center; margin:10px auto 4px }
+#board-controls span { display:none; color:#ffe6b2; font-size:16px }
+.wide-map #board-controls span { display:block }
 .reading-board #paused, .reading-board #read-board { display:none }
 #paused #horde-stats { font:500 18px/1.35 'Barlow Condensed',sans-serif; color:#b5f4df; max-width:92vw; text-align:center; white-space:pre-line }
 
@@ -287,4 +289,18 @@ body.trial.by-board #hud { display:none }
   body.running.by-board #hud { justify-content:flex-end; right:max(12px,env(safe-area-inset-right)) }
   body.running.by-board #hud small { display:none }
   body.running.by-board #beat-time:not(:empty) { left:auto; right:0; transform:none }
+}
+
+@media(max-width:430px) {
+  #read-board {
+    bottom:max(74px,calc(env(safe-area-inset-bottom) + 66px));
+    left:8px; max-width:38vw; padding:9px 8px; font-size:16px;
+  }
+  #read-board kbd { display:none }
+  body.trial.by-board #next {
+    top:max(16px,env(safe-area-inset-top)); left:8px; right:auto;
+    max-width:48vw; padding:8px; font-size:15px;
+  }
+  #board-controls { gap:10px }
+  #close-board { padding:9px 12px }
 }

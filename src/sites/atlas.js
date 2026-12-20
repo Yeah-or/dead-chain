@@ -167,7 +167,7 @@ export function buildBoard(b, rows, colors, icons) {
 export function createAtlasReader(art, state, setPaused) {
   const button = document.getElementById('read-board'), panel = document.getElementById('board-view');
   const close = document.getElementById('close-board'), sheet = document.getElementById('board-sheet');
-  const range = Math.cos(8.5 / R);
+  const range = Math.cos(10.3 / R);
   const approach = Math.cos(16 / R);
   let available = false, looking = false;
   function show() {
@@ -176,7 +176,9 @@ export function createAtlasReader(art, state, setPaused) {
     setPaused(true);
     document.body.classList.add('reading-board');
     panel.showModal();
-    sheet.scrollLeft = (sheet.scrollWidth - sheet.clientWidth) / 2;
+    const overflow = sheet.scrollWidth - sheet.clientWidth;
+    panel.classList.toggle('wide-map', overflow > 1);
+    sheet.scrollLeft = overflow / 2;
     close.focus();
   }
   function hide() {

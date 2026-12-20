@@ -452,7 +452,9 @@ let nextPlace;
     const site = tourSites[at = (at + 1) % tourSites.length];
     choose.value = String(at);
     if (site === BOARD) {
-      walk(BOARD.dir, BOARD.front, 4.6, up);
+      // Allow for the width of the frame and both posts in portrait.
+      const distance = clamp(7.9 / camera.aspect - 7.3, 4.6, 9.85);
+      walk(BOARD.dir, BOARD.front, distance, up);
       flatten(heading.copy(BOARD.dir).sub(up), up);
       view.copy(heading); moonDir.copy(view).applyAxisAngle(up, .55);
       Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
