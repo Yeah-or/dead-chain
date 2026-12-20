@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { indexScenery } from './index-scenery.js';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
-import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
+import { uniforms, PULSE, FOG, NOISE, updateImpacts, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
@@ -436,6 +436,16 @@ export function createWorld(scene, sound, renderer) {
   }
   const sites = LOCATIONS.filter((l) => l.built && l !== grove);
   const built = createSites(scene, sites, { rand, free, claim, block, lanterns, sparkles, growTree, lantern: (dir, f) => { const m = standMatrix(dir, f); addLantern(dir, m); addGlass(dir, m); block(dir, 0.22, 4); lanterns.push({ p: new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m) }); }, rock: (dir, s) => { rocks[Math.floor(rand() * 3)](dir, standMatrix(dir, turn(dir, rand() * 6.28), s)); } });
+  // Staircases and the pool are stationary. Only the few ground patches
+  // overlapping these boxes ever need the three world-to-local transforms.
+  const openings = [...uniforms.uWells.value, uniforms.uPool.value].map(m =>
+    new THREE.Box3(new THREE.Vector3(-1,-1,-1), new THREE.Vector3(1,1,1))
+      .applyMatrix4(m.clone().invert()).expandByScalar(.01));
+  const apertureGroups = [];
+  for (const { geometry, center } of patches) {
+    geometry.computeBoundingBox();
+    if (openings.some(box => box.intersectsBox(geometry.boundingBox))) apertureGroups.push(chunks.get(chunkOf(center)).group);
+  }
   const places = createPlaces(built.sites);
   const pitfalls = new Hash(6, 3);
   for (const g of graves) pitfalls.add({ dir: g.dir, r: 0.3 });
@@ -618,6 +628,8 @@ export function createWorld(scene, sound, renderer) {
           c.shadow = shadow;
         }
       }
+      uniforms.uOpenings.value = skyline.visible || apertureGroups.some(group => group.visible);
+      updateImpacts();
       for (const b of beams) b.mesh.visible = !this.thin && b.dir.dot(cd) > b.reach;
       built.update(time, cd, whole, emergency, high);
       { const l = lights[2], f = this.flare; if (f) { l.position.copy(f.p); l.color.set(f.color); l.intensity = f.power; l.distance = 60; l.decay = 1.4; } else { l.distance = 16; l.decay = 1.6; } }
@@ -632,7 +644,7 @@ function addBeams(scene, graves) {
   const beam = new THREE.CylinderGeometry(2.3, 0.95, H, 24, 1, true).translate(0, H / 2, 0);
   const mat = new THREE.ShaderMaterial({
     uniforms: { ...uniforms, uPulse: { value: PULSE } },
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true,
     vertexShader: `varying vec2 vUv; varying vec3 vN, vV; varying float vNear;
       void main(){ vUv=uv; vec4 p=modelViewMatrix*vec4(position,1.); vN=normalize(normalMatrix*normal); vV=normalize(-p.xyz); vNear=length(modelViewMatrix[3].xyz); gl_Position=projectionMatrix*p; }`,
     fragmentShader: `uniform float uTime,uBeat; uniform vec3 uPulse; varying vec2 vUv; varying vec3 vN,vV; varying float vNear;
@@ -760,13 +772,15 @@ function addSky(scene, rand, randomDir) {
     fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime,uDread,uDay; varying vec3 vD; ${NOISE}
       void main(){ vec3 d=normalize(vD); float h=dot(d,uUp);
       vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(.02,.34,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
-      float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(.1,.45,h);
+      if(h>.1){ float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(.1,.45,h); }
       float m=dot(d,uMoon); float ang=acos(clamp(m,-1.,1.));
       float disc=smoothstep(.064,.062,ang); float crater=disc>0.?fbm(d*46.):0.;
       c*=1.-.72*uDread;
       c+=mix(vec3(.35,.55,.85),vec3(.75,.1,.05),uDread)*(.4*exp(-ang*11.)+.08*exp(-ang*2.4));
       c=mix(c,mix(vec3(1.25,1.4,1.6),vec3(1.15,.2,.1),uDread)*(.45+1.*crater),disc);
-      float cl=fbm(vec3(d*vec3(5.,5.,5.)+vec3(uTime*.008,0.,0.))); float band=smoothstep(.5,.72,cl)*smoothstep(-.35,-.02,h)*smoothstep(.55,.1,h);
+      float cl=0.;
+      if (h>-.35 && (h<.55 || (uDay>0. && h<.75))) cl=fbm(d*5.+vec3(uTime*.008,0.,0.));
+      float band=smoothstep(.5,.72,cl)*smoothstep(-.35,-.02,h)*smoothstep(.55,.1,h);
       c=mix(c,mix(mix(vec3(.04,.075,.12),vec3(.32,.45,.62),exp(-ang*4.)),mix(vec3(.008,.008,.014),vec3(.3,.05,.03),exp(-ang*4.)),uDread),band*.75);
       if (uDay > 0.) { // morning: the moon turns out to have been the sun all along
         vec3 day=mix(vec3(.3,.56,.9),vec3(.035,.16,.62),smoothstep(-.1,.7,h)); day=mix(vec3(.42,.64,.86),day,smoothstep(-.3,.04,h));

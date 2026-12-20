@@ -49,13 +49,16 @@ await boot('Cutting the letters', 0.18);
 // Headstones are drawn with the title font, so it has to be ready first.
 await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 
-if (!$('view').getContext('webgl2', { powerPreference: 'high-performance', alpha: true })) {
+// The only draw to the window is a fullscreen triangle. Keep depth, HDR
+// and multisampling on the 3D render target, not a second set on the blit.
+const presentation = { powerPreference: 'high-performance', alpha: true, antialias: false, depth: false, stencil: false };
+if (!$('view').getContext('webgl2', presentation)) {
   $('boot').classList.add('failed');
   $('boot-stage').textContent = 'WebGL 2 is required. Enable graphics acceleration and reopen the file in Chrome.';
   $('boot-pct').textContent = '';
   await new Promise(() => {});
 }
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), powerPreference: 'high-performance' });
+const renderer = new THREE.WebGLRenderer({ canvas: $('view'), ...presentation });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -923,7 +926,7 @@ function frame(now) {
   if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;
 
-  if (horde && !state.paused) practiceStats.frame(raw, enemies.pool);
+  if (horde && !state.paused) practiceStats.frame(raw, enemies.pool, renderer.domElement.width, renderer.domElement.height);
   tune(raw, state.mode === 'run', state.paused || finale.holdShot, state.mode === 'title' && !gallery.open);
 }
 
@@ -1002,6 +1005,10 @@ const tune = createPacer((level) => {
   for (const e of enemies.pool) if (e.mode !== 'off') n++;
   return n;
 });
+// Make repeatable full-resolution runs available without a mid-run resize.
+if (new URLSearchParams(location.search).get('quality') === 'ultra') {
+  for (const b of document.querySelectorAll('[data-quality]')) if (b.dataset.quality === 'max') b.onclick();
+}
 await boot('Lighting the lamps', 0.84);
 place(0);
 // Shadows are part of every one of these pictures: what throws one has a second shader for it, and that has to be met here too, not in the middle of a run

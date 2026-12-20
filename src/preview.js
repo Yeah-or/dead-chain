@@ -118,15 +118,20 @@ export function createPacer(apply, actors) {
 // delta clamp, no timer/allocations in the render loop, no remote reporting.
 export function createHordeStats() {
   const samples = new Float64Array(4096);
-  let n = 0, at = 0, close = false;
+  const widths = new Uint32Array(samples.length), heights = new Uint32Array(samples.length);
+  let n = 0, at = 0, close = false, priorWidth = 0, priorHeight = 0;
   return {
     reset() { n = at = 0; close = false; },
-    frame(raw, pool) {
+    frame(raw, pool, width = 0, height = 0) {
       if (close && raw > 0) {
         samples[at] = raw * 1000;
+        widths[at] = priorWidth;
+        heights[at] = priorHeight;
         at = (at + 1) % samples.length;
         n = Math.min(n + 1, samples.length);
       }
+      priorWidth = width;
+      priorHeight = height;
       close = pool.length === 24;
       for (const e of pool) {
         if (e.mode === 'off' || !(e.away <= 6)) { close = false; break; }
@@ -136,16 +141,21 @@ export function createHordeStats() {
       if (!n) return '';
       // Read backwards up to 15 seconds. Sort a copy once, on pause only.
       const ms = [];
-      let total = 0;
+      let total = 0, lo = (at + samples.length - 1) % samples.length, hi = lo;
       for (let i = 1; i <= n && total < 15000; i++) {
-        const sample = samples[(at + samples.length - i) % samples.length];
+        const k = (at + samples.length - i) % samples.length;
+        const sample = samples[k];
+        if (widths[k]*heights[k] < widths[lo]*heights[lo]) lo = k;
+        if (widths[k]*heights[k] > widths[hi]*heights[hi]) hi = k;
         total += sample;
         ms.push(sample);
       }
       ms.sort((a, b) => a - b);
       const p95 = ms[Math.ceil(ms.length * .95) - 1];
+      const size = i => widths[i] + '×' + heights[i];
+      const resolution = widths[lo] ? '\n' + size(lo) + (lo === hi ? '' : ' – ' + size(hi)) : '';
       return 'All 24 within 6 m  ·  ' + (total / 1000).toFixed(1) + ' s  ·  ' + ms.length + ' frames\n' +
-        (ms.length * 1000 / total).toFixed(1) + ' FPS avg  ·  ' + p95.toFixed(1) + ' ms p95';
+        (ms.length * 1000 / total).toFixed(1) + ' FPS avg  ·  ' + p95.toFixed(1) + ' ms p95' + resolution;
     },
   };
 }

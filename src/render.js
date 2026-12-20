@@ -5,19 +5,23 @@ import * as THREE from 'three';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
 const VERT = 'in vec3 position; in vec2 uv; out vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
-const HEAD = 'precision highp float; in vec2 vUv; out vec4 color; uniform sampler2D tex; uniform vec2 texel;\n';
+const HEAD = 'precision highp float; precision highp int; in vec2 vUv; out vec4 color; uniform sampler2D tex; uniform vec2 texel;\n';
 const pass = (fragmentShader, uniforms = {}, extra = {}) => new FullScreenQuad(new THREE.RawShaderMaterial({
   glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false,
   uniforms: { tex: { value: null }, texel: { value: new THREE.Vector2() }, ...uniforms }, ...extra,
 }));
 
-// 13 overlapping taps: shrinks without shimmering when the camera moves
-const DOWN = `vec3 s(float x, float y){ return min(texture(tex, vUv + vec2(x, y) * texel).rgb, vec3(24.)); }
+// Keep all 13 positions and the per-sample HDR clamp. Fixed integer
+// offsets let all taps use the same UV and implicit texture derivatives.
+const DOWN = `
+  #define tap(x,y) min(textureOffset(tex, vUv, ivec2(x,y)).rgb, vec3(24.))
   vec3 shrink(){
-    vec3 c = s(0.,0.) * .125 + (s(-1.,-1.) + s(1.,-1.) + s(-1.,1.) + s(1.,1.)) * .125;
-    c += (s(-2.,0.) + s(2.,0.) + s(0.,-2.) + s(0.,2.)) * .0625;
-    return c + (s(-2.,-2.) + s(2.,-2.) + s(-2.,2.) + s(2.,2.)) * .03125;
-  }`;
+    vec3 c = tap(0,0) * .125 + (tap(-1,-1) + tap(1,-1) + tap(-1,1) + tap(1,1)) * .125;
+    c += (tap(-2,0) + tap(2,0) + tap(0,-2) + tap(0,2)) * .0625;
+    return c + (tap(-2,-2) + tap(2,-2) + tap(-2,2) + tap(2,2)) * .03125;
+  }
+  #undef tap
+`;
 
 const LEVELS = 6;
 
@@ -33,7 +37,8 @@ export function sceneFormat(gl) {
 }
 
 export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = {}) {
-  const { type, samples, reduced } = sceneFormat(renderer.getContext());
+  const gl = renderer.getContext();
+  const { type, samples, reduced } = sceneFormat(gl);
   if (type === THREE.UnsignedByteType) threshold *= .8;
   const half = { type, depthBuffer: false };
   // Depth is needed while drawing the scene, but no subsequent pass reads
@@ -47,16 +52,30 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     void main(){ vec3 c = shrink(); float l = dot(c, vec3(.2126, .7152, .0722));
       color = vec4(c * smoothstep(threshold, threshold + .12, l), 1.); }`, { threshold: { value: threshold } });
   const down = pass(`${HEAD}${DOWN} void main(){ color = vec4(shrink(), 1.); }`);
+  // The separable [1 2 1]/4 tent samples bilinearly at -1, 0 and 1.
+  // At fractional coordinate f its four source weights are exactly
+  // [1-f, 2-f, 1+f, f]/4. Combine each pair with hardware interpolation,
+  // including odd dimensions and the clamped perimeter. Four reads, not nine.
   const up = pass(`${HEAD}
-    vec3 s(float x, float y){ return texture(tex, vUv + vec2(x, y) * texel).rgb; }
-    void main(){ color = vec4((s(0.,0.) * 4. + (s(-1.,0.) + s(1.,0.) + s(0.,-1.) + s(0.,1.)) * 2. + s(-1.,-1.) + s(1.,-1.) + s(-1.,1.) + s(1.,1.)) / 16., 1.); }`,
+    void main(){
+      vec2 p = vUv * vec2(textureSize(tex, 0)) - .5;
+      vec2 f = fract(p);
+      vec2 wl = 3. - 2. * f, wr = 1. + 2. * f;
+      vec2 a = (floor(p) - .5 + (2. - f) / wl) * texel;
+      vec2 b = (floor(p) + 1.5 + f / wr) * texel;
+      vec2 w = wr * .25;
+      vec3 low = mix(texture(tex, a).rgb, texture(tex, vec2(b.x, a.y)).rgb, w.x);
+      vec3 high = mix(texture(tex, vec2(a.x, b.y)).rgb, texture(tex, b).rgb, w.x);
+      color = vec4(mix(low, high, w.y), 1.);
+    }`,
   {}, { blending: THREE.AdditiveBlending, transparent: true });
   const grade = pass(`#define saturate(a) clamp(a, 0., 1.)
     ${HEAD}uniform sampler2D glow; uniform float strength;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     void main(){
-      vec3 c = texture(tex, vUv).rgb + texture(glow, vUv).rgb * strength;
+      // Resolved scene and display are the same size. Only glow is scaled.
+      vec3 c = texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb + texture(glow, vUv).rgb * strength;
       color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.));
       // Half a step of noise hides banding in the night sky
       color.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
@@ -68,9 +87,12 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     vec3 s(vec2 p){ return textureLod(tex, p, 0.).rgb; }
     float luma(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
     void main(){
-      vec3 m = s(vUv);
-      float nw = luma(s(vUv + vec2(-.5, .5) * texel)), ne = luma(s(vUv + vec2(.5) * texel));
-      float sw = luma(s(vUv - vec2(.5) * texel)), se = luma(s(vUv + vec2(.5, -.5) * texel)), c = luma(m);
+      vec3 m = texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb;
+      vec2 corner = vUv - .5 * texel;
+      float nw = luma(textureLodOffset(tex, corner, 0., ivec2(0,1)).rgb);
+      float ne = luma(textureLodOffset(tex, corner, 0., ivec2(1,1)).rgb);
+      float sw = luma(s(corner));
+      float se = luma(textureLodOffset(tex, corner, 0., ivec2(1,0)).rgb), c = luma(m);
       float lo = min(c, min(min(nw, ne), min(sw, se))), hi = max(c, max(max(nw, ne), max(sw, se)));
       color = vec4(m, 1.);
       if (hi - lo < max(.06, hi * .16)) {
@@ -92,10 +114,14 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
   // Keep the HDR format and sample count but skip the full-size bloom passes.
   const warmTarget = new THREE.WebGLRenderTarget(8, 8, buffers);
   let levels = LEVELS;
+  // A full overwrite needs no load from the previous frame. The additive
+  // up-passes are the exception: they accumulate on the down-pyramid.
+  const colour = [gl.COLOR_ATTACHMENT0], depth = [gl.DEPTH_ATTACHMENT];
   const run = (quad, from, to) => {
     const u = quad.material.uniforms;
     u.tex.value = from.texture; u.texel.value.set(1 / from.width, 1 / from.height);
     renderer.setRenderTarget(to);
+    if (to && quad !== up) gl.invalidateFramebuffer?.(gl.DRAW_FRAMEBUFFER, colour);
     quad.render(renderer);
   };
 
@@ -122,6 +148,9 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     render(world, camera) {
       renderer.setRenderTarget(scene);
       renderer.render(world, camera);
+      // The post passes read only scene colour. Never discard that texture:
+      // WEBGL_multisampled_render_to_texture can resolve it on target switch.
+      gl.invalidateFramebuffer?.(gl.DRAW_FRAMEBUFFER, depth);
       const auto = renderer.autoClear;
       renderer.autoClear = false;
       run(bright, scene, mips[0]);

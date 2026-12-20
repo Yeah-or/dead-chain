@@ -46,7 +46,8 @@ function updateSkin() {
 }
 
 export function crowdDepth() {
-  const depth = new MeshDepthMaterial();
+  // PCF samples the native depth attachment only.
+  const depth = new MeshDepthMaterial({ colorWrite: false });
   streamlineSkin(depth);
   return depth;
 }

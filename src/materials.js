@@ -26,6 +26,20 @@ chunks.lights_pars_begin = chunks.lights_pars_begin.replace(
       return;
     }`
 );
+// Each point light is evaluated by the same fragment, with the same normal.
+// If it lies behind the surface, skip even the distance and falloff. Match
+// only the standard material variant without a separate clearcoat normal.
+chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
+  'getPointLightInfo( pointLight, geometryPosition, directLight );',
+  `#if defined( STANDARD ) && !defined( USE_CLEARCOAT )
+    if (dot(geometryNormal, pointLight.position - geometryPosition) <= 0.0) {
+      directLight.direction = vec3(0.0, 0.0, 1.0);
+      directLight.color = vec3(0.0);
+      directLight.visible = false;
+    } else
+  #endif
+    { $& }`
+);
 // STANDARD has no direct diffuse or specular contribution on the back.
 // Test before the directional shadow lookup. Clearcoat has its own normal.
 chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
@@ -168,6 +182,10 @@ export const uniforms = {
   uWaveOrigin: { value: new THREE.Vector3(0, 1, 0) },
   uHits: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 1, 0, -99)) }, // where orders landed, and when
   ...pitUniforms,
+  uOpenings: { value: true }, // any visible patch over the stairs or the pool
+  uImpactN: { value: 0 },
+  uImpact: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) },
+  uRadii: { value: Array.from({ length: 8 }, () => new THREE.Vector2()) },
   uWells: { value: [0, 1].map(() => new THREE.Matrix4().makeTranslation(9, 9, 9)) }, // where stairs go down: world → a box from -1 to 1
   uPool: { value: new THREE.Matrix4().makeTranslation(9, 9, 9) }, // the same for a round hole with water in it
   uDread: { value: 0 }, // 1 while something very expensive is on its way up
@@ -180,6 +198,21 @@ export const uniforms = {
   uHeal: { value: 0 }, // 0 while they are dead, 1 once they are themselves again
   uDay: { value: 0 }, // 0 the long night, 1 the morning after
 };
+// A landing's two radii and strength are constant over the entire screen.
+// Pack only the active ones, preserving the order of addition on the GPU.
+export function updateImpacts() {
+  const now = Math.fround(uniforms.uTime.value);
+  let n = 0;
+  for (const hit of uniforms.uHits.value) {
+    const age = Math.fround(now - Math.fround(hit.w));
+    if (age >= Math.fround(2.4)) continue;
+    const fade = 1 - age / 2.4;
+    uniforms.uImpact.value[n].set(hit.x, hit.y, hit.z, fade * fade);
+    uniforms.uRadii.value[n++].set(6.5 * (1 - Math.exp(-age * 2.6)), 3.6 * (1 - Math.exp(-age * 2)));
+  }
+  uniforms.uImpactN.value = n;
+}
+
 const alive = (s) => { s.uniforms.uLifeR = uniforms.uLifeR; s.uniforms.uLifeO = uniforms.uLifeO; };
 // What belongs to the night goes when the green reaches it (turn -1), and what belongs to the morning comes up in its place (turn 1).
 // Each thing as a whole, by where it stands
@@ -205,7 +238,9 @@ export const FOG = new THREE.Color('#16304a');
 
 export const NOISE = /* glsl */ `
 uniform highp sampler3D uNoise;
-float vnoise(vec3 p){ return texture(uNoise, p / ${CELLS.toFixed(1)}).r; }
+// The volume has one linear-filtered level. Explicit LOD needs no
+// implicit derivatives in conditional samples.
+float vnoise(vec3 p){ return textureLod(uNoise, p / ${CELLS.toFixed(1)}, 0.).r; }
 float fbm2(vec3 p){ return vnoise(p)*.66 + vnoise(p*2.03+7.1)*.34; }
 float fbm(vec3 p){ return vnoise(p)*.53 + vnoise(p*2.03+7.1)*.27 + vnoise(p*4.1+3.7)*.13 + vnoise(p*8.3+1.3)*.07; }
 // How alive this spot is: 0 until the green reaches it, 1 once it has gone past. Its edge is ragged
@@ -246,13 +281,18 @@ float snowOn(vec3 p, vec3 n, float lots){
 }
 vec3 snowTint(vec3 p){ return mix(vec3(.33,.42,.58), vec3(.62,.69,.80), smoothstep(.25, .75, fbm2(p * .7 + 3.))); }
 // Single crystals that catch the moon, only up close
-float glint(vec3 p, vec3 v){ return smoothstep(.69, .8, vnoise(p * 31. + normalize(v) * 2.)) * smoothstep(.6, .75, vnoise(p * 47.)) * smoothstep(14., 5., v.z); }
+float glint(vec3 p, vec3 v, float snow){
+  if (v.z >= 14. || snow <= 0.) return 0.;
+  float spark = smoothstep(.69, .8, vnoise(p * 31. + normalize(v) * 2.));
+  if (spark <= 0.) return 0.;
+  return spark * smoothstep(.6, .75, vnoise(p * 47.)) * smoothstep(14., 5., v.z);
+}
 `;
 // Goes after the normal is known. lots: how easily it settles, from -1 to 1
 export const snowed = (lots = 0, extra = '') => /* glsl */ `
           { vec3 wn = inverseTransformDirection(normal, viewMatrix);
           snow = snowOn(vWP, wn, ${lots.toFixed(2)})${extra};
-          diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP), snow);
+          if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP), snow);
           roughnessFactor = mix(roughnessFactor, .88, snow); metalnessFactor *= 1. - snow; }`;
 
 // Fades anything that comes between the camera and Pip.
@@ -319,7 +359,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
           normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;`);
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;`);
   };
   mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
   return mat;
@@ -333,19 +373,23 @@ export function groundMaterial(textures) {
     Object.assign(s.uniforms, uniforms, textures, { uPulse: { value: PULSE } });
     s.vertexShader = VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP);
     s.fragmentShader =
-      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform vec4 uHits[8]; uniform mat4 uWells[2], uPool;\n' + PIT_TEST + VERT_HEAD + NOISE +
+      GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform bool uOpenings; uniform mat4 uWells[2], uPool; uniform int uImpactN; uniform vec4 uImpact[8]; uniform vec2 uRadii[8];\n' + PIT_TEST + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + SNOW + '\nvoid main() {')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
-          // Stairwells
-          for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
-          { vec3 w = (uPool * vec4(vWP, 1.)).xyz; if (dot(w.xz, w.xz) < 1. && abs(w.y) < 1.) discard; }
+          if (uOpenings) {
+            for (int i = 0; i < 2; i++) { vec3 w = (uWells[i] * vec4(vWP, 1.)).xyz; if (max(abs(w.x), max(abs(w.z), abs(w.y))) < 1.) discard; }
+            vec3 w = (uPool * vec4(vWP, 1.)).xyz;
+            if (dot(w.xz, w.xz) < 1. && abs(w.y) < 1.) discard;
+          }
           // Open where something has dug its way out; pit.js shows what is below
           if (inPit(vWP, .6)) discard;
           float big = fbm2(vWP * .13), mid = vnoise(vWP * .9);
-          vec3 lean = vec3(0.), pw = abs(normalize(vWP));
-          pw = pow(pw, vec3(9.)); pw /= pw.x + pw.y + pw.z;
+          // The common scale cancels when the ninth powers are normalized.
+          vec3 lean = vec3(0.), p1 = abs(vWP) / ${R.toFixed(1)}, p2 = p1 * p1;
+          vec3 p4 = p2 * p2, pw = p4 * p4 * p1;
+          pw /= pw.x + pw.y + pw.z;
           vec3 gp = vWP * .29; // one tile every 3.4 m
           vec4 soilT = vec4(0.), turfT = vec4(0.), a, b;
           vec3 leanS = vec3(0.), leanT = vec3(0.);
@@ -362,19 +406,22 @@ export function groundMaterial(textures) {
           diffuseColor.rgb = mix(soil, turf, mossy);
           lean = mix(leanS * 1.25, leanT, mossy);
           float fine = mix(soilT.z, turfT.z, mossy);
-          vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
-          float ridge = abs(vnoise(cp) - .5) + (fbm2(vWP * 3.) - .5) * .022;
+          // Away from the veins, zone is zero and melt is saturated. Even
+          // at the lowest possible ridge (-.011), its input is above .09.
           float zone = smoothstep(.46, .6, fbm2(vWP * .075 + 40.));
+          float ridge = 1.;
+          if (zone > 0.) {
+            vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
+            ridge = abs(vnoise(cp) - .5) + (fbm2(vWP * 3.) - .5) * .022;
+          }
           float crack = smoothstep(.013, .003, ridge) * zone;
           float halo = smoothstep(.1, .0, ridge) * zone;
-          // Hair-thin side cracks that branch off the main veins
-          float twig = abs(vnoise(vWP * .62 + (fbm2(vWP * 1.7) - .5) * 1.1) - .5);
-          float twigs = smoothstep(.02, .004, twig) * smoothstep(.2, .03, ridge) * zone;
           diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;
           // Snow over everything, melted back from the warm veins, with stones and turf coming through where the wind has thinned it
           float drift = fbm2(vWP * .24 + 11.), melt = smoothstep(.03, .09, ridge + (fine - .5) * .03 + (1. - zone));
           float snow = smoothstep(.24, .4, drift + (mid - .5) * .16 - (fine - .5) * .22) * melt;
-          diffuseColor.rgb = mix(diffuseColor.rgb * (1. - .35 * (1. - melt)), snowTint(vWP) * (.9 + .16 * fine), snow);
+          diffuseColor.rgb *= 1. - .35 * (1. - melt);
+          if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP) * (.9 + .16 * fine), snow);
           lean = mix(lean, lean * .22, snow);
           float life = lifeAt(vWP);
           if (life > 0.) { // a meadow: deep grass, bare earth only where it was trodden, and flowers in drifts
@@ -388,10 +435,12 @@ export function groundMaterial(textures) {
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
           normal = normalize(normal + (viewMatrix * vec4(lean, 0.)).xyz * 1.7);
-          normal = bumpNormal(normal, snow * .07 + snow * fbm2(vWP * 1.1) * .16);`)
+          float relief = 0.;
+          if (snow > 0.) relief = snow * .07 + snow * fbm2(vWP * 1.1) * .16;
+          normal = bumpNormal(normal, relief);`)
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           #include <emissivemap_fragment>
-          totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;
+          totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;
           vec3 gd = normalize(vWP);
           float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
           // The beat: a thin bright front with a fading wake of finer ripples
@@ -403,19 +452,23 @@ export function groundMaterial(textures) {
           float ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
           // Where an order landed: two quick rings and cracks racing outwards
           float ring = 0., scorch = 0.;
-          for (int i = 0; i < 8; i++) {
-            float age = uTime - uHits[i].w;
-            if (age < 2.4) {
-              float hd = length(gd - uHits[i].xyz) * ${R.toFixed(1)} + ragged * .35;
-              float fade = 1. - age / 2.4; fade *= fade;
-              float a = hd - 6.5 * (1. - exp(-age * 2.6)), b = hd - 3.6 * (1. - exp(-age * 2.));
-              ring += (exp(-a * a * 34.) + .6 * exp(-b * b * 60.)) * fade;
-              scorch += smoothstep(5.5, .4, hd) * fade * .6;
-            }
+          for (int i = 0; i < uImpactN; i++) {
+            float hd = length(gd - uImpact[i].xyz) * ${R.toFixed(1)} + ragged * .35;
+            float fade = uImpact[i].w;
+            vec2 offset = hd - uRadii[i];
+            ring += (exp(-offset.x * offset.x * 34.) + .6 * exp(-offset.y * offset.y * 60.)) * fade;
+            scorch += smoothstep(5.5, .4, hd) * fade * .6;
           }
-          // Sparks of light running along the veins, like blocks through a chain
-          float run = vnoise(vWP * .42 + vec3(0., uTime * .9, uTime * .5));
-          float packets = smoothstep(.6, .72, run);
+          // Side cracks can still light up outside the vein zone at a landing.
+          float twig = 1.;
+          if (ridge < .2 || scorch > 0.) {
+            twig = abs(vnoise(vWP * .62 + (fbm2(vWP * 1.7) - .5) * 1.1) - .5);
+          }
+          float twigs = smoothstep(.02, .004, twig) * smoothstep(.2, .03, ridge) * zone;
+          float packets = 0.;
+          if (halo > 0. || twigs > 0.) {
+            packets = smoothstep(.6, .72, vnoise(vWP * .42 + vec3(0., uTime * .9, uTime * .5)));
+          }
           float lit = .45 + uBeat * .25 + packets * .7 + min(1.5, wake * 1.1 + front * 1.6 + scorch * 1.6);
           float core = smoothstep(.0055, .001, ridge) * zone;
           vec3 glow = mix(uPulse * vec3(.55, 1.15, 1.), vec3(.3, 1., .42) * .35, life); // tone mapping pushes bright blue towards pink. Where the green has come, the veins carry sap

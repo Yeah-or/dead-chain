@@ -352,8 +352,11 @@ function geometry(model, detail, list) {
   return contactTint(mergeGeometries(parts), list !== BONES);
 }
 
-function material() {
+function material(voxel = false) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: '#ffffff', emissiveIntensity: 0.2 });
+  // The voxel models contain only enamel and emissive faces. Compile
+  // away the skin, cloth and hair paths, preserving the same patina.
+  if (voxel) mat.defines.VOXEL_ENAMEL = 1;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uNoise: uniforms.uNoise, uBeat: uniforms.uBeat, uHeal: uniforms.uHeal, uPulse: { value: PULSE } });
     s.vertexShader = 'attribute float kind; varying float vKind; varying vec3 vRest; varying float vAbove;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvKind = kind; vRest = position;')
@@ -372,6 +375,7 @@ function material() {
         float isGlow = step(3.5, vKind);
         // Rest coordinates keep the grain anchored as clothing stretches.
         // A distant character samples no volume textures.
+        #ifndef VOXEL_ENAMEL
         if (vKind > .5 && vKind < 1.5) {
           float rot = (1. - .8 * step(1.2, vKind)) * sick;
           float stain = .5, grain = .5;
@@ -403,7 +407,7 @@ function material() {
             grit = smoothstep(.54,.76,dirt) * mix(.15,.71,low) * mix(.6,1.,coarse) * sick * detail;
             // Offset diagonal ridges between the threads like a heavy twill.
             vec2 uv = vec2(vRest.x + .67*vRest.z, vRest.y - .33*vRest.z) * 480.;
-            twill = sin(uv.x + uv.y + folds * 5.) * cos(uv.y - uv.x * .45) * micro;
+            if (micro > 0.) twill = sin(uv.x + uv.y + folds * 5.) * cos(uv.y - uv.x * .45) * micro;
           }
           diffuseColor.rgb *= 1. + (folds - .5) * .78 * coarse * detail + twill * .14;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.078,.051,.036), grit);
@@ -417,7 +421,7 @@ function material() {
           if (detail > 0.) {
             vec3 axis = mix(vec3(22., 5., 16.), vec3(23., 14., 7.), fur);
             locks = vnoise(vRest * axis);
-            strand = fbm2(vRest * axis * vec3(4.4,3.5,3.) + locks * 1.4);
+            if (micro > 0.) strand = fbm2(vRest * axis * vec3(4.4,3.5,3.) + locks * 1.4);
           }
           float pile = (locks - .5) * .37 * detail + (strand - .5) * .54 * micro;
           diffuseColor.rgb *= 1. + pile;
@@ -427,7 +431,9 @@ function material() {
           relief = pile * .006;
           finish = .51 + .22 * fur - .17 * pile;
           nap = .78 + pile;
-        } else if (isGlow < .5 && detail > 0.) {
+        } else
+        #endif
+        if (isGlow < .5 && detail > 0.) {
           // Enamel on buckles, masks and the pixel-art fighters.
           float patina = (vnoise(vRest * 40.) - .5) * detail;
           diffuseColor.rgb *= 1. + .19 * patina;
@@ -450,10 +456,12 @@ function material() {
 }
 
 export const NEAR = 2, MIDDLE = 1, FAR = 0;
-export let cloak = null; // one material for everybody
+export let cloak = null;
+export let enamel = null;
 // Everything that is shared by all the zombies of one kind
 export function wardrobe(models, list = BONES, well = false) {
   cloak ??= material();
+  enamel ??= material(true);
   if (well) { // the same people, mended: made with the flag up, and their skin keeps the colour it is, Benny's green included
     mend.on = true; const out = wardrobe(models, list); mend.on = false;
     for (const levels of Object.values(out)) for (const g of levels) { const k = g.attributes.kind?.array; if (k) for (let i = 0; i < k.length; i++) if (k[i] === SKIN) k[i] = RAW; }
@@ -580,7 +588,10 @@ export function createZombie(clothes, mended = null) {
     reset() { this.lunge = this.close = this.slash = this.aim = 0; run = sprint = drawn = gun = swing = swingV = shut[0] = shut[1] = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
     get tread() { return Math.floor(phase / Math.PI - 0.5); }, // goes up by one with every foot he puts down
-    wear(name) { who = name; stride = MOVEMENT[name] || MOVEMENT.benny; this.well = false; held.wear(who); this.detail(level); },
+    wear(name) {
+      who = name;
+      mesh.material = who.startsWith('block') ? enamel : cloak;
+      stride = MOVEMENT[name] || MOVEMENT.benny; this.well = false; held.wear(who); this.detail(level); },
     well: false, // himself again: the body without a mark on it
     mend(on) { this.well = on; this.detail(level); },
     detail(l) { level = l; const g = ((this.well && mended?.[who]) || clothes[who])[l]; if (mesh.geometry !== g) mesh.geometry = g; },

@@ -66,3 +66,12 @@ test('practice reports actual close-pack intervals, including hitches, excluding
   for (let i = 0; i < 5000; i++) stats.frame(.02, pack);
   assert.match(stats.report(), /15.0 s.*750 frames\n50.0 FPS avg/);
 });
+
+test('close-pack resolution refers to the measured frames, even across resizes', () => {
+  const stats = createHordeStats(), pack = Array.from({ length: 24 }, () => ({ mode: 'run', away: 1 }));
+  stats.frame(.02, pack, 2560, 1440);
+  stats.frame(.02, pack, 1280, 720);
+  assert.match(stats.report(), /2560×1440$/);
+  stats.frame(.02, pack, 1280, 720);
+  assert.match(stats.report(), /1280×720 – 2560×1440$/);
+});

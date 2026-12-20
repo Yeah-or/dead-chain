@@ -12,7 +12,7 @@
 // its place can go to a new arrival.
 import * as THREE from 'three';
 import { R, height, surfacePoint, flatten, walk, signedAngle } from './sphere.js';
-import { createZombie, swordsman, wardrobe, OUT, NEAR, MIDDLE, FAR } from './zombie.js';
+import { createZombie, swordsman, wardrobe, enamel, OUT, NEAR, MIDDLE, FAR } from './zombie.js';
 import { benny } from './benny.js';
 import { nonja } from './nonja.js';
 import { ninjacat } from './ninjacat.js';
@@ -31,7 +31,8 @@ import { pitGeometry, pitMaterials } from './pit.js';
 import { createPacing } from './pacing.js';
 import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
-import { crowdDepth, packInfluences, prepareSkin, batchCrowd } from './crowd.js';
+import { blockDepth } from './skin-cache.js';
+import { crowdDepth, streamlineSkin, packInfluences, prepareSkin, batchCrowd } from './crowd.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = HOLES;
@@ -120,8 +121,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   for (const bank of [clothes, furs, well, tame])
     for (const levels of Object.values(bank)) for (const g of levels) packInfluences(g);
   for (const g of Object.values(distant)) packInfluences(g);
+  // The four voxel models have distinct colours and normals on every
+  // face, but can share the exact same skinned corner for the shadow.
+  const depthShapes = new Map();
+  if (shadowLayer !== null) for (const [who, levels] of Object.entries(clothes)) {
+    if (who.startsWith('block')) for (const g of levels) depthShapes.set(g, blockDepth(g));
+  }
   const props = createProps(scene);
   const skinDepth = crowdDepth();
+  streamlineSkin(enamel);
   // Layer 1 belongs to the moon's shadow camera only. Its silhouette reuses
   // the very same bones, transforms and geometry bank as the colour pass.
   // No extra pose evaluation, animation state or cloned geometry.
@@ -803,12 +811,22 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         for (const e of pool) {
           e.man.detail(e.n < men.length ? level : FAR);
           e.beast.detail(e.n < beasts.length ? level : FAR);
+          if (e.man.silhouette) {
+            const depth = e.n < men.length && depthShapes.get(e.man.mesh.geometry);
+            e.man.silhouette.visible = !!depth;
+            if (depth) e.man.silhouette.geometry = depth;
+            e.man.mesh.castShadow = !depth;
+          }
           // Use duplicate slots to upload the smaller meshes in the same
           // three passes, so entering a heavy wave never triggers an upload.
           if (e.n >= men.length) e.man.mesh.geometry = distant[men[(e.n + level * 5) % men.length]];
           if (e.n >= beasts.length) e.beast.mesh.geometry = distant[beasts[e.n % beasts.length]];
         }
         draw();
+      }
+      for (const { man } of pool) {
+        if (man.silhouette) man.silhouette.visible = false;
+        man.mesh.castShadow = true;
       }
       props.warm(false); weapons.warm(false); warmBatches(false); clods.visible = false; clods.count = 0;
       meshes.forEach((o) => { o.frustumCulled = true; });
@@ -927,13 +945,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         // the finale intact. Each body contributes at most one shadow draw.
         const simpler = casts && shape && crowd.length >= 9 && e.mode !== 'stage' && (pressure || e.seen > 6) && level > FAR;
         if (shape) {
-          shape.visible = simpler;
-          if (simpler) {
-            const bank = e.zombie === e.man ? clothes : furs;
-            shape.geometry = bank[e.who][pressure ? FAR : level - 1];
-          }
+          const bank = e.zombie === e.man ? clothes : furs;
+          const source = simpler ? bank[e.who][pressure ? FAR : level - 1] : body.geometry;
+          const compact = casts && depthShapes.get(source);
+          shape.visible = simpler || !!compact;
+          if (shape.visible) shape.geometry = compact || source;
         }
-        body.castShadow = casts && !simpler;
+        body.castShadow = casts && !shape?.visible;
         // The skinned body is a sibling of the bone tree. Only hand props
         // render from inside that tree. Skip two renderer traversals of its
         // empty joints while Three still updates every bone's world matrix.
