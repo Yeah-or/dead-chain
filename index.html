@@ -7,8 +7,36 @@
     <meta name="theme-color" content="#0a1524" />
     <title>Dead Chain</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M6 30V14a10 10 0 0 1 20 0v16z' fill='%2398a2b0'/><path d='M8 18h5l2-6 3 10 2-4h4' fill='none' stroke='%23062536' stroke-width='2'/></svg>" />
+    <style>
+      #boot { position: fixed; z-index: 20; inset: 0; display: grid; place-content: center; justify-items: center; gap: 0; padding: 24px; text-align: center; color: #e6edf5; font: 500 15px/1.4 system-ui, -apple-system, 'Segoe UI', sans-serif; background: radial-gradient(120% 90% at 50% 38%, #14204a 0%, #0a1226 46%, #05090f 100%); transition: opacity .7s ease, visibility .7s; }
+      #boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
+      #boot svg { width: 92px; height: 92px; overflow: visible; filter: drop-shadow(0 0 26px rgba(77, 61, 255, .55)); animation: boot-breathe 2.4s ease-in-out infinite; will-change: transform, opacity; }
+      #boot .name { margin: 26px 0 6px; font-weight: 700; font-size: 15px; letter-spacing: .52em; text-indent: .52em; text-transform: uppercase; }
+      #boot .line { margin: 0 0 30px; font-size: 14px; letter-spacing: .04em; opacity: .62; }
+      #boot .bar { position: relative; width: min(300px, 70vw); height: 3px; border-radius: 3px; background: rgba(230, 237, 245, .13); overflow: hidden; }
+      #boot .bar i { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, #4d3dff, #a79fff); transform-origin: 0 50%; transform: scaleX(.04); transition: transform .9s cubic-bezier(.2, .7, .2, 1); will-change: transform; }
+      #boot .bar b { position: absolute; top: 0; bottom: 0; left: 0; width: 34%; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .75), transparent); animation: boot-sweep 1.5s linear infinite; will-change: transform; }
+      #boot .stage { display: flex; justify-content: space-between; gap: 16px; width: min(300px, 70vw); margin-top: 12px; font-size: 13px; letter-spacing: .06em; opacity: .78; font-variant-numeric: tabular-nums; }
+      #boot .tip { margin-top: 44px; max-width: 30em; font-size: 14px; opacity: .5; }
+      #boot.failed .bar, #boot.failed .tip { display: none; }
+      @keyframes boot-breathe { 0%, 100% { transform: scale(1); opacity: .86; } 50% { transform: scale(1.045); opacity: 1; } }
+      @keyframes boot-sweep { from { transform: translateX(-110%); } to { transform: translateX(330%); } }
+      @media (prefers-reduced-motion: reduce) { #boot svg, #boot .bar b { animation: none; } }
+    </style>
   </head>
   <body>
+    <div id="boot" role="status" aria-live="polite">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M12 60V28a20 20 0 0 1 40 0v32z" fill="#1a2440" stroke="#a79fff" stroke-width="1.6"/><path d="M16 37h10l4-11 6 20 4-9h8" fill="none" stroke="#e6edf5" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/></svg>
+      <p class="name">Dead Chain</p>
+      <p class="line">If it's dead, why are you running?</p>
+      <div class="bar"><i id="boot-fill"></i><b></b></div>
+      <p class="stage"><span id="boot-stage">Fetching the game</span><span id="boot-pct">4%</span></p>
+      <p class="tip" id="boot-tip">Every zombie you will meet is a real order placed on Injective a moment ago.</p>
+    </div>
+    <script>
+      // If the game cannot start, say so, and do not leave the bar running for ever
+      addEventListener('error', function () { var b = document.getElementById('boot'); if (!b || b.classList.contains('done')) return; b.classList.add('failed'); document.getElementById('boot-stage').textContent = 'It would not start. Reload the page'; document.getElementById('boot-pct').textContent = ''; });
+    </script>
     <canvas id="view" aria-label="Dead Chain game"></canvas>
     <div id="vignette"></div>
     <header id="hud"><span id="distance">0</span><small>metres</small></header>
@@ -24,12 +52,35 @@
     <p id="place" aria-live="polite"></p>
     <button id="next" type="button" hidden>Next place (N)</button>
     <main id="title">
+      <p class="eyebrow"><i></i>An endless run on a live chain</p>
       <h1>Dead Chain</h1>
       <svg class="pulse" viewBox="0 0 600 60" aria-hidden="true"><path pathLength="100" d="M0 32h210l14-9 13 9h18l9 6 15-34 17 52 13-24h19l15-11 16 11h241" /></svg>
       <p class="tag">If it's dead, why are you running?</p>
-      <button id="start">Run</button>
-      <div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div>
-      <p class="keys"><span class="desktop">Hold WASD or arrow keys to run. The mouse looks around. Space to jump, or to vault over anything low. Space twice to grab an edge and climb. Q in the air opens his leaves, Shift slides him under things. E to plant the stone, F to throw a snowball, M to mute.</span><span class="touch">Drag to run, let go to stop. With the free camera, drag on the right side to look around. Tap to jump or vault, twice to climb. High in the air, a button opens his leaves. At a grave, press the button to plant the stone. The other button throws a snowball.</span></p>
+      <div class="go"><button id="start">Run<kbd class="desktop">Enter</kbd></button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
+      <details class="brief" id="brief" open>
+        <summary>How to play</summary>
+        <ol>
+          <li><span><b>Run.</b> Every live order on Injective digs a zombie out of the ground. The bigger the order, the bigger he is.</span></li>
+          <li><span><b>Prove it is alive.</b> Twelve places on the planet, one deed in each. The map shows where they are.</span></li>
+          <li><span><b>Plant the seed.</b> All twelve put a seed in your hands. Carry it to the heart of the sprout grove.</span></li>
+        </ol>
+        <dl class="keys desktop">
+          <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Run</dd></div>
+          <div><dt><kbd>Mouse</kbd></dt><dd>Look around</dd></div>
+          <div><dt><kbd>Space</kbd></dt><dd>Jump, vault. Twice to climb</dd></div>
+          <div><dt><kbd>Shift</kbd></dt><dd>Slide under things</dd></div>
+          <div><dt><kbd>Q</kbd></dt><dd>Open his leaves in the air</dd></div>
+          <div><dt><kbd>F</kbd></dt><dd>Throw a snowball</dd></div>
+          <div><dt><kbd>E</kbd></dt><dd>Plant the stone, do a deed</dd></div>
+          <div><dt><kbd>Esc</kbd></dt><dd>Pause. <kbd>M</kbd> mutes</dd></div>
+        </dl>
+        <dl class="keys touch">
+          <div><dt><kbd>Drag</kbd></dt><dd>Run. Let go to stop</dd></div>
+          <div><dt><kbd>Tap</kbd></dt><dd>Jump, vault. Twice to climb</dd></div>
+          <div><dt><kbd>Right side</kbd></dt><dd>Look around, with the free camera</dd></div>
+          <div><dt><kbd>Buttons</kbd></dt><dd>Leaves, snowball, stone and deeds</dd></div>
+        </dl>
+      </details>
     </main>
     <section id="dead" hidden aria-live="polite">
       <h2 id="caught">Benny got you</h2>

@@ -33,6 +33,11 @@ const SWIFT = 1.3, SWIFTLY = 8; // how much a red gate speeds him up, and for ho
 const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
+// The loading screen: what is being done, and how far along. Each stage hands the page back for a moment so that it is seen
+const TIPS = ['Every zombie you will meet is a real order placed on Injective a moment ago.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
+$('boot-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
+await boot('Cutting the letters', 0.18);
 // Headstones are drawn with the title font, so it has to be ready first.
 await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
 
@@ -56,8 +61,10 @@ moonLight.shadow.normalBias = 0.05;
 const rim = new THREE.DirectionalLight('#7a6bff', 0.9);
 scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
+await boot('Digging the graves', 0.3);
 const sound = createSound();
 const world = createWorld(scene, sound, renderer);
+await boot('Waking Pip', 0.62);
 const snow = createSnow(scene, world);
 const pip = createPip();
 pip.root.scale.setScalar(PIP);
@@ -129,6 +136,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 // --- The chain --------------------------------------------------------------
 function showDeeds(n, of) { if (of && n === of) queueMicrotask(() => finale.arm()); const d = $('deeds'); d.innerHTML = ''; for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : ''; d.appendChild(document.createElement('span')).textContent = `${n} / ${of} proofs of life`; d.classList.remove('tick'); void d.offsetWidth; if (n) d.classList.add('tick'); }
 const tour = new URLSearchParams(location.search).has('tour'); // ?tour: nobody rises, look around in peace
+await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, onDread, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (doings.spare()) { enemies.shock(up, 12, 0, 3); return false; } die(e.order, e.who, e.up, e.how, e.size); }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
 const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, peace: tour });
 showDeeds(...doings.deeds);
@@ -264,6 +272,9 @@ function setPaused(p) {
   if (p) sound.sleep(); else sound.wake();
 }
 $('start').addEventListener('click', start);
+// The instructions: always open on a wide screen; on a tall one open until he has run once
+{ const tall = matchMedia('(max-aspect-ratio: 13/10)'), seen = () => { try { return !!localStorage.getItem('dead-chain:briefed'); } catch { return false; } }; const lay = () => { $('brief').open = !tall.matches || !seen(); }; lay(); tall.addEventListener('change', lay); $('brief').querySelector('summary').addEventListener('click', (e) => { if (!tall.matches) e.preventDefault(); }); $('start').addEventListener('click', () => { try { localStorage.setItem('dead-chain:briefed', '1'); } catch { /* private mode */ } lay(); }); }
+addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
 for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
 setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
@@ -723,13 +734,17 @@ function tune(raw) {
   rung(tuner.step + (avg > 0.04 ? 2 : 1) > RUNGS.length - 1 ? RUNGS.length - 1 : tuner.step + (avg > 0.04 ? 2 : 1));
   settle();
 }
+await boot('Lighting the lamps', 0.84);
 place(0);
 world.warm(() => pipeline.render(scene, camera));
 world.meadow.warm(() => pipeline.render(scene, camera));
 world.meadow.update(up, ahead.copy(view).negate(), true);
 enemies.warm(() => pipeline.render(scene, camera));
 pipeline.compile(scene, camera);
+await boot('Listening for the chain', 0.96);
 last = performance.now();
 renderer.setAnimationLoop(frame);
+// Two frames drawn, and the curtain goes up
+{ const up = () => { boot('Ready', 1); $('boot').classList.add('done'); setTimeout(() => $('boot').remove(), 900); }; let left = 2; const tick = () => (--left ? requestAnimationFrame(tick) : up()); requestAnimationFrame(tick); setTimeout(() => { if ($('boot') && !$('boot').classList.contains('done')) up(); }, 2500); }
 
 if (import.meta.env.DEV) window.__dead = { bloom, spring, finale, slim, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
