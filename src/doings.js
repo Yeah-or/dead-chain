@@ -371,7 +371,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       vertexShader: `uniform float uRise; varying vec2 vUv; varying float vY, vF; void main(){ vUv = uv; vY = position.y / ${H}.; vec3 p = position; p.y *= uRise; p.xz *= mix(.55, 1., uRise); vec4 v = modelViewMatrix * vec4(p, 1.); vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)); vF = abs(dot(n, normalize(-v.xyz))); gl_Position = projectionMatrix * v; }`,
       fragmentShader: `uniform sampler2D uMap; uniform float uTime, uSpeed, uGain, uHot; varying vec2 vUv; varying float vY, vF;
         void main(){ float a = texture2D(uMap, vec2(vUv.x * 2., vY * 1.4 - uTime * uSpeed)).a, b = texture2D(uMap, vec2(vUv.x * 3. + .37, vY * 2.3 - uTime * uSpeed * 1.7)).a;
-          float body = (.34 + 2.2 * a + 1.7 * b) * pow(vF, 1.4), fade = smoothstep(0., .04, vY) * (1. - smoothstep(.72, 1., vY)), foot = 1. + 1.6 * (1. - smoothstep(0., .3, vY));
+          float body = (.34 + 2.2 * a + 1.7 * b) * pow(max(vF, 1e-3), 1.4), fade = smoothstep(0., .04, vY) * (1. - smoothstep(.72, 1., vY)), foot = 1. + 1.6 * (1. - smoothstep(0., .3, vY));
           float k = body * fade * foot * uGain; vec3 c = mix(vec3(1., .46, .12), vec3(1., .86, .58), clamp(uHot * body * .7, 0., 1.)); gl_FragColor = vec4(c * k, 1.); }`,
     }));
     const core = jet([[0.62, 0], [0.5, 0.12], [0.44, 0.5], [0.6, 0.8], [1.05, 0.94], [1.6, 1]], 2.6, 0.5, 1), plume = jet([[1.55, 0], [1.05, 0.1], [0.9, 0.45], [1.25, 0.75], [2.1, 0.92], [2.9, 1]], 1.5, 0.3, 0.3);

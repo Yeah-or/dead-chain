@@ -2,6 +2,7 @@
 // the heart of the Sprout Grove is where it has to go. He never quite gets it
 // there himself: he jumps, somebody has him by the legs, and the seed goes the
 // last two metres on its own while everybody watches. Then the planet wakes up.
+import { column } from './column.js';
 import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { location } from './locations.js';
@@ -41,8 +42,9 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     seed.add(husk, seam, halo); seed.userData.halo = halo; }
   seed.visible = false; scene.add(seed);
   // Seen from anywhere on the planet once he has it: this is where it goes
-  const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.9, 260, 12, 1, true).translate(0, 130, 0), new THREE.MeshBasicMaterial({ color: '#58ff8a', transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-  beacon.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0, beacon.position); beacon.visible = false; scene.add(beacon);
+  const beacon = column(surfacePoint(O, 0, new THREE.Vector3()), O, { height: 260, bottom: 0.9, top: 1.5, uTime: { value: 0 },
+    paint: 'a = 1.5 * smoothstep(1., .82, vY) * smoothstep(0., .004, vY); c = vec3(.345, 1., .54);' });
+  beacon.material.uniforms.uA.value = 0.2; beacon.visible = false; scene.add(beacon);
 
   // --- The beam -----------------------------------------------------------
   const beamU = { uTime: uniforms.uTime, uNoise: uniforms.uNoise, uOn: { value: 0 }, uCore: { value: 0 } };
@@ -62,7 +64,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9dffb0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
   const glare = new THREE.PointLight('#6dff8a', 0, 60, 1.4); glare.position.y = 2.2;
   beam.add(shaft, core, ring, glare); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0.1, beam.position); beam.visible = false; scene.add(beam);
-  for (const m of [shaft, core, ring, beacon]) m.frustumCulled = false;
+  for (const m of [shaft, core, ring]) m.frustumCulled = false;
 
   // --- What they put up afterwards ----------------------------------------
   const town = new THREE.Group(); town.visible = false; scene.add(town);
@@ -280,7 +282,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // After Pip is placed, every frame he carries it: in both hands, held out in front
     carry(dt, up, busy, time) {
       if (phase !== 'seed') return false;
-      beacon.material.opacity = 0.16 + 0.07 * Math.sin(time * 2.2);
+      beacon.material.uniforms.uA.value = 0.16 + 0.07 * Math.sin(time * 2.2);
       pip.root.updateMatrixWorld(); seed.position.copy(pip.root.localToWorld(t1.set(0, 1.02 + 0.03 * Math.sin(time * 3), 0.74)));
       seed.quaternion.copy(pip.root.quaternion).multiply(q.setFromAxisAngle(X, 0.35)); seed.userData.halo.scale.setScalar(0.42 + 0.05 * Math.sin(time * 5));
       if (!busy) { pip.gear.reach = 1; pip.gear.to.set(0, 0.98, 0.7); hold = 1; } else if (hold) { hold = 0; }
