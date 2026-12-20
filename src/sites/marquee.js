@@ -3,18 +3,18 @@
 import * as THREE from 'three';
 import { SLIM, SANS, fit } from './kit.js';
 import { injective } from './logos.js';
-import { nft } from './nft.js';
+import { benny, quntCoin } from './benny-art.js';
 import { uniforms } from '../materials.js';
 
 function campaign(g, w, h, pip, face) {
   const vertical = h > w, base = Math.min(w, h);
   const background = g.createLinearGradient(0, 0, w, h);
-  background.addColorStop(0, pip ? '#072828' : '#161451');
-  background.addColorStop(.66, pip ? '#145e45' : '#1738ac');
-  background.addColorStop(1, pip ? '#379762' : '#7f54ef');
+  background.addColorStop(0, pip ? '#072828' : '#0d0824');
+  background.addColorStop(.6, pip ? '#145e45' : '#3a1470');
+  background.addColorStop(1, pip ? '#379762' : '#b3264f');
   g.fillStyle = background; g.fillRect(0, 0, w, h);
   const cx = w * (vertical ? .5 : .7), cy = h * (vertical ? .38 : .51);
-  const center = vertical ? w / 2 : w * .26, accent = pip ? '#deff68' : '#9df5ff';
+  const center = vertical ? w / 2 : w * .26, accent = pip ? '#deff68' : '#ffd24a';
   const title = (text, y, size, ink, family = SLIM) =>
     fit(g, text, center, h * y, w * (vertical ? .92 : .45), base * size, '700 %px ' + family, ink, 'center');
   if (pip) {
@@ -31,19 +31,18 @@ function campaign(g, w, h, pip, face) {
     title('PIP', vertical ? .835 : .62, .36, '#ffffff');
     title('KEEP GROWING', vertical ? .92 : .75, .073, accent, SANS);
   } else {
-    for (let k = 0; k < 17; k++) {
-      g.fillStyle = 'rgba(195,250,255,.13)'; g.fillRect(w * k / 16, 0, 2, h);
-      g.fillRect(0, h * k / 16, w, 2);
-    }
-    for (let k = 0; k < 3; k++) {
-      const dx = k === 0 ? -1 : k === 1 ? 1 : 0, s = base * (vertical ? .37 : .41);
-      g.save(); g.translate(cx + dx * base * .21, cy + (dx ? .018 : -.05) * base); g.rotate(dx * .18);
-      g.fillStyle = k === 2 ? accent : '#e4eeff'; g.fillRect(-s / 2 - 5, -s / 2 - 5, s + 10, s + 10);
-      nft(g, [9, 10, 12][k], -s / 2, -s / 2, s); g.restore();
-    }
-    title('INJECTIVE', vertical ? .717 : .39, .079, '#f3fbff', SANS);
-    title('QUANTS', vertical ? .878 : .62, .23, accent);
-    title('QUNT', vertical ? .956 : .76, .067, '#ffffff', SANS);
+    // The memecoin, and the face on it: Benny, out of the ground and grinning, with the coins coming up round him
+    g.save(); g.translate(cx, cy);
+    for (let k = 0; k < 18; k++) { g.rotate(Math.PI / 9); g.fillStyle = k % 2 ? 'rgba(255,210,74,.13)' : 'rgba(255,120,160,.07)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(base * 1.4, -base * .12); g.lineTo(base * 1.4, base * .12); g.fill(); }
+    g.restore();
+    const glow = g.createRadialGradient(cx, cy, base * .05, cx, cy, base * .46); glow.addColorStop(0, 'rgba(125,255,190,.5)'); glow.addColorStop(1, 'rgba(125,255,190,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
+    const R = base * (vertical ? .15 : .17);
+    for (const [dx, dy, s, t] of [[-1.75, -.9, .42, -.3], [1.7, -1.15, .5, .25], [-1.5, .95, .34, .2], [1.85, .6, .38, -.15], [-.4, -1.75, .3, .1]]) quntCoin(g, cx + dx * R, cy + dy * R, s * R, t);
+    g.save(); g.beginPath(); g.rect(0, 0, w, cy + R * 2.02); g.clip(); benny(g, cx, cy - R * .1, R, 'grin'); g.restore();
+    g.fillStyle = '#1a1030'; g.beginPath(); g.ellipse(cx, cy + R * 2.02, R * 1.9, R * .2, 0, 0, 7); g.fill(); // the earth he is coming up through
+    title('BENNY IS BACK', vertical ? .717 : .39, .079, '#fff3f6', SANS);
+    title('$QUNT', vertical ? .878 : .62, .23, accent);
+    title('THE MEMECOIN OF INJECTIVE', vertical ? .956 : .76, .06, '#ffffff', SANS);
   }
   injective(g, base * .083, base * .083, base * .092);
 }
