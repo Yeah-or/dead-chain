@@ -33,14 +33,85 @@ const filter = () => {
     return out;
   };
 };
-const make = (seconds, level, fn) => {
-  const n = Math.round(seconds * RATE), a = new Float32Array(n);
+const finish = (a, level) => {
+  const n = a.length;
   let top = 0;
-  for (let i = 0; i < n; i++) { a[i] = fn(i / RATE, i / n); top = Math.max(top, Math.abs(a[i])); }
+  for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(a[i]));
   const k = level / (top || 1), fade = 0.004 * RATE;
   for (let i = 0; i < n; i++) a[i] *= k * Math.min(1, i / fade, (n - i) / (fade * 3));
   return a;
 };
+const make = (seconds, level, fn) => {
+  const n = Math.round(seconds * RATE), a = new Float32Array(n);
+  for (let i = 0; i < n; i++) a[i] = fn(i / RATE, i / n);
+  return finish(a, level);
+};
+
+// Write the music into one buffer per shot, so each camera cue only starts
+// one source. Slow attacks have a bowed double, quick ones ring like glass.
+// Notes are [start, MIDI pitch, duration, attack, level], in seconds.
+function phrase(seconds, notes, release = .42) {
+  const samples = new Float32Array(Math.round(seconds * RATE));
+  for (const [start, pitch, duration, attack, level] of notes) {
+    const first = Math.round(start * RATE), n = Math.min(samples.length - first, Math.round(duration * RATE));
+    const hz = 440 * 2 ** ((pitch - 69) / 12), glass = attack < .05;
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE, u = i / n, a = TAU * hz * t;
+      const env = ease(t / attack) * (glass ? Math.exp(-3.4 * u) * ease((1 - u) * 6) : ease((1 - u) / release));
+      const voice = glass
+        ? Math.sin(a) + Math.exp(-8 * u) * (.41 * Math.sin(2.003 * a) + .18 * Math.sin(4.12 * a))
+        : .68 * Math.sin(a) + .32 * Math.sin(1.002 * a + .16 * Math.sin(27 * t)) +
+          .25 * Math.sin(2 * a) + .13 * Math.sin(3 * a) + .06 * Math.sin(5 * a);
+      samples[first + i] += level * env * voice;
+    }
+  }
+  return [finish(samples, .78)];
+}
+
+export function finaleSounds() {
+  // D and E strain against one another. Cut the crescendo short a beat
+  // before the catch, then return to the same two notes alone in the air.
+  const leapScore = phrase(3, [
+    [0, 38, 2.88, 1.21, .78], [.07, 45, 2.79, 1.45, .68],
+    [.36, 62, 2.36, .64, .34], [1.08, 64, 1.71, .6, .52],
+    [1.75, 58, 1.13, .67, .64], [2.09, 76, .8, .39, .16],
+  ], .15);
+  const seedScore = phrase(4.85, [
+    [0, 33, 1.54, .014, 1], [.25, 57, 3.82, .85, .38],
+    [.43, 74, 2.52, .016, .53], [1.92, 76, 2.26, .031, .42],
+    [2.26, 64, 2.25, .65, .23], [3.3, 69, 1.32, .55, .25],
+  ]);
+  // The third finally arrives in the new sprout. The high voice repeats
+  // its opening fragment an octave higher as the grove wakes up.
+  const rootScore = phrase(3.45, [
+    [0, 74, 2.9, .013, .71], [.035, 38, 3.18, .16, 1],
+    [.1, 57, 2.9, .38, .46], [.24, 66, 3.21, .42, .53],
+    [.62, 81, 1.9, .016, .25], [1.36, 74, 1.75, .56, .27],
+  ]);
+  const dawnScore = phrase(5.22, [
+    [0, 50, 4.72, .52, .84], [.2, 57, 4.32, .68, .46],
+    [.36, 74, 2.62, .019, .47], [.98, 76, 2.33, .027, .4],
+    [1.53, 66, 3.64, .62, .49], [1.63, 78, 2.53, .031, .44],
+    [2.45, 81, 2.7, .024, .37], [2.61, 62, 2.61, .52, .42],
+  ]);
+
+  // A dry granite split, followed by chips landing at shrinking intervals.
+  const rand = rng(2601), grit = filter(), body = filter();
+  const chips = [.036, .117, .29, .426, .515, .592, .646, .68];
+  let next = 0, crack = 1, resonance = 2360;
+  const fracture = [make(.85, .94, t => {
+    if (next < chips.length && t >= chips[next]) {
+      crack = .85 ** ++next;
+      resonance = 1170 + rand() * 2360;
+    }
+    const n = rand() * 2 - 1;
+    crack *= .9983;
+    const snap = grit(n, resonance, 1.8).bd * crack;
+    const low = body(n, 184 + 980 * Math.exp(-34 * t), 1.18).lo;
+    return snap + (low * 2 + .54 * Math.sin(TAU * (71 * t + 2 * (1 - Math.exp(-55 * t))))) * Math.exp(-10 * t);
+  })];
+  return { leapScore, seedScore, rootScore, dawnScore, fracture };
+}
 
 export function synthesize() {
   const rand = rng(1313), noise = () => rand() * 2 - 1;
@@ -249,7 +320,7 @@ export function synthesize() {
       return hit * (bass + 0.35 * noise()) + 0.54 * sparks(noise(), 3300, 0.9).bd * crackle * Math.exp(-d * 1.4);
     });
   });
-  return { salute, dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  return { ...finaleSounds(), salute, dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

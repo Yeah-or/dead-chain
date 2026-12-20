@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { NOISE, uniforms } from './materials.js';
 import { leafMaps, leafGeometry } from './leaf.js';
+import { FRACTURE_TIME, stoneBreak } from './stone-break.js';
 
 // Body silhouette: an egg, wider at the bottom. Everything on the face is
 // wrapped onto this surface.
@@ -301,7 +302,8 @@ export function createPip() {
   const ix = plate.index.array;
   for (let i = 0; i < ix.length; i += 3) [ix[i], ix[i + 1]] = [ix[i + 1], ix[i]];
   plate.computeVertexNormals();
-  add(tomb, plate, new THREE.MeshStandardMaterial({ ...face, bumpScale: 5, transparent: true, depthWrite: false, roughness: 0.85, emissive: '#ffffff', emissiveMap: face.map, emissiveIntensity: 0.16, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0, -0.0735]).castShadow = false;
+  const label = add(tomb, plate, new THREE.MeshStandardMaterial({ ...face, bumpScale: 5, transparent: true, depthWrite: false, roughness: 0.85, emissive: '#ffffff', emissiveMap: face.map, emissiveIntensity: 0.16, polygonOffset: true, polygonOffsetFactor: -2 }), [0, 0, -0.0735]);
+  label.castShadow = false;
   // Clods and a few blades of grass that came along
   const weed = new THREE.MeshStandardMaterial({ color: '#3c6b34', roughness: 0.9 });
   const earth = new THREE.MeshStandardMaterial({ color: '#4a3a33', roughness: 1 });
@@ -348,6 +350,8 @@ export function createPip() {
   return tied;
   });
   ropes[1].visible = false;
+  let fracture, freed = false;
+  const splinters = () => fracture ??= stoneBreak(root, tomb, stone, label.material, inside);
 
   // Stubby arms and feet
   const arm = (k) => {
@@ -537,7 +541,7 @@ export function createPip() {
   // sling 0..1 with `aim` a direction or null and `draw` how far the band is pulled;
   // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
   // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
-  const gear = { lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
+  const gear = { gazePitch: 0, lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
   function hands(dt, time) {
     held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.ball = damp(held2.ball, gear.ball, 12, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
     if (gear.aim) way.copy(gear.aim);
@@ -625,6 +629,16 @@ export function createPip() {
 
   return {
     root, body, gear, sprout, tomb,
+    warmFracture(draw) { splinters().warm(draw); },
+    fracture(elapsed) {
+      if (elapsed < 0) return;
+      if (!freed && elapsed >= FRACTURE_TIME) {
+        freed = true;
+        tomb.visible = ropes[0].visible = false;
+        ropes[1].visible = true;
+      }
+      splinters().update(elapsed);
+    },
     // The same stone with another name cut in it: the one that comes down on him at the end
     epitaph(name) {
       const s = tomb.clone(), ink = inscription(name);
@@ -638,7 +652,7 @@ export function createPip() {
     shoulder(i, out) { return arms[i].swing.localToWorld(out.set(0, 0, 0)); },
     // Back where it belongs, with a jolt
     carry() {
-      if (tomb.parent === body) return;
+      if (freed || tomb.parent === body) return;
       body.add(tomb); tomb.position.set(0, 0, -0.69); tomb.scale.setScalar(1);
       ropes[0].visible = true; ropes[1].visible = false; body.position.x = 0;
       arms.forEach(({ swing }) => { swing.scale.y = 1; }); legs.forEach((hip) => { hip.rotation.z = 0; });
@@ -650,6 +664,9 @@ export function createPip() {
     // titleTime: elapsed menu seconds. Leave unset for all gameplay and cinematics.
     update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null, titleTime }) {
       const title = Number.isFinite(titleTime);
+      if (freed) stone = null;
+      const gaze = clamp(gear.gazePitch, -1.2, 0);
+      gear.gazePitch = 0;
       const canSlide = !stone && !moves?.vault && !moves?.climb && !airborne;
       slid = damp(slid, canSlide ? slide : 0, canSlide ? 17 : 28, dt);
       if (slid < .001) slid = 0;
@@ -736,6 +753,20 @@ export function createPip() {
       if (!airborne && !stone && !moves?.vault && !moves?.climb && swim + sit < .01 && duck < .01) {
         plantFeet(.015 + sprint*.075*hop);
       }
+      // After the tackle he props himself up to watch the seed. Rotate
+      // around his belly and keep his feet trailing behind on the snow.
+      if (gaze < 0) {
+        const c = Math.cos(gaze), s = Math.sin(gaze);
+        body.rotation.x += gaze;
+        body.rotation.y *= 1 - ss(-gaze, 0, .37);
+        body.position.z += .064 * gaze;
+        for (const hip of legs) {
+          const { y, z } = hip.position;
+          hip.position.y = y * c + z * s;
+          hip.position.z = z * c - y * s;
+          hip.rotation.x -= gaze;
+        }
+      }
       // The sash compresses slightly under the block as it takes his weight.
       ropes[0].scale.z = 1 - .105*glide;
       soil.position.z = .054*glide;
@@ -758,9 +789,9 @@ export function createPip() {
         tomb.position.z = -.69 + .027*w;
         // Support height follows the lower edge through the roll, then the
         // outer face. The raised rim is .109 behind the block's origin.
-        const shoe = -.109 + tomb.position.z;
+        const shoe = freed ? -.636 : -.109 + tomb.position.z;
         const contact = .48*body.scale.y*Math.max(0,Math.cos(angle)) + shoe*body.scale.z*Math.sin(angle);
-        body.position.y = lerp(body.position.y, Math.max(.68,contact+.004), settle);
+        body.position.y = lerp(body.position.y, Math.max(freed ? .55 : .68,contact+.004), settle);
         body.position.z = .055*w;
         legs.forEach((hip,i) => {
           hip.rotation.x = lerp(hip.rotation.x,i ? -.66+.085*Math.sin(time*10) : -.095,w);
@@ -785,7 +816,7 @@ export function createPip() {
           for (const e of eyes) e.scale.y = savedLid;
           savedLid = null;
         }
-        blink -= dt;
+        if (!mood?.watch) blink -= dt;
         if (blink < -0.12) blink = 1.8 + Math.random() * 3;
         for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
       }
@@ -794,7 +825,7 @@ export function createPip() {
       const shake = !title && scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
       const lid = gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch);
       for (const e of eyes) {
-        e.scale.y = title ? lerp(lid, .08, greeting.blink) : damp(e.scale.y, blink < 0 ? .08 : lid, 45, dt);
+        e.scale.y = title ? lerp(lid, .08, greeting.blink) : damp(e.scale.y, !mood?.watch && blink < 0 ? .08 : lid, 45, dt);
         e.scale.x = 1 + 0.1 * scared + 0.08 * joy;
       }
       const open = Math.max(scared, ouch * 0.8);

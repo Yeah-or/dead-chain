@@ -3,8 +3,11 @@
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // --- Playback ---------------------------------------------------------------
-// base loudness, how much echo, shortest gap between two of a kind, most at once
+// base loudness, echo send, minimum gap, concurrent voices, fixed pitch
 const KINDS = {
+  leapScore: [.26, .21, 1, 1, true], seedScore: [.19, .28, 1, 1, true],
+  rootScore: [.31, .32, 1, 1, true], dawnScore: [.24, .34, 1, 1, true],
+  fracture: [.66, .22, .2, 1],
   salute: [0.9, 0.52, 0.18, 4],
   heart: [0.5, 0, 0.1, 2], step: [0.3, 0.03, 0.05, 3], dig: [0.5, 0.25, 0.09, 5], scrape: [0.26, 0.15, 0.1, 4],
   burst: [0.6, 0.3, 0.12, 4], slab: [0.8, 0.3, 0, 2], tamp: [0.5, 0.15, 0.1, 2], heave: [0.5, 0.1, 0, 2], rope: [0.5, 0.1, 0, 1],
@@ -21,7 +24,7 @@ const KEY = 'dead-chain:muted';
 export function createSound() {
   let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
-  const busy = {}, buffers = {}; let tune = null, song = null, nudged = 0;
+  const busy = {}, buffers = {}; let tune = null, song = null, nudged = 0, hushUntil = 0;
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
 
@@ -81,7 +84,7 @@ export function createSound() {
     play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {
       if (!buffers[kind] || !Number.isFinite(gain) || !Number.isFinite(rate) || rate <= 0) return;
       if (ctx.state !== 'running') { if (!api.asleep && performance.now() - nudged > 1500) { nudged = performance.now(); ctx.resume?.()?.catch(() => {}); } return; } // put to sleep by the browser, not by us: wake it
-      const [level, send, gap, most] = KINDS[kind], now = ctx.currentTime, b = (busy[kind] ||= { last: -9, n: 0 });
+      const [level, send, gap, most, fixed] = KINDS[kind], now = ctx.currentTime, b = (busy[kind] ||= { last: -9, n: 0 });
       if (now - b.last > 6) b.n = 0; // whatever was counted as still sounding is long over
       if (now - b.last < gap || b.n >= most) return;
       let pan = 0;
@@ -93,7 +96,11 @@ export function createSound() {
       }
       const src = ctx.createBufferSource(), g = ctx.createGain(), list = buffers[kind];
       src.buffer = list[Math.floor(Math.random() * list.length)];
-      src.playbackRate.value = rate * (0.95 + Math.random() * 0.1);
+      src.playbackRate.value = fixed ? rate : rate * (0.95 + Math.random() * 0.1);
+      // Leave the last part of the flight quiet. The audio clock also
+      // stops on suspend, and the heartbeat recovers even if playback ends.
+      if (kind === 'leapScore' || kind === 'seedScore') hushUntil = now + src.buffer.duration / rate + .42;
+      if (kind === 'heart' && hushUntil > now) gain *= .14;
       g.gain.value = gain * level;
       src.connect(g);
       let end = g;
