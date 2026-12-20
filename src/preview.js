@@ -70,7 +70,7 @@ export function createPacer(apply, actors) {
   document.addEventListener('visibilitychange', reset);
   return (raw, active, paused, title = false) => {
     if (paused || document.hidden || raw <= 0 || raw >= 1) { reset(); return; }
-    n++; seconds += raw; if (raw > .023) slow++;
+    n++; seconds += raw; if (raw > .021) slow++;
     if (seconds < .6) return;
     const fps = n/seconds, heavy = slow/n;
     const node = $('meter');
@@ -81,14 +81,14 @@ export function createPacer(apply, actors) {
     if (!active) {
       // Start a slow device at a sustainable quality before the first chase.
       // Keep a full pixel per CSS pixel on the menu and in the gallery.
-      if (title && level < 2 && fps < 32) set(2);
+      if (title && level < 2 && fps < 45) set(2);
       return;
     }
-    bad = fps < 49 || heavy > .24 ? bad + 1 : 0;
-    good = fps > 57 && heavy < .05 ? good + 1 : 0;
-    // Keep the lowest resolution in reserve for sustained sub-30 FPS.
+    bad = fps < 54 || heavy > .18 ? bad + 1 : 0;
+    good = fps > 58 && heavy < .04 ? good + 1 : 0;
+    // Reserve the lowest resolution for sustained slow frames at the edge of the budget.
     if (fps < 22 && level < 4) set(4);
-    else if (level === 4 && bad >= 2 && fps < 30) set(5);
+    else if (level === 4 && bad >= 2 && fps < 42) set(5);
     else if ((bad >= 2 || fps < 31) && level < 4) set(Math.min(4, level + (fps < 31 ? 2 : 1)));
     else if (good >= 16 && level > 0) { set(level-1); lock = 2; }
   };

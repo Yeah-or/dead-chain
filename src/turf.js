@@ -206,7 +206,11 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
       for (const e of pool) { e.mesh.frustumCulled = true; e.mesh.visible = false; e.mesh.count = e.tufts; }
     },
     // Keep grass under and ahead of someone at `up`, looking along `view`
-    update(up, view, all = false) {
+    update(up, view, all = false, orbit = false) {
+      if (orbit) {
+        for (const e of pool) e.mesh.visible = false;
+        return;
+      }
       walk(up, view, 7, mid);
       if (anchor.distanceToSquared(mid) > guard * guard) {
         anchor.copy(mid);

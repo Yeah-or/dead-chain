@@ -5,10 +5,12 @@ import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, 
 import * as S from './shapes.js';
 import { leafMaps, sproutGeometry, witheredGeometry } from './leaf.js';
 import { makePerch, isFree, createBirds } from './birds.js';
-import { location, LOCATIONS, PARKS } from './locations.js';
+import { location, LOCATIONS, PARKS, TRAILS } from './locations.js';
 import { Hash, createPlaces } from './places.js';
+import { GREENHOUSE } from './garden.js';
 import { createSites } from './sites/index.js';
 import { fir, lightsMaterial, FIR } from './firs.js';
+import { orbitalView, farFir, farTree } from './skyline.js';
 import { bakeGround, createMeadow, tuft, growth } from './turf.js';
 
 const EPITAPHS = [
@@ -23,7 +25,7 @@ const EPITAPHS = [
 ];
 
 // Include room for the nearest corner of a chunk beyond the 60 m fog line.
-const SIGHT = [Math.cos(100 / R), Math.cos(86 / R)];
+const SIGHT = [Math.cos(92 / R), Math.cos(86 / R)];
 // Hold detail for two extra metres on the way out so a small camera
 // movement cannot repeatedly swap a whole batch of models.
 const DETAIL = [44, 28, 22].map(m => ({ enter: Math.cos(m / R), leave: Math.cos((m + 2) / R) }));
@@ -119,7 +121,8 @@ export function createWorld(scene, sound, renderer) {
   const land = new THREE.Group(); land.updateMatrixWorld = () => {}; scene.add(land);
 
   const soil = groundMaterial(bakeGround(renderer));
-  for (const { geometry, center } of groundPatches()) {
+  const patches = groundPatches();
+  for (const { geometry, center } of patches) {
     const group = new THREE.Group(), ground = new THREE.Mesh(geometry, soil);
     ground.receiveShadow = true;
     ground.renderOrder = 1; // last, so its costly shader only runs where ground shows
@@ -146,8 +149,8 @@ export function createWorld(scene, sound, renderer) {
   // Collect placements, then emit one instanced mesh per chunk so everything
   // beyond the horizon can be skipped.
   const batches = [];
-  const batch = (geometry, material, { cast = true, receive = true, distant = null, depth = null } = {}) => {
-    const b = { geometry, material, cast, receive, distant, depth, cells: new Map() };
+  const batch = (geometry, material, { cast = true, receive = true, distant = null, medium = null, skyline = null, depth = null } = {}) => {
+    const b = { geometry, material, cast, receive, distant, medium, skyline, depth, cells: new Map() };
     batches.push(b);
     return (dir, m) => {
       const k = chunkOf(dir);
@@ -172,6 +175,8 @@ export function createWorld(scene, sound, renderer) {
   // The themed places keep the graveyard out
   for (const l of LOCATIONS) if (l.built && l !== grove) claim(l.dir, l.radius + 1);
   for (const p of PARKS) claim(p.dir, p.radius + 1);
+  for (const p of TRAILS) claim(p.dir, p.radius + 1);
+  claim(GREENHOUSE.dir, GREENHOUSE.radius + 1);
 
   // Open graves: the places Pip wants to reach. Spread evenly over the planet.
   const addGrave = batch(S.openGrave(rand), stone);
@@ -286,7 +291,21 @@ export function createWorld(scene, sound, renderer) {
   };
   // New Year trees, the lovely and the dreadful. One of each close to the start, and more on the way to every place
   const bulbs = lightsMaterial(uniforms), boughs = weathered({ bump: 0.02, scale: 7, moss: 0, snow: -0.06 }), toys = enamel({ glow: 0.12 });
-  const firs = [false, false, true, true].map((scary) => { const g = fir(rand, scary); return { scary, parts: [batch(g.tree, boughs), batch(g.hung, toys), batch(g.lit, bulbs, { cast: false, receive: false, distant: g.lit })] }; });
+  // Reuse the same random decisions at each level of detail, so switching
+  // meshes preserves the branch tips, lamp colour and bird positions.
+  function variants(build) {
+    const choices = [];
+    const near = build(() => { const t = rand(); choices.push(t); return t; });
+    return { near, replay(level) { let i = 0; return build(() => choices[i++], level); } };
+  }
+  const firs = [false, false, true, true].map(scary => {
+    const f = variants((roll, far) => fir(roll, scary, far)), g = f.near, far = f.replay(true);
+    return { scary, parts: [
+      batch(g.tree, boughs, { distant: far.tree, skyline: farFir(scary) }),
+      batch(g.hung, toys, { distant: far.hung }),
+      batch(g.lit, bulbs, { cast: false, receive: false, distant: far.lit }),
+    ] };
+  });
   let dressed = 0;
   const growFir = (dir, s, scary, forward = turn(dir, rand() * 6.28)) => {
     if (!free(dir, 1.9 * s)) return false;
@@ -304,7 +323,7 @@ export function createWorld(scene, sound, renderer) {
 
   const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
-  const trees = treeShapes.map((g) => batch(g, wood)), flowering = treeShapes.map((g, i) => { const b = S.blossom(g, fresh, rng(7700 + i)); return batch(b.near, bright, { ...coming, distant: b.far }); }); // close to, a crown of blossom with leaves and single flowers in it; from far off, the plain shape
+  const trees = treeShapes.map((g) => batch(g, wood, { skyline: farTree(g, false) })), flowering = treeShapes.map((g, i) => { const b = S.blossom(g, fresh, rng(7700 + i)); return batch(b.near, bright, { ...coming, distant: b.far, skyline: farTree(g, true) }); }); // close to, a crown of blossom with leaves and single flowers in it; from far off, the plain shape
   const growTree = (dir, s = 1, i = treeSpots.length) => {
     const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
     trees[i % 4](dir, m); flowering[i % 4](dir, m); roost(treeShapes[i % 4], m, 0, 0.4);
@@ -327,20 +346,19 @@ export function createWorld(scene, sound, renderer) {
   // them, and the grove near the start is nothing but sprouts.
   const maps = leafMaps();
   const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
-  // Build the distant leaves from the same bends and angles. Replaying only
-  // this plant's random choices leaves the seeded world and bird seats intact.
   const foliage = (build, material) => [0, 1, 2].map(() => {
-    const choices = [];
-    const shape = build(() => { const t = rand(); choices.push(t); return t; }, 1);
-    let i = 0;
-    const distant = build(() => choices[i++], .2);
-    return { shape, add: batch(shape, material, { distant }) };
+    const plant = variants(build), shape = plant.near;
+    return { shape, add: batch(shape, material, { medium: plant.replay(.43), distant: plant.replay(.07), skyline: plant.replay(-1) }) };
+  });
+  const saplings = (build, material, count) => Array.from({ length: count }, () => {
+    const plant = variants((roll, detail = 0) => build(roll, detail));
+    return batch(plant.near, material, { cast: false, distant: plant.replay(-1) });
   });
   const big = foliage(sproutGeometry, bigMat);
-  const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat, { cast: false })); // three thousand shadows the size of a hand cost more than all the zombies
+  const small = saplings(sproutGeometry, smallMat, 4);
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3, revive: 1 };
   const bigDead = foliage(witheredGeometry, leafy(dead, { sway: 0.02, ...dry }));
-  const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry }), { cast: false }));
+  const smallDead = saplings(witheredGeometry, leafy(dead, { sway: 0.04, shy: 1, ...dry }), 3);
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
   let bigs = 0, smalls = 0;
@@ -420,7 +438,7 @@ export function createWorld(scene, sound, renderer) {
   for (const g of graves) pitfalls.add({ dir: g.dir, r: 0.3 });
 
   // Taller tussocks all the way to the horizon; the meadow fills in around Pip
-  const blades = grassMaterial({ tall: 1.5 });
+  const blades = grassMaterial({ tall: 1.5, fade: [34, 48] });
   const grass = [0, 1, 2].map(() => batch(tuft(rand, { blades: 15, segments: 3, spread: 0.24, height: 0.62, width: 0.017, arch: 0.7 }), blades, {
     cast: false, distant: tuft(rand, { blades: 9, segments: 1, spread: 0.3, height: 0.6, width: 0.036, arch: 0.5 }),
   }));
@@ -432,6 +450,8 @@ export function createWorld(scene, sound, renderer) {
     grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
   }
 
+  const skyline = orbitalView(patches, soil, batches);
+  land.add(skyline);
   const models = []; // { mesh, near, far, center }: swapped by distance
   const shady = [], SHADE = Math.cos(36 / R), here = new THREE.Vector3(); // the heavy ones throw a shadow only where the moon's shadow is drawn at all
   for (const chunk of chunks.values()) chunk.props = [];
@@ -453,12 +473,15 @@ export function createWorld(scene, sound, renderer) {
       mesh.matrixAutoUpdate = false;
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);
-      if (far) models.push({ mesh, near: b.geometry, far, center: chunks.get(k).center });
+      if (far) models.push({ mesh, near: b.geometry, medium: b.medium, far, center: chunks.get(k).center });
       // Use the actual world-space batch bounds, never just the chunk
       // centre. A tree at the front of a chunk stays until it too is in fog.
-      const small = span < 1.9, cutoff = (small ? 54 : 66) + mesh.boundingSphere.radius;
-      chunks.get(k).props.push({ mesh, small, spring: b.depth === coming.depth || b.material === panes,
-        show: (cutoff - 3) ** 2, hide: cutoff ** 2 });
+      const small = span < 1.9, radius = mesh.boundingSphere.radius;
+      const grass = b.material === blades;
+      const cutoff = (grass ? 51 : small ? 54 : 60) + radius;
+      const normal = (grass ? 51 : small ? 64 : 71) + radius;
+      chunks.get(k).props.push({ mesh, small, winter: b.depth === going.depth, spring: b.depth === coming.depth || b.material === panes,
+        show: (cutoff - 3) ** 2, hide: cutoff ** 2, showNormal: (normal - 3) ** 2, hideNormal: normal ** 2 });
       if (b.cast && triangles(b.geometry) > 1200) shady.push({ mesh, center: chunks.get(k).center });
     }
   }
@@ -506,8 +529,18 @@ export function createWorld(scene, sound, renderer) {
         }
       }
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
+      // Only the giant leaves have a third mesh. Upload it in a single pass.
+      for (const m of models) if (m.medium) {
+        m.mesh.geometry = m.medium;
+        m.mesh.frustumCulled = false;
+        m.mesh.parent.visible = true;
+      }
+      draw();
+      for (const m of models) if (m.medium) m.mesh.frustumCulled = true;
+      skyline.visible = true;
       built.warm(draw);
-      for (const c of list) c.near = undefined;
+      skyline.visible = false;
+      for (const c of list) c.near = c.tier = undefined;
     },
     lean: 0, emergency: false, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
@@ -517,7 +550,14 @@ export function createWorld(scene, sound, renderer) {
       const night = uniforms.uLifeR.value <= 0;
       const emergency = this.emergency && whole === null && night;
       const HORIZON = whole ?? SIGHT[this.lean], detail = DETAIL[emergency ? 2 : this.lean];
-      this.thin = high > 190;
+      this.thin = high > 72;
+      skyline.visible = high > 92;
+      const low = whole === null;
+      // Chunks entirely behind or ahead of the spring front need only one
+      // season. Leave a full chunk diagonal and the 10 m growing band.
+      const life = uniforms.uLifeR.value;
+      const edge = Math.cos(Math.min(Math.PI, (life + 27) / R));
+      const grown = Math.cos(Math.max(0, (life - 37) / R));
       const visibility = emergency ? 'fog' : this.thin ? (night ? 'night-orbit' : 'day-orbit') : night ? 'night' : 'day';
       // Only three point lights exist. Select them without sorting the planet.
       let a = Infinity, b = Infinity, c3 = Infinity;
@@ -542,32 +582,37 @@ export function createWorld(scene, sound, renderer) {
       here.copy(pipPos).normalize();
       for (const c of chunks.values()) {
         const d = c.center.dot(cd);
-        c.group.visible = d > HORIZON;
+        c.group.visible = !skyline.visible && d > HORIZON;
         if (!c.group.visible) continue;
         // Restore each visible chunk when the camera rises or spring begins.
         // During a slow night, use a 3 m hysteresis band at the edge of fog.
-        if (emergency || c.visibility !== visibility) {
+        const hereLife = night ? -1 : c.center.dot(uniforms.uLifeO.value);
+        const season = night || hereLife < edge ? -1 : hereLife > grown || life > Math.PI * R + 37 ? 1 : 0;
+        if (low || !c.orbit || c.visibility !== visibility || c.season !== season) {
           for (const p of c.props) {
             const mesh = p.mesh;
-            mesh.visible = !(night && p.spring) && !(this.thin && p.small) &&
-              (!emergency || mesh.boundingSphere.center.distanceToSquared(camPos) < (mesh.visible ? p.hide : p.show));
+            mesh.visible = !(season < 0 && p.spring) && !(season > 0 && p.winter) && !(this.thin && p.small) &&
+              (!low || mesh.boundingSphere.center.distanceToSquared(camPos) <
+                (emergency ? (mesh.visible ? p.hide : p.show) : (mesh.visible ? p.hideNormal : p.showNormal)));
           }
-          c.visibility = visibility;
+          c.orbit = !low; c.visibility = visibility; c.season = season;
         }
         const near = whole === null && d > (c.near ? detail.leave : detail.enter), shadow = c.center.dot(here) > SHADE;
-        if (near !== c.near) {
-          for (const m of c.models) m.mesh.geometry = near ? m.near : m.far;
+        const tier = near ? (this.lean ? 1 : 2) : 0;
+        if (tier !== c.tier) {
+          for (const m of c.models) m.mesh.geometry = !tier ? m.far : tier === 1 && m.medium ? m.medium : m.near;
           c.near = near;
+          c.tier = tier;
         }
         if (shadow !== c.shadow) {
           for (const m of c.shady) m.mesh.castShadow = shadow;
           c.shadow = shadow;
         }
       }
-      for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
-      built.update(time, cd, this.lean, whole);
+      for (const b of beams) b.mesh.visible = !this.thin && b.dir.dot(cd) > b.reach;
+      built.update(time, cd, whole, emergency, high);
       { const l = lights[2], f = this.flare; if (f) { l.position.copy(f.p); l.color.set(f.color); l.intensity = f.power; l.distance = 60; l.decay = 1.4; } else { l.distance = 16; l.decay = 1.6; } }
-      flock.update(time, pipPos);
+      flock.update(time, pipPos, this.lean, this.thin);
       sky.position.copy(camPos); sky.scale.setScalar(whole === null ? 1 : Math.min(2.2, Math.max(1, (camPos.length() + 250) / 400))); // the sky is a dome 400 m off: from high up it has to stand behind the far edge of the planet, not in front of it
     },
   };

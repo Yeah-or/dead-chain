@@ -155,7 +155,7 @@ export function sproutGeometry(rand, detail = 1) {
   const top = new THREE.Vector3(bend(), 0.56, bend());
   const curve = new THREE.CatmullRomCurve3([
     new THREE.Vector3(0, -0.08, 0), new THREE.Vector3(bend() * 0.6, 0.2, bend() * 0.6), top]);
-  const rings = Math.round(6 + detail * 12), around = Math.round(6 + detail * 8);
+  const rings = detail < 0 ? 3 : Math.round(6 + detail * 12), around = detail < 0 ? 5 : Math.round(6 + detail * 8);
   const stem = new THREE.TubeGeometry(curve, rings, 0.042, around);
   const p = stem.attributes.position, c = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) { // flare at the root, slim towards the top
@@ -168,7 +168,7 @@ export function sproutGeometry(rand, detail = 1) {
   const uv = stem.attributes.uv;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.3 + uv.getY(i) * 0.002, 0.3); // plain green patch of the artwork
   const parts = [stem];
-  const U = Math.round(10 + detail * 26), V = Math.round(8 + detail * 16);
+  const U = detail < 0 ? 6 : Math.round(10 + detail * 26), V = detail < 0 ? 4 : Math.round(8 + detail * 16);
   for (const [len, width, lift, yaw] of [[0.62, 0.17, 0.52, 0], [0.5, 0.145, 0.34, Math.PI]]) {
     const g = leafGeometry(len, width, U, V);
     g.rotateX(-0.55); // tip the faces up a little so they catch the moon
@@ -189,7 +189,7 @@ export function witheredGeometry(rand, detail = 1) {
     new THREE.Vector3(0, -0.08, 0), new THREE.Vector3(lx * 0.07 + kink(0.06), 0.15, lz * 0.07 + kink(0.06)),
     new THREE.Vector3(-lx * 0.05, 0.34, -lz * 0.05), new THREE.Vector3(lx * 0.07, 0.52, lz * 0.07),
     new THREE.Vector3(lx * 0.2, 0.6, lz * 0.2), new THREE.Vector3(lx * 0.29, 0.54, lz * 0.29)]);
-  const rings = Math.round(12 + detail * 20), around = Math.round(5 + detail * 4);
+  const rings = detail < 0 ? 7 : Math.round(12 + detail * 20), around = detail < 0 ? 4 : Math.round(5 + detail * 4);
   const stem = new THREE.TubeGeometry(curve, rings, 0.03, around);
   const p = stem.attributes.position, c = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -202,7 +202,7 @@ export function witheredGeometry(rand, detail = 1) {
   stem.computeVertexNormals();
   const parts = [stem];
   const up = new THREE.Vector3(0, 1, 0);
-  for (let i = 0; i < 7; i++) { // thorns
+  for (let i = 0; detail >= 0 && i < 7; i++) { // thorns
     const t = 0.14 + i * 0.1, a = i * 2.4;
     const thorn = new THREE.ConeGeometry(0.013, 0.085, 5);
     const out = new THREE.Vector3(Math.cos(a), 0.45, Math.sin(a)).normalize();
@@ -212,7 +212,7 @@ export function witheredGeometry(rand, detail = 1) {
     parts.push(thorn);
   }
   for (const g of parts) { const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.2, 0.36 + (uv.getY(i) % 1) * 0.01); }
-  const U = Math.round(12 + detail * 22), V = Math.round(8 + detail * 12);
+  const U = detail < 0 ? 6 : Math.round(12 + detail * 22), V = detail < 0 ? 4 : Math.round(8 + detail * 12);
   const tip = curve.getPointAt(1);
   for (const [len, width, droop, yaw, at] of [[0.5, 0.13, -1.0, 0.35, tip], [0.42, 0.11, -0.75, 2.5, tip], [0.3, 0.085, -0.35, 4.3, curve.getPointAt(0.55)]]) {
     const g = leafGeometry(len, width, U, V);

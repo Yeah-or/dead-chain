@@ -8,16 +8,20 @@ const { lerp } = THREE.MathUtils, V = (x, y, z) => new THREE.Vector3(x, y, z), U
 export const FIR = 5.2; // how tall, in metres
 
 // A branch: a ridge that droops and lifts at the tip, with ragged needles on both sides
-function bough(len, wide, droop, inner, outer, rand) {
+function bough(len, wide, droop, inner, outer, rand, far) {
   const N = 8, pos = [], col = [], c = new THREE.Color(), a = new THREE.Color(inner), b = new THREE.Color(outer), rows = [];
   for (let i = 0; i <= N; i++) {
     const t = i / N, y = -droop * Math.sin(t * 2.1) * len + 0.1 * len * t ** 3, w = wide * (1 - t) ** 0.6 * (i % 2 ? 1 : 0.42) * (0.85 + rand() * 0.3), z = t * len;
     rows.push({ t, p: [[0, y + 0.1 * wide + 0.05, z], [w, y - 0.22 * w, z + 0.13 * len * (i % 2)], [0, y - 0.1, z], [-w, y - 0.22 * w, z + 0.13 * len * (i % 2)]] });
   }
   const put = (r, k, shade) => { pos.push(...rows[r].p[k]); c.lerpColors(a, b, rows[r].t).multiplyScalar(shade); col.push(c.r, c.g, c.b); };
-  for (let i = 0; i < N; i++) for (let k = 0; k < 4; k++) {
+  // Read all nine rows even at distance. This preserves tip positions and
+  // the procedural random stream for the next branch.
+  const rowsUsed = far ? [0, 3, 5, 8] : [0, 1, 2, 3, 4, 5, 6, 7, 8];
+  for (let j = 1; j < rowsUsed.length; j++) for (let k = 0; k < 4; k++) {
+    const i = rowsUsed[j - 1], end = rowsUsed[j];
     const l = (k + 1) % 4, shade = k === 0 || k === 3 ? 1 : 0.45;
-    for (const [r, q] of [[i, k], [i + 1, k], [i, l], [i, l], [i + 1, k], [i + 1, l]]) put(r, q, shade);
+    for (const [r, q] of [[i, k], [end, k], [i, l], [i, l], [end, k], [end, l]]) put(r, q, shade);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -25,16 +29,20 @@ function bough(len, wide, droop, inner, outer, rand) {
   return { g, tip: V(...rows[N].p[0]), mid: V(...rows[5].p[2]) };
 }
 
-const ball = (r, n = 12) => new THREE.SphereGeometry(r, n, Math.round(n * 0.7));
+const sphere = (r, n = 12) => new THREE.SphereGeometry(r, n, Math.round(n * 0.7));
 function star(r, deep = 0.07) {
   const s = new THREE.Shape();
   for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, d = i % 2 ? r * 0.42 : r; s[i ? 'lineTo' : 'moveTo'](Math.cos(a) * d, Math.sin(a) * d); }
   return new THREE.ExtrudeGeometry(s, { depth: deep, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.05, bevelSegments: 1 }).translate(0, 0, -deep / 2);
 }
 
-export function fir(rand, scary = false) {
+export function fir(rand, scary = false, far = false) {
+  // Distant decorations still follow the same branches and blink phases.
+  const ball = (r, n) => far ? new THREE.IcosahedronGeometry(r, 0) : sphere(r, n);
   const tree = [], hung = [], lit = [], bend = (y) => (scary ? V(0.55 * Math.sin(y * 0.75) * (y / FIR), 0, 0.3 * Math.sin(y * 1.3 + 1) * (y / FIR)) : V(0, 0, 0));
-  const hang = (g, color, at, o = {}) => hung.push(paint(g, color, { x: at.x, y: at.y, z: at.z, ...o }));
+  const hang = (g, color, at, o = {}) => { if (far && (g.type === 'TorusGeometry' || g.type === 'CylinderGeometry' && g.parameters.height < .08)) return;
+    hung.push(paint(g, color, { x: at.x, y: at.y, z: at.z, ...o }));
+  };
   const shine = (g, color, power, at, blink, o = {}) => {
     const p = paint(g, color, { x: at.x, y: at.y, z: at.z, ...o }), n = p.attributes.position.count, k = p.attributes.color.array;
     for (let i = 0; i < k.length; i++) k[i] *= power;
@@ -55,7 +63,7 @@ export function fir(rand, scary = false) {
     for (let i = 0; i < n; i++) {
       if (scary && rand() < 0.27) continue; // gaps where something has been through
       const a = (i / n) * 6.283 + w * 0.7 + (rand() - 0.5) * 0.25, l = len * (scary ? 0.7 + rand() * 0.55 : 0.92 + rand() * 0.16);
-      const b = bough(l, scary ? 0.15 + l * 0.12 : 0.13 + l * 0.11, scary ? 0.4 + rand() * 0.2 : 0.27, inner, outer, rand);
+      const b = bough(l, scary ? 0.15 + l * 0.12 : 0.13 + l * 0.11, scary ? 0.4 + rand() * 0.2 : 0.27, inner, outer, rand, far);
       const m = new THREE.Matrix4().makeRotationY(a).setPosition(c.x, y, c.z);
       tree.push(b.g.applyMatrix4(m)); tips.push({ p: b.tip.applyMatrix4(m), mid: b.mid.applyMatrix4(m), a, t });
     }
@@ -71,10 +79,10 @@ export function fir(rand, scary = false) {
     pick(2, 4).forEach(({ p }, i) => { if (i % 5 === 0) { for (const k of [0, 1]) hang(new THREE.TorusGeometry(0.06, 0.022, 5, 10, k ? 3.1 : 6.283), i % 8 ? '#d8dde6' : '#c41f2c', p.clone().add(V(0, -0.13 - k * 0.02, 0))); } });
     // Garland, wound round and down
     const line = [], sag = (t) => 1 - t; for (let i = 0; i <= 120; i++) { const t = i / 120, a = t * 6.283 * 5.5, r = lerp(1.62, 0.26, t ** 0.85) * (0.9 + 0.06 * Math.sin(a * 6)); line.push(V(Math.cos(a) * r, lerp(0.75, FIR * 0.9, t ** 0.92) - 0.12 * sag(t) - 0.05 * Math.sin(a * 6), Math.sin(a) * r)); }
-    hung.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 200, 0.032, 5), '#e0b13a'));
+    hung.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), far ? 60 : 200, 0.032, far ? 3 : 5), '#e0b13a'));
     for (let i = 0; i < 64; i++) { // lights between the turns of it
       const t = (i + 0.5) / 64, a = t * 6.283 * 8.5 + 1, r = lerp(1.6, 0.24, t ** 0.85), at = V(Math.cos(a) * r, lerp(0.72, FIR * 0.9, t ** 0.92) + 0.02, Math.sin(a) * r);
-      shine(new THREE.IcosahedronGeometry(0.048, 1), ['#ffc56b', '#ff5a44', '#ffc56b', '#6fb4ff', '#7dff9a'][i % 5], 3.4, at, rand());
+      shine(new THREE.IcosahedronGeometry(0.048, far ? 0 : 1), ['#ffc56b', '#ff5a44', '#ffc56b', '#6fb4ff', '#7dff9a'][i % 5], 3.4, at, rand());
     }
     shine(star(0.36), '#ffcf5a', 2.3, top.clone().add(V(0, 0.3, 0)), -1);
     // Presents
@@ -101,10 +109,10 @@ export function fir(rand, scary = false) {
     });
     // Black tinsel, torn and hanging
     const line = []; for (let i = 0; i <= 90; i++) { const t = i / 90, a = t * 6.283 * 4, r = lerp(1.5, 0.3, t ** 0.85), y = lerp(0.8, FIR * 0.86, t), c = bend(y); line.push(V(c.x + Math.cos(a) * r, y - 0.2 * Math.abs(Math.sin(a * 2.5)), c.z + Math.sin(a) * r)); }
-    hung.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 130, 0.028, 4), '#3a1016'));
+    hung.push(paint(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), far ? 46 : 130, 0.028, far ? 3 : 4), '#3a1016'));
     for (let i = 0; i < 34; i++) {
       const t = (i + 0.5) / 34, a = t * 6.283 * 6.3 + 1, y = lerp(0.75, FIR * 0.85, t), c = bend(y), r = lerp(1.45, 0.26, t ** 0.85);
-      if (rand() < 0.8) shine(new THREE.IcosahedronGeometry(0.046, 1), i % 4 ? '#ff2a14' : '#8a4dff', 3, V(c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r), 2 + rand());
+      if (rand() < 0.8) shine(new THREE.IcosahedronGeometry(0.046, far ? 0 : 1), i % 4 ? '#ff2a14' : '#8a4dff', 3, V(c.x + Math.cos(a) * r, y, c.z + Math.sin(a) * r), 2 + rand());
     }
     // The tree has a face, and it is looking
     const y = 2.35, c = bend(y), z = 1.3;

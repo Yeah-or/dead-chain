@@ -19,7 +19,7 @@ const FADED = {
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const X = V(1, 0, 0), Y = V(0, 1, 0);
 
-function canaryGeometry(halfDead, rand) {
+function canaryGeometry(halfDead, rand, distant = false) {
   const C = halfDead ? FADED : LIVELY;
   const parts = [];
   const finish = (part, g, colorAt) => {
@@ -38,6 +38,22 @@ function canaryGeometry(halfDead, rand) {
   const at = (x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) =>
     new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz));
   const ball = (w = 14, h = 10) => new THREE.SphereGeometry(1, w, h);
+
+  // At twenty metres a bird is a few pixels wide. Keep the silhouette and
+  // moving wing, neck and tail pivots instead of drawing individual feathers.
+  if (distant) {
+    const oval = () => new THREE.IcosahedronGeometry(1);
+    solid(0, ball(7, 5), C.chest, at(0, .47, 0, .26, .28, .39, -.62));
+    solid(1, ball(6, 4), C.crown, at(0, .79, .20, .22, .21, .22));
+    solid(1, oval(), C.beak, at(0, .78, .43, .073, .054, .11));
+    solid(6, oval(), C.quill, at(0, .27, -.41, .12, .04, .35, -.35));
+    for (const side of [-1, 1]) {
+      solid(side < 0 ? 2 : 3, oval(), C.cover, at(.23 * side, .5, -.08, .08, .15, .31, -.42));
+      solid(side < 0 ? 4 : 5, oval(), C.cover, at(.54 * side, .58, -.08, .45, .065, .25));
+      solid(7, oval(), C.leg, at(.09 * side, .13, .03, .02, .135, .02));
+    }
+    return mergeGeometries(parts);
+  }
 
   // One feather: rooted at `pos`, pointing along `dir`, outer face towards `out`.
   const feather = (part, pos, dir, out, len, width, from, to, { bend = 0.12, thick = 0.16, fine = false } = {}) => {
@@ -238,13 +254,13 @@ function settle(p, t) {
 }
 
 // --- Behaviour --------------------------------------------------------------
-const NEAR = 75; // birds further than this from Pip are over the horizon
+const NEAR = 65; // birds further than this from Pip are over the horizon
 
 export function createBirds(scene, perches, seats, rand, sound) {
   // Every feather up close, lighter models further away
   const sets = [false, true].flatMap((halfDead) => {
     const full = canaryGeometry(halfDead, rand);
-    return [full, coarsen(full, 0.13), coarsen(full, 0.4)].map((g, i) => { const f = flockMesh(g, 64, halfDead); f.mesh.castShadow = i === 0; return f; }); // a canary across the grove is a few dots on the screen: it was being drawn with eleven thousand triangles, twice
+    return [full, coarsen(full, 0.13), canaryGeometry(halfDead, rand, true)].map((g, i) => { const f = flockMesh(g, 64, halfDead); f.mesh.castShadow = i === 0; return f; }); // a canary across the grove is a few dots on the screen: it was being drawn with eleven thousand triangles, twice
   });
   for (const s of sets) scene.add(s.mesh);
 
@@ -310,14 +326,15 @@ export function createBirds(scene, perches, seats, rand, sound) {
     }
   }
 
+  const used = new Uint16Array(sets.length);
   let clock = 0;
   return {
     birds,
-    update(time, pip) {
+    update(time, pip, lean = false, orbit = false) {
       const dt = Math.min(0.05, Math.max(0, time - clock));
       clock = time;
       const { damp, clamp, smoothstep } = THREE.MathUtils;
-      const used = sets.map(() => 0);
+      used.fill(0);
       for (const b of birds) {
         const far = b.pos.distanceToSquared(pip) > NEAR * NEAR;
         if (far && b.mode !== 'fly') continue;
@@ -381,8 +398,8 @@ export function createBirds(scene, perches, seats, rand, sound) {
 
         b.hop = Math.max(0, b.hop - dt * 4.5);
         const away = b.pos.distanceTo(pip);
-        if (away > NEAR) continue;
-        const kind = (b.halfDead ? 3 : 0) + (away < 7 ? 0 : away < 20 ? 1 : 2), set = sets[kind], i = used[kind];
+        if (orbit || away > NEAR) continue;
+        const kind = (b.halfDead ? 3 : 0) + (away < (lean ? 5 : 7) ? 0 : away < (lean ? 14 : 20) ? 1 : 2), set = sets[kind], i = used[kind];
         if (i >= set.max) continue;
         used[kind]++;
         const breath = Math.sin(time * (b.halfDead ? 1.3 : 4) + b.seed) * 0.012, crouch = b.mode === 'startle' ? 0.14 : 0;
@@ -391,7 +408,7 @@ export function createBirds(scene, perches, seats, rand, sound) {
         set.mesh.setMatrixAt(i, m.compose(a, b.quat, scale));
         set.state.setXYZW(i, b.fly, b.flap, b.yaw, b.tilt);
       }
-      sets.forEach((s, k) => { s.mesh.count = used[k]; s.mesh.visible = used[k] > 0; s.mesh.instanceMatrix.needsUpdate = s.state.needsUpdate = true; });
+      sets.forEach((s, k) => { s.mesh.count = used[k]; s.mesh.visible = used[k] > 0; if (used[k]) s.mesh.instanceMatrix.needsUpdate = s.state.needsUpdate = true; });
 
       let moving = false;
       bits.forEach((f, i) => {
