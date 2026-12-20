@@ -163,7 +163,7 @@ const BONES = [ // name, parent, position, scale
   ['knot', 'skull', [0.075, 0.125, -0.165]], // Nonja's headband is tied here, XIII's flame burns from it
   ['earL', 'skull', [-0.092, 0.2, -0.01]], ['earR', 'skull', [0.092, 0.2, -0.01]],
   ...[['L', -1], ['R', 1]].flatMap(([n, s]) => [
-    ['arm' + n, 'upper', [s * 0.232, 0.45 - BEND, -0.005]], ['fore' + n, 'arm' + n, [0, -UPPER, 0]], ['hand' + n, 'fore' + n, [0, -FORE, 0]],
+    ['arm' + n, 'upper', [s * 0.232, 0.45 - BEND, -0.005]], ['fore' + n, 'arm' + n, [0, -UPPER, 0]], ['hand' + n, 'fore' + n, [0, -FORE, 0]], ['grip' + n, 'hand' + n, [0, 0, 0]], // grip: the four fingers, which close round whatever he is holding
     ['thigh' + n, 'hips', [s * 0.095, -0.015, 0]], ['shin' + n, 'thigh' + n, [0, -THIGH, 0]], ['foot' + n, 'shin' + n, [0, -SHIN, 0]],
   ]),
 ];
@@ -205,24 +205,24 @@ export const stitches = (add, bone, z, pts, n, size) => {
 export function hand(add, s, n, look, kind = SKIN) {
   const bone = 'hand' + n, shade = (t, k) => k.copy(look.skin).lerp(look.skinDark, 0.1 + 0.45 * smoothstep(t, 0.55, 1));
   // root, radius, bones' lengths, how far each turns towards the palm, and sideways
-  const finger = (root, r, bonesOf, curl, fan, nailSize = 1) => {
+  const finger = (root, r, bonesOf, curl, fan, nailSize = 1, to = bone) => {
     const pts = [root.clone()], p = root.clone(), d = V(), joints = [];
     bonesOf.forEach((l, i) => {
       d.set(-s * Math.sin(curl[i]), -Math.cos(curl[i]), Math.sin(fan) * (1 - 0.25 * i)).normalize();
       pts.push(p.clone().addScaledVector(d, l * 0.5)); p.addScaledVector(d, l); pts.push(p.clone()); joints.push((i + 1) / bonesOf.length);
     });
     const path = curve(pts, 15), knuckle = (t) => joints.slice(0, -1).reduce((m, j) => m + Math.exp(-(((t - j) / 0.07) ** 2)), 0);
-    add(sweep(path, (t) => r * (1 - 0.2 * t + 0.1 * knuckle(t)) * Math.sqrt(Math.max(0.03, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)), { sides: q(9, 4), color: (t, j, k) => shade(t, k).lerp(look.skinDark, 0.22 * knuckle(t)), kind }), bone);
+    add(sweep(path, (t) => r * (1 - 0.2 * t + 0.1 * knuckle(t)) * Math.sqrt(Math.max(0.03, 1 - Math.max(0, (t - 0.86) / 0.14) ** 2)), { sides: q(9, 4), color: (t, j, k) => shade(t, k).lerp(look.skinDark, 0.22 * knuckle(t)), kind }), to);
     if (Q < 0.4 || !nailSize) return;
     // Nail: a flat plate on the back of the last bone, grown past the tip
     const back = V(s * d.y * -1, s * d.x, 0).normalize();
     const at = p.clone().addScaledVector(back, r * 0.62);
-    add(sweep([at.clone().addScaledVector(d, -0.017), at.clone().addScaledVector(d, -0.007), at.clone().addScaledVector(d, 0.003), at.clone().addScaledVector(d, 0.007).addScaledVector(back, -0.002)], (t) => r * 0.66 * (1 - 0.35 * t ** 3), { sides: 6, flat: 0.3, normal: (_, o) => o.copy(back), color: look.nail }), bone);
+    add(sweep([at.clone().addScaledVector(d, -0.017), at.clone().addScaledVector(d, -0.007), at.clone().addScaledVector(d, 0.003), at.clone().addScaledVector(d, 0.007).addScaledVector(back, -0.002)], (t) => r * 0.66 * (1 - 0.35 * t ** 3), { sides: 6, flat: 0.3, normal: (_, o) => o.copy(back), color: look.nail }), to);
   };
   const Z = [0.0305, 0.0105, -0.0095, -0.028], L = [[0.037, 0.024, 0.019], [0.041, 0.027, 0.02], [0.038, 0.025, 0.019], [0.029, 0.019, 0.017]], R = [0.0094, 0.0097, 0.0092, 0.0079];
   for (let f = 0; f < 4; f++) {
     const c = 0.1 + f * 0.05;
-    finger(V(0, -0.084 + 0.004 * Math.abs(f - 1), Z[f]), R[f], [0.014 + L[f][0], L[f][1], L[f][2]], [c, c + 0.3, c + 0.55], [0.12, 0.03, -0.05, -0.15][f], kind === SKIN || kind > 1 && kind < 1.5 ? 1 : 0);
+    finger(V(0, -0.084 + 0.004 * Math.abs(f - 1), Z[f]), R[f], [0.014 + L[f][0], L[f][1], L[f][2]], [c, c + 0.3, c + 0.55], [0.12, 0.03, -0.05, -0.15][f], kind === SKIN || kind > 1 && kind < 1.5 ? 1 : 0, 'grip' + n);
     if (Q < 1) continue;
     add(place(ball(8, 6), look.skin, kind, s * 0.0062, -0.088, Z[f] * 0.98, 0.0066, 0.012, 0.0082), bone); // knuckle
     add(sweep(curve([V(s * 0.0135, -0.012, Z[f] * 0.45), V(s * 0.0165, -0.048, Z[f] * 0.8), V(s * 0.013, -0.085, Z[f])], 6), (t) => 0.0029 * Math.sin(Math.PI * clamp(0.12 + t * 0.8, 0, 1)), { sides: 5, color: look.skin, kind }), bone); // tendon
@@ -425,6 +425,11 @@ export function createZombie(clothes) {
     qc.setFromRotationMatrix(M).premultiply(qb).premultiply(qa.invert());
     qa.setFromAxisAngle(E.set(0, 0, 1), -a.s * curl);
     a.hand.quaternion.slerp(qc.multiply(qa), w);
+  };
+  const fists = [B.gripL, B.gripR], shut = [0, 0];
+  const clench = (i, w) => {
+    const g = fists[i], k = i ? 1 : -1, a = -k * 1.8 * (shut[i] += (w - shut[i]) * 0.35), px = -k * 0.004, py = -0.086, c = Math.cos(a), n = Math.sin(a);
+    g.rotation.set(0, 0, a); g.position.set(px - (px * c - py * n), py - (px * n + py * c), 0);
   };
   // Point whatever is in his fist along a direction given in the rig's space
   const grip = (a, x, y, z, w) => {
@@ -697,6 +702,9 @@ export function createZombie(clothes) {
         reachFor(a.up, a.low, UPPER, FORE, 0.2, 1.3 + kick, 0.62 - kick, 0.6, -0.8, 0, gun, false); grip(a, 0, 1, 0.08 - kick * 3, gun);
         reachFor(arms[0].up, arms[0].low, UPPER, FORE, -0.26, 0.93, 0.02, -1, 0, -0.5, gun, false);
       }
+      // Whatever is in a hand, the fingers are shut round it: they fold at the knuckles, across the palm
+      const both = mode === 'gloat' && who === 'xiii' && this.grip ? 1 : 0;
+      clench(0, both); clench(1, Math.max(both, smoothstep(drawn, 0.15, 0.7), smoothstep(gun, 0.15, 0.7)));
       // Nonja carries his head far out in front, cocked to one side
       const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who === 'santa' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
       B.skull.position.set(0, 0.28 + 0.05 * ninja - (human ? 0.018 : 0), 0.035 * ninja); B.skull.scale.setScalar(human ? 0.86 : 1);

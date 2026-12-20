@@ -51,10 +51,10 @@ const things = () => (made ||= {
 // One of each for a pair of hands
 export function arm(hand) {
   const t = things(), sword = new THREE.Mesh(t.katana, t.steel), pistol = new THREE.Mesh(t.gun, t.toy);
-  sword.position.set(0.01, -0.085, 0); pistol.position.set(0.01, -0.05, 0);
+  pistol.position.set(0.01, -0.05, 0);
   sword.castShadow = pistol.castShadow = true; sword.visible = pistol.visible = false;
   hand.add(sword, pistol);
-  return { sword, pistol, wear: (who) => { sword.geometry = who.startsWith('block') ? t.cubes : t.katana; } };
+  return { sword, pistol, wear: (who) => { const cube = who.startsWith('block'); sword.geometry = cube ? t.cubes : t.katana; if (cube) sword.position.set(0.01, -0.085, 0); else sword.position.set(-0.031, -0.064, -0.055); } }; // in the palm, just behind the guard, where the fingers shut on it
 }
 
 function note() {
