@@ -99,8 +99,8 @@ export function connectChain({ onBlock, onOrder, onStatus }) {
     // No crypto.subtle on plain http: the order still counts, it just has no link to show
     const digest = crypto.subtle ? new Uint8Array(await crypto.subtle.digest('SHA-256', raw)) : [];
     const hash = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    // One transaction, one enemy: its biggest order stands for it.
-    const order = { ...orders.reduce((a, b) => (b.usd > a.usd ? b : a)), hash, height: Number(r.height), at: Date.now() };
+    // One transaction, one enemy, and all of it: every order in it added up, under the name of its biggest
+    const order = { ...orders.reduce((a, b) => (b.usd > a.usd ? b : a)), usd: orders.reduce((sum, o) => sum + o.usd, 0), parts: orders.length, hash, height: Number(r.height), at: Date.now() };
     feed.last.push(order);
     if (feed.last.length > 60) feed.last.splice(0, feed.last.length - 60);
     onOrder?.(order);
