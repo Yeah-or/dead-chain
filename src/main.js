@@ -553,6 +553,7 @@ const camA = new THREE.Vector3(), camB = new THREE.Vector3(), lookA = new THREE.
 const earSide = new THREE.Vector3();
 let swift = 0, camAlt = 0, reach = 7.3, rise = 3.85;
 
+let camFloor = 0, camHold = 0, squeeze = 0;
 function place(dt) {
   // Caught: he is pulled down until only his eyes and his own headstone show.
   const buried = fates.on ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
@@ -576,10 +577,18 @@ function place(dt) {
 
   // Run: behind and above. The camera only half-follows jumps.
   // Jumps count for half, floors in full. Indoors and against walls it comes closer.
-  camAlt = damp(camAlt, state.floor > state.alt - 2.3 ? state.floor + (state.alt - state.floor) * 0.45 : state.alt - 1.2, 8, dt);
+  // Along the tops of a row of gates the floor under him is a beam, then nothing, then a beam, five times a second. The camera keeps the height
+  // of the last thing he stood on until he is really down from it, and comes up to a new one at once
+  if (state.floor >= camFloor - 0.05) { camFloor = damp(camFloor, state.floor, 12, dt); camHold = 0; }
+  else if (state.alt > state.floor + 0.5 && state.alt > camFloor - 1.2 && (camHold += dt) < 1.2) { /* over a gap, still up there */ }
+  else camFloor = damp(camFloor, state.floor, 7, dt);
+  camAlt = damp(camAlt, camFloor > state.alt - 2.3 ? camFloor + Math.max(0, state.alt - camFloor) * 0.45 : state.alt - 1.2, 8, dt);
   // A beam low enough to duck under is not a room: the camera stays outside and above it
   const over = world.places.ceiling(up, state.alt), roof = (over - state.alt < 1.7 ? 99 : over) - camAlt, room = Math.min(doings.busy ? 3.9 : 9, world.places.room(up, view, camAlt, 7.3, Math.min(3.85, roof - 0.95)));
-  reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
+  // Up on something narrow, a beam passing behind him is not a wall: the camera waits a moment before it comes in for it
+  squeeze = room < reach - 0.4 ? squeeze + dt : 0;
+  const aloft = camFloor > 1.5 || !state.grounded;
+  if (!(aloft && room < reach && squeeze < 0.3)) reach = damp(reach, room, room < reach ? 14 : 3, dt); rise = damp(rise, Math.min(lerp(2.6, 3.85, smoothstep(reach, 3, 7.3)), roof - 0.9), 7, dt);
   surfacePoint(up, camAlt, camB);
   lookB.copy(camB).addScaledVector(view, 5.5).addScaledVector(up, 1.25);
   // His own camera also tips: up over his head to look down, or low behind him to look up
