@@ -13,7 +13,7 @@ const { clamp, lerp, smoothstep: ss } = THREE.MathUtils;
 const KINDS = { nonja: 'dice', ninjacat: 'dice', kira: 'claw', ninja: 'bite', benny: 'cash', santa: 'sack', xiii: 'mallet' };
 export const fateOf = (who) => KINDS[who] || (who.startsWith('block') ? 'dice' : 'dig');
 export const SAID = { dice: 'diced Pip', claw: 'clawed Pip to ribbons', bite: 'bit his leaves off', dig: 'dug Pip a grave', cash: 'buried Pip in money', sack: 'bagged Pip', mallet: 'hammered Pip into the ground' };
-const LONG = { dice: 1.95, claw: 1.9, bite: 2.05, dig: 2.1, cash: 1.85, sack: 1.9, mallet: 1.95 };
+const LONG = { dice: 1.95, claw: 1.9, bite: 2.05, dig: 2.66, cash: 1.85, sack: 1.9, mallet: 1.95 };
 const BITS = 48, GRAVITY = 15, EARTH = '#4a3a2e';
 
 // XIII's mallet: three blows. How high it is raised (0 down on him, 1 back over the bandit's head), and where his hands are, in his own measure
@@ -168,13 +168,17 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
       grave(1.5);
     },
     dig() {
+      // The digging is given time: three spadefuls at a workman's pace, and the rest as quick as it was
+      const real = t; t = real < 1.3 ? real * (0.74 / 1.3) : real - 0.56;
       P.turn = 1; const SH = Math.max(0.8, big); spot.set(0, 0, Math.max(0.62, far - 0.84 * SH)); shovel.visible = t < 1.98; shovel.scale.setScalar(SH); pit.position.set(spot.x, 0.02, spot.z); rim.position.copy(pit.position);
       const dug = clamp(Math.floor((t - 0.02) / 0.24) + ss(((t - 0.02) / 0.24) % 1, 0.3, 0.6), 0, 3) / 3, filled = ss(t, 1.18, 1.5);
       pit.visible = rim.visible = dug > 0 && filled < 1; pit.scale.setScalar(Math.max(0.01, dug * (1 - filled))); rim.scale.set(dug * (1 - filled * 0.5), (1 - filled) * dug + 0.01, dug * (1 - filled * 0.5));
       if (t < 0.74) { // three spadefuls, thrown over his shoulder
         const n = Math.floor((t - 0.02) / 0.24), c = clamp(((t - 0.02) / 0.24) % 1, 0, 1), stab = ss(c, 0, 0.32), lift = ss(c, 0.38, 0.8);
         // Both his hands on it: driven in with his weight on it, levered up, and the earth flung off to one side
-        his(0.07, lerp(1.32, 1.02, stab) + 0.16 * lift, 0.3 - 0.04 * lift, G); T.set(lerp(0.02, 0.85 * SH, lift), (lerp(0.62, -0.16, stab) + 0.85 * lift) * SH, spot.z + 0.1 + 0.2 * lift);
+        // He stoops right down over it as it goes in, a boot's weight behind it, and straightens and turns as he throws
+        const heave = ss(c, 0.8, 1) ;
+        his(lerp(0.07, 0.2, lift), lerp(1.3, 0.86, stab) + 0.42 * lift - 0.1 * heave, lerp(0.3, 0.46, stab) - 0.2 * lift, G); T.set(lerp(0.02, 1.0 * SH, lift), (lerp(0.62, -0.18, stab) + 0.95 * lift) * SH, spot.z + 0.1 + 0.25 * lift);
         held(shovel, G, T, 1.27); hands(shovel, 1.27, 0.84);
         if (c > 0.3 && once('stab' + n)) { sound.play('tamp', { rate: 1.3 + n * 0.1 }); shake(0.08); }
         if (c > 0.55 && once('throw' + n)) { sound.play('scrape', { rate: 0.9, gain: 0.6 }); dust(4, 1.1, '#6b5443'); for (let k = 0; k < 6; k++) toss(k % 2 ? EARTH : '#5d4a3a', rnd(0.05, 0.1), rnd(0.05, 0.09), rnd(0.05, 0.1), spot.x + 0.1, 0.5, spot.z, rnd(1.5, 3.6), rnd(2.5, 4.5), rnd(-1.2, 1.2), { spin: 12 }).shrink = 1.6; }
@@ -192,7 +196,7 @@ export function createFates(scene, { pip, size, sound, dust, shake, camera }) {
         held(shovel, G, T, 1.27); hands(shovel, 1.27, 0.84, 1 - ss(stand, 0.55, 1));
         if (t > 1.5 && once('melt')) melt(8);
       }
-      grave(1.2, 0.34);
+      grave(1.2, 0.34); t = real;
     },
     cash() {
       if (once('rain')) sound.play('notes', { gain: 1.2 });
