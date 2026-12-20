@@ -77,7 +77,10 @@ test('The greenhouse leaves the finale clear, shelters a passable route and batc
   }
   assert.ok(site.clear({ x: 0, z: -3.95 }, 0, .47, .45, 1.4, false));
   assert.ok(group.children.length <= 7);
-  const canopy = group.children.find(m => m.geometry.index);
+  // Static meshes also use indices. Only the canopy changes its draw range.
+  const canopies = group.children.filter(m => m.geometry.index && Number.isFinite(m.geometry.drawRange.count));
+  assert.equal(canopies.length, 1);
+  const [canopy] = canopies;
   const vertices = canopy.geometry.attributes.position.count;
   assert.ok(vertices < 65536);
   const index = canopy.geometry.index;

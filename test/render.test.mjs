@@ -51,3 +51,20 @@ test('HDR and MSAA are preserved while only colour is resolved for postprocessin
   }
   assert.match(ShaderChunk.lights_physical_pars_fragment, /#ifndef USE_CLEARCOAT\s+if \(dotNL <= 0.0 \|\| !directLight.visible\) return;/);
 });
+
+test('all five PCF samples retain their radial and angular offsets', () => {
+  const shader = ShaderChunk.shadowmap_pars_fragment;
+  const taps = [...shader.matchAll(/tapRotation \* vec2\(([-.\d]+), ([-.\d]+)\)/g)];
+  assert.equal(taps.length, 5);
+  assert.match(shader, /mat2\(cos\(phi\), sin\(phi\), -sin\(phi\), cos\(phi\)\)/);
+  for (let i = 0; i < taps.length; i++) {
+    const [, x, y] = taps[i], r = Math.sqrt((i + .5) / 5);
+    for (let phi = 0; phi < 6.29; phi += .13) {
+      const a = i * 2.399963229728653 + phi;
+      assert.ok(Math.abs(x * Math.cos(phi) - y * Math.sin(phi) - r * Math.cos(a)) < 1e-9);
+      assert.ok(Math.abs(y * Math.cos(phi) + x * Math.sin(phi) - r * Math.sin(a)) < 1e-9);
+    }
+  }
+  assert.match(ShaderChunk.lights_fragment_begin, /directLight.visible && dot\(geometryNormal/);
+  assert.match(ShaderChunk.lights_pars_begin, /pointLight.distance > 0.0 && dot\(lVector/);
+});

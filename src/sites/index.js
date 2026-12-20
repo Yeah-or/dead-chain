@@ -128,7 +128,8 @@ export function createSites(scene, locations, api) {
       fragmentShader: 'uniform vec3 uColor; uniform float uTime, uSeen; varying float vY, vF; void main(){ float a = pow(max(vF, 1e-3), 2.) * (.1 + .9 * pow(max(0., 1. - vY), 1.6)) * (1. - smoothstep(.55, .97, vY)) * (.85 + .15 * sin(uTime * 1.3 + vY * 9.)) * uSeen; gl_FragColor = vec4(uColor * a * .5, 1.); }',
     }));
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), l.dir); m.position.copy(l.dir).multiplyScalar(R + 9);
-    m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
+    // Additive light with no depth writes. Both sides can draw together.
+    m.material.forceSinglePass = true; m.renderOrder = 11; scene.add(m);
     const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: icons[l.id], transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 }));
     sign.position.copy(l.dir).multiplyScalar(R + 9 + TALL + 4); sign.scale.setScalar(19); sign.renderOrder = 12; scene.add(sign);
     return { m, sign, dir: l.dir };
@@ -158,7 +159,15 @@ export function createSites(scene, locations, api) {
         (high < 72 || b.site.radius >= (high > 92 ? 20 : 8)) &&
         dir.dot(b.center) > (whole ?? (emergency ? b.heavy : b.haze));
       const altitudeFade = 1 - THREE.MathUtils.smoothstep(high, 32, 90);
-      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250 && altitudeFade > 0; const far = altitudeFade * (1 - THREE.MathUtils.smoothstep(d, 170, 250)); b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * far; b.sign.visible = b.m.visible; b.sign.material.opacity = 0.92 * far; }
+      for (const b of beams) {
+        const d = dir.angleTo(b.dir) * R;
+        const far = altitudeFade * (1 - THREE.MathUtils.smoothstep(d, 170, 250));
+        const seen = THREE.MathUtils.smoothstep(d, 34, 60) * far;
+        b.m.visible = seen > 0;
+        b.m.material.uniforms.uSeen.value = seen;
+        b.sign.visible = far > 0;
+        b.sign.material.opacity = .92 * far;
+      }
       live.update(Math.min(0.1, time - last), screens.some(s => dir.dot(s.dir) > visibleScreen)); last = time;
     },
   };

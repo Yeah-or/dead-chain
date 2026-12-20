@@ -2,6 +2,7 @@
 // map (x right, y up, z ahead, metres) and bent on to the planet at the end,
 // one mesh per material, so a whole place costs a handful of draw calls.
 import * as THREE from 'three';
+import { indexScenery } from '../index-scenery.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { R, rng } from '../sphere.js';
@@ -243,6 +244,9 @@ export class Build {
         normals.setXYZ(i, w.x, w.y, w.z);
       }
       g.setAttribute('normal', normals);
+      // The greenhouse, marquee and activity lights still attach per-corner
+      // indices or attributes after finish(). Keep their source order intact.
+      if (name !== 'leaf' && name !== 'lit' && name !== 'glow') indexScenery(g);
       const shines = ['lit', 'glow', 'tape', 'board', 'water'].includes(name);
       const mesh = new THREE.Mesh(g, this.mats?.[name] || live[name] || material(name, finish));
       mesh.castShadow = !shines && !FLAT.includes(name); mesh.receiveShadow = !shines;

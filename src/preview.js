@@ -59,14 +59,21 @@ export function createGallery({ up, heading, enemies, pip, camera, state }) {
 // pause transitions restart the sample. Display updates at most twice a second.
 export function createPacer(apply, actors) {
   let level = 0, lock = 0, good = 0, bad = 0, n = 0, seconds = 0, slow = 0, policy = 'auto';
+  // A Retina step can more than double the pixel count. If a recent
+  // upward probe failed, avoid repeatedly reallocating all the render
+  // targets during the same chase. Other levels remain free to recover.
+  const retry = new Float32Array(6);
+  let probing = 0;
+  function clearProbes() { probing = 0; retry.fill(0); }
   function reset() { seconds = n = slow = good = bad = 0; lock = 1.25; }
   function set(i) { level = i; apply(i); reset(); }
   for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
+    clearProbes();
     policy = b.dataset.quality;
     for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el === b));
     set(policy === 'fast' ? 4 : 0); b.blur();
   };
-  addEventListener('resize', reset);
+  addEventListener('resize', () => { clearProbes(); reset(); });
   document.addEventListener('visibilitychange', reset);
   return (raw, active, paused, title = false) => {
     if (paused || document.hidden || raw <= 0 || raw >= 1) { reset(); return; }
@@ -74,7 +81,13 @@ export function createPacer(apply, actors) {
     if (seconds < .6) return;
     const fps = n/seconds, heavy = slow/n;
     const node = $('meter');
-    node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + actors() + ' active  Ⅱ' : '');
+    const count = active ? actors() : 0;
+    node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + count + ' active  Ⅱ' : '');
+    if (count < 20) clearProbes();
+    else {
+      probing -= seconds;
+      for (let i = 0; i < retry.length; i++) retry[i] -= seconds;
+    }
     lock -= seconds;
     n = slow = seconds = 0;
     if (policy !== 'auto' || lock > 0) return;
@@ -87,10 +100,16 @@ export function createPacer(apply, actors) {
     bad = fps < 54 || heavy > .18 ? bad + 1 : 0;
     good = fps > 58 && heavy < .04 ? good + 1 : 0;
     // Reserve the lowest resolution for sustained slow frames at the edge of the budget.
+    const overloaded = level === 4 ? bad >= 2 && fps < 42 : bad >= 2 || fps < 31;
+    if (probing > 0 && overloaded) {
+      retry[level] = 36;
+      probing = 0;
+    }
     if (fps < 22 && level < 4) set(4);
-    else if (level === 4 && bad >= 2 && fps < 42) set(5);
-    else if ((bad >= 2 || fps < 31) && level < 4) set(Math.min(4, level + (fps < 31 ? 2 : 1)));
-    else if (good >= 16 && level > 0) { set(level-1); lock = 2; }
+    else if (overloaded && level < 5) set(level === 4 ? 5 : Math.min(4, level + (fps < 31 ? 2 : 1)));
+    else if (good >= 16 && level > 0 && retry[level-1] <= 0) {
+      set(level-1); lock = 2; probing = count >= 20 ? 10 : 0;
+    }
   };
 }
 

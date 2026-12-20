@@ -14,6 +14,41 @@ chunks.lights_physical_pars_fragment = chunks.lights_physical_pars_fragment.repl
   #endif
   $&`
 );
+// The attenuation window is exactly zero at and beyond the light's
+// cutoff. Skip the power and normalization there for the three lanterns.
+chunks.lights_pars_begin = chunks.lights_pars_begin.replace(
+  'vec3 lVector = pointLight.position - geometryPosition;',
+  `$&
+    if (pointLight.distance > 0.0 && dot(lVector, lVector) >= pointLight.distance * pointLight.distance) {
+      light.direction = vec3(0.0, 0.0, 1.0);
+      light.color = vec3(0.0);
+      light.visible = false;
+      return;
+    }`
+);
+// STANDARD has no direct diffuse or specular contribution on the back.
+// Test before the directional shadow lookup. Clearcoat has its own normal.
+chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(
+  'getDirectionalLightInfo( directionalLight, directLight );',
+  `$&
+  #if defined( STANDARD ) && !defined( USE_CLEARCOAT )
+    directLight.visible = directLight.visible && dot(geometryNormal, directLight.direction) > 0.0;
+  #endif`
+);
+// Rotate the same five PCF taps as a unit. Only the per-pixel angle
+// varies. The golden-angle disk itself is constant for every fragment.
+const phase = 'float phi = interleavedGradientNoise( gl_FragCoord.xy ) * PI2;';
+if (chunks.shadowmap_pars_fragment.includes(phase)) {
+  let pcf = chunks.shadowmap_pars_fragment.replace(phase,
+    '$&\n mat2 tapRotation = mat2(cos(phi), sin(phi), -sin(phi), cos(phi));');
+  for (let i = 0; i < 5; i++) {
+    const angle = 2.399963229728653 * i, radius = Math.sqrt((i + .5) / 5);
+    const x = (radius * Math.cos(angle)).toFixed(10), y = (radius * Math.sin(angle)).toFixed(10);
+    pcf = pcf.replace(`vogelDiskSample( ${i}, 5, phi )`, `(tapRotation * vec2(${x}, ${y}))`);
+  }
+  chunks.shadowmap_pars_fragment = pcf;
+}
+
 for (const name of ['fog_pars_vertex', 'fog_pars_fragment']) {
   chunks[name] = chunks[name].replace('varying float vFogDepth;', 'varying vec3 vFogView;');
 }

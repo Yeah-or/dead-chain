@@ -13,7 +13,8 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   globalThis.document = {
     addEventListener: noop, querySelectorAll: () => controls, getElementById: () => meter,
   };
-  const pace = createPacer(level => levels.push(level), () => 24);
+  let active = 24;
+  const pace = createPacer(level => levels.push(level), () => active);
   const frames = (count, fps, running = true, paused = false) => {
     for (let n = 0; n < count; n++) pace(1/fps, running, paused, !running);
   };
@@ -26,6 +27,17 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   assert.equal(levels.at(-1), 5);
   frames(750, 60);
   assert.equal(levels.at(-1), 4);
+  // Recover one more level, then reject it if the same pack is too costly.
+  frames(780, 60);
+  assert.equal(levels.at(-1), 3);
+  frames(196, 48);
+  assert.equal(levels.at(-1), 4);
+  frames(1000, 60);
+  assert.equal(levels.at(-1), 4);
+  // When the pack thins the good frames count immediately.
+  active = 9;
+  frames(40, 60);
+  assert.equal(levels.at(-1), 3);
   controls[2].onclick();
   frames(100, 12);
   assert.equal(levels.at(-1), 0);

@@ -1,5 +1,6 @@
 // Builds the graveyard planet: ground, graves, trees, lanterns, sky and mist.
 import * as THREE from 'three';
+import { indexScenery } from './index-scenery.js';
 import { R, AREA, SPAWN, rng, surfacePoint, anyTangent, walk, standMatrix, flatten } from './sphere.js';
 import { uniforms, PULSE, FOG, NOISE, weathered, groundMaterial, grassMaterial, leafy, enamel, lettering, turns, turnShadow } from './materials.js';
 import * as S from './shapes.js';
@@ -469,6 +470,9 @@ export function createWorld(scene, sound, renderer) {
       far = S.coarsen(b.geometry, 0.035 / size); // about a pixel where it takes over
       if (triangles(far) > triangles(b.geometry) * 0.8) far = null;
     }
+    indexScenery(b.geometry);
+    indexScenery(b.medium);
+    indexScenery(far);
     for (const [k, list] of b.cells) {
       const mesh = new THREE.InstancedMesh(b.geometry, b.material, list.length);
       list.forEach((m, i) => mesh.setMatrixAt(i, m));
