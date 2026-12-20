@@ -31,7 +31,7 @@ import { pitGeometry, pitMaterials } from './pit.js';
 import { createPacing } from './pacing.js';
 import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
-import { streamlineSkin, batchCrowd } from './crowd.js';
+import { crowdDepth, packInfluences, prepareSkin, batchCrowd } from './crowd.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = HOLES;
@@ -117,7 +117,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     far.deleteAttribute('aPart');
     distant[who].deleteAttribute('aPart');
   }
+  for (const bank of [clothes, furs, well, tame])
+    for (const levels of Object.values(bank)) for (const g of levels) packInfluences(g);
+  for (const g of Object.values(distant)) packInfluences(g);
   const props = createProps(scene);
+  const skinDepth = crowdDepth();
   // Layer 1 belongs to the moon's shadow camera only. Its silhouette reuses
   // the very same bones, transforms and geometry bank as the colour pass.
   // No extra pose evaluation, animation state or cloned geometry.
@@ -126,6 +130,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     const shape = new THREE.SkinnedMesh(body.geometry, body.material);
     shape.bind(body.skeleton, body.bindMatrix);
     shape.boundingSphere = body.boundingSphere;
+    shape.customDepthMaterial = skinDepth;
+    shape.matrixAutoUpdate = false;
     shape.layers.set(shadowLayer);
     shape.visible = false; shape.castShadow = true;
     body.add(shape);
@@ -133,6 +139,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   }
   const pool = Array.from({ length: POOL }, (_, n) => {
     const zombie = createZombie(clothes, well), beast = createBeast(furs, tame), hole = new THREE.Group();
+    prepareSkin(zombie.mesh, skinDepth);
+    prepareSkin(beast.mesh, skinDepth);
     if (shadowLayer !== null) { shadowFor(zombie); shadowFor(beast); }
     const rim = new THREE.Mesh(ring, soil), dark = new THREE.Mesh(disc, pitch);
     rim.receiveShadow = rim.castShadow = true; dark.position.y = 0.05;
@@ -149,8 +157,6 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     for (const part of [e.man.root, e.beast.root, e.hole, e.pit]) part.removeFromParent();
   };
   pool.forEach(clear);
-  streamlineSkin(pool[0].man.mesh.material);
-  streamlineSkin(pool[0].beast.mesh.material);
 
   // Flying clods of earth
   const CLODS = 320;
@@ -923,6 +929,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
           }
         }
         body.castShadow = casts && !simpler;
+        // The skinned body is a sibling of the bone tree. Only hand props
+        // render from inside that tree. Skip two renderer traversals of its
+        // empty joints while Three still updates every bone's world matrix.
+        e.zombie.rig.visible = e.zombie === e.man && (e.man.sword.visible || e.man.pistol.visible);
         if (e.zombie === e.man) {
           e.man.pistol.castShadow = e.man.sword.castShadow = !pressure || casts;
         }

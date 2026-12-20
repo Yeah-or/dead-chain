@@ -1,7 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { batchCrowd, streamlineSkin } from '../src/crowd.js';
+import { batchCrowd, crowdDepth, packInfluences, prepareSkin, streamlineSkin } from '../src/crowd.js';
+
+test('joint compaction only removes zeros and preserves exact 16-bit weights', () => {
+  const g = new T.BufferGeometry();
+  const i = new T.Uint8BufferAttribute([5,4,3,2, 8,7,6,5, 1,2,3,4], 4);
+  const w = new T.Uint16BufferAttribute([0,0,0,65535, 0,32768,0,32767, 65532,1,1,1], 4, true);
+  g.setAttribute('skinIndex', i); g.setAttribute('skinWeight', w);
+  packInfluences(g);
+  assert.deepEqual([...w.array], [65535,0,0,0, 32768,32767,0,0, 65532,1,1,1]);
+  assert.equal(i.getX(0), 2);
+  assert.deepEqual([...i.array.slice(4,6)], [7,5]);
+  assert.deepEqual([...i.array.slice(8)], [1,2,3,4]);
+});
 
 test('instanced hands keep their world transforms, shadow layer and animated digs', () => {
   const scene = new T.Scene(), camera = new T.PerspectiveCamera();
@@ -46,6 +58,55 @@ test('shared skin patch preserves character shader hooks and runs only once', ()
   const shader = { vertexShader: T.ShaderLib.standard.vertexShader, uniforms:{} };
   mat.onBeforeCompile(shader);
   assert.ok(shader.uniforms.decorated);
-  assert.equal(shader.vertexShader.split('mat4 bodySkin').length, 2);
-  assert.doesNotMatch(shader.vertexShader, /#include <(skinbase|skinnormal|skinning)_vertex>/);
+  const depth = { vertexShader: T.ShaderLib.depth.vertexShader, uniforms: {} };
+  crowdDepth().onBeforeCompile(depth);
+  for (const s of [shader, depth]) {
+    assert.equal(s.vertexShader.split('mat3x4 bodySkin').length, 2);
+    assert.doesNotMatch(s.vertexShader, /#include <(skinbase|skinnormal|skinning|skinning_pars)_vertex>/);
+    assert.match(s.vertexShader, /vec4\(transformed, 1\.\) \* bodySkin/);
+  }
+});
+
+test('packed full-precision rows match Three skinning for points and normals', () => {
+  const scene = new T.Scene(), root = new T.Group(), rig = new T.Group();
+  const joints = Array.from({ length: 4 }, () => new T.Bone());
+  joints.forEach((joint, i) => {
+    if (i) joints[i - 1].add(joint);
+    joint.position.set(.2 * i, .6, .15);
+    joint.scale.setScalar(i === 1 ? 1.18 : 1);
+  });
+  joints[0].updateMatrixWorld();
+  const body = new T.SkinnedMesh(new T.BoxGeometry(), new T.MeshStandardMaterial());
+  body.bind(new T.Skeleton(joints), new T.Matrix4());
+  const shadow = new T.SkinnedMesh(body.geometry, body.material);
+  shadow.bind(body.skeleton, body.bindMatrix);
+  body.add(shadow);
+  rig.add(joints[0]); root.add(rig, body); scene.add(root);
+  rig.visible = false; rig.scale.setScalar(3.8);
+  root.position.set(50, 170, -43);
+  prepareSkin(body, crowdDepth());
+  const s = body.skeleton, weights = [.58, .2, .2, .02];
+  assert.deepEqual([s.boneTexture.image.width, s.boneTexture.image.height], [3, joints.length]);
+  for (let t = 0; t < 5; t++) {
+    root.rotation.set(.4 * t, -.56 * t, .2 * t);
+    joints.forEach((joint, i) => joint.rotation.set(.2 * t, .11 * i, -.3 * i));
+    joints[3].scale.setScalar(t % 2 ? .0001 : 1);
+    scene.updateMatrixWorld();
+    s.update();
+    const rows = s.boneTexture.image.data;
+    for (const target of [body, shadow]) for (const w of [0, 1]) {
+      const p = new T.Vector4(.42, .98, .37, w);
+      const reference = new T.Vector4(0, 0, 0, 0), result = new T.Vector3();
+      for (const [i, joint] of joints.entries()) {
+        reference.addScaledVector(p.clone().applyMatrix4(target.bindMatrix)
+          .applyMatrix4(s.boneInverses[i]).applyMatrix4(joint.matrixWorld), weights[i]);
+        for (let j = 0; j < 3; j++) {
+          const row = new T.Vector4().fromArray(rows, i * 12 + j * 4);
+          result.setComponent(j, result.getComponent(j) + weights[i] * row.dot(p));
+        }
+      }
+      reference.applyMatrix4(target.bindMatrixInverse);
+      assert.ok(result.distanceTo(reference) < 1e-6);
+    }
+  }
 });

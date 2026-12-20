@@ -1,37 +1,109 @@
-import { InstancedMesh, DynamicDrawUsage } from "three";
-// Standard Three skinning fetches and applies four matrices for every vertex.
-// Most of this game's vertices are rigid. Blend the nonzero influences once
-// and reuse the very same transform for both the normal and the position.
-// This is local to the shared character material, including its custom shading.
+import { DataTexture, DynamicDrawUsage, FloatType, InstancedMesh, Matrix4, MeshDepthMaterial, RGBAFormat } from 'three';
+
+// A point beyond the elbow blend, for example, can have weights (0,1,0,0).
+// Pack the nonzero influences first so a rigid point needs only one read.
+// Work on the raw integers, retaining the order and every bit of each weight.
+export function packInfluences(geometry) {
+  const indices = geometry.attributes.skinIndex.array;
+  const weights = geometry.attributes.skinWeight.array;
+  for (let i = 0; i < weights.length; i += 4) {
+    let at = i;
+    for (let j = i; j < i + 4; j++) {
+      if (!weights[j]) continue;
+      if (at !== j) {
+        indices[at] = indices[j]; weights[at] = weights[j];
+        indices[j] = 0; weights[j] = 0;
+      }
+      at++;
+    }
+  }
+}
+
+// The colour and moon passes use the same pose. Three updates the skeleton
+// once before either draw. Incorporate both bind transforms there, rather
+// than multiplying two 4×4 matrices for every vertex in the crowd.
+// All transforms here are affine, so three full-precision RGBA texels store
+// one joint's three rows. The omitted row is always (0, 0, 0, 1).
+const world = new Matrix4(), local = new Matrix4();
+function updateSkin() {
+  const { bones, boneInverses, boneMatrices, boneTexture, body } = this;
+  const rows = boneTexture.image.data;
+  for (let i = 0, at = 0; i < bones.length; i++, at += 12) {
+    world.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]);
+    world.toArray(boneMatrices, i * 16);
+    local.multiplyMatrices(body.bindMatrixInverse, world);
+    const a = local.elements;
+    rows[at] = a[0]; rows[at + 1] = a[4]; rows[at + 2] = a[8]; rows[at + 3] = a[12];
+    rows[at + 4] = a[1]; rows[at + 5] = a[5]; rows[at + 6] = a[9]; rows[at + 7] = a[13];
+    rows[at + 8] = a[2]; rows[at + 9] = a[6]; rows[at + 10] = a[10]; rows[at + 11] = a[14];
+  }
+  boneTexture.needsUpdate = true;
+}
+
+export function crowdDepth() {
+  const depth = new MeshDepthMaterial();
+  streamlineSkin(depth);
+  return depth;
+}
+
+export function prepareSkin(body, depth) {
+  // All of the game's rigs bind at the identity, including the beasts.
+  // Multiplying the rest inverse by it would have no effect.
+  const s = body.skeleton, count = s.bones.length;
+  s.boneTexture = new DataTexture(new Float32Array(count * 12), 3, count, RGBAFormat, FloatType);
+  s.body = body;
+  s.update = updateSkin;
+  body.customDepthMaterial = depth;
+  body.matrixAutoUpdate = false; // only the enclosing root and the rig move
+  // Let the nearest opaque bodies reject hidden ground, foliage and scenery.
+  body.renderOrder = -1;
+  streamlineSkin(body.material);
+}
+
+// Use the same three signed dot products for position, normal and shadow,
+// including every non-zero weight. Three supplies the model normal matrix.
 const patched = new WeakSet();
 export function streamlineSkin(material) {
   if (patched.has(material)) return;
   patched.add(material);
   const decorate = material.onBeforeCompile, key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + ':pursuit-skin';
+  material.customProgramCacheKey = () => key + ':pursuit-skin-local';
   material.onBeforeCompile = function (shader, renderer) {
     decorate.call(this, shader, renderer);
-    if (!['skinbase_vertex', 'skinnormal_vertex', 'skinning_vertex'].every(chunk =>
+    if (!['skinning_pars_vertex', 'skinbase_vertex', 'skinnormal_vertex', 'skinning_vertex'].every(chunk =>
       shader.vertexShader.includes('#include <' + chunk + '>'))) return;
     shader.vertexShader = shader.vertexShader
+      .replace('#include <skinning_pars_vertex>', /* glsl */ `
+        #ifdef USE_SKINNING
+          uniform highp sampler2D boneTexture;
+          mat3x4 jointRows(float joint) {
+            int row = int(joint);
+            return mat3x4(texelFetch(boneTexture, ivec2(0, row), 0),
+                          texelFetch(boneTexture, ivec2(1, row), 0),
+                          texelFetch(boneTexture, ivec2(2, row), 0));
+          }
+        #endif`)
       .replace('#include <skinbase_vertex>', /* glsl */ `
         #ifdef USE_SKINNING
-          mat4 blended = getBoneMatrix(skinIndex.x) * skinWeight.x;
-          if (skinWeight.y != 0.) blended += getBoneMatrix(skinIndex.y) * skinWeight.y;
-          if (skinWeight.z != 0.) blended += getBoneMatrix(skinIndex.z) * skinWeight.z;
-          if (skinWeight.w != 0.) blended += getBoneMatrix(skinIndex.w) * skinWeight.w;
-          mat4 bodySkin = bindMatrixInverse * blended * bindMatrix;
+          mat3x4 bodySkin = jointRows(skinIndex.x);
+          if (skinWeight.y != 0.) {
+            bodySkin = bodySkin * skinWeight.x + jointRows(skinIndex.y) * skinWeight.y;
+            if (skinWeight.z != 0.) {
+              bodySkin += jointRows(skinIndex.z) * skinWeight.z;
+              if (skinWeight.w != 0.) bodySkin += jointRows(skinIndex.w) * skinWeight.w;
+            }
+          }
         #endif`)
       .replace('#include <skinnormal_vertex>', /* glsl */ `
         #ifdef USE_SKINNING
-          objectNormal = (bodySkin * vec4(objectNormal, 0.)).xyz;
+          objectNormal = vec4(objectNormal, 0.) * bodySkin;
           #ifdef USE_TANGENT
-            objectTangent = (bodySkin * vec4(objectTangent, 0.)).xyz;
+            objectTangent = vec4(objectTangent, 0.) * bodySkin;
           #endif
         #endif`)
       .replace('#include <skinning_vertex>', /* glsl */ `
         #ifdef USE_SKINNING
-          transformed = (bodySkin * vec4(transformed, 1.)).xyz;
+          transformed = vec4(transformed, 1.) * bodySkin;
         #endif`);
   };
 }
@@ -91,6 +163,8 @@ export function batchCrowd(scene, camera, frustum, pool, shadowLayer) {
             hidden.push(mesh);
           }
         }
+        batch.instanceMatrix.clearUpdateRanges();
+        batch.instanceMatrix.addUpdateRange(0, members.length * 16);
         batch.instanceMatrix.needsUpdate = true;
       }
       members.length = 0;
