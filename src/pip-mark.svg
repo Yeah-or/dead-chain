@@ -1,19 +1,51 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64" viewBox="0 0 64 64">
   <title>Pip</title>
   <rect x="1" y="1" width="62" height="62" rx="15" fill="#071737" stroke="#68def5" stroke-width="2"/>
-  <path fill="#6fea78" d="M32 17Q26 3 8 7Q12 18 30 20V25H34V20Q52 18 56 7Q38 3 32 17Z"/>
-  <path fill="#ccf350" d="M32 20C20 20 15 34 15 42C15 51 21 57 32 57C43 57 49 51 49 42C49 34 44 20 32 20Z"/>
-  <g fill="#041526">
-    <ellipse cx="25" cy="37" rx="3" ry="4.5"/>
-    <ellipse cx="39" cy="37" rx="3" ry="4.5"/>
+  <defs>
+    <radialGradient id="pip" cx=".36" cy=".17" r=".85">
+      <stop stop-color="#daf995"/><stop offset=".27" stop-color="#adec89"/>
+      <stop offset=".6" stop-color="#62df84"/><stop offset=".85" stop-color="#1dbe77"/>
+      <stop offset="1" stop-color="#079661"/>
+    </radialGradient>
+    <radialGradient id="hand" cx=".28" cy=".16" r=".93">
+      <stop stop-color="#96ed80"/><stop offset=".55" stop-color="#39ce75"/><stop offset="1" stop-color="#069461"/>
+    </radialGradient>
+    <linearGradient id="green" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#a8f884"/><stop offset=".5" stop-color="#37d566"/><stop offset="1" stop-color="#009654"/>
+    </linearGradient>
+    <linearGradient id="gloss" x2="0" y2="1">
+      <stop stop-color="#202d42"/><stop offset=".48" stop-color="#070f1f"/><stop offset="1" stop-color="#030914"/>
+    </linearGradient>
+    <g id="leaf">
+      <path d="M429 46C426 17 393 3 365 9C359 10 357 13 360 20C369 43 397 54 429 46Z" fill="url(#green)" stroke="#061929" stroke-width="6"/>
+      <path d="M364 14Q393 18 425 44C393 50 372 35 364 14Z" fill="#058b4b" opacity=".44"/>
+      <path d="M365 13C385 8 413 17 423 36C407 20 387 14 365 13Z" fill="#dbffac"/>
+      <g fill="none" stroke="#d6ffac" stroke-linecap="round">
+        <path d="M368 16Q397 22 428 46" stroke-width="2.6"/>
+        <path d="M386 30L383 20.5L392 18M399 37L396 26L405 24M411 41L408 32L415 31" stroke-width="1.9"/>
+      </g>
+    </g>
+    <g id="eye">
+      <ellipse cx="406" cy="107" rx="11" ry="14.8" fill="url(#gloss)"/>
+      <ellipse cx="406" cy="101.5" rx="3.95" ry="4.7" fill="white"/>
+      <ellipse cx="406" cy="111.5" rx="2.35" ry="2.75" fill="#e5f2ff"/>
+      <ellipse cx="391" cy="123" rx="9" ry="5.55" fill="#ff9099"/>
+    </g>
+    <path id="arm" d="M390 137C387 129 378 126 371 132C364 138 366 148 374 155C382 162 392 157 392 148Q392 142 390 137Z" fill="url(#hand)" stroke="#07162a" stroke-width="4"/>
+  </defs>
+  <g transform="translate(32 2.4) scale(.355 .338) translate(-430 0)" stroke-linejoin="round">
+    <use xlink:href="#leaf"/>
+    <use xlink:href="#leaf" transform="translate(860 0) scale(-1 1)"/>
+    <path d="M430 62V45" stroke="#061929" stroke-width="17"/>
+    <path d="M430 63V44" stroke="#3dc961" stroke-width="10"/>
+    <path d="M430 56C394 56 370 92 370 126C370 157 396 174 430 174C464 174 490 157 490 126C490 92 466 56 430 56Z" fill="url(#pip)" stroke="#061735" stroke-width="6"/>
+    <path d="M425 46H435V54Q435 58 440 60Q430 57 420 60Q425 58 425 54Z" fill="#3dc961"/>
+    <path d="M427 47H429V58H426Q427 55 427 47Z" fill="#a7ed85"/>
+    <path d="M378 110C384 76 413 51 444 62C412 59 389 80 378 110Z" fill="#f4ffcc" opacity=".86"/>
+    <use xlink:href="#eye"/>
+    <use xlink:href="#eye" transform="translate(860 0) scale(-1 1)"/>
+    <path d="M420 122C425 129 435 129 440 122" fill="none" stroke="#030e20" stroke-width="6" stroke-linecap="round"/>
+    <use xlink:href="#arm"/>
+    <use xlink:href="#arm" transform="translate(860 0) scale(-1 1)"/>
   </g>
-  <g fill="#fff">
-    <circle cx="26" cy="35.5" r="1.2"/>
-    <circle cx="40" cy="35.5" r="1.2"/>
-  </g>
-  <g fill="#ff8897">
-    <ellipse cx="22" cy="43" rx="3" ry="1.8"/>
-    <ellipse cx="42" cy="43" rx="3" ry="1.8"/>
-  </g>
-  <path fill="none" d="M28 43Q32 49 36 43" stroke="#071737" stroke-width="2.4" stroke-linecap="round"/>
 </svg>
