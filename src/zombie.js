@@ -681,10 +681,22 @@ export function createZombie(clothes) {
       drawn = damp(drawn, out ? 1 : 0, 10, dt); gun = damp(gun, running ? this.aim : 0, 13, dt);
       held.sword.visible = drawn > 0.03; held.sword.scale.setScalar(Math.max(0.01, smoothstep(drawn, 0, 0.7)));
       held.pistol.visible = gun > 0.06; held.pistol.scale.setScalar(Math.max(0.01, smoothstep(gun, 0, 0.6)));
+      let two = 0; // how far the cat's other paw is on the hilt as well
       if (out) {
         const a = arms[1], near = this.close * (1 - fast * 0.3), s = this.slash;
-        reachFor(a.up, a.low, UPPER, FORE, 0.34, 1.12, 0.34, 0.8, -0.6, -0.3, near * now.reach, false);
-        grip(a, lerp(0.22, -0.12, near), lerp(lerp(-0.5, 0.22, fast), 0.9, near), lerp(-0.85, 0.42, near), 0.95 * drawn);
+        if (who === 'ninjacat' && s <= 0) {
+          // The cat carries it in both paws, blade up over his right shoulder, and brings the point forward as he closes.
+          // With room to spare he lets go with the left and spins it once round his wrist
+          const spin = this.close < 0.2 ? smoothstep(Math.sin(time * 0.9 + gait), 0.9, 1) : 0, c = Math.cos(spin * 6.283), sn = Math.sin(spin * 6.283), bob = 0.03 * Math.sin(phase * 2);
+          const hx = lerp(0.2, 0.1, near), hy = lerp(1.2, 1.12, near) + bob, hz = lerp(0.3, 0.44, near), bx = lerp(0.25, 0, near), y0 = lerp(0.9, 0.5, near), z0 = lerp(-0.35, 0.85, near), by = y0 * c - z0 * sn, bz = y0 * sn + z0 * c;
+          two = drawn * (1 - Math.min(1, spin * 5));
+          reachFor(a.up, a.low, UPPER, FORE, hx, hy, hz, 0.8, -0.5, -0.3, drawn, false); grip(a, bx, by, bz, 0.95 * drawn);
+          reachFor(arms[0].up, arms[0].low, UPPER, FORE, hx - bx * 0.13, hy - by * 0.13, hz - bz * 0.13, -0.8, -0.4, -0.2, two * 0.9, false);
+          B.upper.rotation.x += 0.12 * fast * run; // low, the way his kind runs
+        } else {
+          reachFor(a.up, a.low, UPPER, FORE, 0.34, 1.12, 0.34, 0.8, -0.6, -0.3, near * now.reach, false);
+          grip(a, lerp(0.22, -0.12, near), lerp(lerp(-0.5, 0.22, fast), 0.9, near), lerp(-0.85, 0.42, near), 0.95 * drawn);
+        }
         if (s > 0) {
           // Over the right shoulder, across, and down past the left hip
           const on = smoothstep(s, 0, 0.2) * (1 - smoothstep(s, 0.82, 1)), at = (l) => keys(s, l), cut = at([[0, 0], [0.36, 0], [0.56, 1], [1, 1]]);
@@ -704,7 +716,7 @@ export function createZombie(clothes) {
       }
       // Whatever is in a hand, the fingers are shut round it: they fold at the knuckles, across the palm
       const both = mode === 'gloat' && who === 'xiii' && this.grip ? 1 : 0;
-      clench(0, both); clench(1, Math.max(both, smoothstep(drawn, 0.15, 0.7), 0.62 * smoothstep(gun, 0.15, 0.7))); // a thick handle: the fingers go round it but cannot shut
+      clench(0, Math.max(both, smoothstep(two, 0.3, 0.8))); clench(1, Math.max(both, smoothstep(drawn, 0.15, 0.7), 0.62 * smoothstep(gun, 0.15, 0.7))); // a thick handle: the fingers go round it but cannot shut
       // Nonja carries his head far out in front, cocked to one side
       const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who === 'santa' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
       B.skull.position.set(0, 0.28 + 0.05 * ninja - (human ? 0.018 : 0), 0.035 * ninja); B.skull.scale.setScalar(human ? 0.86 : 1);
@@ -715,9 +727,13 @@ export function createZombie(clothes) {
         B.knot.rotation.set(0.35 * fast * run - gust, gust * 1.4, gust * 0.7);
       }
       B.knot.position.set(0.075, 0.125, -0.165); B.knot.scale.setScalar(1);
+      if (who === 'ninjacat') B.skull.scale.multiplyScalar(1.24); // the cat's head is big for his body, as he is drawn
       if (who === 'ninjacat') { // the ends of his headband stream out behind, and his tail keeps his balance for him
         const gust = Math.sin(time * 9 + gait) * 0.14 * (0.4 + run) + Math.sin(time * 2.3 + gait) * 0.1;
         B.knot.position.set(0, 0.13, -0.2); B.knot.rotation.set(0.5 * (1 - fast * run) - gust, gust * 1.2, gust * 0.6);
+        // His ears go back flat at a sprint, and one or the other flicks now and then
+        const flick = (k) => smoothstep(Math.sin(time * 1.3 + gait * 2 + k), 0.88, 1) * Math.sin(time * 38) * 0.3;
+        B.earL.rotation.set(-0.35 * fast * run, 0, flick(0)); B.earR.rotation.set(-0.35 * fast * run, 0, flick(2.4));
       }
       if (who === 'xiii') {
         const flop = Math.sin(phase * 2) * 0.16 * run + Math.sin(time * 1.9 + gait) * 0.05, flick = Math.sin(time * 17 + gait) * 0.5 + Math.sin(time * 29) * 0.3;
@@ -748,7 +764,7 @@ export function createZombie(clothes) {
         B.tie.rotation.set(mode === 'climb' ? 0.06 : fly + wave - Math.min(0.1, tilt) , 0, swing * 0.3 + wave * 0.3);
       } else if (who === 'ninjacat') {
         B.tie.position.set(0, -BEND - 0.03, -0.1);
-        B.tie.rotation.set(-0.25 * fast * run + Math.sin(time * 2.1 + gait) * 0.12 - B.upper.rotation.x - B.chest.rotation.x, Math.sin(time * 1.7 + gait) * 0.3 + Math.sin(phase - 1.1) * 0.3 * run, swing * 0.4);
+        B.tie.rotation.set(-0.25 * fast * run + Math.sin(time * 2.1 + gait) * 0.12 - B.upper.rotation.x - B.chest.rotation.x, Math.sin(time * 1.7 + gait) * 0.3 + Math.sin(phase - 1.1) * 0.3 * run + Math.sin(time * 11 + gait) * 0.4 * this.close, swing * 0.4); // and lashes when he is near enough to strike
       } else B.tie.rotation.set(-Math.max(0, tilt) - Math.abs(swing) * 0.6, 0, swing * 0.5 - B.chest.rotation.z);
     },
   };
