@@ -64,11 +64,11 @@ export function createPacer(apply, actors) {
   for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
     policy = b.dataset.quality;
     for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el === b));
-    set(policy === 'fast' ? 3 : 0); b.blur();
+    set(policy === 'fast' ? 4 : 0); b.blur();
   };
   addEventListener('resize', reset);
   document.addEventListener('visibilitychange', reset);
-  return (raw, active, paused) => {
+  return (raw, active, paused, title = false) => {
     if (paused || document.hidden || raw <= 0 || raw >= 1) { reset(); return; }
     n++; seconds += raw; if (raw > .023) slow++;
     if (seconds < .6) return;
@@ -77,10 +77,19 @@ export function createPacer(apply, actors) {
     node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + actors() + ' active  Ⅱ' : '');
     lock -= seconds;
     n = slow = seconds = 0;
-    if (policy !== 'auto' || !active || lock > 0) return;
+    if (policy !== 'auto' || lock > 0) return;
+    if (!active) {
+      // Start a slow device at a sustainable quality before the first chase.
+      // Keep a full pixel per CSS pixel on the menu and in the gallery.
+      if (title && level < 2 && fps < 32) set(2);
+      return;
+    }
     bad = fps < 49 || heavy > .24 ? bad + 1 : 0;
     good = fps > 57 && heavy < .05 ? good + 1 : 0;
-    if ((bad >= 2 || fps < 31) && level < 4) set(Math.min(4, level + (fps < 31 ? 2 : 1)));
+    // Keep the lowest resolution in reserve for sustained sub-30 FPS.
+    if (fps < 22 && level < 4) set(4);
+    else if (level === 4 && bad >= 2 && fps < 30) set(5);
+    else if ((bad >= 2 || fps < 31) && level < 4) set(Math.min(4, level + (fps < 31 ? 2 : 1)));
     else if (good >= 16 && level > 0) { set(level-1); lock = 2; }
   };
 }

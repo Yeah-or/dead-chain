@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { createEnemies } from '../src/enemies.js';
+import { uniforms } from '../src/materials.js';
 import { SPAWN, anyTangent, surfacePoint, walk, rng } from '../src/sphere.js';
 
 test('ordinary wave, silent gallery, double hit, retry, staged ending and full horde', t => {
@@ -75,7 +76,40 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   frames(3, false);
   assert.equal(active().length, 0);
   enemies.previewHorde(up, heading);
-  frames(120);
+  enemies.lean = true;
+  frames(1);
+  function geometryCounts() {
+    let triangles = 0, actors = 0, vertices = 0;
+    scene.traverseVisible(o => {
+      if (!o.isMesh || !o.layers.test(camera.layers)) return;
+      if (o.isSkinnedMesh) { actors++; vertices += o.geometry.attributes.position.count; }
+      triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+    });
+    return { triangles, actors, vertices, pits: uniforms.uPitN.value };
+  }
+  const lean = geometryCounts();
+  enemies.emergency = true; enemies.prepareView();
+  const reduced = geometryCounts();
+  assert.equal(lean.actors, 24);
+  assert.equal(reduced.actors, 24);
+  assert.equal(reduced.pits, 0);
+  assert.ok(reduced.triangles < lean.triangles * .75);
+  assert.ok(reduced.vertices < lean.vertices * .8);
+  // Lightweight distant meshes retain their normalized bone weights.
+  for (const e of active()) {
+    const weight = e.zombie.mesh.geometry.attributes.skinWeight;
+    const sum = weight.getX(0) + weight.getY(0) + weight.getZ(0) + weight.getW(0);
+    assert.ok(Math.abs(sum - 1) < .0001);
+  }
+  enemies.emergency = false; enemies.prepareView();
+  assert.deepEqual(geometryCounts(), lean);
+  enemies.emergency = true;
+  enemies.update(1/60, now += 1/60, prey, { playing: true, alt: 0, distance: 100, intermediate: true });
+  const deferred = active().filter(e => e.animDebt > 0);
+  assert.ok(deferred.length);
+  enemies.update(1/60, now += 1/60, prey, { playing: true, alt: 0, distance: 100 });
+  assert.ok(deferred.some(e => e.animDebt === 0));
+  frames(118);
   assert.equal(active().length, 24);
   assert.equal(new Set(active().map(e => e.who)).size, 15);
 });

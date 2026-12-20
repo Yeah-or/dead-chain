@@ -104,8 +104,10 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     },
     finishWarm() { warmTarget.dispose(); },
     setBudget(level) {
-      levels = level >= 2 ? 4 : LEVELS;
-      const next = level >= 2 ? reduced : samples;
+      // Some drivers offer 4x but no 2x. Keep the final edge filter in
+      // every mode, even when dropping the multisampled HDR attachment.
+      levels = level >= 4 ? 3 : level >= 2 ? 4 : LEVELS;
+      const next = level >= 3 ? 0 : level === 2 ? reduced : samples;
       if (scene.samples !== next) { scene.dispose(); scene.samples = next; }
     },
     setSize(w, h) {

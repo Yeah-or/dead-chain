@@ -210,6 +210,10 @@ function weather(dt) {
   tremor = damp(tremor, 0, 4.5, dt);
   const d = uniforms.uDread.value = damp(uniforms.uDread.value, omen > 0 ? 1 : 0, omen > 0 ? 1.6 : 0.6, dt);
   scene.fog.color.copy(FOG.lerpColors(DAY.fog, DREAD.fog, d));
+  // Fade distant props into the fog before reducing their draw distance.
+  const closeFog = crowded && !spring.on && state.mode !== 'finale' && camera.position.length() < R + 30;
+  scene.fog.density = damp(scene.fog.density, closeFog ? .029 : .021, 5, dt);
+  world.emergency = closeFog && scene.fog.density > .027;
   moonLight.color.lerpColors(DAY.moon, DREAD.moon, d); moonLight.intensity = lerp(3.1, 1.5, d); hemi.intensity = lerp(1.15, 0.6, d);
   // The morning after: the green goes round the planet from where the seed went in, and the light comes up behind it
   if (spring.on) { spring.r = Math.min(800, spring.r + dt * lerp(9, 46, smoothstep(spring.r, 0, 160))); uniforms.uLifeR.value = spring.r; }
@@ -467,7 +471,7 @@ function drift(dt) {
     if (p.userData.life <= 0) p.visible = false;
   }
 }
-function step(dt) {
+function step(dt, intermediate = false) {
   // Allow a late jump just off a ledge. Never turn a fall into a grave,
   // a slide or a second jump into another full launch.
   state.edgeTime = state.grounded || water.busy || moves.busy || burial.busy || doings.busy
@@ -604,7 +608,7 @@ function step(dt) {
     : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
     : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded, low: state.duck > 0.55, slide: state.slide > 0 };
-  enemies.update(dt, uniforms.uTime.value, prey, { playing: running && !finale.after, alt: state.alt, distance: state.distance });
+  enemies.update(dt, uniforms.uTime.value, prey, { playing: running && !finale.after, alt: state.alt, distance: state.distance, intermediate });
 
   water.update(dt, up, state);
   heart.update(dt);
@@ -783,7 +787,7 @@ function place(dt) {
   uniforms.uWaveR.value = heart.since * 72;
   skyMoon.value.copy(moonDir).addScaledVector(up, 0.16).normalize();
 
-  moonLight.target.position.copy(pos).addScaledVector(view, 10 * k);
+  moonLight.target.position.copy(pos).addScaledVector(view, (crowded ? 5 : 10) * k);
   moonLight.position.copy(moonLight.target.position).addScaledVector(up, 40).addScaledVector(moonDir, 42);
   hemi.position.copy(up);
   if (filming) { // the light is wherever the camera is, even on the far side of the planet
@@ -807,7 +811,7 @@ function frame(now) {
     uniforms.uTime.value += dt;
     // However slow the picture comes, the world moves in small steps: nobody goes through a wall, or stands on air, because a frame was late
     const n = Math.max(1, Math.ceil(dt / 0.0175));
-    try { for (let i = 0; i < n; i++) step(dt / n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
+    try { for (let i = 0; i < n; i++) step(dt / n, i + 1 < n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     place(dt); fates.update(dt, pip.root.position); doings.late(up);
     if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
       state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
@@ -829,7 +833,7 @@ function frame(now) {
   }
   if (d !== shown) $('distance').textContent = shown = d;
 
-  tune(raw, state.mode === 'run', state.paused);
+  tune(raw, state.mode === 'run', state.paused, state.mode === 'title' && !gallery.open);
 }
 
 // The button: whatever can be done right here
@@ -877,15 +881,24 @@ $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state
 // Keep antialiasing, near textures and moving shadows on every profile.
 // Reduce distant geometry before spending less than one pixel per CSS pixel.
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
-const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.77]];
+let crowded = false;
+const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.81], [0,.72]];
 const tune = createPacer((level) => {
   const lean = level >= 2;
+  crowded = level >= 4;
+  enemies.emergency = crowded;
   world.lean = Number(lean); enemies.lean = lean;
   pipeline.setBudget(level);
   snow.setBudget(lean);
-  const size = level >= 3 ? 1024 : lean ? 1536 : 2048;
+  // Reduce the area covered by the shadow camera with the resolution.
+  // This retains dense, moving shadows on Pip and the closest pursuers.
+  const size = level === 5 ? 512 : crowded ? 768 : level >= 3 ? 1024 : lean ? 1536 : 2048;
+  const extent = level === 5 ? 12 : crowded ? 16 : lean ? 23 : 30;
   if (size !== moonLight.shadow.mapSize.x) {
     moonLight.shadow.mapSize.set(size, size);
+    Object.assign(moonLight.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent });
+    moonLight.shadow.camera.updateProjectionMatrix();
+    moonLight.shadow.intensity = crowded ? .8 : 1;
     moonLight.shadow.needsUpdate = true;
   }
   const [q, scale] = budgets[level];

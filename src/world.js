@@ -327,12 +327,19 @@ export function createWorld(scene, sound, renderer) {
   // them, and the grove near the start is nothing but sprouts.
   const maps = leafMaps();
   const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
-  const bigShapes = [0, 1, 2].map(() => sproutGeometry(rand, 1));
-  const big = bigShapes.map((g) => batch(g, bigMat));
+  // Build the distant leaves from the same bends and angles. Replaying only
+  // this plant's random choices leaves the seeded world and bird seats intact.
+  const foliage = (build, material) => [0, 1, 2].map(() => {
+    const choices = [];
+    const shape = build(() => { const t = rand(); choices.push(t); return t; }, 1);
+    let i = 0;
+    const distant = build(() => choices[i++], .2);
+    return { shape, add: batch(shape, material, { distant }) };
+  });
+  const big = foliage(sproutGeometry, bigMat);
   const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat, { cast: false })); // three thousand shadows the size of a hand cost more than all the zombies
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3, revive: 1 };
-  const deadShapes = [0, 1, 2].map(() => witheredGeometry(rand, 1));
-  const bigDead = deadShapes.map((g) => batch(g, leafy(dead, { sway: 0.02, ...dry })));
+  const bigDead = foliage(witheredGeometry, leafy(dead, { sway: 0.02, ...dry }));
   const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry }), { cast: false }));
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
@@ -341,8 +348,9 @@ export function createWorld(scene, sound, renderer) {
     if (!free(dir, 0.22 * s)) return false;
     const f = turn(dir, rand() * 6.28);
     const kind = bigs++ % 3, m = standMatrix(dir, f, s);
-    (withered ? bigDead : big)[kind](dir, m);
-    roost((withered ? deadShapes : bigShapes)[kind], m, rand() < 0.25 ? 1 : 0, withered ? 0.85 : 0.2, withered ? 0.02 : 0.045);
+    const plant = (withered ? bigDead : big)[kind];
+    plant.add(dir, m);
+    roost(plant.shape, m, rand() < 0.25 ? 1 : 0, withered ? 0.85 : 0.2, withered ? 0.02 : 0.045);
     addMound(dir, standMatrix(dir, f, s * 0.2));
     block(dir, 0.085 * s, s * 0.5); claim(dir, 0.22 * s); sproutSpots.push({ dir, r: 0.085 * s });
     return true;
@@ -426,7 +434,7 @@ export function createWorld(scene, sound, renderer) {
 
   const models = []; // { mesh, near, far, center }: swapped by distance
   const shady = [], SHADE = Math.cos(36 / R), here = new THREE.Vector3(); // the heavy ones throw a shadow only where the moon's shadow is drawn at all
-  const specks = []; // what is too small to be made out from high over the planet: headstones, railings, flowers, lamps
+  for (const chunk of chunks.values()) chunk.props = [];
   for (const b of batches) {
     if (!b.geometry.boundingSphere) b.geometry.computeBoundingSphere();
     let span = 0; for (const list of b.cells.values()) for (const m of list) span = Math.max(span, m.getMaxScaleOnAxis()); span *= b.geometry.boundingSphere.radius;
@@ -446,7 +454,11 @@ export function createWorld(scene, sound, renderer) {
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);
       if (far) models.push({ mesh, near: b.geometry, far, center: chunks.get(k).center });
-      if (span < 1.9) specks.push(mesh);
+      // Use the actual world-space batch bounds, never just the chunk
+      // centre. A tree at the front of a chunk stays until it too is in fog.
+      const small = span < 1.9, cutoff = (small ? 54 : 66) + mesh.boundingSphere.radius;
+      chunks.get(k).props.push({ mesh, small, spring: b.depth === coming.depth || b.material === panes,
+        show: (cutoff - 3) ** 2, hide: cutoff ** 2 });
       if (b.cast && triangles(b.geometry) > 1200) shady.push({ mesh, center: chunks.get(k).center });
     }
   }
@@ -481,6 +493,11 @@ export function createWorld(scene, sound, renderer) {
     // at a time, so nothing is met for the first time in the middle of a run
     warm(draw) {
       const list = [...chunks.values()], SLICES = 6, each = (c, fn) => c.group.traverse((o) => { if (o.isMesh) fn(o); });
+      // Compile spring materials too, even if the first update hid them.
+      for (const c of list) {
+        for (const p of c.props) p.mesh.visible = true;
+        c.visibility = undefined;
+      }
       for (const near of [true, false]) {
         for (const m of models) m.mesh.geometry = near ? m.near : m.far;
         for (let s = 0; s < SLICES; s++) {
@@ -492,13 +509,16 @@ export function createWorld(scene, sound, renderer) {
       built.warm(draw);
       for (const c of list) c.near = undefined;
     },
-    lean: 0, thin: false,
+    lean: 0, emergency: false, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
     update(time, pipPos, camPos) {
       // From high above, all of the planet that can be seen from there is drawn, down to its edge, and none of it finely
       const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
-      const HORIZON = whole ?? SIGHT[this.lean], FINE = whole === null ? DETAIL[this.lean] : 2;
-      const thin = high > 190; if (thin !== this.thin) { this.thin = thin; for (const m of specks) m.visible = !thin; } // from there the whole planet is in the picture, and only what can be seen is drawn
+      const night = uniforms.uLifeR.value <= 0;
+      const emergency = this.emergency && whole === null && night;
+      const HORIZON = whole ?? SIGHT[this.lean], FINE = whole !== null ? 2 : emergency ? Math.cos(22 / R) : DETAIL[this.lean];
+      this.thin = high > 190;
+      const visibility = emergency ? 'fog' : this.thin ? (night ? 'night-orbit' : 'day-orbit') : night ? 'night' : 'day';
       // Only three point lights exist. Select them without sorting the planet.
       let a = Infinity, b = Infinity, c3 = Infinity;
       for (const n of lamps) {
@@ -524,6 +544,16 @@ export function createWorld(scene, sound, renderer) {
         const d = c.center.dot(cd);
         c.group.visible = d > HORIZON;
         if (!c.group.visible) continue;
+        // Restore each visible chunk when the camera rises or spring begins.
+        // During a slow night, use a 3 m hysteresis band at the edge of fog.
+        if (emergency || c.visibility !== visibility) {
+          for (const p of c.props) {
+            const mesh = p.mesh;
+            mesh.visible = !(night && p.spring) && !(this.thin && p.small) &&
+              (!emergency || mesh.boundingSphere.center.distanceToSquared(camPos) < (mesh.visible ? p.hide : p.show));
+          }
+          c.visibility = visibility;
+        }
         const near = d > FINE, shadow = c.center.dot(here) > SHADE;
         if (near !== c.near) {
           for (const m of c.models) m.mesh.geometry = near ? m.near : m.far;

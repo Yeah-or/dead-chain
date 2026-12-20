@@ -29,6 +29,7 @@ import { malletSwing, actFor, strokeAt } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 import { createPacing } from './pacing.js';
+import { coarsen } from './shapes.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = HOLES;
@@ -103,6 +104,17 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
 
   const clothes = wardrobe({ benny, nonja, ninjacat, xiii, anonRed, anonDenim, anonBeanie, king, santa, blockPale, blockKing, blockCross, blockSkull }), furs = wardrobe(BEASTS, BEAST_BONES);
   const well = wardrobe({ benny, nonja, ninjacat, xiii, anonRed, anonDenim, anonBeanie, king, santa }, undefined, true), tame = wardrobe(BEASTS, BEAST_BONES, true); // the same people, and their pets, as they are once the planet is alive again
+  // A last resort for small figures in a crowd. Build once at load, sharing
+  // the same skin, rig, shader and colours. Keep different materials apart,
+  // in particular the points of light that pick out faces in the distance.
+  const distant = {};
+  for (const [who, levels] of Object.entries({ ...clothes, ...furs })) {
+    const far = levels[FAR];
+    far.setAttribute('aPart', far.attributes.kind);
+    distant[who] = coarsen(far, who.startsWith('block') ? 0.054 : 0.072);
+    far.deleteAttribute('aPart');
+    distant[who].deleteAttribute('aPart');
+  }
   const props = createProps(scene);
   // Layer 1 belongs to the moon's shadow camera only. Its silhouette reuses
   // the very same bones, transforms and geometry bank as the colour pass.
@@ -279,7 +291,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     e.who = who; e.zombie.wear(who); e.zombie.reset(); e.zombie.rig.scale.setScalar(e.size);
     e.hole.matrixAutoUpdate = false;
     e.mouth ??= new THREE.Vector3();
-    e.animDebt = 0; e.inView = true; e.seen = 0; e.level = -1;
+    e.animDebt = 0; e.inView = true; e.seen = 0; e.level = -1; e.distant = false;
     e.pitReady = false;
     scene.add(e.zombie.root, tree ? e.hole : e.pit);
     e.zombie.root.visible = true; e.hole.visible = !!tree; e.pit.visible = !tree;
@@ -763,6 +775,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         for (const e of pool) {
           e.man.detail(e.n < men.length ? level : FAR);
           e.beast.detail(e.n < beasts.length ? level : FAR);
+          // Use duplicate slots to upload the smaller meshes in the same
+          // three passes, so entering a heavy wave never triggers an upload.
+          if (e.n >= men.length) e.man.mesh.geometry = distant[men[(e.n + level * 5) % men.length]];
+          if (e.n >= beasts.length) e.beast.mesh.geometry = distant[beasts[e.n % beasts.length]];
         }
         draw();
       }
@@ -830,13 +846,23 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       camera.updateMatrixWorld();
       frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       let open = 0;
+      let pressure = false;
+      if (this.emergency) {
+        let active = 0;
+        for (const e of pool) if (e.mode !== 'off' && e.mode !== 'stage' && ++active >= 9) { pressure = true; break; }
+      }
+      clods.castShadow = !pressure;
       crowd.length = 0;
       for (const e of pool) {
         if (e.mode === 'off') continue;
+        // The practice lineup starts running immediately, without a dig.
+        // Its decorative pits otherwise cost 24 extra checks per terrain
+        // pixel and blade of grass. Gameplay emergence stays intact.
+        if (e.horde && e.mode !== 'stage') e.pit.visible = !pressure;
         if (e.pit.visible) {
           const range2 = eye.distanceToSquared(e.mouth);
-          e.pit.geometry = pits[e.n % 2][range2 < 225 ? 1 : 0];
-          e.pit.castShadow = range2 < 400;
+          e.pit.geometry = pits[e.n % 2][range2 < (pressure ? 81 : 225) ? 1 : 0];
+          e.pit.castShadow = range2 < (pressure ? 100 : 400);
           if (e.cutRadius2 > 0 && frustum.intersectsSphere(ball.set(e.mouth, 1.6 + e.size))) {
             const p = e.mouth;
             uniforms.uPits.value[open++].set(p.x, p.y, p.z, e.cutRadius2);
@@ -852,26 +878,35 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       }
       uniforms.uPitN.value = open;
       crowd.sort(bySizeOnScreen);
-      const full = this.lean ? 1 : 2, some = this.lean ? 5 : 12;
+      const full = pressure || this.lean ? 1 : 2, some = pressure ? 3 : this.lean ? 5 : 12;
       for (let i = 0; i < crowd.length; i++) {
         const e = crowd[i], body = e.zombie.mesh;
-        const near = (e.mode === 'stage' ? 6 : 10) + (e.level === NEAR ? 0.55 : 0);
+        const near = (e.mode === 'stage' ? 6 : pressure ? 7 : 10) + (e.level === NEAR ? 0.55 : 0);
+        const mid = (pressure ? 14 : 26) + (e.level === MIDDLE ? 1 : 0);
         const level = e.inView && i < full && e.seen < near ? NEAR :
-          e.inView && i < some && e.seen < (e.level === MIDDLE ? 27 : 26) ? MIDDLE : FAR;
-        if (e.level !== level) e.zombie.detail(e.level = level);
-        const casts = i < (this.lean ? 4 : 8) && e.away < (this.lean ? 6 : 10) + 3 * e.size;
+          e.inView && i < some && e.seen < mid ? MIDDLE : FAR;
+        const small = pressure && level === FAR && e.seen > (e.distant ? 14 : 16) && !e.zombie.well && e.mode !== 'stage';
+        if (e.level !== level || e.distant !== small) {
+          e.zombie.detail(level);
+          if (small) body.geometry = distant[e.who];
+          e.level = level; e.distant = small;
+        }
+        const casts = i < (pressure ? 3 : this.lean ? 4 : 8) && e.away < (this.lean ? 6 : 10) + 3 * e.size;
         const shape = e.zombie.silhouette;
         // Only simplify the depth pass of a crowd. Keep hero close-ups and
         // the finale intact. Each body contributes at most one shadow draw.
-        const simpler = casts && shape && crowd.length >= 9 && e.mode !== 'stage' && e.seen > 6 && level > FAR;
+        const simpler = casts && shape && crowd.length >= 9 && e.mode !== 'stage' && (pressure || e.seen > 6) && level > FAR;
         if (shape) {
           shape.visible = simpler;
           if (simpler) {
             const bank = e.zombie === e.man ? clothes : furs;
-            shape.geometry = bank[e.who][level - 1];
+            shape.geometry = bank[e.who][pressure ? FAR : level - 1];
           }
         }
         body.castShadow = casts && !simpler;
+        if (e.zombie === e.man) {
+          e.man.pistol.castShadow = e.man.sword.castShadow = !pressure || casts;
+        }
         // The rig is scaled under the root, separately from the skinned mesh.
         // Account for this when Three culls giants at the edge of the screen.
         body.boundingSphere.radius = (e.zombie === e.man ? 3.6 : 3) * Math.max(1, e.size);
@@ -882,7 +917,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     },
     // pip: { up, heading, view, speed, alt, floor, grounded }; with safe, up is as
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
-    update(dt, time, pip, { playing, alt, distance }) {
+    update(dt, time, pip, { playing, alt, distance, intermediate = false }) {
       if (hunting && !playing) pacing.reset();
       prey = pip; hunting = playing;
       frameIndex++;
@@ -974,13 +1009,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         // Long legs take long strides
         const feuding = e.plan && e.zombie === e.man ? (e.mode === 'go' || e.mode === 'brawl' ? 'run' : 'laugh') : null; // a two-legged one in a quarrel: he runs to it, and then he laughs
         const staged = e.mode === 'stage' ? e.cast : null;
-        // Only defer the leg/arm pose of a distant, ordinary runner. Movement,
-        // contacts, attacks, footsteps near Pip and every root stay full rate.
+        // A slow frame can have six physics substeps. Accumulate ordinary
+        // strides until the picture is drawn. Never defer a weapon, climb,
+        // lunge or jump. Movement and contacts use every substep.
         const offscreen = !e.inView && away > 10 + 3 * e.size;
         const stride = offscreen ? 4 : e.seen > 34 ? 2 : 1;
         const elapsed = dt + e.animDebt;
-        if (stride > 1 && (frameIndex + e.n) % stride && elapsed < (offscreen ? 0.064 : 0.034) &&
-            e.mode === 'run' && e.ground && !e.still && e.scaling === null && !e.fly && !e.fire && !e.slash && e.size <= 3) {
+        const skipPose = (this.lean && intermediate && elapsed < .05 && !e.plan && e.lunge <= 0 && !e.jeer) ||
+          (stride > 1 && (frameIndex + e.n) % stride && elapsed < (offscreen ? 0.064 : 0.034));
+        if (skipPose && e.mode === 'run' && e.ground && !e.still && e.scaling === null && !e.fly && !e.fire && !e.slash && e.size <= 3) {
           e.animDebt = elapsed;
         } else {
           e.animDebt = 0;
