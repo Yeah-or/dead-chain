@@ -655,7 +655,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
       let n = 0;
       spots.forEach((s, i) => {
         let e = pool.find((o) => o.mode === 'dance' && o.place === i);
-        if (!e) { let best = 60; for (const o of pool) { if (o.mode !== 'run' || o.zombie !== o.man || o.size > 2.4 || o.daze > 0 || o.fly > 0 || o.scaling !== null) continue; const d = metres(o.up, at); if (d < best) { best = d; e = o; } }
+        if (!e) { let best = 20; for (const o of pool) { if (o.mode !== 'run' || o.zombie !== o.man || o.size > 2.4 || o.daze > 0 || o.fly > 0 || o.scaling !== null || !o.ground || o.shy > 0) continue; const d = metres(o.up, at); if (d < best) { best = d; e = o; } }
           if (e) { e.mode = 'dance'; e.t = 0; e.place = i; e.spot = s; e.here = false; e.tired = 0; e.slash = e.fire = e.lunge = 0; e.cut = false; e.path = null; } }
         if (e) n++;
       });
@@ -757,7 +757,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           const far = metres(e.up, e.spot); e.here = far < 0.4 || (e.here && far < 1.2);
           if (!e.here) { flatten(aim.copy(e.spot).sub(e.up), e.up); e.heading.applyAxisAngle(e.up, clamp(signedAngle(e.heading, aim, e.up), -7 * dt, 7 * dt)); settle(e, walk(e.up, e.heading, Math.min(5.5, far * 2.5 + 1) * dt, next), dt); e.still = false; }
           else { e.still = true; face(e, pip.at || pip.up, 4, dt); }
-          if (!e.here && e.t > 5) { dig(e.up, 8, 0.8); e.up.copy(e.spot); e.alt = 0.2; e.here = true; dig(e.up, 8, 0.8); } // could not find the door: the music found him anyway
+          if (!e.here && (e.t > 7 || e.blocked && e.t > 2.5)) { e.mode = 'run'; e.place = -1; e.shy = 12; } // could not find the door: he goes back to what he was doing, and nobody is put on the floor out of the air
           feet(e, dt); k = e.tired; e.zombie.lunge = 0;
         } else if (e.mode === 'stage') { e.still = true; k = e.cast.k; // the ending: every one of them is told where to stand and what to do
         } else if (e.mode === 'faint') { // flat on his back
@@ -768,6 +768,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
           k = e.t;
         } else if (e.mode === 'gloat') { k = e.t; if (e.who === 'xiii') e.zombie.grip = e.t < 1.42 ? malletSwing(e.t) : null; e.zombie.act = actFor(e.size, e.doing || (e.doing = {})); } // his hands are on whatever is doing it
 
+        if (e.shy > 0) e.shy -= dt;
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
