@@ -2,6 +2,7 @@
 // including plants earned or bought from the game-over screen.
 import * as THREE from 'three';
 import { Build, pipe } from './kit.js';
+import { SWIRL_PATH } from './logos.js';
 import { houseSign, houseFinishes, previewSwitch, pane, pot, fittings, breeze } from './conservatory-interior.js';
 import { area } from '../places.js';
 import { R } from '../sphere.js';
@@ -47,118 +48,241 @@ function blade(b, x, y, z, angle, length, width, rise, curl, root, tip, tilt = 0
   }, true);
 }
 
-// A quarter turn of overlap between layers, with broad turned-back lips.
-function rose(b, x, y, z) {
-  const base = new THREE.Color('#8e0b48'), top = new THREE.Color('#ff737e'), c = new THREE.Color();
-  for (let layer=0; layer<5; layer++) {
-    const n = 7 - layer, scale = 1 - layer*.192;
-    for (let i=0; i<n; i++) {
-      const angle = i*TAU/n + layer*1.35;
-      surface(b, 7, 5, (u,t,pos,color) => {
-        const a = angle + u*PI/n*(.52+1.08*t) + t*.34;
-        const r = (.046 + .42*Math.sin(t*1.51) + .06*t**6 + .033*u)*scale;
-        const edge = .04*Math.sin(4*u + i) - .095*u*u;
-        const h = 1.05 + layer*.035 + (.32 + .045*layer)*t - .095*t**6 + t*t*edge;
-        pos.push(x + Math.cos(a)*r, y + h, z + Math.sin(a)*r);
-        c.lerpColors(base,top,t*t).multiplyScalar(1.25-.085*layer+.18*u).toArray(color,color.length);
-      });
-    }
-  }
+// In the second and final blooms the same pair of swirls grows out of a
+// corolla. Use the game's actual mark in relief, facing the central aisle.
+function crestShape() {
+  const coords = SWIRL_PATH.match(/-?\d*\.?\d+/g).map((n, i) => Number(n) * (i % 2 ? -.01 : .01));
+  const path = new THREE.Shape();
+  path.moveTo(coords[0], coords[1]);
+  for (let i = 2; i < coords.length; i += 6) path.bezierCurveTo(...coords.slice(i, i + 6));
+  return path;
 }
+const swirl = crestShape();
 
+// Each tier adds a distinct structure. All stems, jewels and pollen belong
+// to the same indexed range as their flower, including the illuminated parts.
 function specimen(b, p, x, y, z) {
-  const { id, color, light } = p;
-  const bud = (u, v, w, sx, sy, sz, shade, twist = 0) => {
-    const sides = sy > .2 ? 26 : sy < .03 ? 6 : 10;
-    b.at('leaf', new THREE.SphereGeometry(1, sides, Math.ceil(.65*sides)), shade,
-      { x:x+u, y:y+v, z:z+w, s:[sx, sy, sz], rz:twist }, 1.04);
+  const { id, color, light } = p, face = -Math.sign(x);
+  const gold = '#ffbf55', pearl = '#fff6c1', jade = '#0d8469', violet = '#46228a';
+  const part = (geo, shade, [u,v,w], shine = 0) => {
+    b.at('leaf', geo, shade, { x:x+u, y:y+v, z:z+w });
+    if (shine) b.parts.leaf.at(-1).userData.shine = shine;
   };
-  const stem = (points, r = .035) =>
-    b.at('leaf', pipe(points, r, 9, 5), '#59ad62', { x, y, z });
-  const ring = (count, h, radius, width, rise, curl, base, tip, offset = 0) => {
-    for (let i = 0; i < count; i++) blade(b, x, y + h, z, i * TAU / count + offset, radius,
-      width, rise + .035 * Math.sin(4 * i), curl, base, tip, .25 * Math.sin(i));
-  };
-  ring(8, .04, .43, .105, .15, .14, '#146945', '#8ade7c');
-  if (id === 'piplet') {
-    const lime = new THREE.Color(color);
-    bud(0, .50, 0, .35, .45, .35, (px, py, pz, shade) => {
-      const t = THREE.MathUtils.smoothstep(py, y + .07, y + .84);
-      shade.set('#65b742').lerp(lime, t * t * (3 - 2 * t));
-    });
-    stem([[0, .86, 0], [0, 1, 0], [0, 1.06, 0]], .055);
-    for (const side of [-1, 1]) {
-      blade(b, x, y + 1.03, z, side * PI/2, .49, .205, .33, .095, '#176843', '#95ed58', side*.72);
-      // The little face looks into the aisle.
-      const a = side * .42, dx = -Math.sign(x) * Math.cos(a);
-      bud(dx * .346, .54, .34 * Math.sin(a), .047, .073, .06, '#08111d');
-      bud(dx * .389, .564, .34 * Math.sin(a) - .015, .014, .016, .014, '#fff');
-      bud(dx * .32, .475, .46 * Math.sin(a), .022, .024, .044, '#ffa69c');
+  const stem = (points, r = .024, shade = jade, segments = 8, shine = 0) =>
+    part(pipe(points, r, segments, 5), shade, [0,0,0], shine);
+  const jewel = (point, r, shade, stretch = 1, shine = .55) =>
+    part(new THREE.OctahedronGeometry(r).scale(1, stretch, 1), shade, point, shine);
+  const bladeAt = ([u,v,w], angle, length, width, rise, curl, root, tip, tilt) =>
+    blade(b, x+u, y+v, z+w, angle, length, width, rise, curl, root, tip, tilt);
+  const crown = (n, h, length, width, rise, curl, base, tip, offset = 0) => {
+    for (let i = 0; i < n; i++) {
+      bladeAt([0,h,0], i * TAU/n + offset, length, width, rise + .027*Math.sin(i*4),
+        curl, base, tip, .32*Math.sin(i*2));
     }
-    b.at('leaf', pipe([[0, .45, -.052], [0, .415, 0], [0, .45, .052]], .009, 6, 4), '#25482f', { x: x - Math.sign(x) * .345, y, z });
+  };
+  const emblem = (h, r, pitch, edge) => {
+    const align = (g, offset) => g.translate(0,0,offset).rotateX(-pitch).rotateY(face*PI/2);
+    const center = [0,h,0];
+    part(align(new THREE.CylinderGeometry(r,r,.062,32).rotateX(PI/2),0), '#10194e', center);
+    part(align(new THREE.TorusGeometry(r, .016, 5, 32), .02), edge, center, .48);
+    for (const turn of [0, PI]) {
+      const g = new THREE.ExtrudeGeometry(swirl, { depth:.018, bevelEnabled:false, curveSegments:3 });
+      g.scale(r*.79,r*.79,1).rotateZ(turn);
+      part(align(g, .03), turn ? '#6efffc' : '#4bafff', center, .83);
+    }
+  };
+  const stalk = t => [.064*Math.sin(t*TAU), t, .043*Math.sin(t*PI)];
+  const foliage = (h, count, shade) => {
+    stem(Array.from({length:7}, (_,i) => stalk(i*h/6)), .036, '#289264', 11);
+    for (let i=0; i<count; i++) bladeAt(stalk(h*(.22 + .52*i/count)), i*2.4, .44 - i*.013,
+      .123,.15,.12, '#084933', shade, .45);
+  };
+
+  if (id === 'piplet') {
+    crown(5, .015, .463, .108, .082, .038, '#0f6549', '#92df80', PI/5);
+    const lime = new THREE.Color(color);
+    const egg = new THREE.SphereGeometry(1, 20, 14), P = egg.attributes.position;
+    for (let i=0; i<P.count; i++) {
+      const scale = .351 * (1 - .105*P.getY(i));
+      P.setXYZ(i, scale*P.getX(i), .45*P.getY(i), scale*P.getZ(i));
+    }
+    egg.computeVertexNormals();
+    part(egg, (px,py,pz,c) => c.set('#61b93d').lerp(lime, THREE.MathUtils.smoothstep(py,y+.08,y+.82)), [0,.47,0]);
+    stem([[0,.875,0],[0,.96,0],[0,1.03,0]], .05, '#49aa4f', 4);
+    for (const side of [-1,1]) {
+      bladeAt([0,1.02,0], side*PI/2, .49,.205,.34,.085, '#18663c', '#97ed56', side*.72);
+      const oval = (point,sx,sy,sz,shade) =>
+        part(new THREE.SphereGeometry(1,10,6).scale(sx,sy,sz),shade,point);
+      oval([face*.301,.51,.143*side], .052,.073,.058, '#07101e');
+      oval([face*.346,.534,.143*side-.014], .014,.016,.014, '#fff');
+      oval([face*.285,.439,.204*side], .023,.026,.045, '#ff9da6');
+    }
+    const smile = [[0,.424,-.054],[.006,.397,-.029],[.008,.391,0],[.006,.397,.029],[0,.424,.054]];
+    stem(smile.map(([u,v,w]) => [face*(.35+u),v,w]),.0085,'#172931',9);
     return;
   }
-  if (id === 'fern') {
-    for (let f = 0; f < 7; f++) {
-      const a = f * 2.4, c = Math.cos(a), s = Math.sin(a), h = 1.6 - .13 * f, radius = .12 + .085 * f;
-      const at = t => [c * radius * t, h * Math.sin(t * 1.74), s * radius * t];
-      stem([at(0), at(.33), at(.66), at(1)], .017);
-      const [tipX,tipY,tipZ] = at(1);
-      bud(tipX, tipY, tipZ, .026, .044, .026, light);
-      for (let i = 2; i <= 9; i++) {
-        const [u, v, w] = at(i / 10);
-        for (const sign of [-1, 1]) blade(b, x + u, y + v, z + w, a + sign * 1.24, .23 - .012 * i,
-          .051, .13, .026, color, light, sign * .4);
+
+  if (id === 'sun') {
+    // Two intertwining stems support a star of blue ray petals.
+    crown(7,.035,.43,.108,.15,.09, '#025451', '#49dbba');
+    for (const side of [-1,1]) {
+      const path = Array.from({length:13}, (_,i) => {
+        const t = i/12, a = TAU*t, r = side*.134*Math.sin(PI*t);
+        return [r*Math.sin(a), .99*t, r*Math.cos(a)];
+      });
+      stem(path,.029,side > 0 ? '#197abc' : '#21bdaa',19);
+      bladeAt(path[4],side*PI/2,.42,.113,.26,.07,'#086591',light,side*.56);
+      bladeAt(path[7],side*1.12,.32,.081,.19,.065,'#06496d',color,side*.4);
+    }
+    const h = 1.1, pitch = .245;
+    const base = new THREE.Color('#181980'), tip = new THREE.Color(), tint = new THREE.Color();
+    for (let i=0; i<16; i++) {
+      const angle = TAU*i/16, reach = i%2 ? .425 : .54;
+      tip.set(i%2 ? color : light);
+      surface(b, 4, 6, (side,t,pos,shade) => {
+        const taper = Math.sin(t*PI), a = angle + .23*side*taper + .16*t;
+        const r = .12 + t*(reach-.12);
+        const w = r*Math.cos(a), v = r*Math.sin(a);
+        const u = -.071 + (.08 - .029*side*side)*taper;
+        pos.push(x + face*(u*Math.cos(pitch) - v*Math.sin(pitch)),
+          y + h + v*Math.cos(pitch) + u*Math.sin(pitch), z+w);
+        tint.lerpColors(base,tip,t).multiplyScalar(1.14-.31*side*side).toArray(shade,shade.length);
+      }, true);
+    }
+    emblem(h,.231,pitch,light);
+    return;
+  }
+
+  if (id === 'bells') {
+    // Each oracle bell holds a hanging gemstone. A band of tiny pearls
+    // follows the flared rim.
+    crown(7,.025,.46,.111,.19,.14,'#08444d','#64eea6');
+    foliage(1.24,4,color);
+    const base = new THREE.Color('#07547c'), middle = new THREE.Color(color);
+    const rim = new THREE.Color(light), tint = new THREE.Color();
+    for (let i=0; i<5; i++) {
+      const a = TAU*i/5 + .24, u = .47*Math.cos(a), w = .47*Math.sin(a);
+      const h = 1.02+i*.113;
+      stem([stalk(.69+i*.106),[u*.66,h+.12,w*.66],[u,h+.085,w],[u,h, w]], .018, '#42cead', 10);
+      surface(b, 20, 7, (side,t,pos,shade) => {
+        const a = PI*side, scallop = Math.cos(5*a);
+        const r = .016 + .107*Math.sin(t*2.25)**.66 + t**5*(.096+.022*scallop);
+        pos.push(x+u+r*Math.cos(a), y+h+.017-.307*t-.026*scallop*t**4, z+w+r*Math.sin(a));
+        tint.lerpColors(base,middle,Math.min(1,t*1.45)).lerp(rim,t**3)
+          .multiplyScalar(1.06+.27*scallop).toArray(shade,shade.length);
+      });
+      part(new THREE.TorusGeometry(.085,.013,4,12).rotateX(PI/2), gold,[u,h-.03,w]);
+      stem([[u,h-.03,w],[u,h-.35,w]],.009,gold,1);
+      jewel([u,h-.36,w], .061, i%2 ? light : pearl,1.65,.92);
+      for (let k=0;k<5;k++) {
+        const r = .222, phi = TAU*k/5;
+        jewel([u+r*Math.cos(phi),h-.313,w+r*Math.sin(phi)],.018,pearl);
       }
     }
     return;
   }
-  const stemAt = t => [.062*Math.sin(t*5.32), t, .043*Math.sin(t*2.66)];
-  stem(Array.from({length:7}, (_,i) => stemAt(i*1.18/6)));
-  for (let i = 0; i < 5; i++) {
-    const [u,v,w] = stemAt(.27 + i*.125);
-    blade(b, x+u, y+v, z+w, i*2.4, .45-.025*i, .116, .14, .11, '#0f6744', '#9bf79a', .48);
+
+  if (id === 'rose') {
+    // A tiny gilded skyline grows from a real-world asset rose.
+    crown(8,.032,.44,.11,.16,.11,'#164337','#aabd50');
+    foliage(.98,5,'#c9a357');
+    const base = new THREE.Color('#670e44'), tip = new THREE.Color(color);
+    const gilt = new THREE.Color(light), tint = new THREE.Color();
+    for (let layer=0; layer<4; layer++) {
+      const n = 9-layer;
+      for (let i=0;i<n;i++) {
+        const angle = i*TAU/n + layer*1.35;
+        surface(b, 7, 7, (u,t,pos,shade) => {
+          const a = angle + u*PI/n*(.7 + .95*t) + t*.34;
+          const r = .075 + (.46*Math.sin(t*1.57) + .067*t**6 + .035*u)*(1-layer*.193);
+          const lip = .035*Math.sin(4*u + i) - .086*u*u;
+          const h = .85 + layer*.036 + (.356 + .045*layer)*t - .099*t**5 + t*t*lip;
+          pos.push(x + Math.cos(a)*r, y + h, z + Math.sin(a)*r);
+          tint.lerpColors(base,tip,t).multiplyScalar(1.55-.1*layer+.17*u).lerp(gilt, .42*t**20)
+            .toArray(shade,shade.length);
+        });
+      }
+    }
+    const towers = [[-.019,.43,0], [.079,.289,.105], [.093,.25,-.092], [-.06,.31,-.112], [-.113,.24,.11]];
+    for (const [u,h,w] of towers) {
+      const top = 1.165+h;
+      part(new THREE.BoxGeometry(.089,h,.089), '#b27538',[u,top-.5*h,w]);
+      part(new THREE.BoxGeometry(.102,.026,.102),gold,[u,top,w],.66);
+      for (let i=1; i<h/.053; i++) {
+        part(new THREE.BoxGeometry(.093,.019,.093),i%2?gold:pearl,[u,top-i*.053,w],.42);
+      }
+    }
+    jewel([-.019,1.664,0],.045,light,1.85,.95);
+    return;
   }
-  if (id === 'bells') {
-    for (let i = 0; i < 5; i++) {
-      const a = i * 2.4, u = .41 * Math.sin(a), w = .41 * Math.cos(a), h = 1.02 + i * .11;
-      stem([stemAt(.75 + i * .09), [u * .68, h + .13, w * .68], [u, h, w]], .019);
-      const base = new THREE.Color('#2779cd'), rim = new THREE.Color(light), c = new THREE.Color(color);
-      surface(b, 20, 6, (side,t,pos,col) => {
-        const a = side*PI, scallop = Math.cos(5*a);
-        const r = .014 + .099*Math.sin(t*2.25)**.66 + t**5*(.09+.018*scallop);
-        pos.push(x+u+r*Math.cos(a), y+h+.017-.30*t-.025*scallop*t**4, z+w+r*Math.sin(a));
-        c.lerpColors(base,rim,t).multiplyScalar(1.03+.22*scallop).toArray(col,col.length);
-      });
-      stem([[u,h-.13,w],[u,h-.31,w]],.009);
-      bud(u, h - .315, w, .044, .077, .044, amber);
+
+  if (id === 'fern') {
+    // Six validators connected to a seventh crystal. A small change of
+    // phase separates the supporting fronds from the golden links.
+    crown(9,.018,.47,.11,.16,.11,'#0b3f58','#74aaa8');
+    const center = [0,1.51,0], nodes = [];
+    for (let f=0; f<7; f++) {
+      const a = f*TAU/6+.33, h = f===6 ? center[1] : 1.012+.173*Math.sin(a*2);
+      const r = f===6 ? 0 : .476;
+      const at = t => [r*t*Math.cos(a), h*Math.sin(t*PI/2), r*t*Math.sin(a)];
+      const node = at(1);
+      stem([at(0),at(.33),at(.66),node],.019, violet,10);
+      for (let i=1; i<=7; i++) {
+        const t = i/9;
+        for (const side of [-1,1]) {
+          bladeAt(at(t),a+side*1.315,.253-.127*t,.059-.024*t,.07+.07*t,
+            .025,i<4 ? violet : color,i<4 ? color : light,side*.71);
+        }
+      }
+      const size = f===6 ? .122 : .078;
+      // A crown of small, fluted leaves holds each validator in place.
+      for (let k=0; k<6; k++) {
+        const width = f===6 ? .185 : .126, angle = a + k*TAU/6;
+        bladeAt([node[0], node[1]-1.32*size, node[2]], angle,
+          width, .055, size*.83, -.019, '#5e32ba', light, .38);
+        if (k%2===0) jewel([node[0]+width*Math.cos(angle),node[1]-.49*size,
+          node[2]+width*Math.sin(angle)],.017,pearl);
+      }
+      jewel(node,size,light,1.72);
+      part(new THREE.TorusGeometry(size,.012,4,12).rotateX(PI/2), gold,node,.67);
+      if (f!==6) nodes.push(node);
     }
-  } else if (id === 'sun') {
-    // A tilted corolla turns toward the central path.
-    const face = -Math.sign(x);
-    for (let i = 0; i < 21; i++) {
-      const a = TAU * i / 21, s = Math.sin(a), c = Math.cos(a), h = 1.17 + .32 * s;
-      const petal = new THREE.SphereGeometry(1, 7, 5).scale(.048, .235, .084)
-        .rotateX(PI / 2 - a).rotateZ(face * .39);
-      b.at('leaf', petal, i % 2 ? light : color, { x: x - face * .12 * s, y: y + h, z: z + .33 * c }, 1.14);
+    nodes.forEach((node,i) => {
+      stem([node,nodes[(i+1)%6]],.0075,gold,1,.4);
+      stem([node,center],.0085,'#8ee9ff',1,.54);
+      jewel(node.map((a,k) => (a+center[k])*.5),.024,pearl);
+    });
+    return;
+  }
+
+  // Genesis Lotus. The floating seed sits in a double crown of anthers,
+  // surrounded by blue, violet and ivory petals dotted with pearls.
+  crown(11,.02,.48,.116,.17,.092,'#08366d','#29dacc');
+  foliage(.773,5, '#48d6bf');
+  crown(8,.547,.63,.16,.036,.135,'#054183','#6bdde7',.36);
+  for (let layer=0; layer<4; layer++) {
+    const n = 15 - layer*2, l = layer/3, offset = layer*.93;
+    const reach = .736 - l*.382, h = .157 + .296*l;
+    const base = ['#251060','#2c1b8d','#243bd2','#5384fb'][layer];
+    const tip = [color,'#47dcfe','#bddeff',light][layer];
+    for (let i=0;i<n;i++) {
+      const a = i*TAU/n + offset;
+      bladeAt([0,.694+.052*layer,0],a,reach,.151-.044*l,h+.038*Math.sin(i*3.9),
+        .118-.212*l,base,tip,.42*Math.sin(i*2.41));
+      jewel([reach*Math.cos(a),.694+.052*layer+h+.038*Math.sin(i*3.9),reach*Math.sin(a)],.021,pearl,1,.82);
     }
-    bud(0, 1.17, 0, .118, .218, .218, '#5d2415', face * .39);
-    for (let i = 0; i < 55; i++) {
-      const t = .196 * Math.sqrt(i / 55), a = i * 2.399963;
-      const dx = .118*Math.sqrt(1 - (t/.218)**2), dy = t*Math.sin(a);
-      bud(face*(.925*dx-.38*dy),1.17+.38*dx+.925*dy,t*Math.cos(a), .019,.021,.019,i%4?'#ed9644':'#ffcd68');
-    }
-  } else if (id === 'rose') {
-    rose(b,x,y,z);
-    bud(0, 1.44, 0, .08, .15, .075, color);
-  } else {
-    ring(6, 1.08, .56, .15, .18, .17, color, light);
-    ring(6, 1.09, .36, .135, .44, -.06, '#6b8ef6', light, PI / 6);
-    for (let i = 0; i < 7; i++) {
-      const u = .135 * Math.cos(i), w = .135 * Math.sin(i), h = 1.42 + .08 * Math.sin(i * 3.4);
-      stem([[0, 1.11, 0], [u * .5, 1.28, w * .5], [u, h, w]], .011);
-      bud(u, h, w, .03, .052, .03, '#ffe783');
-    }
+  }
+  for (let i=0;i<18;i++) {
+    const a = TAU*i/18, h = 1.197+.05*Math.sin(a*3);
+    const point = [.27*Math.cos(a),h,.27*Math.sin(a)];
+    stem([[0,.81,0],[point[0]*.82,h-.178,point[2]*.82],point], .009,gold,4,.43);
+    jewel(point,.037,pearl,1.72,.93);
+  }
+  emblem(1.438,.207,.32,gold);
+  for (let i=0; i<13; i++) {
+    const a = TAU*i/13;
+    jewel([.053*Math.sin(a*2),1.431+.291*Math.sin(a),.306*Math.cos(a)],
+      .022+i%3*.003, i%3 ? light : '#59e1ff', 1.7,.89);
   }
 }
 
@@ -243,11 +367,16 @@ export function greenhouse(scene, live, api, book = collection) {
     specimen(b, p, x, 1.39, z);
     spans.push(start());
   });
-  // Curved leaves retain a local frame for the midrib. Stems, the face,
-  // round petals and bulbs use the reserved zero coordinate.
+  // A zero first coordinate means there is no leaf pattern. Reuse the
+  // second byte for the glow on crystals, gold filaments and both crests.
   for (const leaf of leaves) {
-    if (!leaf.hasAttribute('aVein')) leaf.setAttribute('aVein',
-      new THREE.BufferAttribute(new Uint8Array(leaf.attributes.position.count * 2), 2, true));
+    if (leaf.hasAttribute('aVein')) continue;
+    const data = new Uint8Array(leaf.attributes.position.count * 2);
+    if (leaf.userData.shine) {
+      const amount = Math.round(leaf.userData.shine * 255);
+      for (let i=1; i<data.length; i+=2) data[i] = amount;
+    }
+    leaf.setAttribute('aVein', new THREE.BufferAttribute(data, 2, true));
   }
   const leafIndex = Object.keys(b.parts).indexOf('leaf');
   const finishes = houseFinishes(b);
@@ -261,25 +390,31 @@ export function greenhouse(scene, live, api, book = collection) {
     if (m.material === finishes.glow) indexScenery(m.geometry);
   }
   mesh.castShadow = false;
-  const index = new THREE.BufferAttribute(new Uint16Array(mesh.geometry.attributes.position.count), 1);
-  mesh.geometry.setIndex(index);
+  // Weld after all attributes, including colour, flex and vein seams, are
+  // final. The ordered index is immutable, the visible prefix is reused.
+  indexScenery(mesh.geometry);
+  const index = mesh.geometry.index;
+  const source = index.array.slice();
   let prior = -1;
   function updateBeds() {
-    const mask = viewing.value ? (1 << PLANTS.length) - 1 : PLANTS.reduce((bits, p, i) => bits | (book.has(p.id) ? 1 << i : 0), 0);
+    const mask = PLANTS.reduce((bits, p, i) => bits | (book.has(p.id) ? 1 << i : 0), 0);
     if (mask === prior) return;
     prior = mask;
     let n = 0;
     for (let i = 0; i < spans.length; i++) {
       if (i && !(mask & (1 << (i - 1)))) continue;
-      for (let v = spans[i - 1] || 0; v < spans[i]; v++) index.array[n++] = v;
+      const first = spans[i - 1] || 0;
+      index.array.set(source.subarray(first, spans[i]), n);
+      n += spans[i] - first;
     }
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, n);
     index.needsUpdate = true;
     mesh.geometry.setDrawRange(0, n);
   }
   book.subscribe(updateBeds);
-  built.site.previewPlants = on => {
-    viewing.value = !!on;
-    updateBeds();
-  };
+  // Close-ups affect only the camera cutaway. Purchases are the sole
+  // authority on visible specimens, even if the player follows an old link.
+  built.site.previewPlants = on => { viewing.value = !!on; };
   return built;
 }

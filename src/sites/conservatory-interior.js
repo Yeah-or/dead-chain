@@ -79,7 +79,7 @@ function glazing(b) {
 }
 
 // Give the living plants a gentle, continuous movement. The whole stem
-// bends as one, including the face and eyes of the Piplet. Roots stay fixed.
+// bends as one, including the face and eyes of the Pip Seedling. Roots stay fixed.
 // Static ivy and the rooftop crest occupy the first part of the leaf batch.
 export function breeze(mesh, site, start, radius) {
   const geometry = mesh.geometry, position = geometry.attributes.position;
@@ -96,6 +96,9 @@ export function breeze(mesh, site, start, radius) {
     shader.uniforms.uBreeze = { value: site.forward };
     shader.uniforms.uTime = uniforms.uTime;
     shader.fragmentShader = 'varying vec2 vVein;\n' + shader.fragmentShader
+      .replace('#include <opaque_fragment>', `
+        if (vVein.x < .001) outgoingLight += diffuseColor.rgb * vVein.y;
+        #include <opaque_fragment>`)
       .replace('#include <color_fragment>', `
         #include <color_fragment>
         // Narrow branching ribs fade below a pixel instead of shimmering.
@@ -115,8 +118,10 @@ export function breeze(mesh, site, start, radius) {
     shader.vertexShader = 'attribute vec2 aVein; varying vec2 vVein; attribute float aFlex; uniform vec3 uBreeze; uniform float uTime;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
+        float phase = 1.35*uTime + dot(position, uBreeze)*.83;
         vVein = aVein;
-        transformed += uBreeze * (.023 * aFlex * sin(1.35*uTime + dot(position, uBreeze)*.83));`);
+        if (aVein.x < .001) vVein.y *= .93 + .21*sin(phase + 4.2*aFlex);
+        transformed += uBreeze * (.023 * aFlex * sin(phase));`);
   };
 }
 

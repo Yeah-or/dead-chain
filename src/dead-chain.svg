@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 960 208" width="960" height="208" role="img" aria-labelledby="title">
+  <title id="title">Dead Chain</title>
+  <defs>
+    <linearGradient id="ice" x2="0" y2="1">
+      <stop stop-color="#fff"/>
+      <stop offset=".4" stop-color="#f4fcff"/>
+      <stop offset=".62" stop-color="#cbe9ff"/>
+      <stop offset=".96" stop-color="#9badf9"/>
+      <stop offset="1" stop-color="#f7fbff"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#b2faff"/>
+      <stop offset=".37" stop-color="#5683ec"/>
+      <stop offset=".72" stop-color="#2f478b"/>
+      <stop offset="1" stop-color="#996cfa"/>
+    </linearGradient>
+    <linearGradient id="steel" x2=".2" y2="1">
+      <stop stop-color="#f9fbff"/>
+      <stop offset=".29" stop-color="#acf6ff"/>
+      <stop offset=".46" stop-color="#798fd9"/>
+      <stop offset=".51" stop-color="#35437b"/>
+      <stop offset="1" stop-color="#9886f6"/>
+    </linearGradient>
+    <radialGradient id="stone" cx=".5" cy=".5" r=".66">
+      <stop stop-color="#763bff"/>
+      <stop offset=".68" stop-color="#1b215d"/>
+      <stop offset="1" stop-color="#020b21"/>
+    </radialGradient>
+    <radialGradient id="pip" cx=".4" cy=".26" r=".78">
+      <stop stop-color="#f6ff99"/>
+      <stop offset=".5" stop-color="#c3ee47"/>
+      <stop offset=".86" stop-color="#7dca33"/>
+      <stop offset="1" stop-color="#2a9547"/>
+    </radialGradient>
+    <linearGradient id="green" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#c5ff56"/>
+      <stop offset=".48" stop-color="#50d766"/>
+      <stop offset="1" stop-color="#007a57"/>
+    </linearGradient>
+
+    <!-- Hand-cut letters. Deep serifs, missing flakes and nicks on the feet. -->
+    <path id="d" fill-rule="evenodd" d="M0 0H57L79 20V91L74 96L79 95V114L57 132H0L7 119V13ZM33 23V109H45L53 102V31L45 23Z"/>
+    <path id="a" fill-rule="evenodd" d="M0 132L7 119L26 11L22 0H68L64 11L82 119L90 132H53L56 123L53 103H35L32 123L36 132ZM38 82H51L45 32Z"/>
+    <g id="type">
+      <use xlink:href="#d" x="10"/>
+      <path d="M96 0H167V31L155 23H129V54H144L154 49V81L144 76H129V109H153L167 101V132H139L137 125L134 132H96L103 119V13Z"/>
+      <use xlink:href="#a" x="172"/>
+      <use xlink:href="#d" x="258"/>
+      <path d="M522 18L543 0H601L594 13V35L568 40V23H556L548 30V102L556 109H568V91L594 96V119L601 132H543L522 114V70L529 66L522 65Z"/>
+      <path d="M605 0H642L639 12V54H661V12L658 0H694L687 13V119L694 132H658L661 120V77H639V120L642 132H605L613 119V13Z"/>
+      <use xlink:href="#a" x="692"/>
+      <path d="M786 0H839L826 14V118L839 132H786L800 118V14Z"/>
+      <path d="M846 0H880L912 67V12L908 0H946L939 13V119L946 132H912L880 65V120L884 132H846L853 119V13Z"/>
+    </g>
+    <g id="leaf">
+      <path d="M431 58Q424 11 358 9Q376 56 431 58Z" fill="url(#green)" stroke="#061929" stroke-width="6"/>
+      <path d="M363 12C393 13 419 23 426 45" fill="none" stroke="#e0ffa7" stroke-width="4"/>
+      <path d="M381 24Q406 34 430 55Q414 36 381 24Z" fill="#c1fc79"/>
+    </g>
+    <g id="eye">
+      <ellipse cx="411" cy="112" rx="7" ry="10" fill="#060e24"/>
+      <circle cx="413" cy="108" r="2.7" fill="white"/>
+      <ellipse cx="404" cy="125" rx="7.8" ry="4.5" fill="#ff8b91"/>
+    </g>
+    <g id="link">
+      <rect width="55" height="25" x="-27" y="-12.5" rx="12.5" stroke="#071024" stroke-width="17"/>
+      <rect width="55" height="25" x="-27" y="-12.5" rx="12.5" stroke="url(#steel)" stroke-width="9"/>
+      <path d="M-23-9Q-20-13-12-13H10" stroke="#eaffff" stroke-width="2.7"/>
+    </g>
+    <g id="links" fill="none" stroke-linecap="round">
+      <use xlink:href="#link" transform="translate(360 156) rotate(35)"/>
+      <use xlink:href="#link" transform="translate(413 181) rotate(12)"/>
+      <path d="M370 163L401 178" stroke="#071024" stroke-width="17"/>
+      <path d="M370 163L401 178" stroke="url(#steel)" stroke-width="9"/>
+    </g>
+  </defs>
+  <g transform="translate(0 39)" stroke-linejoin="round">
+    <use xlink:href="#type" stroke="url(#rim)" stroke-width="12" y="5"/>
+    <use xlink:href="#type" stroke="#080d29" stroke-width="10" y="4"/>
+    <use xlink:href="#type" stroke="#080d29" stroke-width="8"/>
+    <use xlink:href="#type" fill="url(#ice)" stroke="#eefbff" stroke-width="1.5"/>
+    <path d="M18 117V20L25 34V108ZM82 23V81L76 66V20L63 6ZM109 117V21L114 31V109ZM193 123L210 24L206 71ZM271 119V30L276 40V110ZM537 18L553 6L542 20L537 68ZM620 111V57L625 96ZM683 55V20L678 29ZM712 120L728 45L721 105ZM817 9V100L822 69V15ZM865 18V112L872 88Z" fill="#4e66b4" opacity=".32"/>
+    <path d="M10 0H67L71 3L28 5ZM96 0H167L161 4L105 5ZM194 0H240L237 4H200ZM258 0H315L320 4L270 6ZM543 0H601L593 4L535 7ZM605 0H642L637 5H615ZM658 0H694L688 4H661ZM714 0H760L756 4H719ZM786 0H839L834 4L799 6ZM846 0H880L881 3L856 6ZM908 0H946L942 5H912Z" fill="white"/>
+    <path d="M68 124L61 114L67 109L62 98L72 109L68 114L71 121ZM123-1L119 10L126 14L121 24L123 15L115 10L117-1ZM217 132L217 131L219 128L221 132ZM289 132L293 119L289 113L291 103L292 113L299 118L301 132ZM551 0L562 11L559 16L571 25L555 18L557 11L546 0ZM665 132L669 114L664 109L673 114L676 132ZM753 0L745 14L747 22L741 13L746 0ZM915 132L922 121L917 111L926 120L922 132Z" fill="#0e1c37"/>
+  </g>
+  <!-- Pip rests against an arched headstone. Its chain crosses the baseline. -->
+  <g stroke-linejoin="round">
+    <path d="M348 148V95A82 82 0 0 1 512 95V148L430 197Z" stroke="#060e25" stroke-width="12" fill="#050e2b"/>
+    <path d="M348 148V95A82 82 0 0 1 512 95V148L430 197Z" stroke="url(#steel)" stroke-width="7" fill="url(#stone)"/>
+    <path d="M360 118V95A70 70 0 0 1 500 95V118" stroke="#6bdaf5" stroke-width="2" fill="none"/>
+    <use xlink:href="#leaf"/>
+    <use xlink:href="#leaf" transform="translate(860 0) scale(-1 1)"/>
+    <path d="M430 70V53" stroke="#062236" stroke-width="17"/>
+    <path d="M430 70V52" stroke="#54c350" stroke-width="9"/>
+    <path d="M430 62C396 62 383 106 383 132C383 158 400 175 430 175C460 175 477 158 477 132C477 106 464 62 430 62Z" fill="url(#pip)" stroke="#051a31" stroke-width="6"/>
+    <path d="M393 103Q411 44 452 74Q418 55 393 103Z" fill="#faffcb"/>
+    <use xlink:href="#eye"/>
+    <use xlink:href="#eye" transform="translate(860 0) scale(-1 1)"/>
+    <path d="M421 126Q430 138 439 126" fill="none" stroke="#061430" stroke-width="4" stroke-linecap="round"/>
+    <use xlink:href="#links"/>
+    <use xlink:href="#links" transform="translate(860 0) scale(-1 1)"/>
+    <g fill="url(#pip)" stroke="#081627" stroke-width="4">
+      <ellipse cx="388" cy="145" rx="13" ry="15" transform="rotate(30 388 145)"/>
+      <ellipse cx="472" cy="145" rx="13" ry="15" transform="rotate(-30 472 145)"/>
+    </g>
+  </g>
+</svg>

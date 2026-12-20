@@ -9,7 +9,7 @@ import { createGarden } from './garden.js';
 import { BOARD, createAtlasReader } from './sites/atlas.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
-import { checkpoint, createLeaf, clues, nextStop } from './route.js';
+import { checkpoint, createLeaf, createNavigation } from './route.js';
 import { createGallery, createPacer, createHordeStats } from './preview.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
@@ -43,7 +43,7 @@ const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
 // The loading screen: what is being done, and how far along. Each stage hands the page back for a moment so that it is seen
-const TIPS = ['Slide through the purple ring at Times Square to take over the screens.', 'Find the greenhouse in Sprout Grove. Your plants survive the night.', 'Look for glowing rings. Stunts earn speed and SEED.', 'Open Characters to see all sixteen models up close.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
+const TIPS = ['Slide across the Times Square crosswalk to take over the screens.', 'Find the greenhouse in Sprout Grove. Your plants survive the night.', 'Keep bouncing on the trader’s bed to leap higher.', 'Open Characters to see all sixteen models up close.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
 $('boot-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
 await boot('Cutting the letters', 0.18);
@@ -163,8 +163,8 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
 const survival = createSurvival();
-const garden = createGarden({ state, setPaused, sound });
-flowers = createBloomTour(world.sites.sites.find(s => s.id === 'greenhouse'), camera, pip, input, state);
+const garden = createGarden({ state, setPaused, sound, proofs: () => proofs });
+flowers = createBloomTour(world.sites.sites.find(s => s.id === 'greenhouse'), camera, pip, input, state, garden.has);
 const readBoard = createAtlasReader(world.sites.artwork, state, setPaused);
 const activities = createActivities(world.places, {
   announce, sound, dust, onWin: id => !tour && !horde && !finale.after && garden.rewardActivity(id),
@@ -173,7 +173,8 @@ function showDeeds(n, of, id) {
   enemies.level = n;
   if (id && !tour && !horde) {
     leaf.record(n);
-    if (garden.reward(id)) $('place').textContent += ' · +3 SEED';
+    const earned = garden.reward(id);
+    if (earned) $('place').textContent += ' · +' + earned + ' SEED';
     if (n === 3 || n === 4 || n === 8) {
       $('place').textContent += n === 3 ? ' · Rescue leaf ready' : ' · Checkpoint saved';
     }
@@ -213,7 +214,9 @@ const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (
 // The ending: see finale.js
 const finale = createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake: (p) => { tremor = Math.max(tremor, p); }, world, onEnd: () => { state.mode = 'run'; document.body.classList.remove('finale'); document.body.classList.add('alive'); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); view.copy(heading); }, onWalk: () => { if (freeCam) input.lock(); } });
 if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
-const minimap = createMinimap($('map'), world.sites.sites); $('map').hidden = !doings.mapped;
+const navigation = createNavigation(world.sites.sites, doings, finale.heart);
+const mapCanvas = $('map'), minimap = createMinimap(mapCanvas, $('route'));
+mapCanvas.hidden = !doings.mapped;
 let replay = 0, offlineWait = 5, omen = 0, tremor = 0;
 
 // The biggest ones darken the sky and shake the ground on their way up
@@ -296,11 +299,15 @@ let best = 0;
 try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* private mode */ }
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninjacat: 'Ninja Cat', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
 const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
+let fallen = null;
 function die(order, who, from = null, how = '', by = 1) {
   if (state.mode !== 'run') return; // two of them in one frame: the first one has him
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
+  // The burial camera may relocate Pip from a roof to open ground.
+  fallen = { up: up.clone(), heading: heading.clone(), view: view.clone(), alt: state.alt, distance: state.distance };
+  const payout = !tour && !horde ? garden.settle() : 0;
   survival.finish(false);
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
@@ -332,26 +339,41 @@ function die(order, who, from = null, how = '', by = 1) {
   $('retry-note').textContent = banked === 12 ? 'You still have the seed. Reach the grove.' :
     banked ? 'Checkpoint saved. Finish ' + (12 - banked) + ' more proofs.' :
     'Reach 3 proofs for a rescue leaf and 4 for a checkpoint.';
+  if (payout) $('retry-note').textContent += '  +' + payout + ' SEED';
   const proven = !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, fates.long * 1000 + 150);
 }
-function again() {
-  if (state.mode !== 'dead') return;
-  up.copy(SPAWN); heading.copy(anyTangent(up)); view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
-  Object.assign(state, { mode: 'title', distance: 0, speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0, slip: 0, edgeTime: 0 });
-  sunk = null; pipDepth(false); omen = tremor = 0; water.reset(); moves.reset(); visited = null;
+function again() { restart(false); }
+function restart(revive) {
+  if (state.mode !== 'dead' || garden.open) return;
+  if (revive && (!fallen || !garden.payRevive(proofs))) return;
+  up.copy(revive ? fallen.up : SPAWN);
+  heading.copy(revive ? fallen.heading : anyTangent(up));
+  view.copy(revive ? fallen.view : heading);
+  moonDir.copy(heading).applyAxisAngle(up, 0.55);
+  Object.assign(state, { mode: 'title', distance: revive ? fallen.distance : 0, speed: 0, alt: 0, floor: 0,
+    vy: 0, grounded: true, turn: 0, dead: 0, stuck: 0, boost: 0, slide: 0, slid: 0, slip: 0, edgeTime: 0, duck: 0 });
+  sunk = null; pipDepth(false); omen = tremor = drag = 0; water.reset(); moves.reset(); visited = null;
   lesson = null; blessed = bathing = 0; bathed = false;
-  enemies.reset({ retry: true }); burial.reset();
-  leaf.retry(checkpoint(proofs));
-  activities.reset(); garden.retry();
-  doings.reset(finale.armed); fates.reset(); finale.reset(); // the seed, once he has it, is his for good
+  enemies.reset({ retry: true, revive }); burial.reset();
+  if (!revive) { leaf.retry(checkpoint(proofs)); garden.retry(); }
+  activities.reset();
+  doings.reset(revive || finale.armed); fates.reset(); finale.reset();
+  // Resample moving surfaces and land a mid-jump catch on the floor below.
+  if (revive) {
+    state.alt = state.floor = world.places.floor(up, Math.max(0, fallen.alt), 0.25, GRIP);
+    state.blend = 1;
+  }
+  camFloor = camAlt = state.floor; camHold = 0; fallen = null;
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start();
+  if (revive) { hint = 0; announce('Back on your feet · 4s protection', 'deed'); }
 }
 $('again').addEventListener('click', again);
+$('revive').onclick = () => restart(true);
 
 let hint = 0; // seconds the first directions stay up
 function start() {
@@ -394,9 +416,7 @@ function setPaused(p) {
   }
 }
 $('start').addEventListener('click', start);
-// The instructions: always open on a wide screen; on a tall one open until he has run once
-{ const tall = matchMedia('(max-aspect-ratio: 13/10)'), seen = () => { try { return !!localStorage.getItem('dead-chain:briefed'); } catch { return false; } }; const lay = () => { $('brief').open = !tall.matches || !seen(); }; lay(); tall.addEventListener('change', lay); $('brief').querySelector('summary').addEventListener('click', (e) => { if (!tall.matches) e.preventDefault(); }); $('start').addEventListener('click', () => { try { localStorage.setItem('dead-chain:briefed', '1'); } catch { /* private mode */ } lay(); }); }
-addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !gallery.open && e.target.tagName !== 'BUTTON' && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
+addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !gallery.open && !['BUTTON', 'SUMMARY'].includes(e.target.tagName) && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
 for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
 setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
@@ -733,25 +753,32 @@ function jumpTo(s) {
 }
 // Say where he is when he comes upon one of the places
 let visited = null;
-const routeSites = world.sites.sites.filter(s => doings.asks(s.id));
-const course = new THREE.Vector3();
-let destination = null, routeClock = 0;
+const bearing = $('bearing'), objective = $('objective');
+let routeClock = 0, mapElapsed = 0, lastTurn = null;
 function guide(dt) {
-  if (tour || horde || finale.after || state.mode !== 'run' || state.paused) return;
-  if ((routeClock -= dt) > 0) return;
-  routeClock = .08;
-  const bird = doings.birdQuest;
-  destination = nextStop(routeSites, doings.did, up, destination, visited, bird);
-  const here = destination && visited === destination;
-  const dir = destination ? destination.dir : finale.heart;
-  const metres = Math.round(up.angleTo(dir) * R);
-  const title = destination ? destination.name : 'Sprout Grove';
-  const text = here ? (doings.hint(destination.id) || clues[destination.id]) : title + ' · ' + metres + ' m';
-  if ($('objective').textContent !== text) $('objective').textContent = text;
-  $('bearing').hidden = !!here;
-  if (!here) {
-    flatten(course.copy(dir), up);
-    $('bearing').style.transform = 'rotate(' + (-signedAngle(view, course, up)) + 'rad)';
+  if (state.mode !== 'run' || state.paused || finale.holdShot) return;
+  const hide = !doings.mapped || horde || finale.after;
+  if (mapCanvas.hidden !== hide) mapCanvas.hidden = hide;
+  if (horde || finale.after || (tour && hide)) return;
+
+  const previous = navigation.destination, inside = navigation.inside;
+  navigation.update(up, view, visited);
+  const changed = navigation.destination !== previous || navigation.inside !== inside;
+  if (!hide && ((mapElapsed += dt) >= 1 / 30 || changed)) {
+    minimap.draw(navigation);
+    mapElapsed %= 1 / 30;
+  }
+  if (tour) return;
+  if ((routeClock -= dt) <= 0 || changed) {
+    routeClock = .08;
+    const text = navigation.label();
+    if (objective.textContent !== text) objective.textContent = text;
+  }
+  if (bearing.hidden !== navigation.arrived) bearing.hidden = navigation.arrived;
+  const turn = Math.round(navigation.angle * 1000);
+  if (!navigation.arrived && turn !== lastTurn) {
+    bearing.style.transform = 'rotate(' + turn / 1000 + 'rad)';
+    lastTurn = turn;
   }
 }
 function visit() {
@@ -885,7 +912,7 @@ function place(dt) {
 // --- Loop -------------------------------------------------------------------
 const ahead = new THREE.Vector3(), broke = new Set();
 const shadowEye = new THREE.Vector3();
-let lastShadow = 0, mapElapsed = 0;
+let lastShadow = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
   const began = horde ? performance.now() : 0;
@@ -902,6 +929,7 @@ function frame(now) {
     if (finale.holdShot) redraw = true;
     place(dt); fates.update(dt, pip.root.position); doings.late(up);
     if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
+      if (!tour && !horde) garden.settle();
       survival.finish(true);
       state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
     }
@@ -931,10 +959,6 @@ function frame(now) {
   readBoard(up, free && !finale.after, view);
   hud(state.paused ? 0 : dt);
   guide(dt);
-  if (doings.mapped && state.mode === 'run' && !finale.holdShot && !state.paused && (mapElapsed += dt) >= 1 / 30) {
-    minimap.draw(mapElapsed, up, view, doings.did, visited, doings.asks);
-    mapElapsed %= 1 / 30;
-  }
   if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;
 

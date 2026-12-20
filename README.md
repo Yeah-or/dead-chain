@@ -17,11 +17,11 @@ npm run dev
 
 ## Finishing a run
 
-Follow the arrow to a nearby unfinished place or choose your own route. Inside a venue the arrow gives way to a hint. Each of the twelve proofs gives Pip a short break from new ordinary spawns. The third earns one rescue leaf. If Pip also has the shrine charm he spends that first.
+The route and the map you unlock at Hydro share a target. The diamond leads to the next action, dots mark other unfinished proofs, and the grove takes over after the twelfth proof. Each of the twelve proofs gives Pip a short break from new ordinary spawns. The third earns one rescue leaf. If Pip also has the shrine charm he spends that first.
 
-Every four proofs become a checkpoint. Getting caught after seven brings Pip back to the start with the first four still complete. With all twelve, carry the seed to Sprout Grove. You keep the seed if caught. Returning to the main menu or reloading starts a fresh journey.
+Every four proofs become a checkpoint. A free retry after seven brings Pip back to the start with the first four still complete. With all twelve, carry the seed to Sprout Grove. You keep the seed if caught. Returning to the main menu or reloading starts a fresh journey.
 
-Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 24 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
+Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 20 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
 
 ## Reading the starting sign
 
@@ -29,21 +29,31 @@ Walk up to the front of the board and press **B** or tap **Read world map**. The
 
 ## Inside Pip’s Greenhouse
 
-[View the whole collection in bloom](https://yeah-or.github.io/dead-chain/?tour=greenhouse&bloom=1) and choose **Explore**. The left and right arrows cycle between the aisle and six specimen views. **Esc** or **Back to Pip** restores your own pots. The preview costs no SEED and leaves the collection unchanged. To plant a specimen, press **G** near the greenhouse in Sprout Grove.
+[Visit your collection](https://yeah-or.github.io/dead-chain/?tour=greenhouse&bloom=1) and choose **Explore**. The arrows cycle between the aisle and the specimens you own. Use **Esc** or **Back to Pip** to return, then press **G** near the greenhouse to plant. Unpurchased plants show only a name, silhouette and price.
+
+A fresh collection costs 80 SEED. Pip Seedling, INJ Helix, Oracle Bells, RWA Rose, Validator Fern and Genesis Lotus cost 5, 8, 11, 14, 18 and 24 respectively. Each run pays 10 SEED in total. A proof advances up to three and a new stunt advances one. Victory or the first death pays the rest. Eight runs fund all six plants if you save that income. The browser keeps your balance and your plants.
+
+On the death screen, **Revive here** keeps the current position, distance and proofs, clears the pack and gives four seconds of protection. The survival clock starts a new life. A revive continues the same run and cannot earn another payout. A free retry starts a new run from the last checkpoint.
+
+| Proofs | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Revive (SEED) | 3 | 4 | 6 | 8 | 10 | 13 | 17 | 21 | 26 | 32 | 40 | 50 | 60 |
 
 ## Checking a close chase
 
-[Open Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra), start **Horde 24** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 24 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+[Open Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra), start **Horde 20** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 20 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
 
 For a 1440p comparison, check that the pause report shows **2560×1440** without a size range. The reported distance covers the farthest pursuer in the entire sample. **Game update** times the simulation and scene preparation up to the rendering call. The frame interval includes rendering and scheduling. A 60 FPS run has about 16.7 ms per frame. Check the slow frames as well as the average.
 
 ## Beyond the twelve proofs
 
 - **Survival challenges.** The stopwatch counts active play in one life, including a restart from a checkpoint. Menus, pauses, practice and the ending film do not count. Use **Copy challenge link** after a loss or a win. The next player sees the target and whether they beat it. Times are local and links are friendly challenges without server verification.
-- **Bonus routes.** Look for glowing rings around the thirteen venues. Try vaulting both Helix rails, landing on the steam vent at Hydro, bouncing on the bed or running along the shrine gates. A stunt grants five seconds of speed and pays one SEED on the first success per life. The nineteen gates cover 29 m. Keep looking forward to move into a lower chase shot, or turn away to leave it.
-- **Times Square.** Five screens rotate between the original artwork, Injective Quants and Pip every seven seconds. Slide across the purple ring to take over all five for five seconds.
-- **The road.** Thirty-one courses include ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe. The world tour includes an example of each. Pause the tour to jump directly to any stop.
-- **Greenhouse.** Each first proof in a campaign earns three SEED. Plant six species priced at 3–9 SEED in Sprout Grove or on the game-over screen. Purchases and the balance are saved in the current browser. The story seed is separate. Practice does not award currency.
+- **Bonus routes.** Try vaulting both Helix rails, landing on the steam vent at Hydro, chaining higher bounces on the bed or running along the shrine gates. A stunt grants five seconds of speed and can pay one SEED on the first success per run. The nineteen gates cover 29 m. Keep looking forward to move into a lower chase shot, or turn away to leave it.
+- **Times Square.** Five screens rotate between the original artwork, Injective Quants and Pip every seven seconds. Slide across the crosswalk to take over all five for five seconds.
+- **The road.** Forty-four routes include 21 large Flyover and Switchback courses, ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe. The world tour includes an example of each. Pause the tour to jump directly to any stop.
+- **Hacker House.** Press **E** by the lever to drop the crane load on pursuers and set off fireworks on both sides of the stage.
+- **Helix.** Ride the moving spiral up to the crown. The 100× lever stops the stairs for 15 seconds and stuns nearby pursuers for seven.
+- **Greenhouse.** Plant in Sprout Grove or on the game-over screen. The story seed is separate. Practice does not award currency.
 - **The last run.** A rising wave approaches from the flanks as Pip carries the seed to the grove. Reach the clearing to trigger the planting and the planet's return to life.
 
 ## Controls
@@ -91,7 +101,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - Everyone but the cat towers over Pip: the Anons stand over four metres tall, Benny over five, those who come for $1,000 seven, and for $5,000 nine or more
 - **Anyone can come for any order**: Benny, Nonja, the Cult of Anons, the Premier Ninjas and XIII take turns, and now and then Kira or Ninja, who never stand taller than Pip. **The size of the order decides how big he is**: about twice Pip for a small one, a two-storey giant from $1,000, and from $5,000 the most dreadful of them, bigger still
 - **An order of $5,000 or more is an event.** The sky goes dark, the moon turns red and the ground shakes while something nine metres tall or more hauls itself out, and every step it takes can be felt from far away
-- **Chase pacing** (`src/pacing.js`). Ordinary orders can fill seven slots at the outset, rising gradually to fifteen. Special events and the last run to the grove can use the full pool of 24. Stale orders expire. Nearby crowds and giants slow down new arrivals. If a first connection fails and there is nothing to replay, the game labels and uses sample orders.
+- **Chase pacing** (`src/pacing.js`). Ordinary orders can fill seven slots at the outset, rising gradually to fifteen. Special events and the last run to the grove can use the full pool of 20. Stale orders expire. Nearby crowds and giants slow down new arrivals. If a first connection fails and there is nothing to replay, the game labels and uses sample orders.
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
@@ -106,7 +116,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - **Proofs of life**. Win at Choice, ring the bell, reach the top of the INJC tower, pull the launch lever, stand still with the team, press BUY INJ, scale Helix, ride the Hydro jet, escape with Pip #1, return the canary, cross the red gates and dance at the lounge. Any order works.
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **A light over every place** in its own colour, with its logo or sign in a ring at the top: the Helix wave, the Choice mark, a torii over the shrine, a cocktail over the Inj Lounge. They show over the horizon, so there is always somewhere to run to
-- **Pip can fight back, a little** (F). The slingshot from the cage at Canary drops a small zombie and leaves a big one seeing stars; it takes a second to draw between shots. Until the canary is back in its cage the stones never run out; after that he gets three, and more only at the cage. Without it he packs a snowball in one second, slowed while he does, and whoever it hits runs at under half speed for five seconds
+- **Slingshot** (F). Bring down the canary and put it back in its cage. Pip then has three shots. Aim at a pursuer within 22 metres and press F again to throw the slingshot itself. After that Pip can pack and throw snowballs.
 - **Red gates are fast**: run through a torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
@@ -131,7 +141,7 @@ At night, extra mist builds from 20 to 60 m around the camera. Under load it clo
 | The canary lectern | A lectern in front of the big Nasdaq screen |
 | Subway | A real station under the ground: down one side, over the turnstiles, up the other. The INJ Express stands at the platform with its doors open: in by one door, along the two cars, out by another, and the turnstiles are behind you. On the street above, a crate, a parked truck and scaffolding lead up to a hoarding, and a signal mast stands on the far corner; both are for jumping off |
 | Times Square | A street corner and the INJC tower. The windows at street level carry the news (the chain has been pronounced dead for the 14th time) and a word from the neighbours. Scaffolding goes up both sides of the tower to its top; from there the leaves carry Pip to any roof. The roofs are all one height, walled with lights and hoardings, so there is no way from one to the next or over the street: everything goes by the tower |
-| Helix | Its logo, scratched and sunk into the ground, and steps to climb |
+| Helix | A moving double spiral and the 100× lever |
 | Choice | Its logo, the liquidity pool, the long-or-short room, two towers and a staircase of trading candles. Premier Ninjas and Benny come here most |
 | Hydro | A DeFi place with tiles to climb |
 | A trader's room | A giant's desk where 1 INJ is $217, cans of NO SLEEP, and toilet paper for the days that went the other way |

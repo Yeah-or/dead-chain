@@ -169,3 +169,26 @@ body:has(#paused:not([hidden])) #bloom-view { visibility: hidden; }
   #bloom-view small { font-size: 8px; letter-spacing: .04em; }
   #bloom-view #bloom-close { padding: 0 9px; font-size: 12px; }
 }
+
+.garden-beds button:not(.grown) svg {
+  color:#041318;
+  filter:drop-shadow(0 0 1px #acfffb) drop-shadow(0 0 9px #3a9ca577);
+}
+#dead #run-options #revive {
+  margin:0;
+  border-color:#ecc677aa;
+  background:#302314e8;
+  color:#ffe9bc;
+}
+#dead #revive:enabled:hover { box-shadow:0 0 0 2px #ffd274; }
+#dead #run-options #revive:disabled {
+  cursor:default;
+  border-color:#afc3d249;
+  color:#b1bccd;
+  background:#0c1627c9;
+}
+@media (max-width:600px) {
+  #dead #run-options { width:100%; display:grid; grid-template-columns:repeat(2,1fr); }
+  #dead #run-options #again { grid-column:1/-1; }
+}
+#bloom-view [hidden] { display:none; }

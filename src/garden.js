@@ -1,5 +1,4 @@
-// Proofs buy something that survives the night. SEED never changes the
-// final story seed, checkpoint progress, the horde or a player's score.
+// SEED pays for plants and revives. The final story seed is a separate quest item.
 import { R, anyTangent, walk, flattenGround } from './sphere.js';
 import { location } from './locations.js';
 import { clues } from './route.js';
@@ -12,14 +11,21 @@ export const GREENHOUSE = {
 flattenGround(GREENHOUSE.dir, GREENHOUSE.radius, 5);
 const close = Math.cos(7.6 / R);
 
+// Keep v1 identifiers so an existing specimen grows into its new form.
 export const PLANTS = [
-  { id: 'piplet', name: 'Piplet', price: 3, color: '#c4f870', light: '#f4ffac' },
-  { id: 'sun', name: 'Sundial', price: 4, color: '#ffac39', light: '#ffe985' },
-  { id: 'bells', name: 'Tide Bells', price: 5, color: '#2ac7d5', light: '#a5fffc' },
-  { id: 'rose', name: 'Ember Rose', price: 7, color: '#f03960', light: '#ff9a87' },
-  { id: 'fern', name: 'Frost Fern', price: 8, color: '#9269ec', light: '#ecd4ff' },
-  { id: 'lily', name: 'Lunar Lily', price: 9, color: '#88aeff', light: '#fcffff' },
+  { id: 'piplet', name: 'Pip Seedling', price: 5, color: '#b5eb53', light: '#edffad' },
+  { id: 'sun', name: 'INJ Helix', price: 8, color: '#198bff', light: '#65fff3' },
+  { id: 'bells', name: 'Oracle Bells', price: 11, color: '#00c59c', light: '#adefff' },
+  { id: 'rose', name: 'RWA Rose', price: 14, color: '#db345a', light: '#ffc86a' },
+  { id: 'fern', name: 'Validator Fern', price: 18, color: '#8656e7', light: '#dfbcff' },
+  { id: 'lily', name: 'Genesis Lotus', price: 24, color: '#497afb', light: '#ffefbf' },
 ];
+
+export const RUN_SEED = 10;
+const REVIVE = [3, 4, 6, 8, 10, 13, 17, 21, 26, 32, 40, 50, 60];
+export function revivePrice(proofs) {
+  return Number.isInteger(proofs) && proofs >= 0 && proofs < REVIVE.length ? REVIVE[proofs] : Infinity;
+}
 
 const KEY = 'dead-chain:greenhouse:v1';
 const limit = 999999;
@@ -28,7 +34,7 @@ function browserStorage() {
 }
 export function createCollection(storage = browserStorage()) {
   const proofs = new Set(), courses = new Set(), observers = new Set();
-  let balance = 0, planted = new Set();
+  let balance = 0, planted = new Set(), earned = 0, settled = false;
   function load() {
     let record;
     try { record = storage?.getItem(KEY); } catch { storage = null; return; }
@@ -45,12 +51,13 @@ export function createCollection(storage = browserStorage()) {
     for (const fn of observers) fn();
   }
   function earn(set, id, value) {
-    if (!id || set.has(id)) return false;
+    if (settled || earned >= RUN_SEED || !id || set.has(id)) return 0;
     load();
     set.add(id);
-    balance = Math.min(limit, balance + value);
+    const credited = Math.min(RUN_SEED - earned, value, limit - balance);
+    balance += credited; earned += credited;
     save();
-    return true;
+    return credited;
   }
   load();
   return {
@@ -58,9 +65,28 @@ export function createCollection(storage = browserStorage()) {
     get count() { return planted.size; },
     get persistent() { return !!storage; },
     has(id) { return planted.has(id); },
-    reward(id) { return Object.hasOwn(clues, id) && earn(proofs, id, 3); },
-    rewardActivity(id) { return earn(courses, id, 1); },
-    retry() { courses.clear(); }, // Replaying a lost proof does not pay twice.
+    get earned() { return earned; },
+    reward(id) { return Object.hasOwn(clues, id) ? earn(proofs, id, 3) : 0; },
+    rewardActivity(id) { return !!earn(courses, id, 1); },
+    // Pay out the remainder once on a loss or a win. A paid continuation
+    // stays in the same attempt and cannot generate a second payout.
+    settle() {
+      if (settled) return 0;
+      load();
+      const rest = Math.min(RUN_SEED - earned, limit - balance);
+      balance += rest; earned += rest; settled = true;
+      save();
+      return rest;
+    },
+    retry() { courses.clear(); proofs.clear(); earned = 0; settled = false; },
+    payRevive(n) {
+      const price = revivePrice(n);
+      load();
+      if (!settled || balance < price) return false;
+      balance -= price;
+      save();
+      return true;
+    },
     plant(id) {
       const plant = PLANTS.find(p => p.id === id);
       load();
@@ -88,17 +114,13 @@ const plates = {
       <ellipse cx="${k * 7}" cy="10" rx="5" ry="3.4" fill="#ffa3aa"/>
     </g>`).join('')}
     <path stroke="#183230" stroke-width="2.6" stroke-linecap="round" fill="none" d="M63 87Q68 94 73 87"/>`,
-  sun: ({ stem, uid, use, fill }) => `${stem}
-    <defs><g id="${uid('ray')}">
-      <path fill="${fill('bloom')}" stroke="#ed8b29" d="M0-12Q-14-30 0-45Q13-27 0-12"/>
-      <path fill="#c66029" opacity=".52" d="M0-16Q-4-20 0-34L2-16Z"/>
-    </g></defs>
-    <g transform="translate(68 49)">
-      ${repeat(21, i => use('ray', `rotate(${i * 360 / 21}) scale(1 ${i % 2 ? .91 : 1})`))}
-      <circle r="20" fill="#8d421f" stroke="#ffdb57" stroke-width="2"/>
-      <circle r="13" fill="#572928"/>
-      ${repeat(45, i => `<circle transform="rotate(${i * 137.51})" cy="${(2.65 * Math.sqrt(i)).toFixed(2)}" r="1.45" fill="${i < 13 ? '#ce7132' : '#ffbd4c'}"/>`)}
-    </g>`,
+  sun: ({ fill }) => `
+    <path d="M72 115C107 89 28 81 68 49" stroke="#207edb" fill="none" stroke-width="6"/>
+    <path d="M64 115C22 89 108 81 68 49" stroke="#7cfcea" fill="none" stroke-width="6"/>
+    ${repeat(6,i=>`<path d="M${68-15*Math.sin(i*.63)} ${64+i*8}h${30*Math.sin(i*.63)}" stroke="#dcfcff" stroke-width="1.6"/>`)}
+    <circle cx="68" cy="34" r="29" fill="${fill('bloom')}" stroke="#79fff9" stroke-width="2"/>
+    <g fill="#e2ffff"><path d="M46 40C36 17 62 3 76 17C90 34 55 31 57 47Q44 38 65 27C72 22 56 10 46 40Z"/>
+    <path d="M90 27C100 50 74 65 60 50C46 34 81 36 79 20Q92 29 71 40C64 45 80 57 90 27Z"/></g>`,
   bells: ({ uid, use, fill }) => `
     <path d="M68 116C58 42 44 4 83 13M57 45Q34 15 30 34M62 74Q84 25 107 45M66 94Q34 53 26 68M64 86Q61 51 74 61"
       fill="none" stroke="#79be6f" stroke-width="4" stroke-linecap="round"/>
@@ -115,6 +137,7 @@ const plates = {
     ${use('bell', 'translate(26 68) rotate(10) scale(.78)')}
     ${use('bell', 'translate(74 60) rotate(-5)')}`,
   rose: ({ stem, fill }) => `${stem}
+    <path d="M39 43V10H57V25H66V4H80V18H94V44" fill="#ffce64" stroke="#ffebac" stroke-width="2"/>
     <g stroke="#ce3555" stroke-linejoin="round" stroke-width="1.5" fill="${fill('bloom')}">
       <path d="M34 38C26 26 38 11 51 15Q74-1 92 22C116 23 116 55 92 66L64 82L26 52Z"/>
       <path d="M42 41C35 10 76 10 85 30Q74 60 42 41"/>
@@ -126,7 +149,7 @@ const plates = {
       <path d="M22 39Q24 29 39 35C54 64 86 49 92 70C63 95 20 66 22 39"/>
       <path d="M114 35C112 66 94 83 60 80Q47 77 49 69C57 58 82 65 94 40Q101 30 114 35"/>
       <path d="M31 65Q41 53 66 67Q83 77 95 70Q62 103 31 65"/>
-    </g>`,
+    </g><path d="M51 69L68 57L85 69M56 70V79H80V70M63 69V77M73 69V77" fill="none" stroke="#ffe09b" stroke-width="2.3"/>`,
   fern: ({ uid, use, fill }) => `
     <defs>
       <g id="${uid('pinna')}">
@@ -149,12 +172,15 @@ const plates = {
       <path fill="#c4dfff" d="M0 0Q-14-24-6-35Q-7-24 0 0"/>
     </g></defs>
     <g transform="translate(68 54)">
+      ${repeat(10,i=>use('lobe', `rotate(${i*36}) scale(.9 .98)`))}
       ${[0, 120, 240, 60, 300].map(a => use('lobe', `rotate(${a})`)).join('')}
       ${repeat(7, i => `<g transform="rotate(${(i-3)*22})">
         <path stroke="#fbf1af" stroke-width="1.65" d="M0 0V${-22+i%2*6}"/>
         <ellipse cy="${-22+i%2*6}" rx="2.5" ry="4" fill="#ffb944" stroke="#ffe989"/>
       </g>`)}
       ${use('lobe', 'rotate(180) scale(1 .67)')}
+      <circle r="14" fill="#122466" stroke="#ffdf88" stroke-width="2"/>
+      <path d="M-9 6Q-14-10 3-10Q12-7 0 0Q-9 5-2 10Q14 10 9-6" stroke="#a9eeff" fill="none" stroke-width="3"/>
     </g>`,
 };
 
@@ -192,7 +218,26 @@ function illustration({ id, color, light }) {
   </svg>`;
 }
 
-export function createGarden({ state, setPaused, sound }) {
+// A separate monochrome stamp keeps even affordable, unpurchased
+// specimens secret. Locked cards have no petals, gradients or face art.
+export function silhouette(id) {
+  const outline = {
+    piplet: '<path d="M65 48V36Q38 42 24 11Q52 5 68 32Q86 5 112 11Q99 42 71 36V48C103 50 112 118 68 118S33 50 65 48Z"/>',
+    sun: '<circle cx="68" cy="35" r="29"/><path d="M62 55C23 79 105 92 64 117M74 55C113 79 31 92 72 117" fill="none" stroke="currentColor" stroke-width="7"/>',
+    bells: repeat(5, i => {
+      const x = [76, 28, 109, 31, 77][i], y = [9, 29, 40, 63, 68][i];
+      return `<path d="M68 119Q60 26 ${x} ${y+5}" stroke="currentColor" fill="none" stroke-width="4"/><path transform="translate(${x} ${y})" d="M-17 28C-8 19-12 1 0 1S8 19 17 28H4V34H-4V28Z"/>`;
+    }),
+    rose: '<path d="M66 119L63 81Q25 78 21 30L31 34L35 17L50 21L60 9H77L86 22L103 18L106 39L117 33Q110 78 72 81V119Z"/>',
+    fern: repeat(7,i=>`<path transform="translate(68 114) rotate(${i*19-57}) scale(${1-Math.abs(3-i)*.13})" d="M-3 0L-3-14${repeat(5,j=>`L-19 ${-30-j*15}L-3 ${-23-j*15}`)}L0-106L3-83${repeat(5,j=>`L19 ${-90+j*15}L3 ${-74+j*15}`)}L3 0Z"/>`),
+    lily: repeat(11,i=>`<path transform="translate(68 83) rotate(${i*20-100})" d="M0 0Q-28-26 0-56Q28-26 0 0Z"/>`) + '<circle cx="68" cy="15" r="10"/><path d="M64 74V118H72V74"/>',
+  };
+  return `<svg viewBox="0 0 136 156" aria-hidden="true" focusable="false"><g fill="currentColor">
+    ${outline[id]}<path d="M68 116Q44 118 27 88Q61 87 68 111Q83 86 110 91Q96 118 68 116Z"/>
+    <path d="M33 111H103V122H98L92 145Q68 152 44 145L38 122H33Z"/></g></svg>`;
+}
+
+export function createGarden({ state, setPaused, sound, proofs }) {
   const book = collection;
   const after = document.getElementById('garden-dead');
   const nearby = document.createElement('button');
@@ -208,6 +253,11 @@ export function createGarden({ state, setPaused, sound }) {
   function draw() {
     const seed = book.balance + ' SEED';
     after.textContent = 'Greenhouse · ' + seed;
+    const button = document.getElementById('revive'), cost = revivePrice(proofs());
+    button.disabled = book.balance < cost;
+    button.textContent = 'Revive here · ' + cost + ' SEED';
+    button.title = button.disabled ? 'Save ' + (cost - book.balance) + ' more SEED' :
+      'Keep all proofs and return to this spot. The survival clock restarts.';
     availableSeed.textContent = seed;
     if (!open) return;
     balance.textContent = seed;
@@ -216,6 +266,12 @@ export function createGarden({ state, setPaused, sound }) {
       const button = buttons[i], grown = book.has(p.id);
       button.disabled = grown || book.balance < p.price;
       button.classList.toggle('grown', grown);
+      button.style.setProperty('--petal', grown ? p.color : '#609da1');
+      // Never place full artwork in the shop before the seed is planted.
+      if (button.dataset.specimen !== String(grown)) {
+        button.innerHTML = (grown ? illustration(p) : silhouette(p.id)) + '<span>' + p.name + '</span><small></small>';
+        button.dataset.specimen = String(grown);
+      }
       button.querySelector('small').textContent = grown ? 'Planted' : 'Plant · ' + p.price + ' SEED';
     }
     dialog.querySelector('footer').hidden = book.persistent;
@@ -239,7 +295,7 @@ export function createGarden({ state, setPaused, sound }) {
         </svg>
         <strong></strong><span></span>
       </div>
-      <p>Earn 3 SEED per new proof and 1 per bonus stunt.</p>
+      <p>10 SEED per run. Proofs and stunts pay early. Finish the run to collect the rest.</p>
       <div class="garden-beds"></div><p role="status"></p>
       <footer>Saving is unavailable. Your plants will last for this session.</footer>`;
     status = dialog.querySelector('[role="status"]');
@@ -249,8 +305,6 @@ export function createGarden({ state, setPaused, sound }) {
     for (const plant of PLANTS) {
       const button = document.createElement('button');
       button.type = 'button';
-      button.style.setProperty('--petal', plant.color);
-      button.innerHTML = illustration(plant) + '<span>' + plant.name + '</span><small></small>';
       button.onclick = () => {
         if (!book.plant(plant.id)) { draw(); return; }
         sound.play('notes', { gain: .7, rate: 1 + book.count * .05 });
@@ -267,7 +321,7 @@ export function createGarden({ state, setPaused, sound }) {
     if (resume) setPaused(true);
     open = true;
     document.body.classList.add('gardening');
-    status.textContent = 'Plants stay in your greenhouse after each run.';
+    status.textContent = 'Plant a silhouette to reveal it. Your collection stays here after each run.';
     book.refresh();
     dialog.showModal();
   }
@@ -289,6 +343,8 @@ export function createGarden({ state, setPaused, sound }) {
     get balance() { return book.balance; },
     get count() { return book.count; },
     reward: book.reward, rewardActivity: book.rewardActivity, retry: book.retry,
+    settle() { const credit = book.settle(); draw(); return credit; },
+    payRevive: book.payRevive, has: book.has,
     update(up, available) {
       const canShop = !!(available && state.mode === 'run' && !state.paused && up.dot(GREENHOUSE.dir) >= close);
       if (ready !== canShop) { ready = canShop; nearby.hidden = !ready; }

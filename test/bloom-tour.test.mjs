@@ -28,7 +28,19 @@ test('greenhouse tour frames the collection and restores the player and purchase
   };
   const camera = new PerspectiveCamera(), pip = { root: { visible: true } };
   const input = new Proxy({}, {get: () => () => {}});
-  const tour = createBloomTour(site, camera, pip, input, {paused:false});
+  const owned = new Set();
+  const tour = createBloomTour(site, camera, pip, input, {paused:false}, id => owned.has(id));
+  tour.show();
+  assert.ok(node('bloom-next').hidden && node('bloom-prev').hidden);
+  node('bloom-next').onclick();
+  assert.equal(node('bloom-title').textContent, 'Pip’s Greenhouse');
+  tour.close();
+  owned.add(PLANTS[4].id);
+  tour.show(); node('bloom-next').onclick();
+  assert.equal(node('bloom-title').textContent, PLANTS[4].name);
+  assert.equal(node('bloom-count').textContent, 'Specimen 1 / 1');
+  tour.close(); toggles.length = 0;
+  PLANTS.forEach(p => owned.add(p.id));
   for (const aspect of [16/9, 9/16]) {
     camera.aspect = aspect;
     tour.show();

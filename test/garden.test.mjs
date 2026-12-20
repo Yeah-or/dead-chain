@@ -4,35 +4,68 @@ import { Scene } from 'three';
 import { clues } from '../src/route.js';
 import { R, height } from '../src/sphere.js';
 import { location, PARKS, LOCATIONS } from '../src/locations.js';
-import { GREENHOUSE, PLANTS, createCollection } from '../src/garden.js';
+import { GREENHOUSE, PLANTS, createCollection, RUN_SEED, revivePrice, silhouette } from '../src/garden.js';
 import { greenhouse } from '../src/sites/greenhouse.js';
 
 function memory(value) {
   return { getItem: () => value, setItem: (_, data) => { value = data; } };
 }
 
-test('SEED pays each proof once across retries, resets courses and persists purchases', () => {
-  const storage = memory();
-  const book = createCollection(storage), id = PLANTS[0].id;
-  assert.equal(book.plant(id), false);
-  assert.equal(book.reward('unknown'), false);
-  assert.equal(book.reward('zen'), true);
-  assert.equal(book.reward('zen'), false);
-  assert.equal(book.rewardActivity('zen'), true);
-  assert.equal(book.rewardActivity('zen'), false);
-  book.retry();
-  assert.equal(book.reward('zen'), false);
-  assert.equal(book.rewardActivity('zen'), true);
-  assert.equal(book.balance, 5);
-  assert.equal(book.plant('unknown'), false);
-  assert.equal(book.plant(id), true);
-  assert.equal(book.plant(id), false);
-  assert.equal(book.balance, 2);
-  const next = createCollection(storage);
-  assert.equal(next.count, 1);
-  assert.ok(next.has(id));
-  assert.equal(next.balance, 2);
-  assert.equal(next.reward('zen'), true);
+test('The six secrets cost eight completed attempts, with or without proof and stunt credits', () => {
+  assert.equal(PLANTS.reduce((total, p) => total + p.price, 0), 80);
+  assert.equal(new Set(PLANTS.map(p => silhouette(p.id))).size, 6);
+  for (const p of PLANTS) assert.doesNotMatch(silhouette(p.id), /undefined|Gradient|#[0-9a-f]/i);
+  for (const active of [true, false]) {
+    const storage = memory(), book = createCollection(storage);
+    for (let n = 1; n <= 8; n++) {
+      book.retry();
+      if (active) {
+        assert.equal(book.reward('unknown'), 0);
+        assert.equal(book.reward('zen'), 3);
+        assert.equal(book.reward('zen'), 0);
+        assert.equal(book.rewardActivity('zen'), true);
+        assert.equal(book.rewardActivity('zen'), false);
+        for (const id of Object.keys(clues)) book.reward(id);
+        assert.equal(book.earned, RUN_SEED);
+      }
+      assert.equal(book.settle(), active ? 0 : RUN_SEED);
+      assert.equal(book.settle(), 0);
+      assert.equal(book.balance, n * 10);
+    }
+    assert.equal(book.plant('unknown'), false);
+    for (const p of PLANTS) {
+      assert.ok(book.plant(p.id));
+      assert.equal(book.plant(p.id), false);
+    }
+    const next = createCollection(storage);
+    assert.equal(next.count, 6);
+    assert.equal(next.balance, 0);
+    assert.ok(PLANTS.every(p => next.has(p.id)));
+  }
+});
+
+test('Revives scale with progress and cannot pay out twice in the same run', () => {
+  const storage = memory(), book = createCollection(storage);
+  for (let i = 1; i <= 12; i++) assert.ok(revivePrice(i) > revivePrice(i - 1));
+  assert.equal(revivePrice(11), 50);
+  assert.equal(revivePrice(12), 60);
+  for (let n = 0; n < 4; n++) {
+    book.settle();
+    assert.equal(book.payRevive(11), false);
+    book.retry();
+  }
+  for (const id of Object.keys(clues)) book.reward(id);
+  assert.equal(book.payRevive(11), false);
+  book.settle();
+  for (const bad of [-1, 11.1, 13, NaN]) assert.equal(book.payRevive(bad), false);
+  assert.ok(book.payRevive(11));
+  assert.equal(book.balance, 0);
+  assert.equal(book.rewardActivity('again'), false);
+  assert.equal(book.settle(), 0);
+  assert.equal(createCollection(storage).balance, 0);
+  const old = createCollection(memory(JSON.stringify({balance:15, plants:['lily','piplet']})));
+  assert.ok(old.has('lily') && old.has('piplet'));
+  assert.equal(old.balance, 15);
 });
 
 test('Damaged or unavailable storage cannot create invalid balances or lose a live purchase', () => {
@@ -43,12 +76,12 @@ test('Damaged or unavailable storage cannot create invalid balances or lose a li
   const blocked = () => { throw new Error('Storage blocked'); };
   for (const storage of [null, { getItem: blocked }, { getItem: () => null, setItem: blocked }]) {
     const book = createCollection(storage);
-    book.reward('lounge');
+    book.reward('lounge'); book.reward('zen');
     assert.ok(book.plant(PLANTS[0].id));
     book.retry(); book.refresh();
     assert.ok(book.has(PLANTS[0].id));
     assert.equal(book.persistent, false);
-    assert.equal(book.balance, 0);
+    assert.equal(book.balance, 1);
   }
 });
 
@@ -68,7 +101,9 @@ test('The greenhouse leaves the finale clear, shelters a passable route and batc
     getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
   }, { get: (target, key) => target[key] ?? (() => {}) });
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-  const book = createCollection(null);
+  const total = PLANTS.reduce((sum, p) => sum + p.price, 0);
+  const storage = memory(JSON.stringify({ balance: total, plants: [] }));
+  const book = createCollection(storage);
   const { site, group } = greenhouse(new Scene(), {}, { lanterns: [] }, book);
   for (let z = -7; z <= 7; z += .25) {
     assert.equal(height(site.at(0, z)), 0);
@@ -87,30 +122,46 @@ test('The greenhouse leaves the finale clear, shelters a passable route and batc
   let count = canopy.geometry.drawRange.count;
   const flex = canopy.geometry.attributes.aFlex;
   assert.equal(flex.count, vertices);
-  assert.ok(flex.array.slice(0, count).every(v => v === 0));
+  assert.ok(index.array.slice(0, count).every(i => flex.array[i] === 0));
   assert.ok(flex.array.some(v => v > 0));
   site.previewPlants(true);
-  assert.equal(canopy.geometry.drawRange.count, vertices);
+  assert.equal(canopy.geometry.drawRange.count, count);
   assert.equal(book.count, 0);
-  assert.equal(book.balance, 0);
+  assert.equal(book.balance, total);
   site.previewPlants(false);
   assert.equal(canopy.geometry.drawRange.count, count);
-  for (const id of Object.keys(clues)) book.reward(id);
+  let previous = 0;
+  const staticCount = count, sizes = [];
   for (const p of PLANTS) {
     assert.ok(book.plant(p.id));
     assert.equal(canopy.geometry.index, index);
-    assert.ok(canopy.geometry.drawRange.count > count);
+    const size = canopy.geometry.drawRange.count - count;
+    assert.ok(size > previous, p.id + ' adds a more intricate bloom');
+    assert.equal(size % 3, 0);
+    previous = size;
+    sizes.push(size);
     count = canopy.geometry.drawRange.count;
     const balance = book.balance, plants = book.count;
     site.previewPlants(true);
-    assert.equal(canopy.geometry.drawRange.count, vertices);
+    assert.equal(canopy.geometry.drawRange.count, count);
     site.previewPlants(false);
     assert.equal(canopy.geometry.drawRange.count, count);
     assert.equal(book.balance, balance);
     assert.equal(book.count, plants);
   }
-  assert.equal(count, vertices);
-  assert.ok(index.array.every((value, i) => value === i));
+  assert.equal(count, index.count);
+  assert.ok(index.array instanceof Uint16Array);
+  assert.ok(index.array.every(i => i < vertices));
+  assert.ok(vertices < index.count / 2);
+  // An out-of-order purchase must not reveal any of the other blooms, even
+  // from the close-up camera. Compare actual index values, not just counts.
+  const lotus = index.array.slice(index.count - sizes.at(-1));
+  storage.setItem('', JSON.stringify({ balance: 0, plants: [PLANTS.at(-1).id] }));
+  book.refresh();
+  site.previewPlants(true);
+  assert.equal(canopy.geometry.drawRange.count, staticCount + lotus.length);
+  assert.deepEqual(index.array.slice(staticCount, staticCount + lotus.length), lotus);
+  site.previewPlants(false);
   for (const m of group.children) {
     assert.ok(m.geometry.attributes.position.array.every(Number.isFinite));
     assert.ok(m.geometry.attributes.normal.array.every(Number.isFinite));

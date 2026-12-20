@@ -1,0 +1,380 @@
+/* The same carved title is used on the illustrated splash and the live world. */
+#boot, body #title {
+  --spring: #cbff80;
+  --aqua: #81e5fb;
+  --ice: #eff9ff;
+  --gutter: max(6vw, 24px, env(safe-area-inset-left));
+  color: var(--ice);
+  font-family: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+}
+#boot {
+  position: fixed;
+  z-index: 20;
+  inset: 0;
+  box-sizing: border-box;
+  color-scheme: dark;
+  background:
+    linear-gradient(90deg, #010719ab, #07122f20 49%, transparent 72%),
+    linear-gradient(0deg, #060e21c4, transparent 32%),
+    url('./cover.jpg') 67% 55% / cover no-repeat,
+    radial-gradient(ellipse at 70% 37%, #4f4fc0, #122856 43%, #060b1c 84%);
+  transition: opacity .58s ease, visibility .58s;
+  text-shadow: 0 2px 12px #03061b;
+  pointer-events: all;
+  overflow: hidden;
+}
+#boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
+#boot .boot-brand, #boot .boot-progress {
+  position: absolute;
+  left: var(--gutter);
+  width: min(36vw, 70vh, 660px);
+}
+#boot .boot-brand { top: 40%; transform: translateY(-50%); text-align: center; }
+#boot img, #title .identity img { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 12px #0006); }
+#boot .boot-brand p, #title .motto {
+  margin: clamp(10px, 1.65vh, 19px) 0 0;
+  font-size: clamp(18px, min(2vw, 3.5vh), 34px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: .018em;
+  color: #e5f2ff;
+}
+#boot .boot-progress { bottom: max(10vh, calc(env(safe-area-inset-bottom) + 20px)); }
+#boot .stage {
+  display: flex;
+  gap: 14px;
+  align-items: end;
+  justify-content: space-between;
+  line-height: 1.3;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  font-size: clamp(13px, 1.3vw, 20px);
+  font-weight: 700;
+  margin: 0 0 12px;
+}
+#boot #boot-pct { font-variant-numeric: tabular-nums; color: var(--spring); }
+#boot .bar {
+  position: relative;
+  height: 5px;
+  overflow: hidden;
+  background: #d2dcff30;
+  box-shadow: 0 0 24px #77caff59;
+}
+#boot .bar i {
+  position: absolute; inset: 0;
+  background: linear-gradient(90deg, #8987ff, #6be8ff 54%, var(--spring));
+  transform-origin: 0 50%; transform: scaleX(.04);
+  transition: transform .42s cubic-bezier(.2,.7,.2,1);
+}
+#boot .bar b {
+  position: absolute; inset: 0;
+  width: 30%;
+  background: linear-gradient(90deg, transparent, #fffb, transparent);
+  animation: sweep-glass 1.8s ease infinite;
+}
+@keyframes sweep-glass { from {transform: translateX(-101%)} to {transform: translateX(340%)} }
+#boot .tip {
+  margin: 13px 0 0;
+  max-width: 39ch;
+  font: 500 clamp(16px, 1.33vw, 22px)/1.25 "Barlow Condensed", system-ui, sans-serif;
+  color: #c5d8f7;
+  min-height: 2.5em;
+}
+#boot.failed .bar, #boot.failed .tip { display: none; }
+#boot.failed .stage { color: #ffdd9d; letter-spacing: .025em; text-transform: none; }
+
+/* The camera frames Pip to the right of the menu at wide aspect ratios. */
+body #title {
+  padding: max(26px, env(safe-area-inset-top)) var(--gutter) max(56px, calc(36px + env(safe-area-inset-bottom)));
+  align-items: flex-start;
+  justify-content: safe center;
+  background: linear-gradient(90deg, #02091bef 0%, #03132dbd 26%, #06123072 43%, transparent 65%),
+              linear-gradient(0deg, #020619ac, transparent 25%);
+  overscroll-behavior: contain;
+}
+body:has(#boot:not(.done)) #title { visibility: hidden; }
+body:not(.running) #chain {
+  z-index: 1; left: max(6vw, env(safe-area-inset-left), 24px);
+  bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px));
+  max-width: 75vw; font-size: 15px;
+  color: #dbe8ff; letter-spacing: .05em;
+}
+body:not(.running) #chain.live i { background: #8cf7ca; box-shadow: 0 0 12px #40ffc9; }
+body:not(.running) #sound {
+  background: #071936d9;
+  border: 1px solid #8ddaff61;
+  border-radius: 12px;
+}
+body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
+body:not(.running) #meter {
+  background: #020e25a6; color: #d1ebff;
+  padding: 6px 11px; max-width: 150px;
+  font-size: 15px; letter-spacing: .04em;
+}
+#title .landing {
+  --space: clamp(8px, 1.6vh, 18px);
+  width: min(41vw, 76vh, 628px);
+  text-align: center;
+  flex: none;
+}
+#title .identity { margin: 0 0 clamp(22px, 4.5vh, 52px); }
+#title .identity h1 {
+  margin: 0; width: 100%; max-width: none; background: none; filter: none;
+  font-size: clamp(38px, 6vw, 86px); color: #e0f1ff;
+}
+#title .ribbon {
+  display: flex; gap: 14px; align-items: center;
+  margin: 0 0 clamp(16px, 2.6vh, 28px);
+  color: var(--aqua);
+  font-size: clamp(13px, min(1.18vw, 2.2vh), 19px);
+  line-height: 1.15;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: .23em;
+}
+#title .ribbon::before, #title .ribbon::after {
+  content: "";
+  flex: 1; height: 5px;
+  background: radial-gradient(circle 2.5px at calc(100% - 3px), var(--aqua) 83%, transparent),
+    linear-gradient(90deg, transparent, #81e5fbad) center / 100% 1px no-repeat;
+}
+#title .ribbon::after { transform: scaleX(-1); }
+#title #time-intro {
+  margin-top: 10px;
+  color: #caff94; line-height: 1.18;
+  font-size: clamp(16px, min(1.5vw, 2.7vh), 23px);
+  text-wrap: balance;
+}
+#title button, #title summary {
+  color: var(--ice);
+  transition: color .16s, background .16s, border-color .16s, box-shadow .16s, transform .16s;
+  cursor: pointer;
+  font-family: inherit;
+  text-shadow: none;
+  margin: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+#title :is(button, summary):focus-visible, body:not(.running) #sound:focus-visible {
+  outline: 3px solid white; outline-offset: 3px;
+}
+#title #start {
+  width: 100%;
+  position: relative; isolation: isolate;
+  min-height: clamp(58px, 9.2vh, 88px);
+  padding: 8px;
+  margin: 0;
+  display: flex; align-items: center; justify-content: center;
+  gap: .46em;
+  font-size: clamp(29px, min(3.2vw, 5.4vh), 49px);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: .095em;
+  text-transform: uppercase;
+  color: #09262a;
+  background: linear-gradient(108deg, #9df5c1, #c8fb77 67%, #b4f783);
+  border: 1px solid #e0ffb3;
+  border-radius: 15px 4px 15px 4px;
+  box-shadow: 0 3px 0 #417d73, 0 9px 25px #0c3152a6, 0 0 28px #8af5a128;
+}
+#title #start::before {
+  content: "";
+  width: .56em; height: .64em;
+  background: currentColor;
+  clip-path: polygon(0 0,100% 50%,0 100%);
+}
+#title #start::after {
+  content: "";
+  position: absolute; z-index: -1; inset: 4px;
+  border-radius: 10px 2px 10px 2px;
+  border: 1px solid #1a574e42;
+  background: repeating-linear-gradient(120deg, #eaffd170 0 2px, transparent 2px 8px) 0 0 / 12% 100% no-repeat;
+  mask-image: linear-gradient(90deg, #000, transparent 15%, transparent 85%, #000);
+}
+#title #start kbd {
+  position: absolute; right: 4%;
+  color: #1a4337;
+  border: 1px solid #13342c6b; background: #ffffff29;
+  font-size: 14px; letter-spacing: .08em;
+  padding: 5px 8px;
+}
+#title #start:hover { background: linear-gradient(108deg, #baffe4, #f2ffa5); box-shadow: 0 4px 0 #53a592, 0 16px 40px #9bf1b23b; }
+#title #modes {
+  margin: calc(var(--space) + 3px) 0 0;
+  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: clamp(6px, .75vw, 13px);
+}
+#title #modes button {
+  min-width: 0;
+  min-height: clamp(56px, 8vh, 80px);
+  display: flex; align-items: center; justify-content: center;
+  gap: .4em;
+  padding: 7px 3px;
+  border: 1px solid #7cb4d678;
+  border-radius: 4px 4px 10px 4px;
+  background: linear-gradient(#1a3456ef, #0a1933ed);
+  box-shadow: inset 0 1px 0 #ffffff12;
+  font: 600 clamp(17px, min(1.63vw, 2.85vh), 24px)/1 "Barlow Condensed", sans-serif;
+  white-space: nowrap;
+}
+#title #modes b { padding: 0; margin: 0; font-size: inherit; background: none; color: var(--spring); }
+#title #modes button:hover { background: #1e4661; border-color: var(--aqua); }
+#title #modes svg, #title summary svg {
+  flex: none; width: 1.26em; height: 1.26em; fill: none;
+  stroke: var(--aqua); stroke-width: 1.7;
+  stroke-linejoin: round; stroke-linecap: round;
+}
+#title #modes #horde svg { color: #dfc0ff; stroke: currentColor; }
+#title #modes #cast svg { stroke: #c5f89a; }
+#title .cams {
+  display: grid; grid-template-columns: auto 1fr 1fr; gap: 5px;
+  align-items: center;
+  margin: calc(var(--space) + 4px) 0 0;
+  padding: 4px;
+  border: 1px solid #8aadca5e; border-radius: 7px;
+  background: #051327d6;
+}
+#title .cams span {
+  padding: 0 clamp(9px, 2.1vw, 32px);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: clamp(13px, 1vw, 16px);
+  letter-spacing: .14em;
+  color: #add1ed;
+}
+#title .cams button {
+  display: flex; justify-content: center; align-items: center; gap: .5em;
+  min-height: 38px; border: 1px solid transparent;
+  color: #d1dbf2;
+  background: none; box-shadow: none; border-radius: 4px;
+  padding: 6px 2px;
+  font-size: clamp(17px, 1.4vw, 22px);
+}
+#title .cams button:hover { color: #fff; background: #325069; }
+#title .cams button[aria-pressed="true"] { color: #e5ffda; background: #243f45; border-color: #85c8ad85; }
+#title .cams button[aria-pressed="true"]::before {
+  content: ""; width: .54em; height: .28em;
+  border-bottom: 2px solid var(--spring); border-left: 2px solid var(--spring);
+  transform: translateY(-1px) rotate(-45deg);
+}
+#title button:active { transform: translateY(1px); }
+
+/* How to play takes the place of the controls instead of covering them. */
+#title #brief { margin-top: var(--space); color: #e6f3ff; font: 500 clamp(18px, 1.4vw, 22px)/1.24 "Barlow Condensed", sans-serif; }
+#title #brief summary {
+  list-style: none; margin: 0 auto; padding: 6px;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 44px; width: max-content; max-width: 100%;
+  font-size: clamp(17px, 1.4vw, 22px);
+  font-weight: 500; color: #d1e4fc; letter-spacing: .03em;
+}
+#title #brief summary::-webkit-details-marker { display: none; }
+#title #brief summary:hover { color: white; text-decoration: underline; text-underline-offset: 4px; }
+#title #brief summary::after {
+  content: ""; width: .38em; height: .38em; margin-left: .2em;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+#title #brief[open] summary::after { transform: translateY(2px) rotate(225deg); }
+#title .landing:has(#brief[open]) > :is(.identity,.play-options) { display: none; }
+#title #brief[open] {
+  padding: 12px clamp(16px, 2vw, 32px) 22px;
+  margin: 0; background: #06162df2; border-radius: 16px;
+  border: 1px solid #91d7e083; text-align: left;
+}
+#title #brief[open] summary { font-weight: 700; font-size: 23px; color: #c4f8ff; }
+#title #brief ol { display: grid; gap: 10px; padding-left: 1em; margin: 12px 0 18px; }
+#title #brief li { padding-left: .32em; }
+#title #brief li::marker { font-weight: 700; color: var(--spring); }
+#title #brief b { color: var(--spring); }
+#title #brief dl { margin: 0; padding-top: 16px; gap: 9px 14px; border-top: 1px solid #a3d9f74d; font-size: 16px; }
+#title #brief kbd { padding: 4px 6px; background: #344764; border-radius: 4px; font: 700 13px/1.2 "Barlow Condensed", sans-serif; }
+@media (max-width: 1099px), (max-height: 610px) {
+  #title #modes button { flex-direction: column; gap: 4px; }
+  #title #modes svg { width: 21px; height: 21px; }
+}
+@media (max-height: 590px) and (min-aspect-ratio: 13/10) {
+  body #title { padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
+  #title .landing { width: min(44vw, 99vh); --space: 7px; }
+  #title .ribbon, #title .motto { display: none; }
+  #title .identity { margin-bottom: 13px; }
+  #title #start { min-height: 45px; font-size: 25px; }
+  #title #modes button { flex-direction: row; min-height: 44px; font-size: 16px; }
+  #title #modes svg { display: none; }
+  #title .cams button { min-height: 32px; font-size: 16px; }
+  #title .cams span { padding: 0 9px; font-size: 12px; }
+  body:not(.running) #chain { font-size: 13px; bottom: 8px; }
+  #boot .tip { display: none; }
+  #boot .boot-progress { bottom: 13vh; }
+}
+@media (max-aspect-ratio: 13/10) {
+  /* Keep the centre of the frame free for Pip when the camera turns upright. */
+  body #title {
+    padding: max(64px, calc(env(safe-area-inset-top) + 52px)) max(16px, env(safe-area-inset-right)) max(40px, calc(31px + env(safe-area-inset-bottom))) max(16px, env(safe-area-inset-left));
+    background: linear-gradient(#030b21c9, transparent 29%, transparent 46%, #030e28dc 78%, #010818ed);
+    align-items: center; justify-content: safe center;
+  }
+  #title .landing {
+    width: min(100%, 56vh, 510px);
+    display: flex; flex-direction: column;
+    --space: 10px;
+    flex: 1 0 auto;
+    justify-content: flex-end;
+  }
+  #title .identity { margin: 0 auto auto; width: min(100%, 41vh); }
+  #title .ribbon { margin-bottom: 10px; font-size: 12px; }
+  #title .motto { margin-top: 6px; font-size: 18px; }
+  #title #time-intro { margin-top: 5px; font-size: 16px; }
+  #title .landing:has(#brief[open]) { justify-content: center; }
+  #title #start { min-height: clamp(48px, 7vh, 64px); }
+  #title #modes button { min-height: 60px; font-size: 17px; }
+  #title .cams span { padding: 0 8px; font-size: 12px; }
+  #title .cams button { min-height: 38px; }
+  #title #brief { margin-top: 2px; }
+  body:not(.running) #chain {
+    bottom: max(9px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    text-align: center; max-width: 94vw; width: max-content; font-size: 13px;
+  }
+  #boot {
+    background:
+      linear-gradient(0deg, #060e22 15%, transparent 40%, transparent 73%, #020918 90%),
+      url('./cover.jpg') 70% 48% / auto 78% no-repeat,
+      radial-gradient(ellipse at 65% 37%, #4f4fc0, #122856 43%, #060b1c 84%);
+    text-align: center;
+  }
+  #boot .boot-brand, #boot .boot-progress {
+    width: min(86vw, 49vh, 510px);
+    left: 50%; transform: translateX(-50%);
+  }
+  #boot .boot-brand { top: max(5vh, calc(env(safe-area-inset-top) + 4px)); }
+  #boot .boot-progress { bottom: max(5vh, calc(env(safe-area-inset-bottom) + 8px)); }
+  #boot .boot-brand p { margin-top: 8px; font-size: 18px; }
+  #boot .tip { max-width: 100%; text-wrap: balance; }
+}
+@media (max-aspect-ratio: 13/10) and (min-aspect-ratio: 3/4) {
+  body #title { background: linear-gradient(0deg, #02091bfa, #03122bd6 39%, transparent 65%); }
+  #title .landing { width: min(88vw, 63vh, 536px); --space: 7px; }
+  #title .identity { margin: 0 auto 12px; }
+  #title .motto, #title .ribbon { display: none; }
+}
+@media (max-height: 660px) and (max-aspect-ratio: 13/10) {
+  #title .landing { --space: 6px; }
+  #title .ribbon, #title .motto { display: none; }
+  #title #modes button { min-height: 44px; }
+  #title #modes svg { display: none; }
+  #title .cams button { min-height: 32px; font-size: 16px; }
+  #boot .tip { display: none; }
+}
+@media (max-width: 470px) {
+  #title #brief dl { grid-template-columns: 1fr; }
+  #title #brief ol { font-size: 16px; }
+  #title .cams span { padding: 0 5px; }
+}
+@media (max-width: 340px) {
+  #title .cams { grid-template-columns: 1fr 1fr; }
+  #title .cams span, #title #start kbd { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #boot .bar b { animation: none; }
+  #boot, #boot .bar i, #title button, body #title { transition: none; }
+}

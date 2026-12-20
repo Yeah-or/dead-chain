@@ -2,20 +2,20 @@
 import { PLANTS } from './garden.js';
 import { R } from './sphere.js';
 
-export function createBloomTour(site, camera, pip, input, state) {
+export function createBloomTour(site, camera, pip, input, state, owns) {
   const el = id => document.getElementById(id);
   const panel = el('bloom-view');
   const point = (x, y, z) => site.at(x, z).clone().multiplyScalar(R + y);
-  const shots = [{ name: 'Pip’s Greenhouse', from: point(0, 2.33, -5.00), target: point(0, 2.02, .55) }];
+  const beds = [{ name: 'Pip’s Greenhouse', from: point(0, 2.33, -5.00), target: point(0, 2.02, .55) }];
   PLANTS.forEach((p, i) => {
     const x = i % 2 ? 2.56 : -2.56, z = (Math.floor(i / 2) - 1) * 2.24;
-    shots.push({ name: p.name, from: point(0, i === 0 ? 2.24 : i === 1 || i === 2 ? 2.66 : 3.12, z - .31), target: point(x, i === 0 ? 1.94 : 2.1, z) });
+    beds.push({ id: p.id, name: p.name, from: point(0, i === 0 ? 2.24 : i === 1 || i === 2 ? 2.66 : 3.12, z - .31), target: point(x, i === 0 ? 1.94 : 2.1, z) });
   });
-  let index = -1;
+  let index = -1, shots = [];
   function select(i) {
     index = (i + shots.length) % shots.length;
     el('bloom-title').textContent = shots[index].name;
-    el('bloom-count').textContent = index ? 'Specimen ' + index + ' / ' + PLANTS.length : 'Full bloom preview';
+    el('bloom-count').textContent = index ? 'Specimen ' + index + ' / ' + (shots.length - 1) : (shots.length - 1) + ' / ' + PLANTS.length + ' planted';
   }
   function close() {
     if (index < 0) return;
@@ -43,13 +43,15 @@ export function createBloomTour(site, camera, pip, input, state) {
   return {
     get open() { return index >= 0; },
     show() {
+      shots = beds.filter(b => !b.id || owns(b.id));
+      el('bloom-next').hidden = el('bloom-prev').hidden = shots.length === 1;
       select(0);
       input.unlock();
       pip.root.visible = false;
       site.previewPlants(true);
       document.body.classList.add('blooming');
       panel.hidden = false;
-      el('bloom-next').focus();
+      el(shots.length === 1 ? 'bloom-close' : 'bloom-next').focus();
     },
     close,
     shoot() {
