@@ -41,7 +41,8 @@ test('Site hash matches the ordered scan at borders, overlaps and 10,000 seeded 
   sites.push(new Site({ id: 'overlap', dir: sites[0].dir.clone(), radius: 12 }));
   const places = createPlaces(sites);
   function compare(dir) {
-    const expected = sites.find(s => s.dir.dot(dir) > s.near) ?? null;
+    // The place he stands in comes before the grounds of one he is only near; otherwise the first in order
+    const expected = sites.find(s => s.dir.dot(dir) > s.core) ?? sites.find(s => s.dir.dot(dir) > s.near) ?? null;
     assert.equal(places.find(dir), expected);
   }
   for (const s of sites) {

@@ -19,6 +19,7 @@ export class Site {
     this.right = new THREE.Vector3().crossVectors(dir, this.forward);
     this.fields = [0, 1, 2].map(() => ({ at: -1, dist: null }));
     this.near = Math.cos((radius + 6) / R);
+    this.core = Math.cos(radius / R); // inside this it is the place itself, not the ground around it
   }
   // Map to planet and back
   at(x, z, out = new THREE.Vector3()) {
@@ -267,8 +268,10 @@ export function createPlaces(sites) {
     sites,
     // The site around a point, if any
     find(dir) {
-      for (const { site } of nearby.near(dir)) if (site.dir.dot(dir) > site.near) return site;
-      return null;
+      // Where the grounds of two overlap, the one he is actually standing in comes before the one he is only near
+      let around = null;
+      for (const { site } of nearby.near(dir)) { const d = site.dir.dot(dir); if (d > site.core) return site; if (!around && d > site.near) around = site; }
+      return around;
     },
     floor(dir, alt, step, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.floor(p.x, p.z, alt, step, pad); },
     top(dir, alt, pad) { const s = this.find(dir); if (!s) return 0; s.local(dir, p); return s.top(p.x, p.z, alt, pad); },

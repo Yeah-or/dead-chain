@@ -198,14 +198,15 @@ export function createWorld(scene, sound, renderer) {
     graves.push({ dir, forward: f });
   }
 
+  const crypts = [];
   const addCrypt = batch(S.crypt(), grim, going), addDoor = batch(S.cryptDoor(), turns(glow.clone(), -1), { cast: false, receive: false });
   const homes = [['#c8553a', '#f4e7cf'], ['#3f7fb8', '#f6efe2'], ['#d9a13a', '#efe3d0'], ['#5b9a5a', '#f7ead6']].map(([roof, wall]) => batch(S.cottage(roof, wall), homely, coming)), addPanes = batch(S.cottagePanes(), panes, { cast: false, receive: false });
   for (let i = 0, tries = 0; i < 16 * AREA && tries < 900 * AREA; tries++) {
     const dir = randomDir();
     if (!free(dir, 9)) continue;
-    const m = standMatrix(dir, turn(dir, rand() * 6.28));
+    const facing = turn(dir, rand() * 6.28), m = standMatrix(dir, facing);
     addCrypt(dir, m); addDoor(dir, m); homes[i % homes.length](dir, m); addPanes(dir, m);
-    block(dir, 3.1, 9); claim(dir, 4.6); i++;
+    crypts.push({ dir, forward: flatten(facing.clone(), dir).normalize() }); claim(dir, 4.6); i++; // its walls, roof and the tomb beside it are laid out with the places, so it can be climbed
   }
 
   const addLantern = batch(S.lanternPost(), iron), addGlass = batch(S.lanternGlass(), warm, { cast: false, receive: false });
@@ -439,7 +440,7 @@ export function createWorld(scene, sound, renderer) {
     if (free(dir, 0.2)) addShroom(dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.8 + rand() * 1.1));
   }
   const sites = LOCATIONS.filter((l) => l.built && l !== grove);
-  const built = createSites(scene, sites, { rand, free, claim, block, lanterns, sparkles, growTree, lantern: (dir, f) => { const m = standMatrix(dir, f); addLantern(dir, m); addGlass(dir, m); block(dir, 0.22, 4); lanterns.push({ p: new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m) }); }, rock: (dir, s) => { rocks[Math.floor(rand() * 3)](dir, standMatrix(dir, turn(dir, rand() * 6.28), s)); } });
+  const built = createSites(scene, sites, { rand, free, claim, block, crypts, lanterns, sparkles, growTree, lantern: (dir, f) => { const m = standMatrix(dir, f); addLantern(dir, m); addGlass(dir, m); block(dir, 0.22, 4); lanterns.push({ p: new THREE.Vector3(0.68, 2.7, 0).applyMatrix4(m) }); }, rock: (dir, s) => { rocks[Math.floor(rand() * 3)](dir, standMatrix(dir, turn(dir, rand() * 6.28), s)); } });
   // Staircases and the pool are stationary. Only the few ground patches
   // overlapping these boxes ever need the three world-to-local transforms.
   const openings = [...uniforms.uWells.value, uniforms.uPool.value].map(m =>

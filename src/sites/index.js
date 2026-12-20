@@ -83,6 +83,21 @@ export function createSites(scene, locations, api) {
       const gap = a.dir.angleTo(o.dir) * R - a.radius - o.radius, n = gap > 90 ? 3 : gap > 45 ? 2 : 1, along = flatten(o.dir.clone().sub(a.dir), a.dir);
       for (let i = 1; i <= n; i++) { const d = walk(a.dir, along, a.radius + (gap * i) / (n + 1)); if (!api.free(d, 4)) continue; small(`gate-way-${key}-${i}`, d, flatten(o.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4.8 + b.r(1), h: 5 + b.r(1), tilt: b.r(0.06, -0.06) }); }); }
     } }
+  // Every crypt can be climbed: its plinth, walls, porch and both slopes of its roof are edges and floors like any yard's,
+  // and a tall chest tomb with a footstone stands against one side, low enough to get on to and near enough to the eaves
+  (api.crypts || []).forEach((c, i) => small('park-crypt' + i, c.dir, c.forward, [8, 8], (b) => {
+    b.base = height(c.dir); const S = b.site, G = 0; // the crypt itself stands on the ground as it lies
+    S.solid(0, 0, 5.2, 5.6, G + 0.3); S.solid(0, 0, 4.8, 5.1, G + 0.57);
+    S.solid(0, -0.45, 3.8, 3.9, G + 3.4); S.solid(0, 1.5, 1.6, 0.2, G + 2.8);
+    for (const x of [-1.75, -0.95, 0.95, 1.75]) S.drum(x, 2, 0.24, G + 3.4);
+    S.solid(0, 0, 4.6, 5, G + 3.675, { y0: G + 3.3 });
+    S.solid(1.225, 0, 4.9, 2.45, G + 4.375, { ry: Math.PI / 2, y0: G + 3.6, slope: -1.35 / 2.45 }); S.solid(-1.225, 0, 4.9, 2.45, G + 4.375, { ry: Math.PI / 2, y0: G + 3.6, slope: 1.35 / 2.45 });
+    const side = i % 2 ? -1 : 1, x = side * 3.3, tilt = b.r(0.05, -0.05);
+    b.box(x, -0.4, 1.25, 2.5, 1.45, { mat: 'stone', color: '#5f6770', ry: tilt, soft: 0.06 }); b.box(x, -0.4, 1.45, 2.7, 0.24, { y: 1.45, mat: 'stone', color: '#737b84', ry: tilt, soft: 0.05 }); // the chest and its lid: 1.7 m, and 2 m more to the eaves
+    b.box(x + side * 0.05, 1.55, 1.05, 0.8, 0.8, { mat: 'stone', color: '#535a62', ry: tilt + b.r(0.3, -0.3), rz: b.r(0.06, -0.06), soft: 0.08 }); // a footstone, half sunk: the first step
+    b.at('stone', new THREE.BoxGeometry(0.12, 0.05, 0.9), '#444b52', { x, y: 1.71, z: -0.4, ry: tilt }); b.at('stone', new THREE.BoxGeometry(0.5, 0.05, 0.12), '#444b52', { x, y: 1.71, z: -0.15, ry: tilt }); // the cross cut into the lid
+  }, 4.6));
+
   // The heart of the grove: a ring of old stones round a bed of bare earth, and a light coming up out of it that belongs to nothing on this planet
   const grove = location('sprout');
   if (grove?.dir) {
