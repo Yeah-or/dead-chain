@@ -327,19 +327,32 @@ export const CUTOUT = /* glsl */ `
 // floor: zombies can break through it. worn: paint scratched down to the
 // primer. glow: how much of its own colour it gives off. snow: see snowed().
 // paint: a colour it is given, new, when the green reaches it
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, detailMap = null, ...opts } = {}) {
+// decay: how far a thing has been left to itself (stains that ran down it and dried, hairline cracks, the colour gone out of it);
+// rust: brown coming through. Both are washed off again where the planet has come alive
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, detailMap = null, decay = 0, rust = 0, ...opts } = {}) {
   const coat = paint ? new THREE.Color(paint) : null;
   // All volume reads below use explicit LOD. Keep the bump derivatives
   // outside this branch so snow edges still receive the original relief.
   const exposed = /* glsl */ `
+          vec3 clean = diffuseColor.rgb;
           float grime = fbm(vWP * ${scale.toFixed(2)});
           diffuseColor.rgb *= .5 + grime;
-          float mossy = smoothstep(.5, .72, fbm2(vWP * 1.3 + 20.)) * ${moss.toFixed(2)};
+          float patches = fbm2(vWP * 1.3 + 20.);
+          float mossy = smoothstep(.5, .72, patches) * ${moss.toFixed(2)};
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);
+          ${decay || rust ? /* glsl */ `{
+            vec3 upD = normalize(vWP);
+            float ran = vnoise((vWP - upD * dot(vWP, upD) * .9) * 3.6 + 5.); // the same all the way down a wall
+            float grey = dot(diffuseColor.rgb, vec3(.3, .59, .11));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.9, .96, 1.04), ${(0.36 * decay).toFixed(3)});
+            diffuseColor.rgb *= 1. - ${(0.46 * decay).toFixed(3)} * smoothstep(.5, .82, ran);
+            ${rust ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .095, .04) * (.6 + grime), ${rust.toFixed(3)} * smoothstep(.46, .7, ran * .55 + grime * .5));` : ''}
+            diffuseColor.rgb *= 1. - ${(0.62 * decay).toFixed(3)} * (1. - smoothstep(0., .016, abs(patches - .41))) * (1. - smoothstep(12., 30., length(vViewPosition)));
+          }` : ''}
           float life = lifeAt(vWP);
           if (life > 0.) { // washed clean, and then grown over: ivy from the ground up, and small flowers in the ivy
             vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb / (.5 + grime) * 1.12 + .02, life);
+            diffuseColor.rgb = mix(diffuseColor.rgb, clean * 1.12 + .02, life);
             float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
             vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
             float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
@@ -382,7 +395,7 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '', exposed)}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
+  mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}-${decay}-${rust}`;
   return mat;
 }
 

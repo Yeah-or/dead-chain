@@ -17,22 +17,22 @@ export const SANS = '"Helvetica Neue", Helvetica, Arial, sans-serif', SERIF = 'G
 // --- Materials shared by every place ----------------------------------------
 const floorOf = (o) => weathered({ floor: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, ...o });
 const MATERIALS = {
-  stone: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 2.4, moss: 0.45 }),
-  plaster: (detailMap) => weathered({ detailMap, bump: 0.03, scale: 1.1, moss: 0.22, roughness: 0.95 }),
-  wood: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 4.5, moss: 0.1, roughness: 0.82 }),
-  iron: (detailMap) => weathered({ detailMap, bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55 }),
+  stone: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 2.4, moss: 0.62, decay: 1 }),
+  plaster: (detailMap) => weathered({ detailMap, bump: 0.03, scale: 1.1, moss: 0.4, roughness: 0.95, decay: 1 }),
+  wood: (detailMap) => weathered({ detailMap, bump: 0.06, scale: 4.5, moss: 0.26, roughness: 0.86, decay: 0.9 }),
+  iron: (detailMap) => weathered({ detailMap, bump: 0.015, scale: 5, moss: 0, roughness: 0.56, metalness: 0.5, decay: 0.5, rust: 0.7 }),
   railPink: () => weathered({ bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55, paint: '#ff8fc4' }), // graveyard railing: black iron until the planet is alive, then pink
   railBlue: () => weathered({ bump: 0.015, scale: 5, moss: 0, roughness: 0.48, metalness: 0.55, paint: '#63b4ff' }), // or blue
-  plain: () => weathered({ bump: 0.008, scale: 1.3, moss: 0.04, roughness: 0.5 }),
-  lume: () => weathered({ bump: 0.008, scale: 1.3, moss: 0, roughness: 0.4, glow: 0.16 }), // frosted glass with a light inside
-  paint: () => weathered({ bump: 0.02, scale: 1.8, moss: 0.06, roughness: 0.55, worn: 0.75 }), // old paint, coming off
+  plain: () => weathered({ bump: 0.008, scale: 1.3, moss: 0.12, roughness: 0.58, decay: 0.8 }),
+  lume: () => weathered({ bump: 0.008, scale: 1.3, moss: 0, roughness: 0.46, glow: 0.16, decay: 0.45 }), // frosted glass with a light inside
+  paint: () => weathered({ bump: 0.02, scale: 1.8, moss: 0.16, roughness: 0.6, worn: 0.85, decay: 0.8, rust: 0.45 }), // old paint, coming off, and what was under it rusting
   logo: () => weathered({ bump: 0.012, scale: 0.9, moss: 0, roughness: 0.42, worn: 1, glow: 0.42 }),
   leaf: () => weathered({ bump: 0, scale: 3, moss: 0, roughness: 0.8, glow: 0.1, side: THREE.DoubleSide }),
-  floor: (detailMap) => floorOf({ detailMap, bump: 0.03, scale: 1.6, moss: 0.22 }),
-  indoor: (detailMap) => weathered({ detailMap, bump: 0.008, scale: 1.3, moss: 0, roughness: 0.62, snow: -2 }), // under a roof: no snow settles on it
-  cloth: (detailMap) => weathered({ detailMap, bump: 0.012, scale: 7, moss: 0, roughness: 0.96, snow: -2 }), // woven, and indoors
+  floor: (detailMap) => floorOf({ detailMap, bump: 0.03, scale: 1.6, moss: 0.42, decay: 1 }),
+  indoor: (detailMap) => weathered({ detailMap, bump: 0.008, scale: 1.3, moss: 0.08, roughness: 0.68, snow: -2, decay: 0.8 }), // under a roof: no snow settles on it
+  cloth: (detailMap) => weathered({ detailMap, bump: 0.012, scale: 7, moss: 0, roughness: 0.96, snow: -2, decay: 0.7 }), // woven, and indoors
   skin: () => weathered({ bump: 0.006, scale: 6, moss: 0, roughness: 0.72, snow: -2 }),
-  mats: (detailMap) => floorOf({ detailMap, bump: 0.02, scale: 1.6, moss: 0, snow: -2 }),
+  mats: (detailMap) => floorOf({ detailMap, bump: 0.02, scale: 1.6, moss: 0.06, snow: -2, decay: 0.8 }),
   sand: () => floorOf({ bump: 0.01, scale: 0.8, moss: 0.04, roughness: 1 }),
   glow: () => signal(null),
   water,
