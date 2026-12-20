@@ -191,7 +191,9 @@ let press = 0, seedTick = 0;
 function pressOn(dt) {
   const p = finale.pressure(up); if (p <= 0 || (press -= dt) > 0) return;
   press = lerp(2.6, 0.55, p);
-  arrive({ usd: 14 * 10 ** (Math.random() * (0.9 + 0.9 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
+  // Each of them is still one real transaction: the last ones the chain sent, up again for the seed. Made-up ones only if it has sent none
+  const real = chain.last.length ? chain.last[Math.floor(Math.random() * chain.last.length)] : null;
+  arrive(real ? { ...real, at: Date.now(), again: true, tight: p > 0.6, note: 'It came up for the seed.' } : { usd: 14 * 10 ** (Math.random() * (0.9 + 0.9 * p)), side: Math.random() < 0.5 ? 'buy' : 'sell', ticker: 'INJ', sample: true, tight: p > 0.6, note: 'It came up for the seed.' });
 }
 const chain = connectChain({
   onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
@@ -722,8 +724,8 @@ function slim(pixels) { lean = true; world.lean = 1; enemies.lean = true; if (pi
 const RUNGS = [[1, 1], [0.5, 1], [0, 1], [0, 1], [0, 0.82], [0, 0.66], [0, 0.52]];
 function rung(k) { tuner.step = k; [quality, under] = RUNGS[k]; if (k >= 3 && !lean) slim(true); resize(); }
 // What was settled on is kept for a day, but the next visit starts one rung better, in case it was only a bad hour
-const settle = () => { try { localStorage.setItem('dead-chain:pace', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
-try { const was = JSON.parse(localStorage.getItem('dead-chain:pace') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
+const settle = () => { try { localStorage.setItem('dead-chain:pace2', JSON.stringify({ at: Date.now(), rung: tuner.step })); } catch { /* private mode */ } };
+try { const was = JSON.parse(localStorage.getItem('dead-chain:pace2') || 'null'); if (was?.rung > 1 && Date.now() - was.at < 864e5) rung(Math.min(RUNGS.length - 1, was.rung) - 1); } catch { /* nothing kept */ }
 function tune(raw) {
   if (raw > 0.25 || state.paused || state.mode !== 'run') { tuner.n = tuner.sum = 0; return; }
   if (++tuner.n <= 30) return; // let things settle
