@@ -18,7 +18,7 @@ const PLAN = [
   { id: 'hydro', name: 'Hydro Protocol', radius: 30, built: true },
   { id: 'canary', name: 'Canary Capital at Nasdaq', radius: 25, built: true },
   { id: 'room', name: "A Trader's Room", radius: 25, built: true },
-  { id: 'pagoda', name: 'The Broken Pagoda', radius: 28, built: true },
+  { id: 'hackers', name: 'Injective Hacker House', radius: 28, built: true },
   { id: 'premier-ninja', name: 'Premier Ninja', radius: 30 },
   { id: 'quants', name: 'Quants', radius: 30 },
   { id: 'cult-of-anons', name: 'Cult of Anons', radius: 30 },

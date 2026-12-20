@@ -8,15 +8,16 @@ import { Build, torii, label, fit, GOTHIC, SLIM } from './kit.js';
 import { createLive } from './live.js';
 import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
-import { zen, shrine, pagoda } from './japan.js';
+import { zen, shrine } from './japan.js';
+import { hackers } from './hackers.js';
 import { park } from './parks.js';
 import { PARKS, location } from '../locations.js';
 import { lounge } from './lounge.js';
 import { emblem } from './emblems.js';
 import { sproutWood, CLUTTER, BARRIERS } from './wild.js';
 
-const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, pagoda };
-export const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', pagoda: '#ff7a4a' };
+const BUILDERS = { lounge, metro, 'times-square': timesSquare, 'wall-street': wallStreet, canary, helix, choice, hydro, talis, room, zen, shrine, hackers };
+export const BEACONS = { lounge: '#c44dff', metro: '#4d7dff', 'times-square': '#a06aff', 'wall-street': '#4ad07a', canary: '#ffd21f', helix: '#5ab4ee', choice: '#fbbf12', hydro: '#f07f2e', talis: '#e9f5e0', room: '#ff4fa8', zen: '#ffd08a', shrine: '#ff4a2a', hackers: '#ffd76a' };
 
 export function createSites(scene, locations, api) {
   const live = createLive();

@@ -24,7 +24,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   let hold = null, calm = null; // what has hold of Pip, and where nobody can follow him
 
   // One thing to get done in each place. What is done stays done, whatever becomes of Pip
-  const DEEDS = ['choice', 'wall-street', 'times-square', 'pagoda', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
+  const DEEDS = ['choice', 'wall-street', 'times-square', 'hackers', 'zen', 'room', 'helix', 'hydro', 'talis', 'canary', 'shrine', 'lounge'].filter((id) => site(id));
   const done = new Set(); // every run starts with none of them done
   // Once he has taken the slingshot the canary comes first: nothing else can be begun or finished till it is caged
   let quest = () => false, nagged = -1e9;
@@ -253,6 +253,61 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         away = 0;
         // Coming up to it, they all get up at once
         if (!sprung && near(l) < 12.5) { sprung = true; for (let i = 0; i < 11; i++) raise(ORDER(3 + Math.random() ** 2 * 400)); raise(ORDER(1400)); announce('The floor is waking', 'omen'); }
+      },
+    });
+  }
+
+  // --- The Hacker House: a lever that asks for it. Rockets for the five who shipped, and everything dead for a long way round
+  // stands blinded and deaf while they go off
+  const yard = site('hackers'), lever = yard?.spots?.lever;
+  if (lever) {
+    const base = frame(yard, lever.x, lever.y, lever.z), tip = new THREE.Matrix4(), arm = new THREE.Group();
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.065, 1.25, 10), new THREE.MeshStandardMaterial({ color: '#cfd4dc', metalness: 0.7, roughness: 0.3 })); rod.position.y = 0.62;
+    const knob = new THREE.Mesh(new THREE.SphereGeometry(0.19, 18, 12), new THREE.MeshStandardMaterial({ color: '#e3271d', roughness: 0.3, emissive: '#7a0d08', emissiveIntensity: 0.8 })); knob.position.y = 1.3;
+    arm.add(rod, knob); arm.traverse((o) => { o.castShadow = true; }); arm.matrixAutoUpdate = false; scene.add(arm);
+    const set = (a) => { arm.matrix.copy(base).multiply(tip.makeRotationX(a)); arm.matrixWorldNeedsUpdate = true; };
+    const glint = () => { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), g = x.createRadialGradient(16, 16, 0, 16, 16, 16); g.addColorStop(0, '#fff'); g.addColorStop(0.25, 'rgba(255,255,255,.8)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); };
+    const MANY = 1100, pos = new Float32Array(MANY * 3), col = new Float32Array(MANY * 3), sparks = Array.from({ length: MANY }, () => ({ life: 0, v: new THREE.Vector3(), c: new THREE.Color() }));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const sky = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.9, map: glint(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
+    sky.frustumCulled = false; sky.visible = false; scene.add(sky);
+    const where = yard.at(lever.x, lever.z), zenith = yard.at(yard.spots.sky.x, yard.spots.sky.z).clone(), TINTS = ['#ffd76a', '#5ad0ff', '#ff8fb8', '#9d8cff', '#6fe0a8', '#ffffff', '#ff6a3a'];
+    const p3 = new THREE.Vector3(), dir = new THREE.Vector3(), tint = new THREE.Color();
+    let pull = 0, cool = 0, show = 0, next = 0, at = 0, live = false;
+    const shell = () => {
+      p3.copy(yard.at(yard.spots.sky.x + (Math.random() - 0.5) * 22, yard.spots.sky.z + (Math.random() - 0.5) * 18)).multiplyScalar(R + 13 + Math.random() * 12);
+      tint.set(TINTS[Math.floor(Math.random() * TINTS.length)]); const speed = 6 + Math.random() * 5, ring = Math.random() < 0.3;
+      for (let i = 0; i < 100; i++) {
+        const k = at++ % MANY, s = sparks[k]; dir.randomDirection(); if (ring) dir.addScaledVector(zenith, -dir.dot(zenith)).normalize();
+        s.v.copy(dir).multiplyScalar(speed * (ring ? 1 : 0.55 + Math.random() * 0.45)); s.life = 1.3 + Math.random() * 0.9; s.c.copy(tint); if (i % 5 === 0) s.c.set('#ffffff');
+        pos[k * 3] = p3.x; pos[k * 3 + 1] = p3.y; pos[k * 3 + 2] = p3.z;
+      }
+      sound.play('burst', { gain: 0.8, rate: 0.55 + Math.random() * 0.5 }); live = true; sky.visible = true;
+    };
+    set(-0.55);
+    things.push({
+      site: yard,
+      reset() { pull = cool = show = 0; set(-0.55); for (const s of sparks) s.life = 0; sky.visible = live = false; },
+      offer(up) { return cool <= 0 && state.alt < 1.6 && world.places.find(up) === yard && Math.hypot(yard.local(up, here).x - lever.x, here.z - lever.z) < lever.near ? 'Pull the lever' : ''; },
+      act() {
+        pull = 0.001; cool = 22; show = 4.6; next = 0.25; sound.play('gate', { rate: 0.8 }); sound.play('bell', { gain: 0.6, rate: 1.6 }); shake?.(0.4); dust(18, 2, '#ffd76a');
+        const n = enemies.shock(where, 75, 0, 4.2);
+        if (!deed('hackers', 'Fireworks for the top five')) announce(n ? 'They cannot see a thing' : 'Once more for the winners');
+      },
+      update(dt) {
+        cool -= dt;
+        if (pull > 0) { pull += dt; set(-0.55 + 1.1 * (pull < 0.25 ? pull / 0.25 : pull > 3.2 ? Math.max(0, 1 - (pull - 3.2) / 0.6) : 1)); if (pull > 3.8) { pull = 0; set(-0.55); } }
+        if (show > 0) { show -= dt; if ((next -= dt) <= 0) { next = 0.28 + Math.random() * 0.3; shell(); if (Math.random() < 0.4) shell(); } }
+        if (!live) return;
+        live = false;
+        for (let k = 0; k < MANY; k++) {
+          const s = sparks[k]; if (s.life <= 0) continue;
+          s.life -= dt; s.v.multiplyScalar(Math.exp(-1.5 * dt)).addScaledVector(zenith, -4.5 * dt);
+          pos[k * 3] += s.v.x * dt; pos[k * 3 + 1] += s.v.y * dt; pos[k * 3 + 2] += s.v.z * dt;
+          const f = s.life <= 0 ? 0 : Math.min(1, s.life * 1.4) * (0.75 + 0.25 * Math.sin(s.life * 40 + k)); col[k * 3] = s.c.r * f; col[k * 3 + 1] = s.c.g * f; col[k * 3 + 2] = s.c.b * f;
+          if (s.life > 0) live = true;
+        }
+        geo.attributes.position.needsUpdate = geo.attributes.color.needsUpdate = true; sky.visible = live;
       },
     });
   }
