@@ -14,9 +14,9 @@
   box-sizing: border-box;
   color-scheme: dark;
   background:
-    linear-gradient(90deg, #010719ab, #07122f20 49%, transparent 72%),
+    linear-gradient(90deg, #010819ed, #030d22da 23%, #040d21b0 35%, transparent 49%),
     linear-gradient(0deg, #060e21c4, transparent 32%),
-    url('./cover.jpg') 67% 55% / cover no-repeat,
+    url('./cover.jpg') 69% 52% / cover no-repeat,
     radial-gradient(ellipse at 70% 37%, #4f4fc0, #122856 43%, #060b1c 84%);
   transition: opacity .58s ease, visibility .58s;
   text-shadow: 0 2px 12px #03061b;
@@ -341,10 +341,13 @@ body:not(.running) #meter {
     text-align: center; max-width: 94vw; width: max-content; font-size: 13px;
   }
   #boot {
+    /* Keep the five running figures in the frame even on a tall phone. */
+    --art: min(166vw, 134vh);
+    --edge: calc(var(--art) * .28125 - 1px);
     background:
-      linear-gradient(0deg, #060e22 15%, transparent 40%, transparent 73%, #020918 90%),
-      url('./cover.jpg') 70% 48% / auto 78% no-repeat,
-      radial-gradient(ellipse at 65% 37%, #4f4fc0, #122856 43%, #060b1c 84%);
+      linear-gradient(0deg, #060e22 calc(50% - var(--edge)), transparent calc(50% - var(--edge) * .61),
+        transparent calc(50% + var(--edge) * .63), #020918 calc(50% + var(--edge))),
+      url('./cover.jpg') 94% 50% / var(--art) auto no-repeat, #040a1b;
     text-align: center;
   }
   #boot .boot-brand, #boot .boot-progress {
