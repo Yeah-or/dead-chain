@@ -249,3 +249,7 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
   #run-options .quiet {font-size:16px; padding:8px}
   #place {top:94px}
 }
+
+#tour-go { max-width:min(84vw,360px); border-radius:9px; border:1px solid #9eeab9a8; color:#b4fac9; padding:8px 16px; background:#102133; font:500 18px 'Barlow Condensed',sans-serif; margin-top:10px; cursor:pointer }
+#dead #run-options #garden-dead { margin:0 }
+#tour-go:focus-visible { outline:2px solid #91f6be; outline-offset:3px }

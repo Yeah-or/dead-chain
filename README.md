@@ -23,6 +23,15 @@ Every four proofs become a checkpoint. Getting caught after seven brings Pip bac
 
 Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 24 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
 
+## Beyond the twelve proofs
+
+- **Survival challenges.** The stopwatch counts active play in one life, including a restart from a checkpoint. Menus, pauses, practice and the ending film do not count. Use **Copy challenge link** after a loss or a win. The next player sees the target and whether they beat it. Times are local and links are friendly challenges without server verification.
+- **Bonus routes.** Look for glowing rings around the thirteen venues. Try vaulting both Helix rails, landing on the steam vent at Hydro, bouncing on the bed or running along the shrine gates. A stunt grants five seconds of speed and pays one SEED on the first success per life. The nineteen gates cover 29 m. Keep looking forward to move into a lower chase shot, or turn away to leave it.
+- **Times Square.** Five screens rotate between the original artwork, Injective Quants and Pip every seven seconds. Slide across the purple ring to take over all five for five seconds.
+- **The road.** Thirty-one courses include ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe. The world tour includes an example of each. Pause the tour to jump directly to any stop.
+- **Greenhouse.** Each first proof in a campaign earns three SEED. Plant six species priced at 3–9 SEED in Sprout Grove or on the game-over screen. Purchases and the balance are saved in the current browser. The story seed is separate. Practice does not award currency.
+- **The last run.** A rising wave approaches from the flanks as Pip carries the seed to the grove. Reach the clearing to trigger the planting and the planet's return to life.
+
 ## Controls
 
 | | Desktop | Touch |
@@ -37,6 +46,8 @@ Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** 
 | Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
 | Climb into a ring in the pool | Click it, or E | Tap it |
 | Slide | Shift or C | Flick down |
+| Greenhouse | G at the glasshouse or the button after a loss | Tap Greenhouse |
+| Visit a stop in World tour | N or the pause menu | Next place or the pause menu |
 | Pause and graphics | P, Esc or the FPS counter | Tap the FPS counter |
 | Shoot the slingshot, or make and throw a snowball | F | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |

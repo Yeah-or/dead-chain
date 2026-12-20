@@ -2,6 +2,7 @@
 // trading floor and the studio with the blue wall.
 import * as THREE from 'three';
 import { nft } from './nft.js';
+import { paintCampaigns, prepareMarquee } from './marquee.js';
 import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle, tower } from './kit.js';
 import { area } from '../places.js';
 import * as L from './logos.js';
@@ -234,7 +235,9 @@ function pipFace(x, cx, cy, s) {
 }
 
 export function timesSquare(loc, api) {
-  const b = new Build(loc, api, { sheet: [2048, 2048] });
+  // Pack tall posters together, then five landscape slots per row. All
+  // thirty designs fit one 4K sheet without repeated canvas resizing.
+  const b = new Build(loc, api, { sheet: [2048, 4096] });
   b.art('injc', 1000, 1300, (x, w, h) => {
     x.fillStyle = '#4a2fc4'; x.fillRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.05)'; x.lineWidth = 90; for (const r of [300, 520, 760]) { x.beginPath(); x.arc(w * 0.7, h * 0.45, r, 2, 4.6); x.stroke(); }
     for (let j = 0; j < 8; j++) for (let i = 0; i < 4; i++) { const X = 20 + i * 262 + (j % 2) * 120, Y = [20, 172, 345, 372, 540, 560, 715, 735][j]; if (j > 6 && i > 2) continue; x.fillStyle = '#1b1530'; x.fillRect(X, Y, 58, 84); x.fillStyle = b.rand() < 0.35 ? '#a08a60' : b.rand() < 0.5 ? '#20242e' : '#39405a'; x.fillRect(X + 6, Y + 6, 46, 72); }
@@ -244,13 +247,15 @@ export function timesSquare(loc, api) {
     line('on the launch of the', 480, 84, '#fff'); line('Canary Staked INJ ETF', 670, 84, '#ffb52b'); line('INJC', 1010, 350, '#ffd21f', 900);
     fit(x, 'INJC', 250, 1160, 200, 66, `700 %px ${SANS}`, '#fff'); fit(x, 'NasdaqListed', 440, 1160, 420, 66, `400 %px ${SANS}`, '#fff');
   });
-  b.art('nasdaq', 1000, 190, (x, w, h) => { x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, w, h); L.exchange(x, w * 0.24, h / 2, 130); fit(x, 'Nasdaq', w * 0.34, h * 0.69, w * 0.5, 130, `400 %px ${SANS}`, '#fff'); });
-  b.art('city', 1400, 756, cityNeverSleeps); b.art('win', 512, 640, (x, w, h) => windows(x, w, h, b.rand));
+  const bill = (name, bg, draw) => b.art(name, 600, 1056, (x) => { const w = 300, h = 528; x.scale(2, 2); x.fillStyle = bg; x.fillRect(0, 0, w, h); draw(x, w, h, (t, y, s, c, f = 700, font = SLIM) => fit(x, t, w / 2, y, w * 0.86, s, `${f} %px ${font}`, c, 'center')); });
+  bill('p1', '#efe6cc', (x, w, h, line) => { line('MISSING', 70, 64, '#a1221b'); x.fillStyle = '#e2d6b4'; x.fillRect(42, 92, w - 84, 232); x.strokeStyle = '#28241c'; x.lineWidth = 3; x.strokeRect(42, 92, w - 84, 232); pipFace(x, w / 2, 222, 84); line('One seedling', 368, 36, '#28241c'); line('Last seen hauling a headstone', 408, 20, '#28241c', 500); line('Do not approach. He will not stop.', 438, 19, '#28241c', 500); line('Reward: 1 INJ', 494, 34, '#a1221b'); });
+  bill('p2', '#0a0a0c', (x, w, h, line) => { line('24 / 7', 150, 120, '#ffcf1f'); line('Markets that', 260, 40, '#fff', 500); line('never close', 306, 40, '#fff', 500); line('Neither do their eyes', 380, 26, '#9aa0ae', 500); L.injective(x, w / 2, 462, 62, '#3b6bff'); });
+  bill('p3', '#5a1ed6', (x, w, h, line) => { line('NINJA', 110, 84, '#fff'); line('PASS', 190, 84, '#ffd21f'); line('Holders go first', 290, 34, '#fff', 500); line('Everybody else', 360, 26, '#d9ccff', 500); line('goes eventually', 394, 26, '#d9ccff', 500); line('Admit one. Alive.', 480, 24, '#ffd21f', 500); });
   b.art('etf', 800, 992, (x, w, h) => { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, '#12105a'); g.addColorStop(1, '#5d41ff'); x.fillStyle = g; x.fillRect(0, 0, w, h); L.injective(x, w / 2, h * 0.34, w * 0.56); middle(x, w / 2, h * 0.715, w, h * 0.3, (g, W, H) => fit(g, 'Injective', W / 2, H * 0.7, w * 0.8, h * 0.19, `400 %px ${SERIF}`, '#fff', 'center')); middle(x, w / 2, h * 0.875, w, h * 0.2, (g, W, H) => fit(g, 'Still not dead', W / 2, H * 0.7, w * 0.8, h * 0.09, `500 %px ${SLIM}`, '#cfc8ff', 'center')); });
-  b.art('dead', 480, 300, (x, w, h) => { x.fillStyle = '#050810'; x.fillRect(0, 0, w, h); fit(x, 'Dead Chain', w / 2, h * 0.5, w * 0.86, 110, `700 %px ${GOTHIC}`, '#e6edf5', 'center'); x.strokeStyle = '#7a6dff'; x.lineWidth = 5; x.beginPath(); x.moveTo(30, 200); x.lineTo(200, 200); x.lineTo(215, 170); x.lineTo(235, 235); x.lineTo(255, 190); x.lineTo(270, 200); x.lineTo(450, 200); x.stroke(); fit(x, 'A musical', w / 2, h * 0.9, 200, 40, `500 %px ${SLIM}`, '#a79fff', 'center'); });
+  b.art('city', 1400, 756, cityNeverSleeps); b.art('win', 512, 640, (x, w, h) => windows(x, w, h, b.rand));
   b.art('canary', 960, 600, (x, w, h) => { x.fillStyle = '#ffce1f'; x.fillRect(0, 0, w, h); middle(x, w / 2, h / 2, w * 1.2, h, (g) => lockup(g, 200, '#231b52')); });
-  b.art('police', 400, 100, (x, w, h) => { x.fillStyle = '#e9edf2'; x.fillRect(0, 0, w, h); fit(x, 'NIGHT WATCH', w / 2, 72, w * 0.9, 66, `700 %px ${SLIM}`, '#1b3d8f', 'center'); });
-  b.art('dogs', 400, 120, (x, w, h) => { x.fillStyle = '#c8281e'; x.fillRect(0, 0, w, h); fit(x, 'HOT WALLETS', w / 2, 84, w * 0.9, 80, `700 %px ${SLIM}`, '#ffe26a', 'center'); });
+  paintCampaigns(b, pipFace, 'tower', 600, 780);
+  b.art('dead', 480, 300, (x, w, h) => { x.fillStyle = '#050810'; x.fillRect(0, 0, w, h); fit(x, 'Dead Chain', w / 2, h * 0.5, w * 0.86, 110, `700 %px ${GOTHIC}`, '#e6edf5', 'center'); x.strokeStyle = '#7a6dff'; x.lineWidth = 5; x.beginPath(); x.moveTo(30, 200); x.lineTo(200, 200); x.lineTo(215, 170); x.lineTo(235, 235); x.lineTo(255, 190); x.lineTo(270, 200); x.lineTo(450, 200); x.stroke(); fit(x, 'A musical', w / 2, h * 0.9, 200, 40, `500 %px ${SLIM}`, '#a79fff', 'center'); });
   // What the windows at street level show: the news, and a word from the neighbours
   const news = (name, bg, draw) => b.art(name, 480, 320, (x, w, h) => { if (Array.isArray(bg)) { const g = x.createLinearGradient(0, 0, w, h); g.addColorStop(0, bg[0]); g.addColorStop(1, bg[1]); x.fillStyle = g; } else x.fillStyle = bg; x.fillRect(0, 0, w, h); draw(x, w, h, (t, y, s, c, f = 700, font = SLIM) => fit(x, t, w / 2, y, w * 0.88, s, `${f} %px ${font}`, c, 'center')); });
   const mast = (x, w, t, c = '#c81f2b') => { x.fillStyle = c; x.fillRect(0, 0, w, 62); fit(x, t, w / 2, 46, w * 0.9, 40, `700 %px ${SLIM}`, '#fff', 'center'); };
@@ -285,17 +290,21 @@ export function timesSquare(loc, api) {
     for (let i = 0; i < 4; i++) { const S = 92, X = 34 + i * 106; x.fillStyle = '#fff'; x.fillRect(X - 4, 62 - 4, S + 8, S + 8); nft(x, 8 + i, X, 62, S); } line('INJECTIVE QUANTS', 222, 54, '#fff', 700, SANS); line('They did the maths. Then they bought more.', 264, 24, '#9ec2ff', 500); line('σ > 3 or it did not happen', 296, 20, '#3dfc9c', 500); });
   // And the call for ambassadors, which never closes
   news('a1', ['#07123a', '#0a66e0'], (x, w, h, line) => { x.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(w - 40, 40, 60 + i * 62, 0, 7); x.fill(); } L.injective(x, 78, 84, 96); x.fillStyle = '#19e6a0'; x.beginPath(); x.roundRect(150, 44, 200, 40, 20); x.fill(); fit(x, 'APPLICATIONS OPEN', 250, 72, 180, 24, `700 %px ${SLIM}`, '#062a1c', 'center'); fit(x, 'Now recruiting', 150, 128, 300, 34, `500 %px ${SLIM}`, '#cfe2ff'); line('INJECTIVE', 204, 62, '#fff', 700, SANS); line('AMBASSADORS', 258, 62, '#7fe9ff', 700, SANS); line('Spread the word. The living need to hear it.', 298, 21, '#cfe2ff', 500); });
-  const bill = (name, bg, draw) => b.art(name, 600, 1056, (x) => { const w = 300, h = 528; x.scale(2, 2); x.fillStyle = bg; x.fillRect(0, 0, w, h); draw(x, w, h, (t, y, s, c, f = 700, font = SLIM) => fit(x, t, w / 2, y, w * 0.86, s, `${f} %px ${font}`, c, 'center')); });
-  bill('p1', '#efe6cc', (x, w, h, line) => { line('MISSING', 70, 64, '#a1221b'); x.fillStyle = '#e2d6b4'; x.fillRect(42, 92, w - 84, 232); x.strokeStyle = '#28241c'; x.lineWidth = 3; x.strokeRect(42, 92, w - 84, 232); pipFace(x, w / 2, 222, 84); line('One seedling', 368, 36, '#28241c'); line('Last seen hauling a headstone', 408, 20, '#28241c', 500); line('Do not approach. He will not stop.', 438, 19, '#28241c', 500); line('Reward: 1 INJ', 494, 34, '#a1221b'); });
-  bill('p2', '#0a0a0c', (x, w, h, line) => { line('24 / 7', 150, 120, '#ffcf1f'); line('Markets that', 260, 40, '#fff', 500); line('never close', 306, 40, '#fff', 500); line('Neither do their eyes', 380, 26, '#9aa0ae', 500); L.injective(x, w / 2, 462, 62, '#3b6bff'); });
-  bill('p3', '#5a1ed6', (x, w, h, line) => { line('NINJA', 110, 84, '#fff'); line('PASS', 190, 84, '#ffd21f'); line('Holders go first', 290, 34, '#fff', 500); line('Everybody else', 360, 26, '#d9ccff', 500); line('goes eventually', 394, 26, '#d9ccff', 500); line('Admit one. Alive.', 480, 24, '#ffd21f', 500); });
+  paintCampaigns(b, pipFace, 'street', 768, 448);
+  b.art('nasdaq', 1000, 190, (x, w, h) => { x.fillStyle = '#0a0a0c'; x.fillRect(0, 0, w, h); L.exchange(x, w * 0.24, h / 2, 130); fit(x, 'Nasdaq', w * 0.34, h * 0.69, w * 0.5, 130, `400 %px ${SANS}`, '#fff'); });
+  b.art('police', 256, 64, (x, w, h) => { x.fillStyle = '#e9edf2'; x.fillRect(0, 0, w, h); fit(x, 'NIGHT WATCH', w / 2, 46, w * 0.9, 42, `700 %px ${SLIM}`, '#1b3d8f', 'center'); });
+  b.art('dogs', 256, 78, (x, w, h) => { x.fillStyle = '#c8281e'; x.fillRect(0, 0, w, h); fit(x, 'HOT WALLETS', w / 2, 54, w * 0.9, 51, `700 %px ${SLIM}`, '#ffe26a', 'center'); });
+  b.site.broadcast = { value: -100 };
+  b.prepareMarquee = prepareMarquee;
   // Streets
   b.pave(0, -2, 13, 58, { tile: 2, gap: 0, miss: 0, color: ['#25272d', '#292b31', '#222429'], ragged: 0.4 }); for (const k of [-1, 1]) b.pave(k * 11.5, 0, 10, 56, { tile: 1.5, color: ['#707277', '#7a7c81', '#63656a'] });
   for (let i = 0; i < 9; i++) b.mark(0, -29 + i * 3.6, 0.18, 1.9, '#e2ddca'); for (let i = 0; i < 9; i++) b.mark(-5.6 + i * 1.4, -17, 0.7, 3.2, '#d8d4c6');
   for (const k of [-1, 1]) b.box(k * 6.5, -3, 0.3, 50, 0.17, { mat: 'plaster', color: '#8f8f8c', solid: false, soft: 0 });
   // The tower
   const tz = 24; b.drum(0, tz, 5.6, 25, { mat: 'plain', color: '#2c2a3c', sides: 48 });
-  b.hang('injc', 0, 14.9, tz - 5.75, 13.4, 17.4, { ry: Math.PI, curve: 5.75, lit: 1.15 }); b.hang('nasdaq', 0, 4.7, tz - 5.85, 13.4, 2.55, { ry: Math.PI, curve: 5.85, lit: 1 });
+  b.hang('injc', 0, 14.9, tz - 5.75, 13.4, 17.4, { ry: Math.PI, curve: 5.75, lit: 1.15 });
+  b.parts.lit.at(-1).userData = { channel: 1, poster: 'injc' };
+  b.hang('nasdaq', 0, 4.7, tz - 5.85, 13.4, 2.55, { ry: Math.PI, curve: 5.85, lit: 1 });
   b.tape(0, 2.95, tz, 25, 0.62, { curve: 5.95, ry: Math.PI }); for (let i = -3; i <= 3; i++) { const a = i * 0.28; b.hang(['p1', 'p2', 'p3'][(i + 3) % 3], Math.sin(a) * 5.64, 1.3, tz - Math.cos(a) * 5.64, 1.25, 2.2, { ry: Math.PI - a, lit: 0.95, back: { color: '#101116' }, depth: 0.05 }); }
   b.lamp(0, 5, tz - 8, '#7a58ff', 130); b.lamp(0, 2.2, tz - 8.5, '#ffcf1f', 40);
   // Blocks on both sides, hung with screens, all one height. Up the back of each row there is a way to the roofs,
@@ -321,6 +330,7 @@ export function timesSquare(loc, api) {
     for (let k = 0; k < 2; k++) b.hang('win', X, (k + 0.5) * h / 2, z, d * 0.96, h / 2, { ry, lit: 0.55 });
     b.box(x, z, w + 0.5, d + 0.3, 0.5, { y: h, mat: 'stone', color: '#3a3f48', soft: 0 });
     const ad = [['city', 10.5, 5.7, 8.6], ['etf', 6.4, 8, 9.4], ['dead', 8, 5, 8], ['canary', 8, 5, 10], ['city', 10, 5.4, 8.6], ['etf', 6.4, 8, 9.6]][i]; b.hang(ad[0], X - s * 0.5, ad[3], z, ad[1], ad[2], { ry, lit: 1.25, back: {}, depth: 0.4 });
+    if (ad[1] > ad[2]) b.parts.lit.at(-1).userData = { channel: 2 + i, poster: ad[0] };
     b.tape(X - s * 0.3, 4, z, d, 0.7, { ry }); for (let k = -1; k <= 1; k++) b.hang(SHOP[i * 3 + k + 1], X - s * 0.02, 1.5, z + k * d * 0.31, d * 0.26, 2.3, { ry, lit: 0.95, back: { color: '#101116' }, depth: 0.05 });
     b.lamp(X - s * 3, 5, z, ['#6a58ff', '#8f7cff', '#9aa8ff', '#ffd45a', '#6a58ff', '#8f7cff'][i], 80);
     // Up top: a wall of lights along the street with one gap and a plank through it, and a hoarding across each end that has a neighbour

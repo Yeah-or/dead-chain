@@ -78,8 +78,8 @@
         <summary>How to play</summary>
         <ol>
           <li><span><b>Run.</b> <span id="run-info">Live Injective orders bring zombies. Bigger orders wake bigger ones.</span></span></li>
-          <li><span><b>Prove it is alive.</b> Twelve places on the planet, one deed in each. Earn a rescue at 3 and checkpoints at 4 and 8.</span></li>
-          <li><span><b>Plant the seed.</b> All twelve put a seed in your hands. Carry it to the heart of the sprout grove.</span></li>
+          <li><span><b>Prove it is alive.</b> Earn 3 SEED per proof and 1 per bonus stunt. Visit the greenhouse in Sprout Grove or plant after a loss.</span></li>
+          <li><span><b>Plant the seed.</b> Checkpoints at 4 and 8. Carry the final seed from your 12th proof to the heart of Sprout Grove.</span></li>
         </ol>
         <dl class="keys desktop">
           <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Run</dd></div>
@@ -106,6 +106,7 @@
       <p id="time-out"></p><p id="score"></p><p id="retry-note"></p>
       <div id="run-options">
         <button id="again">Run again</button>
+        <button id="garden-dead" class="quiet">Greenhouse</button>
         <button id="share-out" class="quiet" hidden>Copy challenge link</button>
       </div>
       <input id="link-out" class="challenge-url" readonly hidden aria-label="Challenge link">
@@ -122,6 +123,7 @@
       <button id="anew" class="quiet">Start again from the night</button>
     </section>
     <div id="paused" hidden><p>Paused</p>
+      <select id="tour-go" aria-label="Visit a place" hidden></select>
       <div class="profiles" aria-label="Graphics">
         <button data-quality="auto" aria-pressed="true">Auto</button>
         <button data-quality="max" aria-pressed="false">Ultra</button>

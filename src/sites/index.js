@@ -10,6 +10,9 @@ import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
 import { zen, shrine } from './japan.js';
 import { hackers } from './hackers.js';
+import { addActivity } from './activities.js';
+import { greenhouse } from './greenhouse.js';
+import { buildTrails } from './trails.js';
 import { park } from './parks.js';
 import { PARKS, location } from '../locations.js';
 import { lounge } from './lounge.js';
@@ -24,6 +27,7 @@ export function createSites(scene, locations, api) {
   const built = [], sites = [];
   for (const l of locations) {
     const b = BUILDERS[l.id](l, api);
+    addActivity(b);
     if (b.wells) b.wells.forEach((w, i) => { // open the ground above the stairs
       const d = b.site.at(w.x, w.z), q = new THREE.Quaternion().setFromUnitVectors(b.site.dir, d), x = b.site.right.clone().applyQuaternion(q), z = b.site.forward.clone().applyQuaternion(q);
       uniforms.uWells.value[i].makeBasis(x.multiplyScalar(w.hw), d.clone().multiplyScalar(3), z.multiplyScalar(w.hd)).setPosition(d.clone().multiplyScalar(R)).invert();
@@ -32,9 +36,12 @@ export function createSites(scene, locations, api) {
       const d = b.site.at(p.x, p.z), q = new THREE.Quaternion().setFromUnitVectors(b.site.dir, d), w = p.r + 0.3;
       uniforms.uPool.value.makeBasis(b.site.right.clone().applyQuaternion(q).multiplyScalar(w), d.clone().multiplyScalar(4), b.site.forward.clone().applyQuaternion(q).multiplyScalar(w)).setPosition(d.clone().multiplyScalar(R)).invert();
     }
-    const f = b.finish(scene, live); built.push(f); sites.push(f.site);
+    const f = b.finish(scene, live); b.bindEffects?.(f); built.push(f); sites.push(f.site);
   }
   for (const p of PARKS) { const f = park(p, api).finish(scene, live); built.push(f); sites.push(f.site); } // yards for climbing
+  buildTrails(scene, live, api, built, sites);
+  const house = greenhouse(scene, live, api);
+  built.push(house); sites.push(house.site);
   // Small things out among the graves, on whatever ground there is
   const small = (id, dir, forward, sheet, fn, radius = 5, name = '') => {
     const b = new Build({ id, name, dir, radius }, api, { sheet });
@@ -90,6 +97,7 @@ export function createSites(scene, locations, api) {
   const grove = location('sprout');
   if (grove?.dir) {
     small('heart', grove.dir, anyTangent(grove.dir), [8, 8], (b) => {
+      b.base = 0;
       b.drum(0, 0, 2.6, 0.1, { mat: 'stone', color: '#3b423f', sides: 28, solid: false }); b.drum(0, 0, 2.2, 0.13, { mat: 'wood', color: '#2a1d14', sides: 28, solid: false }); // a kerb, and the dark earth inside it
       b.at('glow', new THREE.CircleGeometry(0.62, 28).rotateX(-Math.PI / 2), '#b8ffc4', { x: 0, y: 0.15, z: 0 }, 2.6); b.at('glow', new THREE.TorusGeometry(0.95, 0.035, 6, 40).rotateX(Math.PI / 2), '#7dffa0', { x: 0, y: 0.15, z: 0 }, 1.8);
       b.at('glow', new THREE.TorusGeometry(1.6, 0.02, 6, 48).rotateX(Math.PI / 2), '#f3e38a', { x: 0, y: 0.145, z: 0 }, 1.2);
@@ -138,10 +146,16 @@ export function createSites(scene, locations, api) {
   });
   // Site vertices are baked in planet coordinates. Animate their uniforms only.
   for (const b of built) {
+    // The footprint includes all entrances. Tall landmarks keep a little
+    // more room for their silhouette than ground-level cover.
+    const pad = b.site.radius + (b.site.radius > 16 ? 6 : 3);
+    b.haze = Math.cos((60 + pad) / R);
+    b.heavy = Math.cos((50 + pad) / R);
     b.group.updateMatrixWorld(true);
     b.group.matrixAutoUpdate = false;
     b.group.updateMatrixWorld = () => {};
   }
+  const screens = sites.filter(s => BUILDERS[s.id]), visibleScreen = Math.cos(74 / R);
   let last = 0;
   return {
     sites, live, gates: built.flatMap((b) => b.gates),
@@ -150,10 +164,13 @@ export function createSites(scene, locations, api) {
       const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });
       draw(); for (const o of all) o.frustumCulled = true;
     },
-    update(time, dir, lean = 0, whole = null) {
-      for (const b of built) b.group.visible = dir.dot(b.center) > (whole ?? (lean ? b.near : b.reach));
-      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250; const far = 1 - THREE.MathUtils.smoothstep(d, 170, 250); b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * far; b.sign.visible = b.m.visible; b.sign.material.opacity = 0.92 * far; }
-      live.update(Math.min(0.1, time - last), sites.some((s) => dir.dot(s.dir) > Math.cos(70 / R))); last = time;
+    update(time, dir, whole = null, emergency = false, high = 0) {
+      for (const b of built) b.group.visible =
+        (high < 72 || b.site.radius >= (high > 92 ? 20 : 8)) &&
+        dir.dot(b.center) > (whole ?? (emergency ? b.heavy : b.haze));
+      const altitudeFade = 1 - THREE.MathUtils.smoothstep(high, 32, 90);
+      for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250 && altitudeFade > 0; const far = altitudeFade * (1 - THREE.MathUtils.smoothstep(d, 170, 250)); b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * far; b.sign.visible = b.m.visible; b.sign.material.opacity = 0.92 * far; }
+      live.update(Math.min(0.1, time - last), screens.some(s => dir.dot(s.dir) > visibleScreen)); last = time;
     },
   };
 }

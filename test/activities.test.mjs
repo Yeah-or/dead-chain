@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Vector3 } from 'three';
+import { LOCATIONS } from '../src/locations.js';
+import { Site, createPlaces } from '../src/places.js';
+import { createActivities, stunts } from '../src/sites/activities.js';
+import { tunnel } from '../src/sites/torii-run.js';
+
+function visit(id) {
+  const site = new Site(LOCATIONS.find(s => s.id === id));
+  site.stunt = stunts[id];
+  if (id === 'shrine') site.tunnel = tunnel;
+  if (id === 'times-square') site.broadcast = { value: -100 };
+  const wins = [], messages = [];
+  const act = createActivities(createPlaces([site]), {
+    announce: m => messages.push(m), dust() {}, sound: { play() {} },
+    onWin: key => { wins.push(key); return wins.length === 1; },
+  });
+  const state = { grounded: true, speed: 9, alt: 0, boost: 0 };
+  const step = (i, next = {}, dt = .016, enabled = true) => {
+    const { x, z, y } = site.stunt.pins[i];
+    Object.assign(state, { alt: y }, next);
+    act.update(dt, site.at(x, z), state, site.forward, enabled);
+  };
+  return { site, state, act, wins, step, messages };
+}
+
+test('Every built venue outside the greenhouse has a playable optional stunt', () => {
+  const venues = LOCATIONS.filter(l => l.built && l.id !== 'sprout').map(l => l.id);
+  assert.deepEqual(Object.keys(stunts).sort(), venues.sort());
+  for (const id of venues) {
+    const { state, step, wins, messages, site } = visit(id);
+    const { move, pins } = site.stunt;
+    const pose = { grounded: true };
+    if (move === 'slide') pose.slide = .3;
+    if (move === 'hoop') Object.assign(pose, { grounded: false, alt: pins[0].y + 1.2 });
+    if (move === 'spring') step(0, { grounded: false });
+    for (let i = 0; i < pins.length; i++) step(i, pose);
+    assert.deepEqual(wins, [id], id);
+    assert.ok(state.boost > 0);
+    assert.match(messages.at(-1), /\+1 SEED/);
+    if (move === 'spring') assert.ok(state.vy > 11 && !state.grounded);
+    step(0); // remaining on the pin must not pay out on every frame
+    assert.equal(wins.length, 1);
+  }
+});
+
+test('Pair stunts require two different rings within the time limit, in either order', () => {
+  const { wins, step } = visit('lounge');
+  step(0); step(0); step(1, {}, 4);
+  assert.equal(wins.length, 0);
+  step(0, {}, 1);
+  assert.deepEqual(wins, ['lounge']);
+});
+
+test('Only a live slide can take over the billboards and retry clears the broadcast', () => {
+  const { site, step, act, wins } = visit('times-square');
+  step(0); step(0, { slide: .4 }, .02, false);
+  assert.equal(wins.length, 0);
+  step(0, { slide: .2 });
+  assert.ok(site.broadcast.value >= 0);
+  act.reset();
+  assert.ok(site.broadcast.value < -5);
+});
+
+test('The torii camera eases in both ways and stays clear of the roof', () => {
+  const { site, state, act } = visit('shrine');
+  const dir = site.at(0, -8);
+  for (let z = -23; z <= 6; z++) assert.ok(tunnel.inside({ x: 0, z }));
+  assert.ok(!tunnel.inside({ x: 0, z: 8 }));
+  assert.ok(!tunnel.inside({ x: 4, z: -7 }));
+  for (const k of [-1, 1]) {
+    const heading = new Vector3().copy(site.forward).multiplyScalar(k);
+    state.alt = 0;
+    for (let i = 0; i < 25; i++) act.update(.02, dir, state, heading);
+    assert.ok(act.tunnel > .9);
+    state.alt = 4;
+    for (let i = 0; i < 25; i++) act.update(.02, dir, state, heading);
+    assert.ok(act.tunnel < .1);
+  }
+});
