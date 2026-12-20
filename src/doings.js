@@ -326,6 +326,16 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       if (a && b && !rode) { rode = true; announce('One ticket to the Moon'); } // not asked of him: the underpass is there for whoever wants it
     } }); }
 
+  // --- The old shrine: the tunnel of red gates. Through it from one end to the other, under them or along the top, is the proof;
+  // and nothing dead goes in under them or comes up there
+  { const gates = site('shrine'); if (gates) { let south = false, north = false; const tunnel = { site: gates, reset() { south = north = false; if (calm?.by === tunnel) calm = null; },
+    update(dt, l, inside) {
+      const within = inside && l.z > -17.4 && l.z < 2.6 && Math.abs(l.x - Math.sin(((l.z + 16) / 1.75) * 0.45) * 1.1) < 2.2;
+      if (within && !calm) calm = { by: tunnel, up: gates.at(0, -7.25), ring: 10.5 }; else if (!within && calm?.by === tunnel) calm = null;
+      if (!within) { south = north = false; return; }
+      if (l.z < -13) south = true; if (l.z > -1.5) north = true;
+      if (south && north) { south = north = false; deed('shrine', 'Through the red gates. Nothing dead follows him under them'); }
+    } }; things.push(tunnel); } }
   // --- The old shrine: a fox fire that has to be caught, and then walks with him ---
   const shrine = site('shrine'), box = shrine?.spots?.box;
   let douse = () => {};
