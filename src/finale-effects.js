@@ -6,9 +6,10 @@ import { R } from './sphere.js';
 
 const { smoothstep: ease, lerp } = THREE.MathUtils;
 const TURN = 2 * Math.PI;
-const G = 9.81, RADIUS = .073, RIM = .655, REST = .13 + RADIUS;
-const release = .55, dragTime = 1.7;
-const contact = Math.sqrt(release * release + 2 * G * (.95 - REST));
+const G = 9.81, RADIUS = .073, REST = .13 + RADIUS;
+export const DROP_HEIGHT = 1.52;
+const release = .6, dragTime = 1.45;
+const contact = Math.sqrt(release * release + 2 * G * (DROP_HEIGHT - REST));
 const fall = (release + contact) / G, hop = 2 * .37 * contact / G, skip = .4 * hop;
 const run = fall + .72 * hop + .55 * skip;
 const duration = fall + hop + skip + dragTime;
@@ -18,10 +19,12 @@ export const impacts = [fall, fall + hop, fall + hop + skip].map(t => t / durati
 // change the landing, the number of bounces or the final planting point.
 export function seedFlight(from, progress, out) {
   const t = THREE.MathUtils.clamp(progress, 0, 1) * duration;
-  const speed = (from - RIM) / (run + .45 * dragTime / 2);
+  // The light draws it through the final ring. Retain forward speed after
+  // the little skips, even over the last half-metre of soil.
+  const speed = from / (run + .45 * dragTime);
   let air, height, roll = 0;
   if (t < fall) {
-    height = .95 + release * t - G * t * t / 2;
+    height = DROP_HEIGHT + release * t - G * t * t / 2;
     air = t;
   } else if (t < fall + hop) {
     const u = t - fall;
@@ -33,25 +36,27 @@ export function seedFlight(from, progress, out) {
     air = fall + .72 * hop + .55 * u;
   } else {
     const u = (t - fall - hop - skip) / dragTime;
-    roll = speed * .45 * dragTime * (u - .5 * u * u);
+    // Mild drag yields to attraction at the centre. The zero-integral
+    // sine keeps both the velocity at contact and the end point exact.
+    roll = speed * .45 * dragTime * (u + .36 * (Math.cos(TURN * u) - 1) / TURN);
     air = run;
     height = REST;
   }
-  const travel = speed * air + roll, x = from - travel;
+  const travel = speed * air + roll, x = Math.max(0, from - travel);
   // The two raised metal hoops in the soil lift the seed as it rolls across.
   const ridge = (r, halfWidth) => 1 - ease(Math.abs(x - r), 0, halfWidth);
   const contactY = REST + .055 * ridge(.95, .135) + .035 * ridge(1.6, .12);
   out.x = x;
-  out.y = Math.max(height, contactY);
-  out.z = .038 * (travel / (from - RIM)) ** 2;
+  out.y = Math.max(height, contactY) + .02 * (1 - ease(x, .53, .65)) - .17 * (1 - ease(x, 0, .125));
+  out.z = .075 * Math.sin(Math.PI * travel / from);
   out.spin = (.55 * speed * air + roll) / RADIUS;
   out.loose = ease(t, 0, .29);
   return out;
 }
 
 // The twelve proofs gather in the seed, then rise through its two leaves.
-// Reuse the actual vein maps on Pip's leaves. The sprout stays at the foot
-// of the monument when control returns to the player.
+// Reuse the actual vein maps on Pip's leaves. The sprout stays in the grove
+// when control returns to the player.
 export function createBloom() {
   const root = new THREE.Group();
   const shoot = new THREE.Group();
@@ -131,44 +136,4 @@ export function setWave(ring, distance, alpha) {
   ring.scale.setScalar(radius * Math.sin(theta));
   ring.position.y = radius * Math.cos(theta) - R;
   ring.material.opacity = alpha;
-}
-
-// Several short cylinders per rope give a readable silhouette even at
-// reduced resolution. Both ends follow their anchors, with gravity in between.
-export function makeRopes(count) {
-  const sections = 5;
-  const ropes = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(.019, .019, 1, 5, 1, true),
-    new THREE.MeshStandardMaterial({ color: '#f9df8f', roughness: .84 }), sections * count
-  );
-  ropes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  ropes.frustumCulled = false; ropes.visible = false;
-  const hand = new THREE.Vector3(), anchor = new THREE.Vector3(), right = new THREE.Vector3();
-  const start = new THREE.Vector3(), end = new THREE.Vector3(), axis = new THREE.Vector3();
-  const vertical = new THREE.Vector3(0, 1, 0), joint = new THREE.Object3D();
-  function attach(haulers, logo, up, slack) {
-    if (!ropes.visible) return;
-    ropes.count = 0;
-    for (const e of haulers) {
-      const bones = e.zombie.bones;
-      bones.handL.getWorldPosition(hand);
-      bones.handR.getWorldPosition(right);
-      hand.lerp(right, .5);
-      anchor.set(0, 7.48, 0); logo.localToWorld(anchor);
-      start.copy(anchor);
-      for (let j = 1; j <= sections; j++) {
-        const u = j / sections;
-        end.lerpVectors(anchor, hand, u).addScaledVector(up, -4 * slack * u * (1 - u));
-        joint.position.lerpVectors(start, end, .5);
-        axis.subVectors(end, start);
-        joint.scale.y = axis.length() + .004;
-        joint.quaternion.setFromUnitVectors(vertical, axis.normalize());
-        joint.updateMatrix();
-        ropes.setMatrixAt(ropes.count++, joint.matrix);
-        start.copy(end);
-      }
-    }
-    ropes.instanceMatrix.needsUpdate = true;
-  }
-  return { ropes, attach };
 }

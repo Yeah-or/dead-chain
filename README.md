@@ -21,7 +21,7 @@ npm run dev
 
 The route and the map you unlock at Hydro share a target. The diamond leads to the next action, dots mark other unfinished proofs, and the grove takes over after the twelfth proof. Each of the twelve proofs gives Pip a short break from new ordinary spawns. The third earns one rescue leaf. If Pip also has the shrine charm he spends that first.
 
-Every four proofs become a checkpoint. A free retry after seven brings Pip back to the start with the first four still complete. With all twelve, carry the seed to Sprout Grove. You keep the seed if caught. Returning to the main menu or reloading starts a fresh journey.
+Every four proofs become a checkpoint. A free retry after seven brings Pip back to the start with the first four still complete. On the twelfth proof, race to the light in Sprout Grove before the seed fades. If time runs out or Pip gets caught, you keep all twelve proofs. Continue from spawn for free or spend SEED to revive where you fell. Both give you a fresh timer based on the new starting point. Returning to the main menu or reloading starts a fresh journey.
 
 The title visits a different landmark each time you open it. **Play** always starts at the same signpost. Press **Esc** during a run to choose Auto, Ultra or Smooth.
 
@@ -67,7 +67,8 @@ Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase
 - **Hacker House.** Press **E** by the lever to drop the crane load on pursuers and set off fireworks on both sides of the stage.
 - **Helix.** Ride the moving spiral up to the crown. The 100× lever stops the stairs for 15 seconds and stuns nearby pursuers for seven.
 - **Greenhouse.** Plant in Sprout Grove or on the game-over screen. The story seed is separate. Practice does not award currency.
-- **The last run.** A rising wave approaches from the flanks as Pip carries the seed to the grove. Reach the clearing to trigger the planting and the planet's return to life.
+- **The last run.** The countdown gives Pip nine seconds plus his direct travel time at 10.5 m/s with a 40% allowance for detours, rounded up to a whole second, with a minimum of 18 seconds. Pausing freezes it. During the final 132 metres, runners cut in from both sides and the rear pack closes in. Get within 4.6 metres of the light to stop the clock and start the film. Arriving in the last frame counts.
+- **The landing.** The three-second jump, catch, landing and seed bounce share one timeline in `src/last-chase.js`, `src/finale.js` and `src/finale-effects.js`. The pursuers follow the seed with their eyes. Once it takes root, the headstone breaks apart and the world comes back to life. Pip can explore without the stone afterwards.
 
 ## Controls
 

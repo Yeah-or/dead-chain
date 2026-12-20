@@ -150,7 +150,7 @@ body:not(.running) #arm, .dead #arm { display: none; }
 #alive button.quiet { background: transparent; color: #eafff0; border: 1px solid rgba(234, 255, 240, .5); font-size: 18px; padding: 8px 18px; }
 #alive button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(18px); } }
-body.finale #hud, body.finale #chain, body.finale #act, body.finale #leaf, body.finale #arm, body.finale #map, body.finale #deeds, body.finale #depth, body.finale #bury, body.finale #next { display: none !important; }
+body.finale #meter, body.finale #hud, body.finale #chain, body.finale #act, body.finale #leaf, body.finale #arm, body.finale #map, body.finale #deeds, body.finale #depth, body.finale #bury, body.finale #next { display: none !important; }
 body.finale #vignette { box-shadow: inset 0 9vh 0 #000, inset 0 -9vh 0 #000; background: none; }
 body.alive #arm, body.alive #chain, body.alive #hud { display: none !important; }
 @media (prefers-reduced-motion: reduce) { #alive { animation: none; } }
@@ -293,4 +293,33 @@ body.trial.by-board #hud { display:none }
   }
   #board-controls { gap:10px }
   #close-board { padding:9px 12px }
+}
+
+/* While carrying the seed, give the countdown the distance readout's space.
+   The route still shows the metres to the grove. */
+#seed-clock:not([hidden]) {
+  --seed-light: #afffac;
+  display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:8px;
+  position:relative; overflow:hidden; min-width:148px; padding:6px 15px 8px 12px;
+  background:linear-gradient(120deg,#12333af2,#071526ed);
+  color:var(--seed-light); border:1px solid #bcffce70; border-radius:15px 5px;
+  font:700 12px/1.12 'Barlow Condensed',sans-serif;
+  letter-spacing:.15em; text-transform:uppercase;
+}
+#seed-clock svg { grid-row:span 2; width:29px; height:29px; }
+#seed-left { font:700 32px/1 'Barlow Condensed',sans-serif; font-variant-numeric:tabular-nums; letter-spacing:.02em; color:#fff; }
+#seed-fill { position:absolute; inset:auto 0 0; height:3px; background:var(--seed-light); transform-origin:left; }
+#seed-clock.urgent:not([hidden]) { --seed-light:#ffbb91; background:linear-gradient(110deg,#66202afb,#2e1028ef); border-color:#ff905b; }
+#hud #seed-clock:not([hidden]) ~ :is(#distance,small), #order[hidden] { display:none; }
+/* On a final retry the map moves the clock to the foot of the screen.
+   Free that area instead of obscuring it with twelve completed pips. */
+body.by-board #hud:has(#seed-clock:not([hidden])) ~ #deeds { display:none; }
+@media(max-width:680px),(max-height:510px) {
+  #seed-clock:not([hidden]) { display:block; min-width:90px; font-size:11px; letter-spacing:.07em; padding:4px 6px 6px; border-radius:10px 4px; }
+  #seed-clock svg { display:none; }
+  #seed-left { display:block; font-size:23px; }
+}
+@media(max-width:440px) {
+  body:has(#seed-clock:not([hidden])) #meter { top:max(66px,calc(env(safe-area-inset-top) + 52px)); right:max(12px,env(safe-area-inset-right)); }
+  body:has(#seed-clock:not([hidden])) #route { max-width:calc(50vw - 58px); }
 }

@@ -9,6 +9,7 @@ import { createGarden } from './garden.js';
 import { BOARD, createAtlasReader } from './sites/atlas.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
+import { createSeedClock } from './seed-clock.js';
 import { checkpoint, createLeaf, createNavigation } from './route.js';
 import { createPacer, createHordeStats, LITE } from './preview.js';
 import { MAX_ACTIVE } from './pacing.js';
@@ -176,6 +177,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
 const survival = createSurvival();
+const delivery = createSeedClock(sound, $);
 const garden = createGarden({ state, setPaused, sound, proofs: () => proofs });
 flowers = createBloomTour(world.sites.sites.find(s => s.id === 'greenhouse'), camera, pip, input, state, garden.has);
 const readBoard = createAtlasReader(world.sites.artwork, state, setPaused);
@@ -195,7 +197,10 @@ function showDeeds(n, of, id) {
   $('rescue').hidden = !leaf.ready;
   if (n > proofs) glad = 3;
   proofs = n;
-  if (of && n === of && !tour && !horde) queueMicrotask(() => finale.arm());
+  if (of && n === of && !tour && !horde) queueMicrotask(() => {
+    // The last proof may teleport Pip, or a catch may have ended this frame.
+    if (state.mode === 'run') finale.arm();
+  });
   const d = $('deeds');
   d.innerHTML = '';
   for (let i = 0; i < of; i++) d.appendChild(document.createElement('i')).className = i < n ? 'on' : '';
@@ -328,16 +333,20 @@ const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip dow
 let fallen = null;
 function die(order, who, from = null, how = '', by = 1) {
   if (state.mode !== 'run') return; // two of them in one frame: the first one has him
+  // A delivery timeout has no attacker and no corresponding transaction.
+  const expired = order === null;
+  delivery.stop();
+  if (finale.armed) finale.suspend();
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   // The burial camera may relocate Pip from a roof to open ground.
-  fallen = { up: up.clone(), heading: heading.clone(), view: view.clone(), alt: state.alt, distance: state.distance };
+  fallen = { up: up.clone(), heading: heading.clone(), view: view.clone(), alt: state.alt, distance: state.distance, expired };
   const payout = !tour && !horde ? garden.settle() : 0;
   survival.finish(false);
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
-  if (state.alt > 0.5 || state.floor > 0.5) {
+  if (!expired && (state.alt > 0.5 || state.floor > 0.5)) {
     const earth = (d) => Math.abs(world.places.floor(d, 0.2, 0.25, GRIP)) < 0.3 && world.places.open(d, 2.4);
     let found = earth(up) ? probe.copy(up) : null;
     for (const r of [1.5, 2.5, 4, 6, 9, 13, 18, 26]) { if (found) break; for (let i = 0; i < 12 && !found; i++) { side.copy(heading).applyAxisAngle(up, (i / 12) * Math.PI * 2); if (earth(walk(up, side, r, probe))) found = probe; } }
@@ -347,26 +356,37 @@ function die(order, who, from = null, how = '', by = 1) {
       state.floor = world.places.floor(up, 0.2, 0.25, GRIP);
     }
   }
-  dust(6, 1.2);
-  const fate = fates.start(who, up, heading, from, by);
-  sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
-  $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${SAID[fate] || HOW[how] || 'got you'}`;
-  $('amount').textContent = dollars(order.usd);
-  $('side').textContent = `${order.side} order`;
-  $('side').className = order.side;
-  $('ticker').textContent = order.ticker;
-  $('details').textContent = order.note ? order.note : order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
+  $('order').hidden = expired;
+  if (expired) {
+    dust(12, 1.1, '#ffdc88');
+    sound.play('breath', { rate: .72 });
+    $('caught').textContent = 'Out of time';
+    const metres = Math.round(up.angleTo(finale.heart) * R);
+    $('details').textContent = metres > 5
+      ? `The seed faded ${metres} m from the heart of Sprout Grove.`
+      : 'The seed faded just short of the light.';
+  } else {
+    dust(6, 1.2);
+    const fate = fates.start(who, up, heading, from, by);
+    sound.play('caught', { rate: clamp(1.2 - 0.2 * Math.log10(Math.max(1, order.usd)), 0.7, 1.2) });
+    $('caught').textContent = `${NAMES[who] || KIND[who.match(/^[a-z]+/)[0]]} ${SAID[fate] || HOW[how] || 'got you'}`;
+    $('amount').textContent = dollars(order.usd);
+    $('side').textContent = `${order.side} order`;
+    $('side').className = order.side;
+    $('ticker').textContent = order.ticker;
+    $('details').textContent = order.note ? order.note : order.sample ? 'A sample order, not from the chain.' : `Placed on Injective in block ${order.height.toLocaleString('en-US')}.`;
+  }
   $('score').textContent = record ? `${run} metres, your best yet` : `${run} metres. Your best is ${best}`;
   if (burial.best > 0.005) $('score').textContent += `. The stone got ${Math.floor(burial.best * 100)}% of the way down`;
   const banked = checkpoint(proofs);
   $('again').textContent = banked ? 'Continue · ' + banked + '/12' : 'Run again';
-  $('retry-note').textContent = banked === 12 ? 'You still have the seed. Reach the grove.' :
+  $('retry-note').textContent = banked === 12 ? 'All 12 proofs saved. Try again with a fresh countdown.' :
     banked ? 'Checkpoint saved. Finish ' + (12 - banked) + ' more proofs.' :
     'Reach 3 proofs for a rescue leaf and 4 for a checkpoint.';
   if (payout) $('retry-note').textContent += '  +' + payout + ' SEED';
-  const proven = !order.sample && !order.note && !!order.hash;
+  const proven = !expired && !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, fates.long * 1000 + 150);
@@ -579,12 +599,19 @@ const was = new THREE.Vector3(), meant = new THREE.Vector3(), spray = new THREE.
 const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.Vector3(), want = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3();
 
 // The ending plays itself: everybody is where the scene puts him
-function stage(dt) {
+let stageElapsed = 0;
+function stage(dt, intermediate) {
   const k = finale.update(dt, uniforms.uTime.value), at = finale.where(up, heading);
-  // the film leaves him with his back to the sign, and the camera that follows him would stand inside it: he is handed back looking at what he grew
+  // Return the follow camera facing the new sprout.
   if (state.mode !== 'finale') { flatten(probe.copy(finale.heart).sub(up), up); if (probe.lengthSq() > 1e-8) heading.copy(probe).normalize(); }
   state.alt = state.floor = at.alt; state.speed = 0; state.turn = 0; state.grounded = true; view.copy(heading); flatten(moonDir, up);
-  enemies.update(dt, uniforms.uTime.value, { up, at: up, safe: true, ring: 0, heading, view, speed: 0, alt: 0, floor: 0, grounded: true }, { playing: false, alt: state.alt, distance: state.distance });
+  // The scripted pack has no collision simulation. Sample the skinned
+  // bodies and their look targets once per picture, even on a late frame.
+  stageElapsed += dt;
+  if (!intermediate || finale.holdShot) {
+    enemies.update(stageElapsed, uniforms.uTime.value, { up, at: up, safe: true, ring: 0, heading, view, speed: 0, alt: 0, floor: 0, grounded: true }, { playing: false, alt: state.alt, distance: state.distance });
+    stageElapsed = 0;
+  }
   heart.update(dt); weather(dt); renderer.toneMappingExposure = lerp(1.25, 1.02, uniforms.uDay.value) * finale.exposure;
   pip.update(dt * k, { speed: at.speed, turn: 0, airborne: at.air, mood: at.mood, beat: heart.level, time: uniforms.uTime.value });
   snow.update(dt, up, !spring.on, renderer.domElement.height * 1.2);
@@ -615,7 +642,7 @@ function step(dt, intermediate = false) {
   state.edgeTime = state.grounded || water.busy || moves.busy || burial.busy || doings.busy
     ? 0 : Math.max(0, (state.edgeTime || 0) - dt);
   if (finale.holdShot) return;
-  if (state.mode === 'finale') { stage(dt); return; }
+  if (state.mode === 'finale') { stage(dt, intermediate); return; }
   const running = state.mode === 'run';
   if (running) survival.advance(dt);
   let asked = input.takeAct(), away = false, leap = false;
@@ -624,7 +651,7 @@ function step(dt, intermediate = false) {
   if (input.takeLeaf() && running && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state);
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
-  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running });
+  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running && !finale.after });
   doings.update(dt, running, up);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
@@ -754,7 +781,7 @@ function step(dt, intermediate = false) {
   water.update(dt, up, state);
   heart.update(dt);
   glad = Math.max(0, glad - dt);
-  mood.fear = state.mode === 'run' && !tour ? 1 - smoothstep(enemies.nearest, 3.5, 12) : 0; mood.joy = Math.min(1, glad / 0.5); mood.ouch = state.slip > 0 || state.stuck > 0.2 ? 1 : 0;
+  mood.fear = state.mode === 'run' && !tour ? 1 - smoothstep(enemies.nearest, 3.5, 12) : 0; mood.joy = Math.min(1, glad / 0.5); mood.ouch = fallen?.expired || state.slip > 0 || state.stuck > 0.2 ? 1 : 0;
   const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose, mood });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
@@ -886,7 +913,7 @@ function place(dt) {
   const onTitle = state.mode === 'title';
   const { up, heading, view, moonDir } = onTitle ? backdrop : runFrame;
   // Caught: he is pulled down until only his eyes and his own headstone show.
-  const buried = fates.on ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
+  const buried = fates.on || fallen?.expired ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
   if (state.dead) state.alt = damp(state.alt, state.floor, 14, dt);
   surfacePoint(up, state.alt - buried, pos);
   if (drag > 0) { drag = Math.max(0, drag - dt / 0.28); pos.addScaledVector(dragged, drag * drag * (3 - 2 * drag)); } // on his way down to where he will be buried
@@ -1009,10 +1036,18 @@ function frame(now) {
     if (finale.holdShot) redraw = true;
     place(dt);
     if (state.mode !== 'title') { fates.update(dt, pip.root.position); doings.late(up); }
-    if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
-      if (!tour && !horde) garden.settle();
-      survival.finish(true);
-      state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
+    if (finale.armed && state.mode === 'run' && !state.paused && !flowers.open && !garden.open && !document.hidden) {
+      if (!delivery.active) delivery.start(up.angleTo(finale.heart) * R, RUN_SPEED);
+      const busy = doings.busy || burial.busy || water.busy || moves.busy;
+      // Crossing the finish line on the final frame beats the buzzer.
+      if (finale.carry(dt, up, busy, uniforms.uTime.value)) {
+        delivery.stop();
+        if (!tour && !horde) garden.settle();
+        survival.finish(true);
+        state.mode = 'finale'; moves.reset(); input.unlock(); say(null);
+        document.body.classList.add('finale');
+        finale.begin(up, state.alt);
+      } else if (delivery.advance(dt)) die(null);
     }
     if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
     const filming = state.mode === 'finale' || finale.holdShot;
@@ -1058,7 +1093,7 @@ function frame(now) {
 // The button: whatever can be done right here
 function act() {
   if (moves.busy || state.paused) return;
-  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy) burial.begin(state);
+  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy && !finale.after) burial.begin(state);
 }
 let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use

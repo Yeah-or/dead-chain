@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { globeFov } from './skyline.js';
 import { location as venue } from './locations.js';
-import { createBloom, impacts, makeRopes, pulseRing, seedFlight, setWave } from './finale-effects.js';
+import { createBloom, DROP_HEIGHT, impacts, pulseRing, seedFlight, setWave } from './finale-effects.js';
+import { FRACTURE_TIME } from './stone-break.js';
 import { uniforms, NOISE } from './materials.js';
-import { injective } from './sites/logos.js';
+import { finalPack, LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, AWAY, HOME, HEAL, HERO, END } from './last-chase.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const ss = (x, a, b) => smoothstep(x, a, b);
@@ -19,11 +20,9 @@ const keys = (t, list) => {
   for (let i = 1; i < list.length; i++) if (t < list[i][0]) { const [a, va] = list[i - 1], [b, vb] = list[i]; return lerp(va, vb, ss(t, a, b)); }
   return list.at(-1)[1];
 };
-const GRAB = 1.1, LAND = 2.3, RIM = 8, TIP = 9, PLANT = 9.55, BEAM = 11.2;
-const WIDE = 15, AWAY = 20, HOME = 28, HEAL = 29.5, LOGO = 34, HERO = 41, END = 46;
-const SLOW = .385, TILT = .82, HAND_Y = 1.42, HAND_Z = .82;
-const CAST = 8, TRIGGER = 4.6; // metres from the heart: one jump too far
-const FRIENDS = ['benny', 'nonja', 'ninjacat', 'xiii', 'kira', 'ninja', 'king', 'santa', 'anonDenim', 'blockPale'];
+const SLOW = .21, TILT = .62, HAND_Y = .93, HAND_Z = .91;
+const TRIGGER = 4.6;
+const BREAK = PLANT + FRACTURE_TIME, RELEASE_X = 3.08;
 
 export function createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake, world, onEnd, onWalk }) {
   const O = venue('sprout').dir.clone().normalize(), triggerDot = Math.cos(TRIGGER / R);
@@ -75,49 +74,32 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   beam.add(shaft, core, ring, wave); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0, beam.position); beam.visible = false; scene.add(beam);
   for (const m of [shaft, core, ring]) m.frustumCulled = false;
 
-  // --- What they put up afterwards ----------------------------------------
-  const town = new THREE.Group(); town.visible = false; scene.add(town);
-  const { ropes, attach } = makeRopes(6); scene.add(ropes);
-  let logo = null;
-  function raise() {
-    if (logo) return;
-    const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
-    const bg = g.createRadialGradient(256, 256, 30, 256, 256, 256); bg.addColorStop(0, '#152a6a'); bg.addColorStop(1, '#070b22'); g.fillStyle = bg; g.beginPath(); g.arc(256, 256, 256, 0, 7); g.fill();
-    injective(g, 256, 256, 400, '#ffffff'); g.globalCompositeOperation = 'source-atop';
-    const grad = g.createLinearGradient(60, 60, 452, 452); grad.addColorStop(0, '#22e6ff'); grad.addColorStop(0.5, '#4d7dff'); grad.addColorStop(1, '#c45fff');
-    g.globalCompositeOperation = 'source-over'; const mark = document.createElement('canvas'); mark.width = mark.height = 512; const mg = mark.getContext('2d'); injective(mg, 256, 256, 400, '#fff'); mg.globalCompositeOperation = 'source-in'; mg.fillStyle = grad; mg.fillRect(0, 0, 512, 512);
-    g.clearRect(0, 0, 512, 512); g.fillStyle = bg; g.beginPath(); g.arc(256, 256, 256, 0, 7); g.fill(); g.drawImage(mark, 0, 0);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-    logo = new THREE.Group();
-    const face = new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5, roughness: 0.35, metalness: 0.2 }), rim = new THREE.MeshStandardMaterial({ color: '#d9c27a', roughness: 0.3, metalness: 0.85 });
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.2, 0.5, 64).rotateX(Math.PI / 2), [rim, face, face]); disc.position.y = 4.3; disc.castShadow = true;
-    disc.geometry.attributes.uv.needsUpdate = true;
-    const hoop = new THREE.Mesh(new THREE.TorusGeometry(3.25, 0.2, 10, 72), rim); hoop.position.y = 4.3; hoop.castShadow = true;
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(.72, 1.08, .9, 24), new THREE.MeshStandardMaterial({ color: '#cfc8b8', roughness: 0.8 })); foot.position.y = 0.45; foot.castShadow = foot.receiveShadow = true;
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 0.5, 16), rim); neck.position.y = 1.0;
-    logo.add(disc, hoop, foot, neck); town.add(logo);
-    logo.position.z = -1.12; // the seedling grows just in front of the plinth
-  }
-
   // --- The panel at the very end -------------------------------------------
   const panel = document.getElementById('alive');
   document.getElementById('walk')?.addEventListener('click', () => { panel.hidden = true; document.getElementById('walk').blur(); onWalk?.(); });
   document.getElementById('anew')?.addEventListener('click', () => location.reload());
 
   const glow = scene.getObjectByName('heartlight');
-  let phase = 'none', T = 0, d0 = 4, dGrab = 2.5, cast = [], catcher = null, runners = [], haulers = [], beat = {}, hold = 0;
+  let phase = 'none', T = 0, d0 = 4, enterZ = 0, enterY = 0, pack, beat = {}, hold = 0;
   const once = (name, at, fn) => { if (!beat[name] && T >= at) { beat[name] = true; fn(); } };
   const basis = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), up0 = new THREE.Vector3(0, 1, 0);
   const pipAt = { x: 4, z: 0, alt: 0, pitch: 0, face: -1, turn: 0, mood: { joy: 0, fear: 0, ouch: 0 } }, seedAt = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3();
   const size = pip.root.scale.x;
   const palm = size * (HAND_Y * Math.sin(TILT) + HAND_Z * Math.cos(TILT));
-  const lift = .95 - size * (HAND_Y * Math.cos(TILT) - HAND_Z * Math.sin(TILT));
+  const lift = DROP_HEIGHT - size * (HAND_Y * Math.cos(TILT) - HAND_Z * Math.sin(TILT));
   const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  let fov = 50, pace = 1, slack = 0;
+  let fov = 50, pace = 1;
 
-  // An actor's place on the stage
-  const put = (e, x, z, towards = null, alt = floor(x, z)) => { dirOf(x, z, e.up); e.exit.copy(e.up); e.alt = alt; e.at ??= {}; e.at.x = x; e.at.z = z; if (towards) flatten(e.heading.copy(dirOf(towards[0], towards[1], t3)).sub(e.up), e.up); else flatten(e.heading.copy(O).sub(e.up), e.up); if (e.heading.lengthSq() < 1e-8) e.heading.copy(a).negate(); };
-  const set = (e, pose, rate = 1, speed = 0, k = 0) => { Object.assign(e.cast, { pose, rate, speed, k }); };
+  function placeActor(e, x, z, focusX, focusZ, alt = floor(x, z)) {
+    dirOf(x, z, e.up);
+    e.exit.copy(e.up);
+    e.alt = alt;
+    e.at ??= {};
+    e.at.x = x;
+    e.at.z = z;
+    flatten(e.heading.copy(dirOf(focusX, focusZ, t3)).sub(e.up), e.up);
+    if (e.heading.lengthSq() < 1e-8) e.heading.copy(a).negate();
+  }
   // Bearings between the standing stones, as angles off Pip's own line
   function gaps() { // the heart is laid out on anyTangent(O): stone i stands at i/9 of a turn + 0.2
     const F = anyTangent(O), Rt = t3.crossVectors(O, F), list = [];
@@ -125,212 +107,173 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     return list.sort((p, n) => Math.abs(p) - Math.abs(n));
   }
 
-  function begin(up) {
+  function begin(up, altitude = 0) {
     flatten(a.copy(up).sub(O), O); if (a.lengthSq() < 1e-10) a.copy(anyTangent(O)); a.normalize(); s.crossVectors(O, a).normalize();
     { const g0 = gaps()[0], c = Math.cos(g0), n = Math.sin(g0); a.multiplyScalar(c).addScaledVector(s, n).normalize(); s.crossVectors(O, a).normalize(); } // down the nearest way in between two stones
-    d0 = clamp(up.angleTo(O) * R, 4.1, TRIGGER); dGrab = d0 - 1.3; T = 0; if (glow) glow.visible = false; world.dim = 1; beat = {}; phase = 'play'; pace = 1;
+    const radius = up.angleTo(O) * R;
+    // Preserve the approach to the arch, including a jump already in flight.
+    d0 = clamp(radius * a.dot(up) / Math.max(1e-8, Math.sin(radius / R)), 3.6, TRIGGER);
+    enterZ = R * s.dot(up);
+    enterY = Math.max(0, altitude);
+    T = 0; beat = {}; phase = 'play'; pace = 1;
+    if (glow) glow.visible = false;
+    world.dim = 1;
     first.root.quaternion.setFromRotationMatrix(basis.makeBasis(s, O, a));
+    surfacePoint(up, enterY + .7, look);
+    pip.carry?.();
     pip.gear.sling = pip.gear.draw = pip.gear.roll = pip.gear.ball = 0;
     pip.gear.aim = null;
-    // Keep the nearest pursuers, with room for at least three two-legged
-    // actors to complete the leap and the rescue even after an animal wave.
-    cast = enemies.stage().sort((x, y) => y.up.dot(O) - x.up.dot(O));
-    let beasts = 0;
-    cast = cast.filter(e => {
-      if (e.zombie === e.man || ++beasts <= 2) return true;
-      enemies.dismiss(e); return false;
-    });
-    while (cast.length > CAST) enemies.dismiss(cast.pop());
-    for (const who of FRIENDS) { if (cast.length >= CAST) break; if (cast.some((e) => e.who === who)) continue; const e = enemies.cast(who, dirOf(7, 0, t3), a); if (e) cast.push(e); }
-    for (const e of cast) { e.size = Math.min(e.size, 1.25); e.zombie.rig.scale.setScalar(e.size); }
-    catcher = cast.find((e) => e.zombie === e.man && e.who !== 'ninjacat') || cast[0];
-    if (catcher) { catcher.size = 1.15; catcher.zombie.rig.scale.setScalar(1.15); }
-    const g = gaps(), rest = cast.filter((e) => e !== catcher); // stones now stand at ±0.35, ±1.05, ±1.75, ±2.44 and 3.14 off his line
-    runners = rest.filter((e) => e.zombie === e.man).slice(0, 2);
-    const lane = (want) => g.reduce((best, th) => (Math.abs(th - want) < Math.abs(best - want) ? th : best), g[0]);
-    runners.forEach((e, i) => { const th = lane(i ? 2.65 : -2.75); e.bearing = th; put(e, Math.cos(th) * 7.4, Math.sin(th) * 7.4); set(e, 'run', 0.16, 9); });
-    // the rest are already inside the stones, all round him, and that is where they stop
-    // each with his back to a gap between two stones, so that when the light puts him on his back he goes down through the gap and not through a stone;
-    // and none of them between the camera and Pip
-    const GAP = 0.698, spots = [[-1, 3.2], [-2, 3.2], [3, 3.2], [2, 3.2], [-3, 3.2]];
-    rest.filter((e) => !runners.includes(e)).forEach((e, i) => { const [k, r] = spots[i % spots.length], th = k * GAP; put(e, Math.cos(th) * r, Math.sin(th) * r); set(e, 'run', 1, 0); });
-    if (catcher) { put(catcher, d0 + 1.9, 0); set(catcher, 'run', 1, 9); }
-    seed.visible = true; beacon.visible = false; raise();
-    sound.music?.(false); sound.play('wings', { gain: 0.9, rate: 0.7 });
+    pack = finalPack(enemies, O, a, dirOf, placeActor, P);
+    seed.visible = true; beacon.visible = false;
+    sound.music?.(false);
     announce('');
   }
 
-  function actors() {
-    // Whoever has him by the legs
-    if (catcher && T < LOGO - 1.3) {
-      const e = catcher, reach = 1.6 * e.size, x = keys(T, [[0, d0 + 1.9], [0.6, d0 + 0.6 + reach * 0.3], [GRAB, dGrab + reach], [LAND, dGrab + 0.15 + reach * 0.96]]);
-      put(e, x, 0, [0, 0], keys(T, [[0.7, floor(x, 0)], [GRAB, 0.72], [LAND, floor(x, 0)]]));
-      if (T < 0.72) set(e, 'run', 1, 9); else set(e, 'grab', 1, 0);
-      e.cast.pitch = T > HOME + 1 ? keys(T, [[HOME + 1, 1.24], [HOME + 2, 0]]) : keys(T, [[0.72, 0], [GRAB, 1.12], [LAND, 1.24]]);
-      e.cast.lift = .23 * e.size * ss(e.cast.pitch, 1.12, 1.24);
-    }
-    // The two who still think they can get there
-    for (const e of runners) {
-      if (T < BEAM) { const r = Math.max(1.9, 7.4 - 0.62 * T), c = Math.cos(e.bearing) * r, z = Math.sin(e.bearing) * r; put(e, c, z); set(e, r > 1.9 ? 'run' : 'shock', .17, r > 1.9 ? 9 : 0); e.zombie.lunge = ss(T, 6, 9); }
-    }
-    for (const e of cast) {
-      if (e === catcher) continue;
-      // Everybody else stops where he is
-      if (!runners.includes(e) && T < BEAM) { if (T > 1.25 + (e.n % 5) * 0.12) set(e, 'shock'); }
-      // The light goes through them and they go down
-      if (T >= BEAM && T < HOME) { const hit = BEAM + Math.hypot(e.at.x, e.at.z) / 26; if (T > hit) { e.faint = ss(T, hit, hit + .58); e.cast.lift = .22 * e.size * e.faint; set(e, 'dance', 1, 0, 2); e.zombie.lunge = 0; } }
-      if (T >= HOME && T < LOGO) { // up again, and not what they were
-        const up = HOME + 0.3 + (e.n % 6) * 0.22;
-        if (T > up) { e.faint = 1 - ss(T, up, up + .87); e.cast.lift = .22 * e.size * e.faint; if (T < HEAL + 1.6 + (e.n % 4) * 0.25) set(e, 'wonder', 1, 0, ss(T, up + 0.5, HEAL + 1.4)); else set(e, 'cheer'); }
-      }
-    }
-    if (catcher && T >= HOME + 1 && T < LOGO) { if (T < HEAL + 1.8) set(catcher, 'wonder', 1, 0, ss(T, HOME + 1.5, HEAL + 1.4)); else set(catcher, 'cheer'); }
-    once('mend', AWAY + 3, () => { for (const e of cast) e.zombie.mend?.(true); }); // while the camera is high over the planet: no wounds, no seams, no rags, on any of them
-    // Keep their order around the ring so they do not pass through one
-    // another on their way to the ropes or to the final portrait.
-    once('haul', LOGO - 1.3, () => {
-      cast.sort((left, right) => Math.atan2(left.at.z, left.at.x) - Math.atan2(right.at.z, right.at.x));
-      haulers = cast.filter(e => e.zombie === e.man).slice(0, 6);
-      cast.forEach((e, i) => {
-        e.from = Math.atan2(e.at.z, e.at.x);
-        e.to = (i + .5 - cast.length / 2) * Math.PI * 2 / cast.length;
-        e.radius = Math.hypot(e.at.x, e.at.z);
-        e.cast.pitch = e.cast.lift = e.faint = 0;
-      });
-    });
-    if (T >= LOGO - 1.3) {
-      const together = ss(T, HERO - 1.65, HERO + .55), gather = ss(T, LOGO - 1.3, LOGO + .4);
-      cast.forEach((e, i) => {
-        const angle = lerp(lerp(e.from, e.to, gather), (i - (cast.length - 1) / 2) * .47, together);
-        const r = lerp(e.radius, 3.35, gather);
-        put(e, Math.cos(angle) * r, Math.sin(angle) * r);
-        // Turn at the end rather than swapping poses in the wide shot.
-        e.heading.applyAxisAngle(e.up, (angle > 0 ? 1 : -1) * (Math.PI - Math.abs(angle)) * together);
-        const moving = gather < 1 || (together > 0 && together < 1);
-        set(e, moving ? 'run' : !together && haulers.includes(e) ? 'hoist' : 'cheer', 1, moving ? 2.4 : 0);
-      });
-    }
-  }
-
+  // Before release the seed follows the same two-hand target as the rig.
+  // Afterwards it has one unbroken trajectory, independent of camera cuts.
   function props() {
-    const x0 = dGrab - palm;
-    const progress = (T - GRAB) / (RIM - GRAB);
-    if (T < PLANT) {
-      seedFlight(x0, progress, flight);
-      const u = ss(T, RIM, TIP), tip = clamp((T - TIP) / (PLANT - TIP), 0, 1);
-      const rock = .19 * Math.sin(u * 12) * (1 - u) + .32 * u * u;
-      const go = rock * .073 + .548 * tip * tip;
-      P(flight.x - go, lerp(flight.y, .073, ss(tip, .23, 1)), flight.z, seedAt);
-      seed.position.copy(seedAt);
-      // A positive turn about the lateral axis rolls towards the heart.
-      basis.makeBasis(O, s, t3.copy(a).negate());
-      seed.quaternion.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(up0, flight.spin + go / .073));
-      if (flight.loose < 1) {
-        basis.makeBasis(t1.copy(s).negate(), O, t3.copy(a).negate());
-        q2.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(X, TILT + .35));
-        seed.quaternion.slerp(q2, 1 - flight.loose);
-      }
-      seed.scale.setScalar(1 - .88 * ss(tip, .55, 1));
-      seed.userData.halo.scale.setScalar(.42 + .3 * u + .06 * Math.sin(T * 9));
+    if (T < RELEASE) {
+      const {y, z} = pip.gear.to;
+      const sin = Math.sin(pipAt.pitch), cos = Math.cos(pipAt.pitch);
+      flight.x = pipAt.x - size * (y * sin + z * cos);
+      flight.y = pipAt.alt + size * (y * cos - z * sin);
+      flight.z = pipAt.z;
+    } else {
+      seedFlight(RELEASE_X - palm, (T - RELEASE) / (PLANT - RELEASE), flight);
     }
+    P(flight.x, flight.y, flight.z, seedAt);
     seed.visible = T < PLANT;
-    first.update(T - PLANT, ss(T, LOGO + .4, LOGO + 5.6));
-    impacts.forEach((p, i) => once('tap' + i, lerp(GRAB, RIM, p), () => {
-      sound.play('slab', { gain: .42 * .7 ** i, rate: 2.2 + i * .3 });
-    }));
-    once('in', TIP + .3, () => sound.play('bell', { gain: .72, rate: 1.4 }));
-    once('grow', PLANT + .12, () => sound.play('unfurl', { rate: .68, gain: 1.1 }));
+    if (seed.visible) {
+      seed.position.copy(seedAt);
+      if (T >= RELEASE) {
+        basis.makeBasis(O, s, t3.copy(a).negate());
+        seed.quaternion.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(up0, -flight.spin));
+        if (flight.loose < 1) {
+          basis.makeBasis(t1.copy(s).negate(), O, t3.copy(a).negate());
+          q2.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(X, TILT + .35));
+          seed.quaternion.slerp(q2, 1 - flight.loose);
+        }
+      }
+      const glow = ss(T, RELEASE, PLANT);
+      seed.userData.halo.scale.setScalar(.42 + .31 * glow + .044 * Math.sin(T * 8));
+      seed.scale.setScalar(1 - .82 * ss(T, PLANT - .44, PLANT));
+    }
+    // From the heart of the planet the first sprout grows above the crowd.
+    const grow = ss(T, HOME + 1.4, HERO + .45);
+    first.update(T - PLANT, grow);
+    first.root.scale.setScalar(1 + 1.8 * grow);
+    for (let i = 0; i < impacts.length; i++) {
+      const at = lerp(RELEASE, PLANT, impacts[i]);
+      if (T >= at && !beat['tap' + i]) {
+        beat['tap' + i] = true;
+        sound.play('slab', { gain: .42 * .7 ** i, rate: 2.2 + i * .3 });
+      }
+    }
+    once('plant', PLANT, () => sound.play('rootScore'));
+    once('grow', PLANT + .12, () => sound.play('unfurl', { rate: .68, gain: .8 }));
+    once('crack', BREAK, () => { sound.play('fracture'); shake(.12); });
 
     // The beam
     if (T >= BEAM) {
-      const t = T - BEAM, r = (t < 0.5 ? lerp(0.1, 1.5, ss(t, 0, 0.5)) : lerp(1.5, 1.0, ss(t, 0.5, 1.6))) * lerp(1, 0.42, ss(T, WIDE, AWAY)) * (1 - ss(T, LOGO - 3, LOGO - 0.4));
+      const t = T - BEAM, r = (t < 0.5 ? lerp(0.1, 1.5, ss(t, 0, 0.5)) : lerp(1.5, 1.0, ss(t, 0.5, 1.6))) * lerp(1, 0.42, ss(T, WIDE, AWAY)) * (1 - ss(T, HOME - .2, HEAL + .25));
       beam.visible = r > .001;
       shaft.visible = core.visible = beam.visible;
       shaft.scale.set(r, Math.max(.0001, Math.min(1, t * 1.6)), r);
       core.scale.set(r, Math.max(.0001, Math.min(1, t * 2.2)), r);
       beamU.uOn.value = ss(t, 0, .25);
-      // The first front reaches each actor exactly when they fall. The wider
+      // The first front reaches each actor exactly when they flinch. The wider
       // second front rides the same expanding latitude as the spring shader.
       setWave(ring, 26 * t, 1 - ss(t, .3, 2.25));
       setWave(wave, uniforms.uLifeR.value, ss(t, .5, 1.2) * (1 - ss(T, HOME - 1, HOME)));
-      glare.power = (t < 0.4 ? 260 * ss(t, 0, 0.4) : lerp(260, 40, ss(t, 0.4, 3))) * lerp(1, 0.15, ss(T, WIDE, AWAY)) * (1 - ss(T, LOGO - 3, LOGO - 0.4)); world.flare = glare.power > 0.5 ? glare : null;
-      once('beam', BEAM, () => { sound.play('quake'); sound.play('gate', { rate: 0.6 }); sound.play('notes', { gain: 1, rate: 0.8 }); shake(0.55); bloom(O); });
+      glare.power = (t < 0.4 ? 260 * ss(t, 0, 0.4) : lerp(260, 40, ss(t, 0.4, 3))) * lerp(1, 0.15, ss(T, WIDE, AWAY)) * (1 - ss(T, HOME - .2, HEAL + .25)); world.flare = glare.power > 0.5 ? glare : null;
+      once('beam', BEAM, () => { sound.play('quake', { gain: .52 }); sound.play('gate', { rate: 0.6 }); sound.play('notes', { gain: 1, rate: 0.8 }); shake(0.55); bloom(O); });
       once('beam2', BEAM + 0.5, () => { sound.play('wings', { gain: 1, rate: 0.5 }); shake(0.3); });
     }
     uniforms.uHeal.value = ss(T, HEAL, HEAL + 1.6);
     world.dim = keys(T, [[0, 1], [0.4, 0.14], [BEAM, 0.14], [BEAM + 0.5, 0.5], [WIDE, 0.3]]); // the lamps in the heart would wash the whole thing out
+    // Swap to the healed meshes while the camera is above the cloud layer.
+    once('mend', AWAY + 3, () => { for (const e of pack.cast) e.zombie.mend?.(true); });
     once('heal', HEAL, () => { sound.play('notes', { gain: 0.9, rate: 1.5 }); sound.play('chirp'); });
-    // The sign goes up out of the ground, on six ropes
-    if (T >= LOGO - 0.5) {
-      const rise = ss(T, LOGO + .4, LOGO + 5.6);
-      const load = Math.sin(rise * Math.PI);
-      const settled = Math.max(0, T - LOGO - 5.6);
-      town.visible = true;
-      surfacePoint(O, 0, town.position); basis.makeBasis(s, O, a);
-      town.quaternion.setFromRotationMatrix(basis);
-      // Slightly uneven pulls, then a single settling bounce at the stop.
-      logo.position.y = lerp(-8.4, .12, rise) + .074 * Math.sin(T * 8) * load + .075 * Math.sin(17 * settled) * Math.exp(-6 * settled);
-      slack = .045 + .37 * (1 - ss(T, LOGO + .4, LOGO + 1.2)) + .65 * ss(T, LOGO + 5.3, LOGO + 5.85);
-      ropes.visible = T > LOGO + .45 && T < LOGO + 5.85 && haulers.length > 0;
-      for (let i = 0; i < 5; i++) once('pull' + i, LOGO + .69 + i, () => sound.play('rope', { gain: .66, rate: .72 + i * .07 }));
-      once('up', LOGO + 5.6, () => { sound.play('land', { gain: 1, rate: 0.7 }); shake(0.3); sound.music?.(true); });
-    }
+    once('music', HERO + .8, () => sound.music?.(true));
   }
 
-  // Pip: runs, jumps, is caught, lies there, and in the end stands up
+  // The lunge reaches Pip three seconds after takeoff. A short tug
+  // separates the last frame of contact from the first frame of free flight.
   function hero() {
-    const leap = clamp((T - .53) / (GRAB - .53), 0, 1);
-    const fall = clamp((T - GRAB) / (LAND - GRAB), 0, 1);
-    const recover = ss(T, HOME + .5, HOME + 1.85);
-    const stepOut = ss(T, LOGO - 2.6, LOGO - 1.5);
-    const x = d0 - 1.3 * (1 - (1 - Math.min(T / GRAB, 1)) ** 1.4) + .1 * fall;
-    const breath = Math.sin(3.4 * T) * .015 * ss(T, LAND, LAND + 1);
-    // The grab arrests his forward motion. Vertical motion continues through
-    // the landing, a short recoil and a weight shift onto his hands.
-    const recoil = T > LAND ? .085 * Math.max(0, Math.sin((T - LAND) * 13)) * Math.exp(-6 * (T - LAND)) : 0;
-    const lie = .33 + breath;
-    pipAt.x = lerp(x, 4.72, stepOut); pipAt.z = 0;
-    pipAt.alt = lift * leap * (2 - leap) + (lie - lift) * fall * fall + recoil;
-    pipAt.alt = pipAt.alt * (1 - recover) + .18 * Math.sin(recover * Math.PI);
-    pipAt.pitch = (TILT * ss(leap, 0, 1) + .44 * fall + breath - recoil) * (1 - recover);
-    pipAt.face = -1; pipAt.turn = Math.PI * ss(T, HOME + 2.1, HOME + 3.1);
-    pipAt.speed = T < .53 ? 4.2 : stepOut > 0 && stepOut < 1 ? 2.65 : 0;
-    pipAt.air = T > .53 && T < LAND;
+    const air = clamp((T - LEAP) / (RELEASE - LEAP), 0, 1);
+    const fall = clamp((T - RELEASE) / (LAND - RELEASE), 0, 1);
+    const rise = ss(T, HOME + .58, HOME + 2.06);
+    const recoil = T > LAND ? .082 * Math.max(0, Math.sin((T - LAND) * 13)) * Math.exp(-6 * (T - LAND)) : 0;
+    const breath = .014 * Math.sin(T * 3.4) * ss(T, LAND, LAND + .55);
+    const tuck = ss(T, LEAP - .22, LEAP) * (1 - ss(air, 0, .28));
+    const startX = lerp(d0, RELEASE_X, .36);
+    const approach = Math.min(1, T / LEAP);
+    const jump = air * (2 - air);
+    const impact = ss(T, GRAB, RELEASE);
+    pipAt.x = lerp(lerp(d0, startX, approach * (1.65 - .65 * approach)), RELEASE_X, air)
+      - .08 * (1 - impact) * ss(air, .5, .94) - .16 * fall * (2 - fall);
+    pipAt.z = enterZ * (1 - ss(T, -.08, LEAP + .42));
+    pipAt.alt = lerp(enterY * (1 - ss(T, 0, LEAP + 1)), lift, jump) -
+      .035 * tuck + (.33 + breath - lift) * fall * fall + recoil;
+    pipAt.alt = pipAt.alt * (1 - rise) + .155 * Math.sin(rise * Math.PI);
+    pipAt.pitch = (TILT * ss(air, 0, .95) + .64 * fall + breath - recoil) * (1 - rise);
+    pipAt.turn = Math.PI * ss(T, HOME + 2.55, HERO - .36);
+    pipAt.speed = T < LEAP ? 4.2 : 0;
+    pipAt.air = T < LAND && (T >= LEAP || enterY > .22);
     const g = pip.gear;
-    g.reach = 1 - ss(T, HOME + .6, HOME + 1.3);
-    g.dance = ss(T, HERO - .8, HERO + .6);
-    const strain = ss(T, GRAB, GRAB + .36);
-    g.to.set(0, lerp(lerp(.98, HAND_Y, leap), 1.57, strain), lerp(lerp(.7, HAND_Z, leap), .46 + breath, strain));
-    pipAt.mood.fear = (1 - ss(T, GRAB + .3, LAND)) * .85;
-    pipAt.mood.ouch = ss(T, LAND - .12, LAND) * (1 - ss(T, LAND + .2, LAND + 1));
-    pipAt.mood.joy = ss(T, HEAL, HEAL + 2.1) * .85;
+    const follow = ss(T, RELEASE, LAND + .28);
+    const flinch = ss(T, PLANT, BREAK) * (1 - ss(T, BREAK, BEAM + .3));
+    g.gazePitch = -(1 - rise) * (.31 * ss(air, 0, .82) + .57 * follow - .27 * flinch);
+    g.reach = 1 - ss(T, LAND - .32, LAND + .64);
+    g.dance = ss(T, HERO - .45, HERO + .65);
+    const strain = ss(T, RELEASE, RELEASE + .55);
+    g.to.set(0, lerp(lerp(.85, HAND_Y, jump), 1.52, strain), lerp(lerp(.7, HAND_Z, jump), .4 + breath, strain));
+    pipAt.mood.watch = T > LEAP && T < BEAM;
+    pipAt.mood.fear = .66 + .34 * impact - .62 * ss(T, LAND, LAND + .7) - .38 * ss(T, PLANT, BEAM);
+    pipAt.mood.ouch = .95 * ss(T, LAND - .08, LAND) * (1 - ss(T, LAND + .055, LAND + .35)) + .48 * flinch;
+    pipAt.mood.joy = ss(T, BREAK + .15, BEAM + 1) * .75 + .22 * ss(T, HEAL, HERO);
   }
 
-  // Straight cuts on impacts, with one uninterrupted crane from the circle
-  // to orbit. Pull focus from the tumbling seed to Pip and back to the soil.
+  // Cuts stay on the same side of the run. First show Pip's face, then
+  // the seed between his arms, then reveal the hands coming up behind him.
   const SHOTS = [
-    [LAND, u => {
-      P(d0 - 1.3 - .7 * u, .96 - .26 * u, 2.55, cam);
-      P(pipAt.x - .13, .58 + pipAt.alt * .7, 0, look);
-      fov = 60 - 11 * u;
+    [2.1, u => {
+      P(pipAt.x - 2.96 + 1.18 * u, 1.16 + pipAt.alt * .92, 1.04 + .33 * u, cam);
+      P(pipAt.x - .25, .78 + pipAt.alt, pipAt.z, look);
+      fov = 55 - 4 * u;
     }],
-    [4.8, u => {
-      P(1.35 - .46 * u, .41 - .12 * u, 1.49 - .18 * u, cam);
-      look.copy(seedAt).lerp(P(dGrab, .38, 0, t3), .09); fov = 38 - 6 * u;
+    [2.94, u => {
+      P(flight.x - 1.16 + .3 * u, flight.y + .15, .95 - .23 * u, cam);
+      look.copy(seedAt).lerp(P(pipAt.x, pipAt.alt + .75, 0, t3), .15);
+      fov = 33;
     }],
-    [6.35, u => {
-      P(.86 + .19 * u, .55 - .12 * u, 1.32, cam);
-      P(dGrab - .47, .59, 0, look); fov = 49 - 4 * u;
+    [LAND + .14, u => {
+      P(2.43 - 1.1 * u, 1.64 - .88 * u, 2.66 + .23 * u, cam);
+      P(3.32 - .54 * u, .69 + pipAt.alt * .78, 0, look);
+      look.lerp(seedAt, .22 * ss(T, RELEASE, LAND));
+      fov = 56 - 3 * u;
     }],
-    [PLANT, u => {
-      const push = ss(u, 0, 1);
-      P(1.74 - .85 * push, .89 - .29 * push, 1.44 - .66 * push, cam);
-      look.copy(seedAt).lerp(P(0, .17, 0, t3), .32); fov = 35 - 4 * push;
+    [6.24, u => {
+      P(.63 - .24 * u, .62 - .25 * u, 1.12 - .15 * u, cam);
+      look.copy(seedAt).lerp(P(2.58, .51, 0, t3), .13);
+      fov = 38 - 3 * u;
+    }],
+    [7.53, u => {
+      // Hold the moving seed and both fallen faces in the same frame.
+      P(1.61 + .16 * u, .75 + .14 * u, 2.85 - .18 * u, cam);
+      P(2.29, .7, -.22, look).lerp(seedAt, .2);
+      fov = 43 - 3 * u;
+    }],
+    [PLANT + .29, u => {
+      P(.94 - .58 * u, .39 + .17 * u, .9 - .18 * u, cam);
+      look.copy(seedAt).lerp(P(0, .175, 0, t3), .34);
+      fov = 36 + 4 * u;
     }],
     [BEAM, u => {
-      const open = ss(u, .08, 1);
-      P(.89 + .91 * open, .6 + .33 * open, .78 - .28 * open, cam);
-      P(.06, .14 + .6 * open, 0, look); fov = 31 + 21 * open;
+      // The inscription cracks first. Back off as the fragments separate.
+      P(pipAt.x + .68 - .56 * u, 1.83 + .48 * u, .92 + .72 * u, cam);
+      P(pipAt.x - .36, 1.04 - .27 * u, 0, look);
+      fov = 45 + 9 * u;
     }],
     [WIDE, u => {
       const e = ss(u, 0, 1);
@@ -352,20 +295,21 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       P(0, 6, 0, look).multiplyScalar(1 - ss(u, 0, .86));
       fov = 57 - 9 * ss(u, 0, .95);
     }],
-    [LOGO - 1.5, u => {
-      const th = .98 - .65 * u;
-      P(1.74 * Math.cos(th), 1.05 + .32 * u, 1.74 * Math.sin(th), cam);
-      P(3.28, .73 + .23 * u, -.21, look); fov = 61;
+    [HOME + 3.42, u => {
+      P(1.26 - .65 * u, .73 + .53 * u, 1.58 - .45 * u, cam);
+      P(pipAt.x - .25 * (1 - u), .67 + .25 * u, .04, look);
+      fov = 54 - 6 * u;
     }],
-    [HERO, u => {
-      const crane = ss(u, .18, .8);
-      P(8.2 + 2.6 * crane, 4.7 + .7 * crane, 2.2 - 1.9 * u, cam);
-      P(.6, lerp(1.15, 3.25, crane), 0, look); fov = 59;
+    [HERO + .4, u => {
+      P(5.21, 5.32 + .67 * u, 3.83 + .38 * u, cam);
+      P(.69, .92 + 1.25 * u, 0, look);
+      fov = 50 + 8 * u;
     }],
     [Infinity, u => {
       const push = ss(u, 0, 1);
-      P(11.4 - .45 * push, 3.55 - .23 * push, .5 * (1 - push), cam);
-      P(.8, 2.64 - .13 * push, 0, look); fov = 62 - push;
+      P(5.27 - .31 * push, 1.26 - .31 * push, .43 * (1 - push), cam);
+      P(2.51, .98 - .13 * push, 0, look);
+      fov = 58 + 2 * push;
     }],
   ];
   const upNow = O;
@@ -383,7 +327,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     get focus() { return upNow; }, // the part of the planet the camera is over
     get target() { return look; },
     // All twelve: here is the seed
-    arm() { if (phase !== 'none') return; phase = 'seed'; seed.visible = beacon.visible = true; sound.play('bell', { gain: 0.8, rate: 1.2 }); announce('The seed. Plant it in the heart of the Sprout Grove', 'deed'); },
+    arm() { if (phase !== 'none') return; phase = 'seed'; seed.visible = beacon.visible = true; sound.play('bell', { gain: 0.8, rate: 1.2 }); announce('Race to Sprout Grove before the seed fades!', 'deed'); },
     // How hard they press: nothing far away, everything at the edge of the wood
     pressure(up) { return phase === 'seed' ? ss(70 - up.angleTo(O) * R, 0, 58) : 0; },
     // After Pip is placed, every frame he carries it: in both hands, held out in front
@@ -399,16 +343,23 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // One step of the scene. Returns what is left of ordinary time for everybody in it
     update(dt, time) {
       T += dt;
-      pace = T < 0.95 ? 1 : T < BEAM ? lerp(1, SLOW, ss(T, 0.95, 1.25)) : lerp(SLOW, 1, ss(T, BEAM, BEAM + 0.8));
-      hero(); actors(); props();
-      once('leap', .53, () => { dust(5, .52, '#c0cff2'); sound.play('jump', { rate: .82 }); });
+      pace = T < BEAM ? lerp(1, SLOW, ss(T, LEAP, LEAP + .48)) : lerp(SLOW, 1, ss(T, BEAM, BEAM + 0.8));
+      hero(); props();
+      // Follow the bounces with his eyes and the angle of his whole face.
+      if (T >= LAND && T < PLANT) {
+        const pitch = Math.atan2(.69 - flight.y, Math.max(.37, pipAt.x - .68 - flight.x));
+        const blend = ss(T, LAND, LAND + .35) * (1 - ss(T, PLANT - .27, PLANT));
+        pip.gear.gazePitch = lerp(pip.gear.gazePitch, pitch - pipAt.pitch, blend);
+      }
+      pack.chase(T, pipAt, seedAt, flight.x, flight.z);
+      once('leap', LEAP, () => { sound.play('leapScore'); dust(5, .52, '#c0cff2'); sound.play('jump', { rate: .82 }); });
       once('land', LAND, () => { dust(7, .67, '#ac9481'); sound.play('land', { gain: .95, rate: .78 }); });
-      once('hush', RIM, () => sound.play('breath', { gain: .55, rate: .76 }));
+      once('release', RELEASE, () => sound.play('seedScore'));
       once('sky', WIDE + 1, () => sound.play('gate', { gain: .72, rate: .5 }));
       once('earth', AWAY + 1.4, () => sound.play('bell', { gain: .63, rate: .74 }));
-      once('dawn', HOME, () => sound.play('chirp', { gain: 1.6, rate: .81 }));
+      once('dawn', HOME, () => sound.play('dawnScore'));
       once('slow', 0.95, () => sound.play('wings', { gain: 0.8, rate: 0.45 }));
-      once('grab', GRAB, () => { sound.play('caught', { rate: 0.7 }); shake(0.2); });
+      once('grab', GRAB, () => { sound.play('caught', { gain: .38, rate: .9 }); shake(0.2); });
       once('words', END, () => { panel.hidden = false; document.getElementById('walk')?.focus(); });
       if (T >= END && phase === 'play') { phase = 'after'; pip.gear.reach = pip.gear.dance = 0; onEnd?.(); }
       // which shot
@@ -420,20 +371,26 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     where(up, heading) { dirOf(pipAt.x, pipAt.z, up); flatten(heading.copy(a).multiplyScalar(pipAt.face), up).normalize(); if (pipAt.turn) heading.applyAxisAngle(up, pipAt.turn); return pipAt; },
     // The camera, after main has done its own
     shoot(cameraUp) {
-      if (T < GRAB) {
+      if (T < RELEASE) {
         // Match the exact pose after main has applied the root transform.
         seed.position.copy(pip.root.localToWorld(t1.copy(pip.gear.to)));
         seed.quaternion.copy(pip.root.quaternion).multiply(q.setFromAxisAngle(X, .35));
       }
-      attach(haulers, logo, O, slack);
+      pip.fracture?.(T - PLANT);
       camera.position.copy(cam);
       if (!calm) {
         const kick = (at, amount) => T >= at ? amount * Math.exp(-7 * (T - at)) * Math.sin((T - at) * 34) : 0;
-        camera.position.addScaledVector(O, kick(GRAB, .065) + kick(LAND, .052) + kick(BEAM, .22) + kick(LOGO + 5.6, .12));
+        camera.position.addScaledVector(O, kick(GRAB, .065) + kick(LAND, .052) + kick(BEAM, .22) + kick(BREAK, .04));
       }
       // Keep the full globe and the group inside narrow portrait frames.
       const widen = T >= WIDE && T < HOME ? lerp(15, 22, ss(T, WIDE, AWAY + 1)) : 15;
       let angle = fov + widen * ss(1 - camera.aspect, 0, .51);
+      // On a phone, protect the *horizontal* field of view at the
+      // catch and reaction cut. Pip and the seed are moving apart.
+      if (T >= 2.94 && T < 7.53) {
+        const half = T < LAND + .14 ? .52 : T < 6.24 ? .36 : .62;
+        angle = Math.max(angle, 2 * Math.atan(half / camera.aspect) * 180 / Math.PI);
+      }
       if (T > AWAY && T < HOME) {
         // Center the planet before the orbital hold. Ease towards the final
         // envelope early so the zoom never snaps when the disc fits.
@@ -444,13 +401,20 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       if (Math.abs(camera.fov - angle) > 0.02) { camera.fov = angle; camera.updateProjectionMatrix(); }
     },
     // The village stays, and so do they: who is where, for after
-    get cast() { return cast; },
+    get cast() { return pack?.cast ?? []; },
     // Everything the ending brings out is shown to the graphics card once while loading, so none of it is met for the first time in the middle of the film
     warm(draw) {
-      raise(); const all = [seed, beacon, beam, ring, wave, town, ropes, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
+      const all = [seed, beacon, beam, ring, wave, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
       for (const o of all) { o.visible = true; o.traverse((m) => { if (m.frustumCulled) { m.frustumCulled = false; meshes.push(m); } }); }
-      beamU.uOn.value = 1; draw(); beamU.uOn.value = 0;
+      beamU.uOn.value = 1;
+      if (pip.warmFracture) pip.warmFracture(draw); else draw();
+      beamU.uOn.value = 0;
       all.forEach((o, i) => { o.visible = was[i]; }); for (const m of meshes) m.frustumCulled = true;
+    },
+    suspend() {
+      if (phase !== 'seed') return;
+      seed.visible = beacon.visible = false;
+      pip.gear.reach = hold = 0;
     },
     reset() { if (phase === 'seed') { seed.visible = beacon.visible = true; } },
   };
