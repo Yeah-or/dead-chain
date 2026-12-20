@@ -158,3 +158,28 @@ export const EGGS = [
     smallCoin(b, 0.1, 0.05, 0, 0.42, 0.07); smallCoin(b, 0.02, 0.1, 1, 0.4, 0.14); smallCoin(b, -1.6, 1.1, 2, 0.42, 0.36, 1.25);
   },
 ];
+
+// --- Things across the way: low enough for Pip to go over at a run, and slow work for whatever is after him -------
+const RUST = ['#22262e', '#2b2f38', '#1c2027'];
+export const FENCES = [
+  (b) => { // a run of graveyard railing, one upright bent out of line
+    const W = 5.2 + b.r(1.6), H = 1.05, n = Math.round(W / 0.26);
+    b.site.solid(0, 0, W, 0.3, H);
+    for (const y of [0.22, H - 0.16]) b.at('iron', new THREE.BoxGeometry(W, 0.06, 0.06), RUST[0], { x: 0, y: y + 0.12, z: 0 });
+    for (let i = 0; i <= n; i++) { const x = -W / 2 + (i * W) / n, post = i % 6 === 0, lean = i === 7 ? 0.35 : 0; b.at('iron', new THREE.CylinderGeometry(post ? 0.05 : 0.022, post ? 0.06 : 0.022, post ? H + 0.3 : H, 6), RUST[post ? 1 : 2], { x, y: (post ? H + 0.3 : H) / 2 + 0.1, z: 0, rx: lean }); b.at('iron', new THREE.ConeGeometry(post ? 0.07 : 0.04, post ? 0.16 : 0.12, 5), RUST[1], { x, y: (post ? H + 0.38 : H + 0.06) + 0.1, z: lean * 0.38 }); }
+  },
+  (b) => { // a low wall of field stone, a few stones fallen out of it
+    const W = 5 + b.r(2), H = 0.9;
+    b.site.solid(0, 0, W, 0.7, H);
+    for (let row = 0; row < 3; row++) for (let x = -W / 2 + (row % 2) * 0.35; x < W / 2 - 0.2;) { const w = 0.6 + b.r(0.5), top = row === 2; if (!(top && b.r() < 0.18)) b.box(x + w / 2, b.r(0.06, -0.06), w - 0.04, 0.62 + b.r(0.1), H / 3, { y: row * H / 3, mat: 'stone', color: b.pick(STONE), soft: 0.06, solid: false, ry: b.r(0.06, -0.06) }); x += w; }
+    for (let i = 0; i < 4; i++) b.at('stone', new THREE.DodecahedronGeometry(0.17 + b.r(0.12)), b.pick(STONE), { x: b.r(W / 2, -W / 2), y: 0.2, z: (i % 2 ? 1 : -1) * (0.6 + b.r(0.5)), ry: i });
+  },
+  (b) => { // headstones pushed over, lying end to end
+    for (let i = 0; i < 3; i++) { const x = (i - 1) * 2.0 + b.r(0.2, -0.2), z = b.r(0.3, -0.3), ry = b.r(0.3, -0.3); b.box(x, z, 1.8, 0.95, 0.42 + b.r(0.14), { mat: 'stone', color: b.pick(STONE), soft: 0.08, ry }); b.at('stone', new THREE.CylinderGeometry(0.47, 0.47, 0.42, 14, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI / 2), STONE[1], { x: x + 0.9 * Math.cos(ry), y: 0.3, z: z - 0.9 * Math.sin(ry), ry }); }
+  },
+  (b) => { // trunks sawn and stacked, two below and one on top
+    const L = 4.4 + b.r(1.2), r = 0.3, WOOD = ['#5a4028', '#6a4c2e', '#4c3622'];
+    b.site.solid(0, 0, L, r * 3.6, r * 2); b.site.solid(0, 0, L, r * 1.8, r * 3.7);
+    [[-r, r], [r, r], [0, r * 2.72]].forEach(([z, y], i) => { b.at('wood', new THREE.CylinderGeometry(r, r, L - i * 0.3, 12).rotateZ(Math.PI / 2), WOOD[i], { x: b.r(0.2, -0.2), y: y + 0.1, z }); for (const k of [-1, 1]) b.at('wood', new THREE.CylinderGeometry(r * 0.93, r * 0.93, 0.02, 12).rotateZ(Math.PI / 2), '#b99562', { x: k * (L - i * 0.3) / 2, y: y + 0.1, z }); });
+  },
+];
