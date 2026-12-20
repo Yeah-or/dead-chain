@@ -20,7 +20,6 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     if (e.repeat) return;
     if (e.code === 'Space' && e.target.tagName !== 'BUTTON') { jump = true; e.preventDefault(); }
     if (e.code === 'KeyE') act = true;
-    if (e.code === 'KeyF') fire = true;
     if (e.code === 'KeyQ') leaf = true;
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') && !e.repeat) slide = true;
     if (e.code === 'KeyM') onMute();

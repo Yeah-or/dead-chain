@@ -86,7 +86,7 @@ Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase
 | Slide | Shift or C | Flick down |
 | Greenhouse | G at the glasshouse or the button after a loss | Tap Greenhouse |
 | Pause and graphics | P, Esc or the FPS counter | Tap the FPS counter |
-| Shoot the slingshot, or make and throw a snowball | F | The button in the corner |
+| Shoot the slingshot, then throw it | E | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |
 
 For local scene testing, `?tour` and `?parade` are available on the Vite development server. The public game has a single play mode.
@@ -127,7 +127,7 @@ For local scene testing, `?tour` and `?parade` are available on the Vite develop
 - **Proofs of life**. Win at Choice, ring the bell, reach the top of the INJC tower, pull the launch lever, stand still with the team, press BUY INJ, scale Helix, ride the Hydro jet, escape with Pip #1, return the canary, cross the red gates and dance at the lounge. Any order works.
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **A light over every place** in its own colour, with its logo or sign in a ring at the top: the Helix wave, the Choice mark, a torii over the shrine, a cocktail over the Inj Lounge. They show over the horizon, so there is always somewhere to run to
-- **Slingshot** (F). Bring down the canary and put it back in its cage. Pip then has three shots. Aim at a pursuer within 22 metres and press F again to throw the slingshot itself. After that Pip can pack and throw snowballs.
+- **Slingshot** (E). Bring down the canary and put it back in its cage. Pip then has three shots. Aim at a pursuer within 22 metres and press E again to throw the slingshot itself. After that his hands are empty.
 - **Red gates are fast**: run through a torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever

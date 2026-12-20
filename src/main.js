@@ -230,7 +230,7 @@ const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onD
   }
   die(e.order, e.who, e.up, e.how, e.size);
   return state.floor; }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, get peace() { return tour || horde; }, get practice() { return horde; } });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; $('arm').hidden = !text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, get peace() { return tour || horde; }, get practice() { return horde; } });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
 // The ending: see finale.js

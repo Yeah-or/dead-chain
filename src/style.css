@@ -76,7 +76,7 @@ dl.keys dd { margin: 0; }
 @media (prefers-reduced-motion: reduce) { #dead { animation: none; } }
 
 #bury { position: fixed; left: 0; right: 0; bottom: max(150px, 21vh); text-align: center; pointer-events: none; text-shadow: 0 2px 14px #000c; padding: 0 20px; }
-#bury[hidden], #depth[hidden], #act[hidden] { display: none; }
+#bury[hidden], #depth[hidden], #act[hidden], #arm[hidden] { display: none; }
 #bury.low { bottom: max(62px, 8vh); }
 #word { font: 700 clamp(32px, 3.8vw, 50px)/1 'Grenze Gotisch', serif; }
 #more { font-size: clamp(18px, 1.7vw, 23px); margin-top: 5px; font-variant-numeric: tabular-nums; }

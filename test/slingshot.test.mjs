@@ -75,11 +75,10 @@ test('After the canary, three stones and one aimed throw exhaust the sling', () 
   game.reset(true); tick(.05);
   assert.equal(sling.visible, false);
   assert.equal(game.offer(up), '');
-  assert.equal(label(), 'Pack a snowball');
-  fire(); tick(1.1);
-  assert.equal(label(), 'Snowball ready');
-  fire(); tick(.5);
-  assert.equal(hits.at(-1), 'snow');
+  assert.equal(label(), ''); // his hands are empty now: nothing to pack, nothing to throw
+  const before = hits.length; fire(); tick(1.1); fire(); tick(.5);
+  assert.equal(label(), '');
+  assert.equal(hits.length, before);
 });
 
 test('A revive during caging preserves the reward, a new run restores the quest', () => {
@@ -93,5 +92,5 @@ test('A revive during caging preserves the reward, a new run restores the quest'
   game.reset(); tick(.05);
   assert.equal(game.offer(up), 'Take the slingshot');
   assert.equal(sling.visible, true);
-  assert.equal(label(), 'Pack a snowball');
+  assert.equal(label(), '');
 });

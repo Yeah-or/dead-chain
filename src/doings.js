@@ -124,12 +124,12 @@ export function createDoings(scene, world, options) {
     return true;
   };
   let charm = false; // the fox fire from the shrine: turns one of them aside, once
-  // What he can fight back with: the slingshot from the cage, or failing that a handful of snow
+  // What he can fight back with: the slingshot from the cage, three stones, and then the slingshot itself. After that, nothing
   const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, warm: 0, shots: [], pull: null }, MELT = 5; // a snowball lasts five seconds in a warm hand
   let shootCanary, throwSling;
   const told = () => onArm?.(arm.sling
     ? arm.ammo === Infinity ? 'Aim at the canary' : arm.ammo ? 'Slingshot  ' + arm.ammo : 'Throw slingshot'
-    : quest() ? 'Carry the canary' : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'Pack a snowball');
+    : quest() ? 'Carry the canary' : '');
   const give = (n, sling = true) => {
     arm.sling = sling; arm.ammo = n;
     if (sling) { arm.ball = held.visible = false; arm.scoop = 0; }
@@ -174,11 +174,7 @@ export function createDoings(scene, world, options) {
       if (!e) { announce('Face a zombie in range'); arm.cool = .4; return; }
       if (!arm.ammo) { throwSling(e); return; }
       shoot({ e }); return;
-    } else if (arm.ball) {
-      const mark = e ? null : sitter(up);
-      if (!e && !mark) { announce('Nobody to throw at'); arm.cool = 0.4; return; }
-      arm.ball = false; held.visible = false; arm.cool = 0.5; loose('snow', e, up, pip.palm(1, palm), mark); sound.play('slap', { gain: 0.6, rate: 1.1 });
-    } else if (state.grounded) { arm.scoop = 1; state.stuck = Math.max(state.stuck, 1); sound.play('tamp', { gain: 0.7, rate: 1.4 }); dust(6, 1, '#ffffff'); }
+    }
     told();
   }
   function arms(dt, up) {
@@ -195,7 +191,7 @@ export function createDoings(scene, world, options) {
         if (p.target.e) {
           loose('stone', p.target.e, up, pocket);
           arm.ammo--; told();
-          if (!arm.ammo) announce('Last stone · E or F to throw the slingshot');
+          if (!arm.ammo) announce('Last stone · E to throw the slingshot');
         } else p.target.go(pocket);
       }
       if (p.t > DRAW + 0.35) arm.pull = null;
@@ -755,7 +751,7 @@ export function createDoings(scene, world, options) {
           return;
         }
         if (mode === 'down') { mode = 'scoop'; t = 0; hold = thing; has = false; give(0, false); sling.visible = false; string(); was.copy(bird.matrix); sound.play('heave', { gain: 0.4, rate: 1.2 }); return; }
-        if (mode === 'held') { mode = 'stow'; t = 0; hold = thing; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp'); deed('canary', 'Caged · Three stones · F to shoot'); } // the proof is his the moment he has brought it back, whatever happens next
+        if (mode === 'held') { mode = 'stow'; t = 0; hold = thing; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp'); deed('canary', 'Caged · Three stones · E to shoot'); } // the proof is his the moment he has brought it back, whatever happens next
       },
       update(dt, l, inside, up) {
         if (shot > 0) { shot -= dt; const k = 1 - Math.max(0, shot) / 0.32; side.lerpVectors(from, aim, k); stone.matrix.makeTranslation(side.x, side.y, side.z); stone.matrixWorldNeedsUpdate = true;
@@ -874,7 +870,7 @@ export function createDoings(scene, world, options) {
     late(up) { inHand(up); for (const t of things) t.late?.(up); },
     fire(up) { fire(up); },
     // E shoots too, when there is something in his hand and something to shoot at: the canary while that is being settled, or one of them within reach
-    shoots(up) { if (hold || !(arm.sling || arm.ball)) return ''; if (arm.sling && arm.ammo === Infinity) return 'Shoot'; return enemies.aim(up, view, arm.sling ? (arm.ammo ? 34 : 22) : 28) ? (arm.sling ? (arm.ammo ? 'Shoot' : 'Throw the slingshot') : 'Throw the snowball') : ''; },
+    shoots(up) { if (hold || !arm.sling) return ''; if (arm.ammo === Infinity) return 'Shoot'; return enemies.aim(up, view, arm.ammo ? 34 : 22) ? (arm.ammo ? 'Shoot' : 'Throw the slingshot') : ''; },
     update(dt, running, up) {
       if (running) arms(dt, up);
       const at = world.places.find(up); if (at && running) been.add(at.id);
