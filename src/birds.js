@@ -244,7 +244,7 @@ export function createBirds(scene, perches, seats, rand, sound) {
   // Every feather up close, lighter models further away
   const sets = [false, true].flatMap((halfDead) => {
     const full = canaryGeometry(halfDead, rand);
-    return [full, coarsen(full, 0.026), coarsen(full, 0.06)].map((g) => flockMesh(g, 64, halfDead));
+    return [full, coarsen(full, 0.13), coarsen(full, 0.4)].map((g, i) => { const f = flockMesh(g, 64, halfDead); f.mesh.castShadow = i === 0; return f; }); // a canary across the grove is a few dots on the screen: it was being drawn with eleven thousand triangles, twice
   });
   for (const s of sets) scene.add(s.mesh);
 
@@ -382,7 +382,7 @@ export function createBirds(scene, perches, seats, rand, sound) {
         b.hop = Math.max(0, b.hop - dt * 4.5);
         const away = b.pos.distanceTo(pip);
         if (away > NEAR) continue;
-        const kind = (b.halfDead ? 3 : 0) + (away < 10 ? 0 : away < 24 ? 1 : 2), set = sets[kind], i = used[kind];
+        const kind = (b.halfDead ? 3 : 0) + (away < 7 ? 0 : away < 20 ? 1 : 2), set = sets[kind], i = used[kind];
         if (i >= set.max) continue;
         used[kind]++;
         const breath = Math.sin(time * (b.halfDead ? 1.3 : 4) + b.seed) * 0.012, crouch = b.mode === 'startle' ? 0.14 : 0;
