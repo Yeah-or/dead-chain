@@ -704,7 +704,7 @@ export function createZombie(clothes) {
       }
       // Whatever is in a hand, the fingers are shut round it: they fold at the knuckles, across the palm
       const both = mode === 'gloat' && who === 'xiii' && this.grip ? 1 : 0;
-      clench(0, both); clench(1, Math.max(both, smoothstep(drawn, 0.15, 0.7), smoothstep(gun, 0.15, 0.7)));
+      clench(0, both); clench(1, Math.max(both, smoothstep(drawn, 0.15, 0.7), 0.62 * smoothstep(gun, 0.15, 0.7))); // a thick handle: the fingers go round it but cannot shut
       // Nonja carries his head far out in front, cocked to one side
       const ninja = who === 'nonja' ? 1 : 0, human = who === 'king' || who === 'santa' || who.startsWith('anon'), peer = mode === 'climb' ? 0.2 : 0.42;
       B.skull.position.set(0, 0.28 + 0.05 * ninja - (human ? 0.018 : 0), 0.035 * ninja); B.skull.scale.setScalar(human ? 0.86 : 1);
