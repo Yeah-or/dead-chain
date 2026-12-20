@@ -20,18 +20,43 @@ export function rng(seed) {
 
 const simplex = new SimplexNoise({ random: rng(7) });
 
-// Themed places stand on level ground
-const level = [];
-export function flattenGround(dir, radius, edge = 16) { level.push({ dir, radius, edge, reach: Math.cos((radius + edge) / R) }); }
+// Finds what is close to a point on the planet without looking at everything
+export class Hash {
+  constructor(cell, pad) { this.cell = cell; this.pad = pad; this.map = new Map(); }
+  key(x, y, z) { return (x + 512) * 1048576 + (y + 512) * 1024 + z + 512; }
+  add(o) {
+    const c = this.cell, e = o.r + this.pad, n = (v) => Math.floor(v / c), p = o.dir;
+    for (let x = n(p.x * R - e); x <= n(p.x * R + e); x++) for (let y = n(p.y * R - e); y <= n(p.y * R + e); y++) for (let z = n(p.z * R - e); z <= n(p.z * R + e); z++) {
+      const k = this.key(x, y, z), l = this.map.get(k);
+      if (l) l.push(o); else this.map.set(k, [o]);
+    }
+  }
+  // Everything whose edge is within `pad` metres, and a little more
+  near(d) { const c = this.cell; return this.map.get(this.key(Math.floor((d.x * R) / c), Math.floor((d.y * R) / c), Math.floor((d.z * R) / c))) || NONE; }
+}
+const NONE = [];
+
+// Index the finite footprints once. A terrain sample checks just the local
+// handful, even on the routes with their own earthworks and landings.
+const level = new Hash(24, 0);
+export function flattenGround(dir, radius, edge = 16, hollow = 0) {
+  level.add({ dir, r: radius + edge, radius, edge, hollow, reach: Math.cos((radius + edge) / R) });
+}
 
 // Height of the ground above R, for a unit direction.
 export function height(d) {
   let much = 1;
-  for (const p of level) {
+  for (const p of level.near(d)) {
     const c = d.dot(p.dir);
     if (c <= p.reach) continue;
-    const t = (Math.acos(Math.min(1, c)) * R - p.radius) / p.edge;
-    if (t <= 0) return 0;
+    const metres = Math.acos(Math.min(1, c)) * R;
+    if (metres <= p.radius) {
+      if (!p.hollow || metres >= 5) return 0;
+      // A smooth-sided washout, with a level rim to support the broken road.
+      const u = metres / 5;
+      return -p.hollow * (1 - u * u * (3 - 2 * u));
+    }
+    const t = (metres - p.radius) / p.edge;
     much *= t * t * (3 - 2 * t);
   }
   const a = R / 22, b = R / 9; // hills keep their size whatever the radius

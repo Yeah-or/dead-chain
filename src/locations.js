@@ -73,6 +73,7 @@ export const LOCATIONS = PLAN.map((p, i) => ({ ...p, dir: dirs[i] }));
 }
 export const location = (id) => LOCATIONS.find((l) => l.id === id);
 for (const l of LOCATIONS) if (l.built && l.id !== 'sprout') flattenGround(l.dir, l.radius);
+flattenGround(location('sprout').dir, 6, 3); // ceremonial clearing
 
 // Small yards for climbing, on level ground of their own: one not far from where Pip starts,
 // the rest in the widest stretches of graveyard between the places
@@ -109,3 +110,51 @@ export const PARKS = (() => {
 PARKS.push(firstMaze);
 for (let i = 0; i < 3; i++) PARKS.push(mazeSite(PARKS.length, PARKS, 120, Math.PI * R));
 for (const p of PARKS) flattenGround(p.dir, p.radius, 9);
+
+// A short course at each end of the busiest routes. Their footprints are
+// reserved before the forest is scattered so the landings always stay clear.
+export const TRAILS = (() => {
+  const venues = LOCATIONS.filter(l => l.built);
+  const reserved = LOCATIONS.concat(PARKS), trails = [], radius = 8;
+  const start = { id: 'start', dir: SPAWN, radius: 6 };
+  const kinds = ['qunt', 'wardrobe', 'inj', 'nonja', 'quants', 'washout', 'flyover', 'switchback'];
+  const ordered = site => venues.filter(p => p !== site).sort((a, b) => site.dir.dot(b.dir) - site.dir.dot(a.dir));
+  const place = (source, target, dir, kind) => {
+    if (dir.angleTo(SPAWN) * R < 26) return false;
+    if (reserved.some(p => p.dir.angleTo(dir) * R < p.radius + radius + PARK_CLEARANCE)) return false;
+    const site = { dir, radius, kind, name: '', id: 'park-trail-' + trails.length,
+      from: source.id, to: target.id, forward: flatten(source.dir.clone(), dir) };
+    reserved.push(site); trails.push(site);
+    flattenGround(dir, radius, 6, kind === 'washout' ? 1.48 : 0);
+    return true;
+  };
+  function departure(source, kind, shift = 0) {
+    const near = ordered(source).slice(0, 5);
+    // Try the direct line first, then slide around the edge of the venue.
+    for (const offset of [0, .16, -.16, .36, -.36, .64, -.64, 1, -1]) {
+      for (let i = 0; i < near.length; i++) {
+        const to = near[(i + shift) % near.length];
+        const axis = flatten(to.dir.clone(), source.dir).applyAxisAngle(source.dir, offset);
+        for (const inset of [22, 27, 32]) {
+          if (place(source, to, walk(source.dir, axis, source.radius + inset), kind)) return;
+        }
+      }
+    }
+  }
+  departure(start, 'qunt');
+
+  for (let i = 0; i < venues.length; i++) departure(venues[i], venues[i].id === 'lounge' ? 'wardrobe' : kinds[(i + 2) % kinds.length]);
+  for (let i = 0; i < venues.length; i++) departure(venues[i], kinds[(i + 5) % kinds.length], 1);
+  // Break up the longest uninterrupted sections between neighbours.
+  const pairs = new Set();
+  for (const a of venues) for (const b of ordered(a).slice(0, 3)) {
+    const pair = [a.id, b.id].sort().join('/');
+    if (pairs.has(pair)) continue;
+    pairs.add(pair);
+    const gap = a.dir.angleTo(b.dir) * R - a.radius - b.radius;
+    if (gap < 72) continue;
+    const dir = walk(a.dir, flatten(b.dir.clone(), a.dir), a.radius + gap / 2);
+    place(a, b, dir, kinds[trails.length % kinds.length]);
+  }
+  return trails;
+})();

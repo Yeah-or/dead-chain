@@ -1,0 +1,66 @@
+#garden-near, #dead #garden-dead {
+  border: 1px solid #98edbb92;
+  border-radius: 14px 14px 5px 5px;
+  padding: 10px 20px;
+  background: #092629ed;
+  color: #c0ffd2;
+  margin: 0;
+  font: 700 18px/1.12 'Barlow Condensed', sans-serif;
+}
+#garden-near {
+  position: fixed;
+  z-index: 4;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(50px, calc(env(safe-area-inset-bottom) + 44px));
+}
+#garden-near:hover, #dead #garden-dead:hover { background: #17534c; }
+.gardening #paused, .gardening #garden-near { display: none; }
+#garden {
+  width: min(560px, 95vw);
+  max-height: 94dvh;
+  margin: auto;
+  padding: clamp(12px, 3vw, 26px);
+  border: 1px solid #91e1b783;
+  border-radius: 30px 30px 10px 10px;
+  background: radial-gradient(ellipse at 76% 0%, #204743, #0d1a29 65%);
+  box-shadow: inset 0 0 0 5px #071824, 0 20px 80px #03081d9c;
+  color: #eafff0;
+  font: 500 17px/1.3 'Barlow Condensed', sans-serif;
+  overscroll-behavior: contain;
+}
+#garden::backdrop { background: #030a18b8; }
+#garden header { display: flex; align-items: center; justify-content: space-between; }
+#garden header p { color: #fdd596; font-size: 14px; letter-spacing: .22em; text-transform: uppercase; }
+#garden h2 { font: 700 clamp(30px, 8vw, 48px)/1 'Grenze Gotisch', serif; }
+#garden .garden-close { background: transparent; color: #eafff0; margin: 0; padding: 7px; width: 44px; height: 44px; font: 400 28px/1 sans-serif; }
+#garden .garden-close:hover { color: #ffc168; }
+#garden strong { display: block; margin: 10px 0 3px; color: #b4ffc0; font-size: 21px; }
+#garden p { color: #c3d7e5; }
+.garden-beds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin: 16px 0 12px; }
+.garden-beds button {
+  min-width: 0; padding: 10px 2px; margin: 0;
+  border: 1px solid #c2f3d34d;
+  border-radius: 55px 55px 6px 6px;
+  background: radial-gradient(ellipse at 50% 40%, #2c564c, #091521 73%);
+  color: #f3fff0;
+  font: 700 clamp(16px, 3.2vw, 21px)/1.25 'Barlow Condensed', sans-serif;
+}
+.garden-beds button:disabled { cursor: default; transform: none; }
+.garden-beds button:enabled:hover, .garden-beds button:focus-visible { border-color: var(--petal); }
+.garden-beds svg { display: block; margin: 2px auto 8px; height: clamp(50px, min(21vw, 14vh), 108px); max-width: 96%; overflow: visible; }
+.garden-beds small { display: block; color: #b4ffc0; font-weight: 500; font-size: .82em; }
+.garden-beds button:disabled:not(.grown) small { color: #b4c2d7; }
+.garden-beds button:disabled:not(.grown) svg { opacity: .66; }
+.garden-beds .grown { border-color: #77dca8; background: #0a3834; }
+#garden footer { margin-top: 7px; color: #ffd28a; }
+@media (prefers-reduced-motion: no-preference) {
+  .garden-beds .grown svg { transform-origin: 50% 90%; animation: take-root .58s ease-out; }
+  @keyframes take-root { from { transform: scale(.24); } 65% { transform: scale(1.08); } }
+}
+@media (max-width: 500px) {
+  #garden-near { font-size: 16px; padding: 9px 10px; bottom: max(65px, calc(env(safe-area-inset-bottom) + 55px)); }
+  .garden-beds { gap: 5px; }
+}
+@media (max-width: 680px), (max-height: 500px) {
+  #dead #garden-dead { font-size: 16px; padding: 8px; }
+}

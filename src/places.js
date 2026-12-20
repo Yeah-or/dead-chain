@@ -3,23 +3,9 @@
 // Everything solid in it is a box or a drum with a top Pip can land on.
 // Below that map there can be a cellar, reached by stairs.
 import * as THREE from 'three';
-import { R, walk, anyTangent } from './sphere.js';
+import { R, walk, anyTangent, Hash } from './sphere.js';
 
-// Finds what is close to a point on the planet without looking at everything
-export class Hash {
-  constructor(cell, pad) { this.cell = cell; this.pad = pad; this.map = new Map(); }
-  key(x, y, z) { return (x + 512) * 1048576 + (y + 512) * 1024 + z + 512; }
-  add(o) {
-    const c = this.cell, e = o.r + this.pad, n = (v) => Math.floor(v / c), p = o.dir;
-    for (let x = n(p.x * R - e); x <= n(p.x * R + e); x++) for (let y = n(p.y * R - e); y <= n(p.y * R + e); y++) for (let z = n(p.z * R - e); z <= n(p.z * R + e); z++) {
-      const k = this.key(x, y, z), l = this.map.get(k);
-      if (l) l.push(o); else this.map.set(k, [o]);
-    }
-  }
-  // Everything whose edge is within `pad` metres, and a little more
-  near(d) { const c = this.cell; return this.map.get(this.key(Math.floor((d.x * R) / c), Math.floor((d.y * R) / c), Math.floor((d.z * R) / c))) || NONE; }
-}
-const NONE = [];
+export { Hash };
 
 const v = new THREE.Vector3(), t = new THREE.Vector3();
 export const WALK = 0, JUMP = 1, CLIMB = 2; // ways to get about
