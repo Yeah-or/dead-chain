@@ -105,7 +105,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const mats = pitMaterials(), pit = new THREE.Mesh(pits[n % 2][0], mats.soil);
     pit.customDepthMaterial = mats.shadow; pit.castShadow = pit.receiveShadow = true; pit.matrixAutoUpdate = false;
     scene.add(zombie.root, beast.root, hole, pit);
-    return { n, zombie, man: zombie, beast, hole, pit, open: mats.own, lie: new THREE.Matrix4(), tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, wall: new THREE.Vector3(), blocked: false };
+    return { n, zombie, man: zombie, beast, hole, pit, open: mats.own, lie: new THREE.Matrix4(), tree: null, plan: null, cool: 0, who: 'benny', mode: 'off', t: 0, up: new THREE.Vector3(), heading: new THREE.Vector3(), exit: new THREE.Vector3(), face: new THREE.Vector3(), order: null, size: 1, speed: 9, life: 0, grow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, mantle: 0, fly: 0, slash: 0, fire: 0, wall: new THREE.Vector3(), blocked: false };
   });
   const clear = (e) => { e.mode = 'off'; e.plan = e.tree = null; uniforms.uPits.value[e.n].w = 0; e.man.root.visible = e.beast.root.visible = e.hole.visible = e.pit.visible = false; };
   pool.forEach(clear);
@@ -240,7 +240,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
-    Object.assign(e, { way: ANYWHERE, jeer: 0, cut: false, faint: 0, tired: 0, place: -1, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
+    Object.assign(e, { way: ANYWHERE, jeer: 0, cut: false, faint: 0, tired: 0, place: -1, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, mantle: 0, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
     e.up.copy(exit); e.exit.copy(exit);
     flatten(e.heading.copy(pip).sub(exit), exit);
     e.face.copy(e.heading);
@@ -292,11 +292,24 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
   const hopOver = (e, h) => { e.vy = Math.sqrt(2 * G * (h + 0.4)); e.ground = false; noise('strain', e, 0.7); dig(e.up, 2, 0.5); };
   // Up, down and over: what is under his feet decides how high he is
   function feet(e, dt) {
-    if (e.scaling !== null) { // hand over hand up a wall
+    if (e.scaling !== null && e.zombie === e.man) {
+      // A man goes up with his hands on it: hanging from them while there is wall above him, then the same heave that got him out of his grave,
+      // hands flat on the top, chest over, a foot after it. Over something low it is only the end of that: a hand down and a leg over
+      const top = e.scaling, hang = 1.75 * e.size; e.ground = true; e.vy = 0;
+      if (!(e.mantle > 0)) {
+        e.alt += scaleOf(e.who)[0] * 1.5 * dt;
+        if (e.alt + hang >= top) { const need = 0.85 - (top - e.alt) / e.size; e.mantle = clamp(0.31 + ((need + 0.9) / 1.12) * 0.44, 0.31, 0.76); noise('strain', e, 0.8); }
+      } else if ((e.mantle += dt * 0.6 / Math.sqrt(Math.max(1, e.size / 1.6))) >= 1) {
+        e.mantle = 0; e.alt = top + 0.02; e.scaling = null; e.up.copy(walk(e.up, tmp.copy(e.wall).negate(), Math.max(0.75, OUT * e.size), next)); flatten(e.heading, e.up);
+      }
+      return;
+    }
+    if (e.scaling !== null) { // a dog or a cat runs straight up it
       e.alt += scaleOf(e.who)[0] * dt; e.ground = true; e.vy = 0;
       if (e.alt >= e.scaling) { e.alt = e.scaling + 0.02; e.scaling = null; e.up.copy(walk(e.up, tmp.copy(e.wall).negate(), 0.75, next)); flatten(e.heading, e.up); }
       return;
     }
+    e.mantle = 0;
     const floor = places.floor(e.up, e.alt, e.ground ? 0.55 : 0.42);
     if (e.ground) { if (floor < e.alt - 0.5) { e.ground = false; e.vy = 0; } else e.alt = floor > e.alt ? Math.min(floor, e.alt + 8 * dt) : floor; }
     if (!e.ground) {
@@ -793,11 +806,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         const feuding = e.plan && e.zombie === e.man ? (e.mode === 'go' || e.mode === 'brawl' ? 'run' : 'laugh') : null; // a two-legged one in a quarrel: he runs to it, and then he laughs
         const staged = e.mode === 'stage' ? e.cast : null;
         if (staged) e.zombie.update(dt * staged.rate, e.zombie === e.beast ? (staged.pose === 'run' ? 'run' : 'greet') : staged.pose, k, staged.speed, time); else
+        if (e.scaling !== null && e.zombie === e.man && !feuding) e.zombie.update(dt, 'climb', e.mantle > 0 ? e.mantle : 0.25 + 0.045 * Math.sin(time * 4.5 + e.n), 1, time); else
         e.zombie.update(dt / Math.sqrt(Math.max(1, e.size / 1.6)), feuding ? feuding : e.mode === 'run' && e.jeer > 0 && e.zombie === e.man ? 'laugh' : e.mode === 'dance' || e.mode === 'faint' ? (e.mode === 'dance' && !e.here ? 'run' : 'dance') : up ? 'go' : e.mode === 'cling' ? (e.alt < e.plan.high ? 'go' : 'greet') : e.still && e.mode === 'run' && e.zombie === e.beast ? 'greet' : e.mode, e.mode === 'cling' ? e.t : k, up || e.mode === 'cling' ? 5 : e.mode === 'go' ? e.pace : e.fire > 0 ? 1.2 : e.still ? 0.25 : e.speed, time);
         if (e.mode === 'cling') { // flat against the bark
           const [x, z, r] = e.plan.line.on(e.alt); right.crossVectors(e.up, e.heading);
           surfacePoint(e.up, e.alt, pos).addScaledVector(right, x).addScaledVector(e.heading, z - r + 0.2 * e.size);
-        } else { surfacePoint(e.up, e.alt, pos); if (e.tilt > 0) pos.addScaledVector(e.heading, 0.3 * e.tilt); }
+        } else { const heave = e.scaling !== null && e.zombie === e.man; surfacePoint(e.up, heave ? (e.mantle > 0 ? e.scaling : Math.min(e.scaling, e.alt + 1.75 * e.size)) : e.alt, pos); if (e.tilt > 0) pos.addScaledVector(e.heading, 0.3 * e.tilt); }
         right.crossVectors(e.up, e.heading);
         e.zombie.root.position.copy(pos);
         if (e.faint > 0) pos.addScaledVector(e.up, 0.16 * e.size * e.faint);
