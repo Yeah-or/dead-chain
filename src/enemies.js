@@ -86,6 +86,7 @@ function holeGeometry() {
   return g;
 }
 
+const crowd = [];
 export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, onStomp, camera, sound }) {
   const { places } = world, eye = camera.position, weapons = createWeapons(scene);
   const soil = new THREE.MeshStandardMaterial({ color: '#5a4a44', roughness: 1 });
@@ -688,6 +689,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
     update(dt, time, pip, { playing, alt, distance }) {
       prey = pip; hunting = playing;
+      // Who is nearest the eye, by where they were a frame ago: two of them in full, five more in the middle, the rest light
+      crowd.length = 0; for (const e of pool) if (e.mode !== 'off') crowd.push(e); crowd.sort((a, b) => (a.seen ?? 99) - (b.seen ?? 99)); crowd.forEach((e, i) => { e.rank = i; });
       let open = 0; // one past the last hole in the ground, so the shaders needn't look at all of them
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
       if (!playing) queue.length = 0;
@@ -768,8 +771,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
-        e.zombie.detail(seen < (e.mode === 'stage' ? 6 : 8.5) ? NEAR : seen < 18 ? MIDDLE : FAR); // ten of them in one shot at the end: only the front row in full
-        body.castShadow = away < (this.lean ? 6 : 10) + 3 * e.size;
+        e.seen = seen; const rank = e.rank ?? 0, full = this.lean ? 1 : 2, some = this.lean ? 4 : 7;
+        e.zombie.detail(rank < full && seen < (e.mode === 'stage' ? 6 : 8.5) ? NEAR : rank < some && seen < 18 ? MIDDLE : FAR); // twenty of them round him were two million triangles, and as many again for their shadows
+        body.castShadow = rank < (this.lean ? 4 : 8) && away < (this.lean ? 6 : 10) + 3 * e.size;
         if (e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) {
           e.tread = e.zombie.tread;
           if (away < 30 && !e.still && e.alt < 0.05) onFoot(e.up, e.heading, e.tread % 2 ? 1 : -1, 0.3 * e.size, 0.1 * e.size);
