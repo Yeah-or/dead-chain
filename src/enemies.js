@@ -53,6 +53,7 @@ export const TIERS = [
   { from: 0, who: 'all', size: [1, 1.6] }, { from: 50, who: 'all', size: [2, 2.2] }, { from: 100, who: 'all', size: [2.2, 2.45] },
   { from: 300, who: 'all', size: [2.5, 2.85] }, { from: 1000, who: 'all', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
 ];
+const KEEPS = 3; // from this tier up (three hundred dollars) he never gives up the chase
 const SMALL = 5; // dollars: an order under this is not worth a grave
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
@@ -252,7 +253,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     e.zombie.mirror = Math.random() < 0.5;
     if (!tree) lay(e);
     if (tree) e.zombie.trunk = measure(e);
-    e.life = 18 + 4 * power(order.usd); e.lunge = 0;
+    e.life = 18 + 4 * power(order.usd); e.lunge = 0; e.lost = 0;
     // The ground lights up where the order landed
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
     if (tree) { const [x, z, r] = e.zombie.trunk.on(e.zombie.trunk.top); e.knot = surfacePoint(exit, e.zombie.trunk.top).addScaledVector(right, x).addScaledVector(e.heading, z + r * 0.92); dig(exit, 12, 0.7, e.knot); } else dig(exit, 5, 0.5);
@@ -551,6 +552,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     }
     return pace;
   }
+  // Outrun, and not one of the big ones: he gives it up and is gone. Only what is dangerous keeps coming however far behind
+  function lost(e, dt, pip) {
+    if (tierOf(e.order.usd) >= KEEPS || e.scaling !== null) { e.lost = 0; return false; }
+    const gap = metres(e.up, pip.up), rear = tmp.copy(e.up).sub(pip.up).dot(pip.heading) < 0;
+    e.lost = gap > 64 || (rear && gap > 38) ? (e.lost || 0) + dt : 0;
+    return e.lost > 2.5;
+  }
   function chase(e, dt, pip, alt) {
     const gap = metres(e.up, pip.up); e.still = false;
     if ((e.think -= dt) <= 0) ponder(e, gap);
@@ -767,6 +775,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
           if (e.jeer > 0) { e.jeer -= dt; e.still = true; e.zombie.lunge = 0; e.slash = e.fire = 0; if (e.scaling === null) { e.fly = 0; feet(e, dt); } if ((e.moan -= dt) <= 0) { e.moan = 0.35; noise('groan', e, 0.9, 1.7); } } // doubled up laughing at the ones on the floor
           else if (e.daze > 0) { e.daze -= dt; e.still = true; e.zombie.lunge = 0; if (e.scaling === null) { e.fly = 0; feet(e, dt); } e.heading.applyAxisAngle(e.up, Math.sin(time * 9 + e.size * 7) * 1.4 * dt); } // seeing stars
           else if (e.who === 'ninjacat' && e.cool <= 0 && feud(e, pip.up)) { /* something better to do */ }
+          else if (lost(e, dt, pip)) clear(e); // left too far behind to matter
           else if (chase(e, dt, pip, alt)) take(e, pip);
           else if (pip.safe) quarrel(e, pip.up);
         } else if (e.mode === 'dance') { // to his place on the floor, then whatever the music says
