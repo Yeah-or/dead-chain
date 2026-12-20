@@ -178,6 +178,7 @@ export function createPip() {
   // Face
   const onFace = (cx, cy) => joint(body, cx, cy, frontAt(cx, cy));
   const eyes = []; let slid = 0;
+  const SLED_Y = -0.24, SLED_Z = 0;
   for (const s of [-1, 1]) {
     const x = s * 0.275, y = 0.13;
     const eye = onFace(x, y);
@@ -544,7 +545,12 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves, time);
-      if (slid > 0.01) { body.rotation.x -= 1.05 * slid; body.position.y -= 0.05 * slid; legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, -1.5 + i * 0.5, slid); }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (k > 0 ? 2.5 : 0.4), slid); }); } // on his back, feet first, one hand up
+      if (slid > 0.01) {
+        // Flat on his back on the stone, which is his sledge: feet first, one knee up, one arm flung back over his head and the other out for balance
+        body.rotation.x -= 1.46 * slid; body.position.y += SLED_Y * slid; body.position.z += SLED_Z * slid;
+        legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, i ? -0.7 + Math.sin(time * 9) * 0.08 : -0.12, slid); });
+        arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (k > 0 ? 2.75 : 1.25), slid); });
+      }
       if (duck > 0.01) { // head down, leaves laid back, scuttling
         body.scale.y *= 1 - 0.36 * duck; body.scale.x *= 1 + 0.1 * duck; body.scale.z *= 1 + 0.1 * duck; body.position.y -= 0.34 * duck; body.rotation.x += 0.42 * duck;
         sprout.rotation.x -= 1.25 * duck; legs.forEach((hip) => { hip.position.y += 0.2 * duck; }); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 1.5, duck * 0.7); });
