@@ -15,7 +15,7 @@ const standalone = location.protocol === 'file:' || document.documentElement.has
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
-import { uniforms, FOG, updatePitBounds } from './materials.js';
+import { uniforms, FOG, groupPits, updatePitBounds } from './materials.js';
 import { createFinale } from './finale.js';
 import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
@@ -888,6 +888,8 @@ const shadowEye = new THREE.Vector3();
 let lastShadow = 0, mapElapsed = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
+  const began = horde ? performance.now() : 0;
+  let updateMs = 0;
   const raw = (now - last) / 1000;
   last = now;
   const dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
@@ -917,8 +919,10 @@ function frame(now) {
     moonLight.shadow.needsUpdate = !orbital && !reuse;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
     enemies.prepareView();
+    groupPits(uniforms.uPits.value, 0, uniforms.uPitN.value);
     updatePitBounds();
     world.prepareGround();
+    if (horde) updateMs = performance.now() - began;
     pipeline.render(scene, camera);
     redraw = false;
   }
@@ -935,7 +939,7 @@ function frame(now) {
   if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;
 
-  if (horde && !state.paused) practiceStats.frame(raw, enemies.pool, renderer.domElement.width, renderer.domElement.height);
+  if (horde && !state.paused) practiceStats.frame(raw, enemies.pool, renderer.domElement.width, renderer.domElement.height, updateMs);
   tune(raw, state.mode === 'run', state.paused || finale.holdShot, state.mode === 'title' && !gallery.open);
 }
 

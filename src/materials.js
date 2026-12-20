@@ -125,22 +125,46 @@ function noiseTexture() {
 }
 
 export const HOLES = 24; // as many as there can be zombies
-const PIT_HALF = HOLES / 2, PIT_THRESHOLD = 6;
+const PIT_GROUP = 6;
 const pitUniforms = {
   uPitN: { value: 0 },
   uPits: { value: Array.from({ length: HOLES }, () => new THREE.Vector4()) }, // centre and squared radius
-  uPitBounds: { value: Array.from({ length: 4 }, () => new THREE.Vector3()) }, // two centre/half-size pairs
+  uPitBounds: { value: Array.from({ length: 2 * HOLES / PIT_GROUP }, () => new THREE.Vector3()) },
 };
 
-// After camera culling, enclose the front and back halves of the pit list
-// separately. Slots are already contiguous, so each shader needs just one
-// loop, even where both boxes overlap. No changes to the order or radii.
+// Spawn order interleaves opposite sides of the planet. Partition just the
+// live prefix along its widest axis, then split each side again. This is
+// a permutation of the shader's input only, never of the enemy pool.
+export function groupPits(pits, first, end) {
+  if (end - first <= PIT_GROUP) return;
+  let axis = 'x', extent = -1;
+  for (const dim of 'xyz') {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = first; i < end; i++) {
+      const v = pits[i][dim];
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    if (hi - lo > extent) { extent = hi - lo; axis = dim; }
+  }
+  for (let i = first + 1; i < end; i++) {
+    const pit = pits[i];
+    let j = i;
+    while (j > first && pit[axis] < pits[j-1][axis]) {
+      pits[j] = pits[j-1]; j--;
+    }
+    pits[j] = pit;
+  }
+  const split = first + (end - first > 2 * PIT_GROUP ? 2 : 1) * PIT_GROUP;
+  groupPits(pits, first, split);
+  groupPits(pits, split, end);
+}
+
 export function updatePitBounds() {
   const n = pitUniforms.uPitN.value;
-  if (n < PIT_THRESHOLD) return;
+  if (n < PIT_GROUP) return;
   const pits = pitUniforms.uPits.value, boxes = pitUniforms.uPitBounds.value;
-  for (let first = 0, box = 0; first < n; first += PIT_HALF, box += 2) {
-    const end = Math.min(first + PIT_HALF, n);
+  for (let first = 0, box = 0; first < n; first += PIT_GROUP, box += 2) {
+    const end = Math.min(first + PIT_GROUP, n);
     let x0 = Infinity, y0 = Infinity, z0 = Infinity;
     let x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let i = first; i < end; i++) {
@@ -159,17 +183,20 @@ export function updatePitBounds() {
 const PIT_TEST = /* glsl */ `
 uniform int uPitN;
 uniform vec4 uPits[${HOLES}];
-uniform vec3 uPitBounds[4];
+uniform vec3 uPitBounds[${2 * HOLES / PIT_GROUP}];
 bool inPit(vec3 p, float scale) {
-  int first = 0, end = uPitN;
-  if (uPitN >= ${PIT_THRESHOLD}) {
-    if (any(greaterThan(abs(p - uPitBounds[0]), uPitBounds[1]))) first = ${PIT_HALF};
-    if (uPitN > ${PIT_HALF} && any(greaterThan(abs(p - uPitBounds[2]), uPitBounds[3]))) end = ${PIT_HALF};
-  }
-  for (int i = first; i < end; ++i) {
-    vec3 d = p - uPits[i].xyz;
-    if (dot(d, d) < uPits[i].w * scale) return true;
-  }
+  // Fixed offsets keep each box independent. Adjacent groups can overlap.
+  ${Array.from({ length: HOLES / PIT_GROUP }, (_, group) => {
+    const first = group * PIT_GROUP;
+    const inside = `all(lessThanEqual(abs(p - uPitBounds[${group * 2}]), uPitBounds[${group * 2 + 1}]))`;
+    return `
+    if (uPitN > ${first} && (${group ? '' : 'uPitN < ' + PIT_GROUP + ' || '}${inside})) {
+      for (int i = ${first}; i < min(${first + PIT_GROUP}, uPitN); ++i) {
+        vec3 d = p - uPits[i].xyz;
+        if (dot(d, d) < uPits[i].w * scale) return true;
+      }
+    }`;
+  }).join('\n')}
   return false;
 }
 `;
@@ -514,19 +541,23 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
         {
           vec3 root = instanceMatrix[3].xyz;
           float bend = color.x * color.x * ${(0.34 * tall).toFixed(3)};
-          // Gusts roll over the ground as broad waves, each blade trembles a little on its own
-          float gust = vnoise(root * .16 + vec3(uTime * .42, uTime * .1, uTime * .3));
-          float own = uTime * (1.6 + color.y) + color.y * 40. + dot(root, vec3(.9, .7, 1.1));
-          vec3 wind = vec3(.8, .35, .5) * (gust * 1.25 - .3) + vec3(sin(own), 0., cos(own * .8)) * .12;
           float wd = length(normalize(root) - uWaveOrigin) * ${R.toFixed(1)}, gap = uWaveR - wd;
           float front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
-          wind += normalize(root - uWaveOrigin * ${R.toFixed(1)} + 1e-3) * front * .35;
-          vec3 push = wind * mat3(instanceMatrix);
-          transformed.xz += push.xz * bend;
           vec3 away = root - uPip;
           float near = smoothstep(1.15, .25, length(away));
-          vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
-          transformed.xz += localAway.xz * near * color.x * .3;
+          // Both displacement terms vanish exactly at a blade's base.
+          if (color.x > 0.) {
+            float gust = vnoise(root * .16 + vec3(uTime * .42, uTime * .1, uTime * .3));
+            float own = uTime * (1.6 + color.y) + color.y * 40. + dot(root, vec3(.9, .7, 1.1));
+            vec3 wind = vec3(.8, .35, .5) * (gust * 1.25 - .3) + vec3(sin(own), 0., cos(own * .8)) * .12;
+            wind += normalize(root - uWaveOrigin * ${R.toFixed(1)} + 1e-3) * front * .35;
+            vec3 push = wind * mat3(instanceMatrix);
+            transformed.xz += push.xz * bend;
+            if (near > 0.) {
+              vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
+              transformed.xz += localAway.xz * near * color.x * .3;
+            }
+          }
           transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
           ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed

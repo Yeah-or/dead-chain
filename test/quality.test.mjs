@@ -75,3 +75,13 @@ test('close-pack resolution refers to the measured frames, even across resizes',
   stats.frame(.02, pack, 1280, 720);
   assert.match(stats.report(), /1280×720 – 2560×1440$/);
 });
+
+test('practice measures the preceding update and rounds the farthest pursuer outwards', () => {
+  const stats = createHordeStats(), pack = Array.from({length:24}, () => ({mode:'run', away:1.2}));
+  pack[5].away = 3.73;
+  stats.frame(.016, pack, 2560, 1440, 1.75);
+  pack[5].away = 11;
+  stats.frame(.016, pack, 2560, 1440, 100);
+  assert.match(stats.report(), /All 24 within 3.8 m/);
+  assert.match(stats.report(), /Game update 1.8 ms p95/);
+});

@@ -928,6 +928,9 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       const full = pressure || this.lean ? 1 : 2, some = pressure ? 3 : this.lean ? 5 : 12;
       for (let i = 0; i < crowd.length; i++) {
         const e = crowd[i], body = e.zombie.mesh;
+        // Render the opaque crowd front to back across material types.
+        // Keep Pip (-2) first and all scenery (0 and up) after the pack.
+        body.renderOrder = crowd.length < 9 ? -1 : -1.5 + .003 * Math.min(150, eye.distanceTo(e.zombie.root.position));
         const near = (e.mode === 'stage' ? 6 : pressure ? 4.8 : 10) + (e.level === NEAR ? 0.55 : 0);
         const mid = (pressure ? 11 : 26) + (e.level === MIDDLE ? 1 : 0);
         const level = e.inView && i < full && e.seen < near ? NEAR :
