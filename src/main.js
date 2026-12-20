@@ -669,7 +669,7 @@ function frame(now) {
     world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
   }
   // Shadows are drawn again every other frame: nothing here moves fast enough to show it, and it is a fifth of the work
-  if (!state.paused || redraw) { if ((shade = !shade) || state.mode === 'finale') moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
+  if (!state.paused || redraw) { moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
@@ -725,9 +725,11 @@ $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state
 // frames faster (a throttled window, say), undo it and leave quality alone.
 const tuner = { n: 0, sum: 0, before: 0, step: 0, judge: false, done: false };
 // The last resort: less of the planet drawn, coarser models sooner, shadows redrawn every other frame; and, if the pixels were what cost, hard edges
-let lean = false, shade = false;
+let lean = false;
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
-function slim(pixels) { lean = true; world.lean = 1; enemies.lean = true; if (pixels) pipeline.smooth(false); }
+// Shadows are drawn afresh every frame, always: drawn every other one, a running Pip is a step ahead of his own shadow half the time, and flickers.
+// And edges stay smoothed whatever the pace: hard edges crawl
+function slim() { lean = true; world.lean = 1; enemies.lean = true; }
 // Five rungs, each drawing less than the one before, and the last still nearly a pixel to the pixel: a soft picture is worse than
 // a slow one. It never stops watching: a machine that was fast for three runs and then got hot is caught on the fourth.
 // A step down that buys no speed (a throttled window, a busy machine) is taken back, and the picture left alone after that
