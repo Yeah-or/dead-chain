@@ -60,14 +60,17 @@ export const material = (name) => (made[name] ||= MATERIALS[name]());
 // --- Pictures: one sheet per place ------------------------------------------
 class Sheet {
   constructor(w, h) { this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.x = this.c.getContext('2d'); this.px = this.py = this.row = 0; this.names = {}; }
-  draw(name, w, h, fn) {
+  // A small notice is drawn at twice its asked size and a middling one at one and a half, so that its lettering is sharp from close up;
+  // the great hoardings are big enough as they are. Whoever draws it never knows: it draws in the measure it asked for
+  draw(name, w0, h0, fn) {
+    const k = Math.min(w0 * h0 <= 1.1e5 ? 2 : w0 * h0 <= 2e5 ? 1.5 : 1, this.c.width / w0), w = Math.floor(w0 * k), h = Math.floor(h0 * k);
     if (this.px + w > this.c.width) { this.px = 0; this.py += this.row + 4; this.row = 0; }
     if (this.py + h > this.c.height) { // a longer sheet, with what is on it already
       const old = this.c; this.c = document.createElement('canvas'); this.c.width = old.width; this.c.height = Math.max(this.py + h, old.height + 256); this.x = this.c.getContext('2d'); this.x.drawImage(old, 0, 0);
     }
     const x = this.x, X = this.px, Y = this.py;
     x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.translate(X, Y);
-    x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, w, h); x.restore();
+    x.scale(w / w0, h / h0); x.textBaseline = 'alphabetic'; x.textAlign = 'left'; fn(x, w0, h0); x.restore();
     this.px += w + 4; this.row = Math.max(this.row, h);
     const W = this.c.width; // up and down in pixels until the sheet is done
     return (this.names[name] = { u0: (X + 1) / W, u1: (X + w - 1) / W, v0: -(Y + h - 1), v1: -(Y + 1) });
@@ -102,7 +105,7 @@ const base = (y) => (y > 0.6 ? y : y < 0 ? y - 0.5 : -0.5); // how far down a so
 // --- The builder ------------------------------------------------------------
 export class Build {
   constructor(location, api, { turn = 0, sheet = [1024, 1024] } = {}) {
-    this.site = new Site(location, turn); this.api = api; this.parts = {}; this.sheet = new Sheet(...sheet);
+    this.site = new Site(location, turn); this.api = api; this.parts = {}; this.sheet = new Sheet(sheet[0] * (location.id === 'times-square' ? 2 : 1), sheet[1]); // the square has the most to show: a wider sheet, so that it does not grow taller than a graphics card will take
     this.rand = rng([...location.id].reduce((a, c) => a * 31 + c.charCodeAt(0), 7));
   }
   r(a = 1, b = 0) { return b + (a - b) * this.rand(); }
