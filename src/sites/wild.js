@@ -109,3 +109,52 @@ function fallen(b, k = 1) {
   for (let i = 0; i < 5; i++) b.at('wood', new THREE.CylinderGeometry(0.02, 0.05, 0.9, 4), '#3d3022', { x: -L / 2 - 0.6 - b.r(0.5), y: 0.4 + b.r(0.5), z: b.r(0.7, -0.7), rz: b.r(1.6, 0.6), ry: b.r(3) });
 }
 export const BARRIERS = [(b) => fallen(b), (b) => coin(b, true), CLUTTER[2], (b) => oldMark(b), (b) => fallen(b, 0.8), CLUTTER[5], (b) => coin(b, false)];
+
+// --- What the cat, the dog and the market left lying about between places -----
+const TURF = 0.13; // a site's zero is that far under the grass: loose things lie on the grass, not in it
+const ROPE = ['#c9a66b', '#b8935a', '#d4b47c'], FELT = ['#7a5cc4', '#4f8fd0', '#d0607a', '#4fae7a'];
+const ropePost = (b, x, z, y, h) => {
+  b.drum(x, z, 0.24, h, { y, mat: 'wood', color: ROPE[0], sides: 14 });
+  for (let i = 0; i < Math.floor(h / 0.16); i++) b.at('wood', new THREE.TorusGeometry(0.245, 0.03, 5, 14).rotateX(Math.PI / 2), ROPE[i % 3], { x, y: y + 0.1 + i * 0.16, z });
+  for (let i = 0; i < 5; i++) b.at('plain', new THREE.BoxGeometry(0.018, 0.5 + b.r(0.5), 0.02), '#5a4326', { x: x + Math.cos(i * 1.3) * 0.262, y: y + h * (0.35 + b.r(0.35)), z: z + Math.sin(i * 1.3) * 0.262, ry: -i * 1.3 }); // where the claws have been
+};
+// A coin the size of a plate, with its mark stood up off the face. kind: 0 bitcoin, 1 ether, 2 solana
+const smallCoin = (b, x, z, kind, r = 0.3, y = 0, tilt = 0) => {
+  y += TURF;
+  const rim = ['#f2a31b', '#aab4d8', '#1b1b2a'][kind], face = ['#ffc247', '#dfe5fa', '#26263a'][kind], t = { x, y: y + 0.05, z, rx: tilt, ry: b.r(6.28) };
+  b.at('indoor', new THREE.CylinderGeometry(r, r, 0.07, 22), face, t, 1.25); b.at('indoor', new THREE.TorusGeometry(r * 0.96, 0.028, 5, 22).rotateX(Math.PI / 2), rim, { ...t, y: y + 0.06 }, 1.25);
+  const up = (g, color) => b.at('indoor', g.translate(0, 0.045, 0), color, t, 1.3);
+  if (kind === 0) { const W = '#fff6dc', bar = (x, z, w, d) => up(new THREE.BoxGeometry(w * r, 0.03, d * r).translate(x * r, 0, z * r), W); bar(-0.22, 0, 0.16, 0.9); for (const z of [-0.37, 0, 0.37]) bar(0.02, z, 0.4, 0.15); bar(0.24, -0.19, 0.15, 0.3); bar(0.27, 0.19, 0.15, 0.3); for (const x of [-0.08, 0.1]) { bar(x, -0.52, 0.07, 0.16); bar(x, 0.52, 0.07, 0.16); } }
+  else if (kind === 1) { up(new THREE.OctahedronGeometry(r * 0.52).scale(0.62, 0.12, 1), '#5f6fb8'); up(new THREE.OctahedronGeometry(r * 0.3).scale(0.9, 0.1, 0.5).translate(0, 0.012, r * 0.02), '#8f9ce0'); }
+  else for (let i = 0; i < 3; i++) up(new THREE.BoxGeometry(r * 0.95, 0.03, r * 0.2).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, 0, i === 1 ? -0.5 : 0.5, 0)).translate(0, 0, (i - 1) * r * 0.36), ['#14f195', '#7c7cff', '#c84cff'][i]);
+};
+export const EGGS = [
+  (b) => { // a tree for cats, three floors of it: something to sharpen claws on, and to climb
+    b.box(0, 0, 2.3, 2.3, 0.22, { mat: 'plain', color: FELT[0], soft: 0.04 });
+    b.box(1.5, 0.5, 1.0, 1.0, 0.95, { mat: 'plain', color: FELT[1], soft: 0.06 }); // a box to hide in, and the first step up
+    b.box(1.5, 0.99, 0.5, 0.04, 0.5, { y: 0.2, mat: 'plain', color: '#16161c', soft: 0, solid: false });
+    ropePost(b, -0.6, -0.5, 0.22, 1.75); b.box(-0.35, -0.3, 1.7, 1.6, 0.16, { y: 1.97, mat: 'plain', color: FELT[2], soft: 0.04 });
+    ropePost(b, 0.5, 0.45, 0.22, 1.75);
+    ropePost(b, -0.7, 0.2, 2.13, 1.6); b.box(-0.2, 0.25, 1.5, 1.4, 0.16, { y: 3.73, mat: 'plain', color: FELT[3], soft: 0.04 });
+    ropePost(b, 0.2, 0.1, 3.89, 1.5); b.box(0.2, 0.1, 1.15, 1.15, 0.16, { y: 5.39, mat: 'plain', color: FELT[0], soft: 0.04 });
+    b.at('paint', new THREE.SphereGeometry(0.13, 10, 8), '#e9553b', { x: 0.75, y: 3.1, z: 0.95 }); b.at('plain', new THREE.CylinderGeometry(0.008, 0.008, 0.6, 4), '#d8d2c0', { x: 0.75, y: 3.42, z: 0.95 }); // a ball on a string
+    b.at('paint', new THREE.SphereGeometry(0.11, 10, 8).scale(1.5, 0.8, 0.8), '#9aa0aa', { x: -1.5, y: TURF + 0.1, z: 1.4, ry: 0.6 }); b.at('paint', new THREE.CylinderGeometry(0.008, 0.004, 0.3, 4).rotateZ(1.2), '#d08a9a', { x: -1.72, y: TURF + 0.09, z: 1.5 }); // and a mouse nobody caught
+  },
+  (b) => { // the tray, used, with the scoop left in it
+    b.box(0, 0, 1.7, 1.2, 0.3, { mat: 'paint', color: '#4f9bd4', soft: 0.05 }); b.box(0, 0, 1.5, 1.0, 0.04, { y: 0.29, mat: 'stone', color: '#d9cba6', soft: 0, solid: false });
+    for (let i = 0; i < 26; i++) b.at('stone', new THREE.IcosahedronGeometry(0.035 + b.r(0.03), 0), b.pick(['#cbbd96', '#e2d6b4', '#b9ab86']), { x: b.r(0.7, -0.7), y: 0.34, z: b.r(0.45, -0.45) });
+    for (const [x, z] of [[0.3, 0.1], [-0.35, -0.2], [0.05, -0.3]]) b.at('plain', new THREE.CapsuleGeometry(0.045, 0.12, 3, 8).rotateZ(Math.PI / 2), '#4a3322', { x, y: 0.36, z, ry: b.r(3) });
+    b.at('paint', new THREE.BoxGeometry(0.2, 0.03, 0.26), '#e9553b', { x: -0.55, y: 0.4, z: 0.25, ry: 0.5, rx: 0.2 }); b.at('paint', new THREE.CylinderGeometry(0.02, 0.02, 0.42, 6).rotateX(Math.PI / 2), '#e9553b', { x: -0.68, y: 0.44, z: 0.5, ry: 0.5, rx: 0.2 });
+    for (let i = 0; i < 9; i++) b.at('stone', new THREE.IcosahedronGeometry(0.03, 0), '#d9cba6', { x: b.r(1.5, -1.5), y: TURF + 0.03, z: 0.75 + b.r(0.6) }); // kicked out over the edge
+  },
+  (b) => { // two bowls, one licked clean and one knocked over
+    const bowl = (x, z, color, fill, rx = 0) => { b.at('paint', new THREE.CylinderGeometry(0.42, 0.55, 0.28, 20, 1, true), color, { x, y: TURF + 0.1 + Math.abs(rx) * 0.2, z, rx }); b.at('paint', new THREE.CylinderGeometry(0.55, 0.55, 0.02, 20), color, { x, y: TURF + 0.01 + Math.abs(rx) * 0.2, z, rx }); if (fill) b.at('indoor', new THREE.CylinderGeometry(0.43, 0.43, 0.02, 18), fill, { x, y: TURF + 0.2, z }); };
+    bowl(-0.7, 0, '#d9483b', '#7b4a2a'); bowl(0.7, 0.1, '#3f8fd9', '#9fd4f5'); bowl(1.9, -0.7, '#e9c23b', null, 1.35);
+    for (let i = 0; i < 14; i++) b.at('plain', new THREE.SphereGeometry(0.035, 6, 5), '#7b4a2a', { x: -0.55 + b.r(0.9, -0.9), y: TURF + 0.035, z: b.r(0.9, -0.5) });
+    b.at('paint', new THREE.CapsuleGeometry(0.035, 0.34, 3, 8).rotateZ(Math.PI / 2), '#efe9da', { x: 0.2, y: TURF + 0.04, z: 0.9, ry: 0.5 }); for (const k of [-1, 1]) for (const j of [-1, 1]) b.at('paint', new THREE.SphereGeometry(0.05, 8, 6), '#efe9da', { x: 0.2 + k * 0.19 * Math.cos(0.5), y: TURF + 0.05, z: 0.9 - k * 0.19 * Math.sin(0.5) + j * 0.035 }); // a bone
+  },
+  (b) => { // small change: bitcoin, ether, solana, dropped and not gone back for
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, d = 0.3 + i * 0.16; smallCoin(b, Math.cos(a) * d * 1.5, Math.sin(a) * d * 1.5, i % 3, 0.34 + b.r(0.12)); }
+    smallCoin(b, 0.1, 0.05, 0, 0.42, 0.07); smallCoin(b, 0.02, 0.1, 1, 0.4, 0.14); smallCoin(b, -1.6, 1.1, 2, 0.42, 0.36, 1.25);
+  },
+];
