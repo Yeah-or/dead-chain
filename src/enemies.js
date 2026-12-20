@@ -53,6 +53,7 @@ export const TIERS = [
   { from: 0, who: 'all', size: [1, 1.6] }, { from: 50, who: 'all', size: [2, 2.2] }, { from: 100, who: 'all', size: [2.2, 2.45] },
   { from: 300, who: 'all', size: [2.5, 2.85] }, { from: 1000, who: 'all', size: [3.2, 3.8] }, { from: 5000, who: 'dread', size: [4.4, 5.4] },
 ];
+const SMALL = 5; // dollars: an order under this is not worth a grave
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
   const i = tierOf(usd), { from, size: [a, b] } = TIERS[i], to = TIERS[i + 1]?.from || 50000;
@@ -634,6 +635,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     // An order just landed on the chain
     offer(order) {
       if (!hunting) return;
+      if (order.usd < SMALL && !order.sample) return; // pocket change raises nobody
       queue.push(order);
       if (queue.length > WAITING) queue.splice(queue.indexOf(queue.reduce((a, b) => (b.usd < a.usd ? b : a))), 1); // a busy chain: the cheapest gives up its place
     },
