@@ -422,11 +422,6 @@ export function groundMaterial(textures, solid = false) {
           if (pw.z > .02) { a = texture(uSoil, gp.xy); b = texture(uTurf, gp.yx); soilT += a * pw.z; turfT += b * pw.z; leanS.xy += (a.xy - .5) * pw.z; leanT.yx += (b.xy - .5) * pw.z; }
           // Moss creeps over the low parts of the soil first
           float mossy = smoothstep(-.09, .09, big - .47 + (turfT.z - soilT.z) * .16 + (mid - .5) * .12);
-          vec3 soil = mix(vec3(.026,.018,.02), vec3(.17,.118,.092), soilT.z) * (.8 + mid * .4);
-          soil = mix(soil, mix(vec3(.06,.056,.066), vec3(.185,.17,.17), soilT.z), soilT.w * .85);
-          vec3 turf = mix(vec3(.011,.026,.018), mix(vec3(.085,.17,.062), vec3(.15,.16,.06), smoothstep(.45, .75, mid)), turfT.z);
-          turf = mix(turf, mix(vec3(.07,.035,.018), vec3(.3,.165,.06), turfT.z), turfT.w * .9);
-          diffuseColor.rgb = mix(soil, turf, mossy);
           lean = mix(leanS * 1.25, leanT, mossy);
           float fine = mix(soilT.z, turfT.z, mossy);
           // Away from the veins, zone is zero and melt is saturated. Even
@@ -442,11 +437,27 @@ export function groundMaterial(textures, solid = false) {
           }
           float crack = smoothstep(.013, .003, ridge) * zone;
           float halo = smoothstep(.1, .0, ridge) * zone;
-          diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;
-          // Snow over everything, melted back from the warm veins, with stones and turf coming through where the wind has thinned it
-          float drift = fbm2(vWP * .24 + 11.), melt = smoothstep(.03, .09, ridge + (fine - .5) * .03 + (1. - zone));
-          float snow = smoothstep(.24, .4, drift + (mid - .5) * .16 - (fine - .5) * .22) * melt;
-          diffuseColor.rgb *= 1. - .35 * (1. - melt);
+          // No drift texture in a melted vein. The second octave can
+          // only increase drift, so skip it at full coverage. Keep both
+          // texture masks and the relief even under unbroken snow.
+          float melt = smoothstep(.03, .09, ridge + (fine - .5) * .03 + (1. - zone));
+          float snow = 0.;
+          if (melt > 0.) {
+            vec3 wind = vWP * .24 + 11.;
+            float drift = vnoise(wind) * .66;
+            float lift = (mid - .5) * .16, erosion = (fine - .5) * .22;
+            if (drift + lift - erosion < .401) drift += vnoise(wind * 2.03 + 7.1) * .34;
+            snow = smoothstep(.24, .4, drift + lift - erosion) * melt;
+          }
+          if (snow < 1.) {
+            vec3 soil = mix(vec3(.026,.018,.02), vec3(.17,.118,.092), soilT.z) * (.8 + mid * .4);
+            soil = mix(soil, mix(vec3(.06,.056,.066), vec3(.185,.17,.17), soilT.z), soilT.w * .85);
+            vec3 turf = mix(vec3(.011,.026,.018), mix(vec3(.085,.17,.062), vec3(.15,.16,.06), smoothstep(.45, .75, mid)), turfT.z);
+            turf = mix(turf, mix(vec3(.07,.035,.018), vec3(.3,.165,.06), turfT.z), turfT.w * .9);
+            diffuseColor.rgb = mix(soil, turf, mossy);
+            diffuseColor.rgb *= 1. - .7 * smoothstep(.04, .01, ridge) * zone;
+            diffuseColor.rgb *= 1. - .35 * (1. - melt);
+          }
           if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP) * (.9 + .16 * fine), snow);
           lean = mix(lean, lean * .22, snow);
           float life = lifeAt(vWP);
@@ -467,53 +478,57 @@ export function groundMaterial(textures, solid = false) {
         .replace('#include <emissivemap_fragment>', /* glsl */ `
           #include <emissivemap_fragment>
           totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;
-          vec3 gd = normalize(vWP);
-          // The beat: a thin bright front with a fading wake of finer ripples
-          float ragged = (fine - .5) * 1.1;
-          float front = 0., wake = 0., ripples = 0.;
-          if (uWaveR < 46.) {
-            float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
-            float gap = uWaveR - wd + ragged;
-            float reach = smoothstep(46., 6., uWaveR);
-            front = exp(-gap * gap * 5.) * reach;
-            if (gap >= 0.) {
-              wake = exp(-gap * .34) * reach;
-              ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+          // Keep glints outside the pulse branch. Beyond the last twig
+          // all remaining emission is zero between beats on a quiet night.
+          if (uWaveR < 46. || uImpactN > 0 || ridge < .2 || life > 0.) {
+            vec3 gd = normalize(vWP);
+            // The beat: a thin bright front with a fading wake of finer ripples
+            float ragged = (fine - .5) * 1.1;
+            float front = 0., wake = 0., ripples = 0.;
+            if (uWaveR < 46.) {
+              float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
+              float gap = uWaveR - wd + ragged;
+              float reach = smoothstep(46., 6., uWaveR);
+              front = exp(-gap * gap * 5.) * reach;
+              if (gap >= 0.) {
+                wake = exp(-gap * .34) * reach;
+                ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+              }
             }
-          }
-          // Where an order landed: two quick rings and cracks racing outwards
-          float ring = 0., scorch = 0.;
-          for (int i = 0; i < uImpactN; i++) {
-            vec3 delta = gd - uImpact[i].xyz;
-            // At 9 m even the outer ring (radius <= 6.5 m) underflows
-            // float32 after maximum displacement from the ground texture.
-            if (dot(delta, delta) > ${((9 / R) ** 2).toFixed(10)}) continue;
-            float hd = length(delta) * ${R.toFixed(1)} + ragged * .35;
-            float fade = uImpact[i].w;
-            vec2 offset = hd - uRadii[i];
-            ring += (exp(-offset.x * offset.x * 34.) + .6 * exp(-offset.y * offset.y * 60.)) * fade;
-            scorch += smoothstep(5.5, .4, hd) * fade * .6;
-          }
-          // Side cracks can still light up outside the vein zone at a landing.
-          float twig = 1.;
-          if (ridge < .2 || scorch > 0.) {
-            twig = abs(vnoise(vWP * .62 + (fbm2(vWP * 1.7) - .5) * 1.1) - .5);
-          }
-          float twigs = smoothstep(.02, .004, twig) * smoothstep(.2, .03, ridge) * zone;
-          float packets = 0.;
-          if (halo > 0. || twigs > 0.) {
-            packets = smoothstep(.6, .72, vnoise(vWP * .42 + vec3(0., uTime * .9, uTime * .5)));
-          }
-          float lit = .45 + uBeat * .25 + packets * .7 + min(1.5, wake * 1.1 + front * 1.6 + scorch * 1.6);
-          float core = smoothstep(.0055, .001, ridge) * zone;
-          vec3 glow = mix(uPulse * vec3(.55, 1.15, 1.), vec3(.3, 1., .42) * .35, life); // tone mapping pushes bright blue towards pink. Where the green has come, the veins carry sap
-          vec3 hot = mix(vec3(.2, .24, 1.), vec3(.35, .9, .3) * .3, life);
-          totalEmissiveRadiance += vec3(.45, 1., .5) * life * (1. - life) * 3.2; // the edge of it, coming
-          float anyCrack = smoothstep(.07, .012, twig); // ordinary cracks wake up near a landing
-          totalEmissiveRadiance += glow * (crack * lit * 1.1 + twigs * lit * .75
-            + halo * (.09 + uBeat * .05 + packets * .08 + wake * .22 + scorch * .12)
-            + (front * .2 + ripples * .16) * (.45 + fine) + ring * 1.1 + scorch * (anyCrack * 1.4 + .07));
-          totalEmissiveRadiance += hot * (core * (packets * .7 + min(1.2, front + wake * .4 + scorch)) + ring * ring * .3);`);
+            // Where an order landed: two quick rings and cracks racing outwards
+            float ring = 0., scorch = 0.;
+            for (int i = 0; i < uImpactN; i++) {
+              vec3 delta = gd - uImpact[i].xyz;
+              // At 9 m even the outer ring (radius <= 6.5 m) underflows
+              // float32 after maximum displacement from the ground texture.
+              if (dot(delta, delta) > ${((9 / R) ** 2).toFixed(10)}) continue;
+              float hd = length(delta) * ${R.toFixed(1)} + ragged * .35;
+              float fade = uImpact[i].w;
+              vec2 offset = hd - uRadii[i];
+              ring += (exp(-offset.x * offset.x * 34.) + .6 * exp(-offset.y * offset.y * 60.)) * fade;
+              scorch += smoothstep(5.5, .4, hd) * fade * .6;
+            }
+            // Side cracks can still light up outside the vein zone at a landing.
+            float twig = 1.;
+            if (ridge < .2 || scorch > 0.) {
+              twig = abs(vnoise(vWP * .62 + (fbm2(vWP * 1.7) - .5) * 1.1) - .5);
+            }
+            float twigs = smoothstep(.02, .004, twig) * smoothstep(.2, .03, ridge) * zone;
+            float packets = 0.;
+            if (halo > 0. || twigs > 0.) {
+              packets = smoothstep(.6, .72, vnoise(vWP * .42 + vec3(0., uTime * .9, uTime * .5)));
+            }
+            float lit = .45 + uBeat * .25 + packets * .7 + min(1.5, wake * 1.1 + front * 1.6 + scorch * 1.6);
+            float core = smoothstep(.0055, .001, ridge) * zone;
+            vec3 glow = mix(uPulse * vec3(.55, 1.15, 1.), vec3(.3, 1., .42) * .35, life); // tone mapping pushes bright blue towards pink. Where the green has come, the veins carry sap
+            vec3 hot = mix(vec3(.2, .24, 1.), vec3(.35, .9, .3) * .3, life);
+            totalEmissiveRadiance += vec3(.45, 1., .5) * life * (1. - life) * 3.2; // the edge of it, coming
+            float anyCrack = smoothstep(.07, .012, twig); // ordinary cracks wake up near a landing
+            totalEmissiveRadiance += glow * (crack * lit * 1.1 + twigs * lit * .75
+              + halo * (.09 + uBeat * .05 + packets * .08 + wake * .22 + scorch * .12)
+              + (front * .2 + ripples * .16) * (.45 + fine) + ring * 1.1 + scorch * (anyCrack * 1.4 + .07));
+            totalEmissiveRadiance += hot * (core * (packets * .7 + min(1.2, front + wake * .4 + scorch)) + ring * ring * .3);
+          }`);
   };
   mat.customProgramCacheKey = () => solid ? 'soil-solid' : 'soil-cut';
   return mat;
@@ -528,7 +543,9 @@ export function cutsGround(box, pits, count) {
     const dx = Math.max(box.min.x - p.x, p.x - box.max.x, 0);
     const dy = Math.max(box.min.y - p.y, p.y - box.max.y, 0);
     const dz = Math.max(box.min.z - p.z, p.z - box.max.z, 0);
-    if (dx*dx + dy*dy + dz*dz <= p.w + .001) return true;
+    // inPit(vWP, .6) cuts a smaller disk in soil than through the grass.
+    // A patch intersecting just the grass fringe is safe for early depth.
+    if (dx*dx + dy*dy + dz*dz <= p.w * .6 + .001) return true;
   }
   return false;
 }

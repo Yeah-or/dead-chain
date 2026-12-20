@@ -110,3 +110,39 @@ test('packed full-precision rows match Three skinning for points and normals', (
     }
   }
 });
+
+test('uniform pose belongs to the rig across costume and shadow changes, programs stay shared', () => {
+  const cloak = new T.MeshStandardMaterial(), enamel = new T.MeshStandardMaterial();
+  cloak.onBeforeCompile = s => { s.uniforms.costume = { value: 1 }; };
+  enamel.defines.VOXEL_ENAMEL = 1;
+  const depth = crowdDepth();
+  function rig(num) {
+    const body = new T.SkinnedMesh(new T.BoxGeometry(), cloak);
+    body.bind(new T.Skeleton(Array.from({ length: num }, () => new T.Bone())), new T.Matrix4());
+    prepareSkin(body, depth, enamel);
+    return body;
+  }
+  const a = rig(25), b = rig(25), beast = rig(22);
+  assert.equal(a.material.customProgramCacheKey(), b.material.customProgramCacheKey());
+  assert.notEqual(a.material.customProgramCacheKey(), beast.material.customProgramCacheKey());
+  assert.notEqual(a.material, b.material);
+  assert.notEqual(a.customDepthMaterial, b.customDepthMaterial);
+  assert.notEqual(a.skeleton.boneTexture.image.data, b.skeleton.boneTexture.image.data);
+  for (const body of [a, b, beast]) {
+    const { skeleton, outfit, customDepthMaterial } = body;
+    const rows = skeleton.boneTexture.image.data;
+    assert.equal(outfit.enamel.defines.VOXEL_ENAMEL, 1);
+    for (const mat of [outfit.cloak, outfit.enamel, customDepthMaterial]) {
+      const shader = { uniforms: {}, vertexShader: (mat.isMeshDepthMaterial ? T.ShaderLib.depth : T.ShaderLib.standard).vertexShader };
+      mat.onBeforeCompile(shader);
+      assert.equal(shader.uniforms.poseRows.value, rows);
+      if (mat === outfit.cloak) assert.equal(shader.uniforms.costume.value, 1);
+      assert.ok(shader.vertexShader.includes('vec4 poseRows[' + (skeleton.bones.length * 3) + ']'));
+      assert.doesNotMatch(shader.vertexShader, /texelFetch|boneTexture/);
+    }
+    skeleton.bones.at(-1).position.x = 3.75;
+    skeleton.bones.at(-1).updateMatrixWorld();
+    skeleton.update();
+    assert.equal(rows.at(-9), 3.75);
+  }
+});

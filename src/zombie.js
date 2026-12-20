@@ -590,7 +590,7 @@ export function createZombie(clothes, mended = null) {
     get tread() { return Math.floor(phase / Math.PI - 0.5); }, // goes up by one with every foot he puts down
     wear(name) {
       who = name;
-      mesh.material = who.startsWith('block') ? enamel : cloak;
+      mesh.material = who.startsWith('block') ? (mesh.outfit?.enamel ?? enamel) : (mesh.outfit?.cloak ?? cloak);
       stride = MOVEMENT[name] || MOVEMENT.benny; this.well = false; held.wear(who); this.detail(level); },
     well: false, // himself again: the body without a mark on it
     mend(on) { this.well = on; this.detail(level); },

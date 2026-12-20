@@ -32,7 +32,7 @@ import { createPacing } from './pacing.js';
 import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
 import { blockDepth } from './skin-cache.js';
-import { crowdDepth, streamlineSkin, packInfluences, prepareSkin, batchCrowd } from './crowd.js';
+import { crowdDepth, packInfluences, prepareSkin, batchCrowd } from './crowd.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = HOLES;
@@ -129,7 +129,6 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   }
   const props = createProps(scene);
   const skinDepth = crowdDepth();
-  streamlineSkin(enamel);
   // Layer 1 belongs to the moon's shadow camera only. Its silhouette reuses
   // the very same bones, transforms and geometry bank as the colour pass.
   // No extra pose evaluation, animation state or cloned geometry.
@@ -138,7 +137,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     const shape = new THREE.SkinnedMesh(body.geometry, body.material);
     shape.bind(body.skeleton, body.bindMatrix);
     shape.boundingSphere = body.boundingSphere;
-    shape.customDepthMaterial = skinDepth;
+    shape.customDepthMaterial = body.customDepthMaterial;
     // This child never has an offset from the body. Read its transforms
     // directly instead of computing the same inverse for every shadow.
     shape.matrixAutoUpdate = shape.matrixWorldAutoUpdate = false;
@@ -152,7 +151,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   }
   const pool = Array.from({ length: POOL }, (_, n) => {
     const zombie = createZombie(clothes, well), beast = createBeast(furs, tame), hole = new THREE.Group();
-    prepareSkin(zombie.mesh, skinDepth);
+    prepareSkin(zombie.mesh, skinDepth, enamel);
     prepareSkin(beast.mesh, skinDepth);
     if (shadowLayer !== null) { shadowFor(zombie); shadowFor(beast); }
     const rim = new THREE.Mesh(ring, soil), dark = new THREE.Mesh(disc, pitch);

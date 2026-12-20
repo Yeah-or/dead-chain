@@ -52,34 +52,59 @@ export function crowdDepth() {
   return depth;
 }
 
-export function prepareSkin(body, depth) {
+// Three refreshes custom uniforms on a material change. Give each rig
+// its own bindings but share the compiled programs across all actors.
+// One contiguous uniform upload replaces a texture write during drawing
+// and three floating-point texture reads for every influence of a vertex.
+function poseMaterial(source, rows) {
+  const copy = source.clone();
+  copy.onBeforeCompile = source.onBeforeCompile;
+  if (source.defines) copy.defines = { ...source.defines };
+  // The depth template already has a skin patch, use the original hook.
+  if (original.has(source)) copy.onBeforeCompile = original.get(source);
+  streamlineSkin(copy, rows);
+  return copy;
+}
+
+export function prepareSkin(body, depth, enamel = null) {
   // All of the game's rigs bind at the identity, including the beasts.
   // Multiplying the rest inverse by it would have no effect.
   const s = body.skeleton, count = s.bones.length;
   s.boneTexture = new DataTexture(new Float32Array(count * 12), 3, count, RGBAFormat, FloatType);
   s.toLocal = body.bindMatrixInverse;
   s.update = updateSkin;
-  body.customDepthMaterial = depth;
+  const rows = s.boneTexture.image.data;
+  body.customDepthMaterial = poseMaterial(depth, rows);
+  body.material = poseMaterial(body.material, rows);
+  if (enamel) body.outfit = { cloak: body.material, enamel: poseMaterial(enamel, rows) };
   body.matrixAutoUpdate = false; // only the enclosing root and the rig move
   // Let the nearest opaque bodies reject hidden ground, foliage and scenery.
   body.renderOrder = -1;
-  streamlineSkin(body.material);
 }
 
 // Use the same three signed dot products for position, normal and shadow,
 // including every non-zero weight. Three supplies the model normal matrix.
-const patched = new WeakSet();
-export function streamlineSkin(material) {
-  if (patched.has(material)) return;
-  patched.add(material);
+const original = new WeakMap();
+export function streamlineSkin(material, rows = null) {
+  if (original.has(material)) return;
+  original.set(material, material.onBeforeCompile);
   const decorate = material.onBeforeCompile, key = material.customProgramCacheKey();
-  material.customProgramCacheKey = () => key + ':pursuit-skin-local';
+  const size = rows ? rows.length / 4 : 0;
+  material.customProgramCacheKey = () => key + ':pursuit-skin-local:' + size;
   material.onBeforeCompile = function (shader, renderer) {
     decorate.call(this, shader, renderer);
     if (!['skinning_pars_vertex', 'skinbase_vertex', 'skinnormal_vertex', 'skinning_vertex'].every(chunk =>
       shader.vertexShader.includes('#include <' + chunk + '>'))) return;
+    if (rows) shader.uniforms.poseRows = { value: rows };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <skinning_pars_vertex>', /* glsl */ `
+      .replace('#include <skinning_pars_vertex>', rows ? /* glsl */ `
+        #ifdef USE_SKINNING
+          uniform highp vec4 poseRows[${size}];
+          mat3x4 jointRows(float joint) {
+            int i = int(joint) * 3;
+            return mat3x4(poseRows[i], poseRows[i+1], poseRows[i+2]);
+          }
+        #endif` : /* glsl */ `
         #ifdef USE_SKINNING
           uniform highp sampler2D boneTexture;
           mat3x4 jointRows(float joint) {

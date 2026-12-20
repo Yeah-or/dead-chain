@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ShaderChunk, ShaderLib, Texture } from 'three';
-import { groundMaterial, grassMaterial, weathered, leafy, lettering, uniforms } from '../src/materials.js';
+import { cutsGround, groundMaterial, grassMaterial, weathered, leafy, lettering, uniforms } from '../src/materials.js';
 import { R } from '../src/sphere.js';
 
 function compile(material) {
@@ -64,5 +64,29 @@ test('Distant impact tails and inactive wave fronts are zero, while side cracks 
   for (const shader of [vertexShader, f]) {
     assert.match(shader, /if \(uWaveR < 46\.\)/);
     assert.match(shader, /smoothstep\(46\., 6\., uWaveR\)/);
+  }
+});
+
+test('Grass-only pit fringes keep solid terrain while ground cuts remain conservative', () => {
+  const patch = { min: {x:0, y:0, z:0}, max: {x:1, y:1, z:1} };
+  for (const w of [.01, .2, 1, 9, 36]) {
+    const cut = x => cutsGround(patch, [{ x, y:.5, z:.5, w }], 1);
+    assert.equal(cut(-Math.sqrt(.6 * w)), true);
+    assert.equal(cut(-Math.sqrt(.9 * w)), false);
+  }
+});
+
+test('Snow saturation preserves the original two-octave coverage including warm veins', () => {
+  const { fragmentShader: f } = compile(groundMaterial({}, true));
+  assert.match(f, /if \(snow < 1\.\) \{\s+vec3 soil/);
+  assert.ok(f.indexOf('lean = mix(leanS') < f.indexOf('if (snow < 1.)'));
+  for (let i = 0; i <= 100; i++) for (const mid of [0, .5, 1]) for (const fine of [0, .5, 1]) {
+    const a = i / 100 * .66, lift = (mid - .5) * .16, erosion = (fine - .5) * .22;
+    for (const b of [0, .001, .17, .34]) for (const melt of [0, .5, 1]) {
+      const base = smooth(.24, .4, a + b + lift - erosion) * melt;
+      const drift = a + (a + lift - erosion < .401 ? b : 0);
+      const fast = melt > 0 ? smooth(.24, .4, drift + lift - erosion) * melt : 0;
+      assert.equal(fast, base);
+    }
   }
 });
