@@ -18,7 +18,14 @@ const GLYPHS = {
   room(x) { x.fillStyle = '#fff'; P(x, [[0.22, -0.9], [-0.5, 0.1], [-0.04, 0.1], [-0.26, 0.9], [0.52, -0.16], [0.06, -0.16]]); x.fill(); },
   zen(x) { x.strokeStyle = '#fff'; x.lineCap = 'round'; for (let i = 0; i < 40; i++) { const a = 0.5 + (i / 40) * 5.5; x.lineWidth = 0.12 + 0.2 * Math.sin((i / 40) * Math.PI) ** 0.7; x.beginPath(); x.arc(0, 0, 0.66, a, a + 0.16); x.stroke(); } },
   shrine(x) { x.fillStyle = '#fff'; P(x, [[-0.92, -0.62], [0.92, -0.62], [0.8, -0.42], [-0.8, -0.42]]); x.fill(); x.fillRect(-0.66, -0.2, 1.32, 0.14); x.fillRect(-0.52, -0.44, 0.16, 1.24); x.fillRect(0.36, -0.44, 0.16, 1.24); },
-  hackers(x) { x.fillStyle = '#fff'; P(x, [[-0.5, -0.62], [0.5, -0.62], [0.42, -0.1], [0.14, 0.18], [0.14, 0.42], [0.36, 0.5], [0.36, 0.64], [-0.36, 0.64], [-0.36, 0.5], [-0.14, 0.42], [-0.14, 0.18], [-0.42, -0.1]]); }, // a cup
+  hackers(x) {
+    x.fillStyle = x.strokeStyle = '#fff'; x.lineWidth = .11;
+    P(x, [[-0.5, -0.62], [0.5, -0.62], [0.42, -0.1], [0.14, 0.18], [0.14, 0.42], [0.36, 0.5], [0.36, 0.64], [-0.36, 0.64], [-0.36, 0.5], [-0.14, 0.42], [-0.14, 0.18], [-0.42, -0.1]]); x.fill();
+    for (const k of [-1,1]) {
+      x.beginPath(); x.moveTo(k*.45, -.48);
+      x.bezierCurveTo(k, -.65, k*.76, .06, k*.32, .03); x.stroke();
+    }
+  },
 };
 
 export function emblem(id, color) {

@@ -45,3 +45,19 @@ test('banner holds its longest names and hints even with a wide fallback font', 
     assert.ok(hint.right < row.left + 592 && hint.y > name.y + 38);
   }
 });
+
+test('the Hacker House badge paints a filled cup and both handles', async t => {
+  const original = globalThis.document;
+  t.after(() => { globalThis.document = original; });
+  let fills = 0, handles = 0;
+  const ctx = new Proxy({
+    createRadialGradient: () => ({ addColorStop() {} }),
+    fill: () => fills++, bezierCurveTo: () => handles++,
+  }, { get: (o, k) => o[k] ?? (() => {}) });
+  globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const { emblem } = await import('../src/sites/emblems.js');
+  const icon = emblem('hackers', '#ffdd80');
+  assert.equal(fills, 1);
+  assert.equal(handles, 2);
+  icon.dispose();
+});

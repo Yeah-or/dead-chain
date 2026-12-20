@@ -98,13 +98,13 @@ export function paintAtlas(ctx, rows, colors, icons) {
     circle(CX, CY, SCALE*r, null, major ? '#749abd9e' : '#7193b082', major ? 2.6 : 2);
   }
   ctx.setLineDash([]);
-  for (const r of [100, 200, 300]) {
-    const y = CY - r*SCALE;
-    text(r + ' m', CX + 14, y - 8, 87, 30, '#aac8d8', 'left', SLIM, 500);
-  }
   for (const {id, x, y} of rows) {
     const col = colors[id] || mint;
     line(CX, CY, x, y, col + '91', 4);
+  }
+  for (const r of [100, 200, 300]) {
+    const y = CY - r*SCALE;
+    text(r + ' m', CX + 9, y - 8, 56, 28, '#c3dbe7', 'left', SLIM, 500);
   }
   const badge = (logo, col, x, y, r) => {
     circle(x, y, r+4, '#07131f');
@@ -129,7 +129,7 @@ export function paintAtlas(ctx, rows, colors, icons) {
   diamond(CX, 132, 10, mint);
   text('BEHIND', CX, h-60, 280, 40, dim, 'center');
   text('Distances from the start', 64, h-78, 572, 46, ice);
-  text('Match the symbols to the beacons', w-64, h-78, 578, 44, ice, 'right');
+  text('Follow the matching beacons', w-64, h-78, 536, 44, ice, 'right');
   // Sprout flourishes beside the legend, clear of all routes and labels.
   for (const s of [-1, 1]) for (const y of [101, 1220]) {
     const x = CX + s*447;
@@ -150,8 +150,8 @@ export function buildBoard(b, rows, colors, icons) {
   b.art('atlas', BOARD.width, BOARD.height, ctx => paintAtlas(ctx, rows, colors, icons));
   b.hang('atlas', 0, 4.06, 0, 9.2, 5.06, { lit: 1.14, back: { mat: 'wood', color: '#32271b' }, depth: .18 });
   for (const k of [-1, 1]) {
-    b.box(4.19*k, -.37, .32, .3, 6.81, { mat: 'wood', color: '#483325' });
-    b.box(4.19*k, -.37, .48, .48, .83, { mat: 'iron', color: '#564638', solid: false });
+    b.box(4.19*k, -.37, .32, .3, 8.11, { y: -1.3, mat: 'wood', color: '#483325' });
+    b.box(4.19*k, -.37, .48, .48, 2.13, { y: -1.3, mat: 'iron', color: '#564638', solid: false });
     b.box(4.19*k, -.37, .54, .54, .09, { y: .8, mat: 'iron', color: '#c29a5e', solid: false });
   }
   for (const y of [1.34, 6.64])
@@ -168,7 +168,8 @@ export function createAtlasReader(art, state, setPaused) {
   const button = document.getElementById('read-board'), panel = document.getElementById('board-view');
   const close = document.getElementById('close-board'), sheet = document.getElementById('board-sheet');
   const range = Math.cos(8.5 / R);
-  let available = false;
+  const approach = Math.cos(16 / R);
+  let available = false, looking = false;
   function show() {
     if (!available || state.paused || panel.open || state.mode !== 'run') return;
     if (!art.parentNode) sheet.appendChild(art);
@@ -196,8 +197,16 @@ export function createAtlasReader(art, state, setPaused) {
       if (panel.open) hide(); else show();
     }
   }, true);
-  return (up, free) => {
-    const ready = !!(free && state.mode === 'run' && !state.paused && up.dot(BOARD.dir) >= range && up.dot(BOARD.front) > 0);
+  return (up, free, view) => {
+    const dot = up.dot(BOARD.dir);
+    const near = free && state.mode === 'run' && !state.paused && dot >= approach && up.dot(BOARD.front) > 0;
+    const ready = near && dot >= range;
+    // Keep the timer out of the sign's sightline, including on approach.
+    const facing = near && view.dot(BOARD.dir) > Math.sqrt(Math.max(0, 1 - dot * dot)) * .82;
+    if (facing !== looking) {
+      looking = facing;
+      document.body.classList.toggle('by-board', facing);
+    }
     if (ready !== available) { available = ready; button.hidden = !ready; }
   };
 }

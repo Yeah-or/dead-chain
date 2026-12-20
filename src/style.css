@@ -273,3 +273,18 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
 #close-board { display:block; margin:10px auto 4px }
 .reading-board #paused, .reading-board #read-board { display:none }
 #paused #horde-stats { font:500 18px/1.35 'Barlow Condensed',sans-serif; color:#b5f4df; max-width:92vw; text-align:center; white-space:pre-line }
+
+/* With the map straight ahead, move the readout clear of its compass. */
+body.running.by-board #hud {
+  top:auto; bottom:max(9px,env(safe-area-inset-bottom));
+  display:flex; align-items:center; justify-content:center; gap:6px;
+}
+body.running.by-board #distance { font-size:25px }
+body.running.by-board #hud small, body.running.by-board #survival { margin:0 }
+body.running.by-board #beat-time:not(:empty) { top:auto; bottom:100% }
+body.trial.by-board #hud { display:none }
+@media(max-width:740px) {
+  body.running.by-board #hud { justify-content:flex-end; right:max(12px,env(safe-area-inset-right)) }
+  body.running.by-board #hud small { display:none }
+  body.running.by-board #beat-time:not(:empty) { left:auto; right:0; transform:none }
+}

@@ -911,7 +911,7 @@ function frame(now) {
   const d = Math.floor(state.distance);
   const free = !horde && !doings.busy && !burial.busy && !water.busy && !moves.busy && !finale.holdShot;
   garden.update(up, free);
-  readBoard(up, free && !finale.after);
+  readBoard(up, free && !finale.after, view);
   hud(state.paused ? 0 : dt);
   guide(dt);
   if (doings.mapped && state.mode === 'run' && !finale.holdShot && !state.paused && (mapElapsed += dt) >= 1 / 30) {
