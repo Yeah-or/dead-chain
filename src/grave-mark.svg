@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>Dead Chain</title>
+  <defs>
+    <radialGradient id="night" cx=".5" cy=".3" r=".8">
+      <stop stop-color="#12285c"/><stop offset=".6" stop-color="#081430"/><stop offset="1" stop-color="#030816"/>
+    </radialGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#3f5fae"/><stop offset=".45" stop-color="#22397c"/><stop offset="1" stop-color="#0d1a44"/>
+    </linearGradient>
+    <linearGradient id="earth" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#16244f"/><stop offset="1" stop-color="#050a1c"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#night)"/>
+  <circle cx="49" cy="14" r="7" fill="#c9d8ff" opacity=".9"/>
+  <circle cx="46.5" cy="12" r="7" fill="#0c1b44"/>
+  <!-- the headstone, leaning, with a corner broken off -->
+  <g transform="rotate(-6 30 54)">
+    <path d="M14 56V26c0-10 7-17 16-17 6 0 11 3 14 8l-3 4 5 3v32z" fill="url(#stone)" stroke="#040a1e" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M17 54V27c0-8 5.5-14 13-14" fill="none" stroke="#7f9ff0" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
+    <!-- cracks -->
+    <path d="M36 10l-3 7 4 5-5 6 3 6" fill="none" stroke="#040a1e" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M15 40l5 2-2 5 4 3" fill="none" stroke="#040a1e" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- a skull cut into it: hollow eyes that glow -->
+    <path d="M22 30c0-5 3.6-8.4 8-8.4s8 3.400 8 8.400c0 2.800-1.200 4.600-2.800 5.800v3.200h-10.400v-3.200c-1.600-1.200-2.800-3-2.800-5.800z" fill="#07102c"/>
+    <ellipse cx="26.600" cy="30.400" rx="2.300" ry="2.700" fill="#7dffa0"/>
+    <ellipse cx="33.400" cy="30.400" rx="2.300" ry="2.700" fill="#7dffa0"/>
+    <path d="M30 33.200l-1.300 2.600h2.600z" fill="#7dffa0" opacity=".8"/>
+    <path d="M26.500 39v-3M30 39v-3M33.500 39v-3" stroke="#22397c" stroke-width="1.100"/>
+    <path d="M22 46h16" stroke="#07102c" stroke-width="2.600" stroke-linecap="round"/>
+    <path d="M25 50.500h10" stroke="#07102c" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <!-- a hand coming up out of the ground beside it -->
+  <path d="M47 58c-1-6-1-10 0-14l-2.500-6 2.200-.8 2 4.600.300-7.300 2.300.1.200 7 2-5.600 2.200.8-1.800 6.200 2.600-3.400 1.800 1.500-3.800 6c.5 4 .2 7.500-.5 11z" fill="#4e9a6c" stroke="#040a1e" stroke-width="1.500" stroke-linejoin="round"/>
+  <path d="M0 55c8-4 16-3 24-1s18 3 26 0 10-2 14 0v10H0z" fill="url(#earth)"/>
+  <path d="M4 57c6-2 12-2 18 0M36 58c6 1 12 0 18-2" fill="none" stroke="#2a3f86" stroke-width="1.200" stroke-linecap="round" opacity=".7"/>
+</svg>
