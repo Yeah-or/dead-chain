@@ -151,7 +151,9 @@ export const CUTOUT = /* glsl */ `
 // so nothing ever blocks the view between the camera and Pip.
 // floor: zombies can break through it. worn: paint scratched down to the
 // primer. glow: how much of its own colour it gives off. snow: see snowed().
-export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, ...opts } = {}) {
+// paint: a colour it is given, new, when the green reaches it
+export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, ...opts } = {}) {
+  const coat = paint ? new THREE.Color(paint) : null;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; s.uniforms.uPits = uniforms.uPits; s.uniforms.uPitN = uniforms.uPitN; alive(s);
@@ -183,13 +185,14 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
             float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
             leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
             diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
+            ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${coat.r.toFixed(3)}, ${coat.g.toFixed(3)}, ${coat.b.toFixed(3)}) * (.82 + .3 * grime), life * .94);` : ''}
           }`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
           normal = bumpNormal(normal, fbm(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '')}`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}`;
+  mat.customProgramCacheKey = () => `weathered-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}`;
   return mat;
 }
 

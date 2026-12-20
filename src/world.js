@@ -159,6 +159,7 @@ export function createWorld(scene, sound, renderer) {
   const stone = weathered({ bump: 0.06, scale: 2.4, moss: 0.55 });
   const wood = weathered({ bump: 0.1, scale: 3.5, moss: 0.25, snow: 0.18 });
   const iron = weathered({ bump: 0.02, scale: 5, moss: 0, roughness: 0.5, metalness: 0.6 });
+  const railing = ['#ff8fc4', '#63b4ff'].map((paint) => weathered({ bump: 0.02, scale: 5, moss: 0, roughness: 0.5, metalness: 0.6, paint })); // black while the planet is dead; once it is alive, one churchyard's is pink and the next one's blue
   const glow = new THREE.MeshBasicMaterial({ color: PULSE.clone().multiplyScalar(2.2), side: THREE.DoubleSide });
   const warm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffb35c').multiplyScalar(3.2) });
   // What goes when the planet comes alive, and what comes up where it stood
@@ -218,7 +219,7 @@ export function createWorld(scene, sound, renderer) {
     for (let k = 0; k < uv.count; k++) uv.setXY(k, (uv.getX(k) + (i % 4)) / 4, (uv.getY(k) + 1 - Math.floor(i / 4)) / 2);
     return batch(g, epiMat, { cast: false });
   });
-  const addFence = batch(S.fence(), iron);
+  const fence = S.fence(), addFences = railing.map((m) => batch(fence, m));
   const plots = [];
   for (let tries = 0; plots.length < 62 * AREA && tries < 3600 * AREA; tries++) {
     const c = randomDir();
@@ -258,7 +259,7 @@ export function createWorld(scene, sound, renderer) {
       const dir = at(x, z);
       if (!free(dir, 0.8)) return;
       const face = flatten(along === 'x' ? f.clone() : right.clone(), dir);
-      addFence(dir, standMatrix(dir, face, 1, -0.05));
+      addFences[plots.length % 2](dir, standMatrix(dir, face, 1, -0.05));
       const axis = new THREE.Vector3().crossVectors(dir, face);
       for (const o of [-1.2, -0.6, 0, 0.6, 1.2]) block(walk(dir, axis, o), 0.3, 1.35);
       claim(dir, 0.8);
@@ -303,7 +304,7 @@ export function createWorld(scene, sound, renderer) {
 
   const treeDirs = [], treeSpots = [], sproutSpots = []; // Ninja takes an interest in these
   const treeShapes = [0, 1, 2, 3].map(() => S.deadTree(rand));
-  const trees = treeShapes.map((g) => batch(g, wood)), flowering = treeShapes.map((g) => batch(S.blossom(g, fresh), bright, coming));
+  const trees = treeShapes.map((g) => batch(g, wood)), flowering = treeShapes.map((g, i) => { const b = S.blossom(g, fresh, rng(7700 + i)); return batch(b.near, bright, { ...coming, distant: b.far }); }); // close to, a crown of blossom with leaves and single flowers in it; from far off, the plain shape
   const growTree = (dir, s = 1, i = treeSpots.length) => {
     const m = standMatrix(dir, turn(dir, rand() * 6.28), s);
     trees[i % 4](dir, m); flowering[i % 4](dir, m); roost(treeShapes[i % 4], m, 0, 0.4);

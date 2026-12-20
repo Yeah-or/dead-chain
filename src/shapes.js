@@ -212,10 +212,19 @@ export function flowerBed(rand, tree = false) {
   return merge(p);
 }
 // Blossom on a dead tree, wherever its boughs fork for the last time
-export function blossom(tree, rand) {
-  const p = [], tints = ['#ffb3d1', '#ffd3e4', '#ff8fbd', '#ffe9f1', '#86d862'];
-  tree.userData.tips.forEach((t, i) => { const r = 0.55 + rand() * 0.45; p.push(paint(new THREE.IcosahedronGeometry(r, 1), tints[i % tints.length], { x: t.x, y: t.y + r * 0.2, z: t.z, s: [1, 0.78, 1], ry: rand() * 6 })); });
-  return merge(p);
+// With `more` (dice of its own) each is a crown and not a ball: a heart of blossom, smaller clouds of it round that, young leaves
+// underneath, and single flowers standing out of it: { near }, and { far }, the plain shape of the same size that is seen from far off
+export function blossom(tree, rand, more = null) {
+  const p = [], plain = [], tints = ['#ffb3d1', '#ffd3e4', '#ff8fbd', '#ffe9f1', '#86d862'], LEAF = ['#6fc24a', '#86d862', '#58a83c'], BUD = ['#ffffff', '#fff3b8', '#ff6fa8', '#ffe1ee'];
+  tree.userData.tips.forEach((t, i) => {
+    const r = 0.55 + rand() * 0.45, ry = rand() * 6, y = t.y + r * 0.2;
+    plain.push(paint(new THREE.IcosahedronGeometry(r, 1), tints[i % tints.length], { x: t.x, y, z: t.z, s: [1, 0.78, 1], ry })); if (!more) return;
+    p.push(paint(new THREE.IcosahedronGeometry(r * 0.74, 2), tints[i % tints.length], { x: t.x, y, z: t.z, s: [1, 0.8, 1], ry }));
+    for (let k = 0; k < 5; k++) { const a = ry + k * 1.257 + more() * 0.6, d = r * (0.48 + more() * 0.24), rr = r * (0.34 + more() * 0.2); p.push(paint(new THREE.IcosahedronGeometry(rr, 1), tints[(i + k + 1) % 4], { x: t.x + Math.cos(a) * d, y: y + (more() - 0.35) * r * 0.5, z: t.z + Math.sin(a) * d, s: [1, 0.8, 1], ry: a })); }
+    for (let k = 0; k < 4; k++) { const a = ry + 0.6 + k * 1.571 + more() * 0.5, d = r * (0.55 + more() * 0.3); p.push(paint(new THREE.IcosahedronGeometry(r * (0.26 + more() * 0.1), 0), LEAF[(i + k) % 3], { x: t.x + Math.cos(a) * d, y: y - r * (0.3 + more() * 0.15), z: t.z + Math.sin(a) * d, s: [1.3, 0.45, 1], ry: a, rz: 0.4 })); }
+    for (let k = 0; k < 7; k++) { const a = more() * 6.283, up = 0.15 + more() * 0.75, w = Math.sqrt(1 - up * up), d = r * 0.86; p.push(paint(new THREE.IcosahedronGeometry(0.06 + more() * 0.045, 0), BUD[Math.floor(more() * BUD.length)], { x: t.x + Math.cos(a) * w * d, y: y + up * d * 0.8, z: t.z + Math.sin(a) * w * d })); }
+  });
+  return more ? { near: merge(p), far: merge(plain) } : merge(plain);
 }
 
 export function crypt() {

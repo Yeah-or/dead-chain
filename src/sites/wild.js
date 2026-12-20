@@ -163,10 +163,10 @@ export const EGGS = [
 const RUST = ['#22262e', '#2b2f38', '#1c2027'];
 export const FENCES = [
   (b) => { // a run of graveyard railing, one upright bent out of line
-    const W = 5.2 + b.r(1.6), H = 1.05, n = Math.round(W / 0.26);
+    const W = 5.2 + b.r(1.6), H = 1.05, n = Math.round(W / 0.26), rail = Math.floor(W * 100) % 2 ? 'railPink' : 'railBlue'; // black now; pink or blue once the planet is alive
     b.site.solid(0, 0, W, 0.3, H);
-    for (const y of [0.22, H - 0.16]) b.at('iron', new THREE.BoxGeometry(W, 0.06, 0.06), RUST[0], { x: 0, y: y + 0.12, z: 0 });
-    for (let i = 0; i <= n; i++) { const x = -W / 2 + (i * W) / n, post = i % 6 === 0, lean = i === 7 ? 0.35 : 0; b.at('iron', new THREE.CylinderGeometry(post ? 0.05 : 0.022, post ? 0.06 : 0.022, post ? H + 0.3 : H, 6), RUST[post ? 1 : 2], { x, y: (post ? H + 0.3 : H) / 2 + 0.1, z: 0, rx: lean }); b.at('iron', new THREE.ConeGeometry(post ? 0.07 : 0.04, post ? 0.16 : 0.12, 5), RUST[1], { x, y: (post ? H + 0.38 : H + 0.06) + 0.1, z: lean * 0.38 }); }
+    for (const y of [0.22, H - 0.16]) b.at(rail, new THREE.BoxGeometry(W, 0.06, 0.06), RUST[0], { x: 0, y: y + 0.12, z: 0 });
+    for (let i = 0; i <= n; i++) { const x = -W / 2 + (i * W) / n, post = i % 6 === 0, lean = i === 7 ? 0.35 : 0; b.at(rail, new THREE.CylinderGeometry(post ? 0.05 : 0.022, post ? 0.06 : 0.022, post ? H + 0.3 : H, 6), RUST[post ? 1 : 2], { x, y: (post ? H + 0.3 : H) / 2 + 0.1, z: 0, rx: lean }); b.at(rail, new THREE.ConeGeometry(post ? 0.07 : 0.04, post ? 0.16 : 0.12, 5), RUST[1], { x, y: (post ? H + 0.38 : H + 0.06) + 0.1, z: lean * 0.38 }); }
   },
   (b) => { // a low wall of field stone, a few stones fallen out of it
     const W = 5 + b.r(2), H = 0.9;
