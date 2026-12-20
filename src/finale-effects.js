@@ -57,7 +57,7 @@ export function seedFlight(from, progress, out) {
 // The largest sprouts around the clearing are 14 m tall. The crown of the
 // first sprout rises well above them, on a stem Pip can walk around.
 export const SPROUT_HEIGHT = 42, SPROUT_RADIUS = .59;
-const FORK = 32;
+export const FORK = 32;
 
 // Keep the base centred inside its collision radius. Further up, the stem
 // sways back towards the beam. Its ribs twist slightly along the length.
@@ -84,7 +84,7 @@ function stalk() {
 // The normal veil hides scenery as cells are retired at 50–60 m. This
 // permanent landmark is nearly that tall on its own. Keep the world's
 // distance and altitude falloff, but let the crown clear the local mist.
-function crownMist(shader) {
+export function crownMist(shader) {
   const fog = THREE.ShaderChunk.fog_fragment.replace('length(vFogView)', '(.45 * length(vFogView))');
   shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', fog);
 }

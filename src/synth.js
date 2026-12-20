@@ -1,5 +1,5 @@
-// Computes every sound in the game, sample by sample. Runs in a worker so the
-// page stays smooth while it does.
+// Synthesizes the shared sound bank in a worker. The longer closing
+// performance in anthem.js is rendered separately when the film starts.
 const RATE = 32000, TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -88,12 +88,6 @@ export function finaleSounds() {
     [.1, 57, 2.9, .38, .46], [.24, 66, 3.21, .42, .53],
     [.62, 81, 1.9, .016, .25], [1.36, 74, 1.75, .56, .27],
   ]);
-  const dawnScore = phrase(5.22, [
-    [0, 50, 4.72, .52, .84], [.2, 57, 4.32, .68, .46],
-    [.36, 74, 2.62, .019, .47], [.98, 76, 2.33, .027, .4],
-    [1.53, 66, 3.64, .62, .49], [1.63, 78, 2.53, .031, .44],
-    [2.45, 81, 2.7, .024, .37], [2.61, 62, 2.61, .52, .42],
-  ]);
 
   // A dry granite split, followed by chips landing at shrinking intervals.
   const rand = rng(2601), grit = filter(), body = filter();
@@ -110,7 +104,7 @@ export function finaleSounds() {
     const low = body(n, 184 + 980 * Math.exp(-34 * t), 1.18).lo;
     return snap + (low * 2 + .54 * Math.sin(TAU * (71 * t + 2 * (1 - Math.exp(-55 * t))))) * Math.exp(-10 * t);
   })];
-  return { leapScore, seedScore, rootScore, dawnScore, fracture };
+  return { leapScore, seedScore, rootScore, fracture };
 }
 
 export function synthesize() {

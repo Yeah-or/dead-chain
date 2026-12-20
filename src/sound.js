@@ -1,4 +1,4 @@
-// Plays the sounds from synth.js: where they come from, how loud, how many at
+// Plays the sounds from synth.js and anthem.js: where they come from, how loud, how many at
 // once. Browsers keep it silent until the player first presses Run.
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
@@ -6,7 +6,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // base loudness, echo send, minimum gap, concurrent voices, fixed pitch
 const KINDS = {
   leapScore: [.26, .21, 1, 1, true], seedScore: [.19, .28, 1, 1, true],
-  rootScore: [.31, .32, 1, 1, true], dawnScore: [.24, .34, 1, 1, true],
+  rootScore: [.31, .32, 1, 1, true],
   fracture: [.66, .22, .2, 1],
   salute: [0.9, 0.52, 0.18, 4],
   heart: [0.5, 0, 0.1, 2], step: [0.3, 0.03, 0.05, 3], dig: [0.5, 0.25, 0.09, 5], scrape: [0.26, 0.15, 0.1, 4],
@@ -32,8 +32,8 @@ export function createSound({ persist = true } = {}) {
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
 
-  const buffer = (channels) => {
-    const b = ctx.createBuffer(channels.length, channels[0].length, RATE);
+  const buffer = (channels, rate = RATE) => {
+    const b = ctx.createBuffer(channels.length, channels[0].length, rate);
     channels.forEach((c, i) => b.copyToChannel(c, i));
     return b;
   };
@@ -60,7 +60,53 @@ export function createSound({ persist = true } = {}) {
     bank = null; // the context has its own copy
   }
 
+  // A single non-looping stereo performance, rendered only for a player who
+  // reaches the film. Keep the normal loading worker and the run free of it.
+  let orchestra = null, recording = null, performanceTrack = null;
+  const level = () => quiet ? 0 : .32;
+  function prepareAnthem() {
+    if (!ctx || orchestra || recording) return;
+    try {
+      orchestra = new Worker(new URL('./anthem.js', import.meta.url), { type: 'module' });
+    } catch { return; } // The film can still play if another worker can't start.
+    const release = () => { orchestra.terminate(); orchestra = null; };
+    orchestra.onerror = release;
+    orchestra.onmessage = ({ data }) => {
+      recording = buffer(data.channels, data.rate);
+      release();
+    };
+  }
+  function anthem(elapsed) {
+    if (!recording || !Number.isFinite(elapsed) || elapsed < 0) return;
+    if (elapsed >= recording.duration) { recording = null; return; }
+    if (ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    if (performanceTrack) {
+      // Animation uses capped steps. Crossfade back on cue after a tab
+      // suspension or a long stall, without changing the music's pitch.
+      if (Math.abs(now - performanceTrack.origin - elapsed) < .22) return;
+      performanceTrack.g.gain.setTargetAtTime(0, now, .018);
+      performanceTrack.src.stop(now + .12);
+    }
+    const src = ctx.createBufferSource(), g = ctx.createGain(), send = ctx.createGain();
+    src.buffer = recording;
+    g.gain.value = 0;
+    send.gain.value = .29;
+    src.connect(g); g.connect(dry); g.connect(send); send.connect(wet);
+    src.onended = () => {
+      for (const node of [src, g, send]) node.disconnect();
+      if (performanceTrack?.src === src) {
+        performanceTrack = null;
+        recording = null;
+      }
+    };
+    src.start(now, elapsed);
+    g.gain.setTargetAtTime(level(), now, .018);
+    performanceTrack = { src, g, origin: now - elapsed };
+  }
+
   const api = {
+    prepareAnthem, anthem,
     // Must first be called from a click or a tap
     wake() {
       api.asleep = false;
@@ -93,7 +139,12 @@ export function createSound({ persist = true } = {}) {
       if (bed && bed.on !== play) { bed.on = play; bed.g.gain.setTargetAtTime(play ? 0.34 : 0, ctx.currentTime, play ? 0.9 : 0.25); }
     },
     get quiet() { return quiet; },
-    hush(on) { quiet = on; if (persist) try { localStorage.setItem(MUSIC, on ? '0' : '1'); } catch { /* private mode */ } api.score(wanted); },
+    hush(on) {
+      quiet = on;
+      if (persist) try { localStorage.setItem(MUSIC, on ? '0' : '1'); } catch { /* private mode */ }
+      if (performanceTrack) performanceTrack.g.gain.setTargetAtTime(level(), ctx.currentTime, .04);
+      api.score(wanted);
+    },
     // Where the listener is, and which way is right
     listen(position, side) { ear = position; right = side; },
     play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {
@@ -115,7 +166,7 @@ export function createSound({ persist = true } = {}) {
       // Leave the last part of the flight quiet. The audio clock also
       // stops on suspend, and the heartbeat recovers even if playback ends.
       if (kind === 'leapScore' || kind === 'seedScore') hushUntil = now + src.buffer.duration / rate + .42;
-      if (kind === 'heart' && hushUntil > now) gain *= .14;
+      if (kind === 'heart' && (hushUntil > now || performanceTrack)) gain *= .14;
       g.gain.value = gain * level;
       src.connect(g);
       let end = g;
@@ -129,6 +180,6 @@ export function createSound({ persist = true } = {}) {
       src.start();
     },
   };
-  if (import.meta.env.DEV) Object.defineProperty(api, 'state', { get: () => ctx?.state });
+  if (import.meta.env?.DEV) Object.defineProperty(api, 'state', { get: () => ctx?.state });
   return api;
 }

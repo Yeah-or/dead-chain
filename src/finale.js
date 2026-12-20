@@ -8,7 +8,7 @@ import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { globeFov } from './skyline.js';
 import { location as venue } from './locations.js';
 import { createBloom, DROP_HEIGHT, impacts, pulseRing, seedFlight, setWave, SPROUT_HEIGHT, SPROUT_RADIUS } from './finale-effects.js';
-import { createVictoryFlag } from './victory-flag.js';
+import { createVictoryFlag, hoist, pull } from './victory-flag.js';
 import { FRACTURE_TIME } from './stone-break.js';
 import { uniforms, NOISE } from './materials.js';
 import { finalPack, LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, AWAY, HOME, HEAL, HERO, END } from './last-chase.js';
@@ -55,7 +55,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   seed.visible = false; scene.add(seed);
   const first = createBloom(), flight = {};
   surfacePoint(O, .15, first.root.position); scene.add(first.root);
-  const flag = createVictoryFlag(pip);
+  const flag = createVictoryFlag(pip, first.root);
   scene.add(flag.root);
   // The route and compass lead to the clearing. The warm marker reaches
   // just over the trees at a distance and rests on the soil up close.
@@ -87,14 +87,14 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
 
   // --- The panel at the very end -------------------------------------------
   const panel = document.getElementById('alive');
-  document.getElementById('walk')?.addEventListener('click', () => { flag.hide(); panel.hidden = true; document.getElementById('walk').blur(); onWalk?.(); });
+  document.getElementById('walk')?.addEventListener('click', () => { flag.release(); panel.hidden = true; document.getElementById('walk').blur(); onWalk?.(); });
   document.getElementById('anew')?.addEventListener('click', () => location.reload());
 
   const glow = scene.getObjectByName('heartlight');
   let phase = 'none', T = 0, d0 = 4, enterZ = 0, enterY = 0, pack, beat = {}, hold = 0;
   const once = (name, at, fn) => { if (!beat[name] && T >= at) { beat[name] = true; fn(); } };
   const basis = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), up0 = new THREE.Vector3(0, 1, 0);
-  const pipAt = { x: 4, z: 0, alt: 0, pitch: 0, face: -1, turn: 0, mood: { joy: 0, fear: 0, ouch: 0 } }, seedAt = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3();
+  const pipAt = { x: 4, z: 0, alt: 0, pitch: 0, face: -1, mood: { joy: 0, fear: 0, ouch: 0 } }, seedAt = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3();
   const size = pip.root.scale.x;
   const palm = size * (HAND_Y * Math.sin(TILT) + HAND_Z * Math.cos(TILT));
   const lift = DROP_HEIGHT - size * (HAND_Y * Math.cos(TILT) - HAND_Z * Math.sin(TILT));
@@ -137,6 +137,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     pack = finalPack(enemies, O, a, dirOf, placeActor, P);
     seed.visible = true; beacon.visible = false;
     sound.music?.(false);
+    sound.prepareAnthem?.();
     announce('');
   }
 
@@ -216,8 +217,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // Swap to the healed meshes while the camera is above the cloud layer.
     once('mend', AWAY + 3, () => { for (const e of pack.cast) e.zombie.mend?.(true); });
     once('heal', HEAL, () => { sound.play('notes', { gain: 0.9, rate: 1.5 }); sound.play('chirp'); });
-    once('raise', HERO + .52, () => sound.play('unfurl', { gain: .66, rate: .94 }));
-    once('music', HERO + 1.8, () => sound.music?.(true));
+    once('raise', HERO + 7.25, () => sound.play('unfurl', { gain: .58, rate: .94 }));
   }
 
   // The lunge reaches Pip three seconds after takeoff. A short tug
@@ -226,7 +226,6 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     const air = clamp((T - LEAP) / (RELEASE - LEAP), 0, 1);
     const fall = clamp((T - RELEASE) / (LAND - RELEASE), 0, 1);
     const rise = ss(T, HOME + .58, HOME + 2.06);
-    const recoil = T > LAND ? .082 * Math.max(0, Math.sin((T - LAND) * 13)) * Math.exp(-6 * (T - LAND)) : 0;
     const breath = .014 * Math.sin(T * 3.4) * ss(T, LAND, LAND + .55);
     const tuck = ss(T, LEAP - .22, LEAP) * (1 - ss(air, 0, .28));
     const startX = lerp(d0, RELEASE_X, .36);
@@ -235,34 +234,35 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     const impact = ss(T, GRAB, RELEASE);
     pipAt.x = lerp(lerp(d0, startX, approach * (1.65 - .65 * approach)), RELEASE_X, air)
       - .08 * (1 - impact) * ss(air, .5, .94) - .16 * fall * (2 - fall);
-    // Step to one side while turning so the silk clears the standing stones.
-    const step = ss(T, HOME + 2.6, HERO - .42);
-    pipAt.z = enterZ * (1 - ss(T, -.08, LEAP + .42)) - .81 * step;
-    pipAt.x -= .23 * step;
+    // Walk back to the root and plant both feet in front of the line.
+    const step = ss(T, HOME + 3.48, HERO - .48);
+    pipAt.z = enterZ * (1 - ss(T, -.08, LEAP + .42));
+    pipAt.x -= 1.32 * step;
     pipAt.alt = lerp(enterY * (1 - ss(T, 0, LEAP + 1)), lift, jump) -
-      .035 * tuck + (.33 + breath - lift) * fall * fall + recoil;
-    pipAt.alt = pipAt.alt * (1 - rise) + .155 * Math.sin(rise * Math.PI) + .07 * Math.sin(step * Math.PI);
-    pipAt.pitch = (TILT * ss(air, 0, .95) + .64 * fall + breath - recoil) * (1 - rise);
-    pipAt.turn = Math.PI * ss(T, HOME + 2.55, HERO - .36);
-    pipAt.speed = T < LEAP ? 4.2 : 1.18 * Math.sin(step * Math.PI);
+      .035 * tuck + (.33 + breath - lift) * fall * fall;
+    pipAt.alt = pipAt.alt * (1 - rise) + .155 * Math.sin(rise * Math.PI) +
+      .07 * Math.sin(step * Math.PI) + .13 * ss(step, .2, .60);
+    pipAt.pitch = (TILT * ss(air, 0, .95) + .64 * fall + breath) * (1 - rise);
+    pipAt.speed = T < LEAP ? 4.2 : 1.35 * Math.sin(step * Math.PI);
     pipAt.air = T < LAND && (T >= LEAP || enterY > .22);
     const g = pip.gear;
     const follow = ss(T, RELEASE, LAND + .28);
     const flinch = ss(T, CRACK, BREAK) * (1 - ss(T, BREAK, BEAM + .3));
-    g.landing = ss(T, LAND - .18, LAND + .32) * (1 - rise);
+    g.landing = ss(T, LAND - .28, LAND) * (1 - rise);
+    g.impactTime = T - LAND;
     g.pitch = pipAt.pitch;
     g.alt = pipAt.alt - floor(pipAt.x - .62, pipAt.z);
-    const lookUp = .28 * ss(T, PLANT, CRACK) + .55 * ss(T, BEAM, BEAM + .86);
-    g.gazePitch = -(1 - rise) * (.31 * ss(air, 0, .82) + .57 * follow + lookUp - .15 * flinch);
-    g.reach = 1 - ss(T, LAND - .32, LAND + .64);
+    const lookUp = .28 * ss(T, PLANT, CRACK) + .40 * ss(T, BEAM, BEAM + .86);
+    g.gazePitch = -(1 - rise) * (.31 * ss(air, 0, .82) + .57 * follow + lookUp - .15 * flinch) - .28 * ss(T, HERO + 3.9, HERO + 5.3);
+    g.reach = 1 - ss(T, LAND - .46, LAND - .03);
     g.dance = 0;
     flag.pose(T - HERO);
     const strain = ss(T, RELEASE, RELEASE + .55);
     g.to.set(0, lerp(lerp(.85, HAND_Y, jump), 1.52, strain), lerp(lerp(.7, HAND_Z, jump), .4 + breath, strain));
     pipAt.mood.watch = (T > LEAP && T < BEAM) || T > END - 1;
     pipAt.mood.fear = .66 + .34 * impact - .62 * ss(T, LAND, LAND + .7) - .38 * ss(T, PLANT, BEAM);
-    pipAt.mood.ouch = .95 * ss(T, LAND - .08, LAND) * (1 - ss(T, LAND + .055, LAND + .35)) + .48 * flinch;
-    pipAt.mood.joy = ss(T, BREAK + .15, BEAM + 1) * .5 + .34 * ss(T, HEAL, HERO) - .43 * ss(T, HERO + 1.7, HERO + 3.1);
+    pipAt.mood.ouch = .95 * ss(T, LAND - .08, LAND) * (1 - ss(T, LAND + .055, LAND + .35)) + .48 * flinch + .22 * pull(T - HERO);
+    pipAt.mood.joy = ss(T, BREAK + .15, BEAM + 1) * .5 + .13 * ss(T, HEAL, HERO) - .32 * ss(T, HERO, HERO + .5) + .4 * ss(T, HERO + 3.5, HERO + 4.6);
   }
 
   // Cuts stay on the same side of the run. First show Pip's face, then
@@ -285,9 +285,9 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       fov = 56 - 3 * u;
     }],
     [6.24, u => {
-      P(.53 - .24 * u, .71 - .19 * u, 1.33 - .15 * u, cam);
-      look.copy(seedAt).lerp(P(2.47, .7, 0, t3), .22);
-      fov = 42 - 3 * u;
+      P(.36 - .38 * u, .61 - .19 * u, 1.38 - .15 * u, cam);
+      look.copy(seedAt).lerp(P(2.47, 1.07, 0, t3), .34);
+      fov = 54 - 4 * u;
     }],
     [7.53, u => {
       // Hold the moving seed and both fallen faces in the same frame.
@@ -331,24 +331,35 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       fov = 57 - 9 * ss(u, 0, .95);
     }],
     [HOME + 3.42, u => {
-      P(1.26 - .65 * u, .73 + .53 * u, 1.58 - .45 * u, cam);
+      P(1.26 - .42 * u, .73 + .53 * u, -1.49 + .6 * u, cam);
       P(pipAt.x - .25 * (1 - u), .67 + .25 * u, .04, look);
       fov = 54 - 6 * u;
     }],
     [HERO, u => {
-      P(5.21, 5.32 + .67 * u, 3.83 + .38 * u, cam);
-      P(.69, .92 + 1.25 * u, 0, look);
+      P(4.86 - 1.47 * u, 4.53 - 1.58 * u, -3.28 + .64 * u, cam);
+      P(1.25, .79 + .21 * u, 0, look);
       fov = 50 + 8 * u;
     }],
+    [HERO + 3.88, u => {
+      // Both paws take the load. Keep the folded fabric on the far side.
+      P(.32 - .31 * u, .79 + .20 * u, -1.48 + .40 * u, cam);
+      P(1.43, .88 + .10 * u, -.06, look);
+      fov = 58 + 4 * u;
+    }],
     [Infinity, u => {
-      const push = ss(u, 0, 1);
-      // Let the staff enter the empty side of the frame, then leave room
-      // for the whole free edge while the emblem unfolds into the wind.
-      const lift = ss(T, HERO + .32, HERO + 1.72);
-      const narrow = ss(1.34 - camera.aspect, 0, .54);
-      P(5.77 + .23 * lift + .08 * push, 1.20 + .12 * lift, -.93, cam);
-      P(2.69, .96 + .32 * lift - narrow * .67 * push, -.73 + .81 * lift - .72 * (1 - narrow) * push, look);
-      fov = 57 + 2 * lift;
+      // Follow the sleeve up the same line, clearing the leaves before
+      // pulling back to fit the unfurled cloth and the victory panel.
+      const t = T - HERO, h = hoist(t);
+      const lift = ss(h, 9, 54), reveal = ss(t, 7.04, 10.32);
+      const drift = ss(t, 9.15, END - HERO);
+      const phone = ss(1.34 - camera.aspect, 0, .54);
+      const x = 5.7 + 14.8 * lift + 6 * reveal + 2.6 * drift;
+      const z = -1.55 + 3.6 * lift + 4.6 * reveal + 3.8 * drift;
+      cam.copy(O).multiplyScalar(R + h - 3 - 2.5 * lift - 3 * reveal - 1.2 * drift)
+        .addScaledVector(a, x).addScaledVector(s, z);
+      look.copy(O).multiplyScalar(R + h - 1.6 - 3.9 * lift - 3.82 * reveal + 1.2 * phone * reveal)
+        .addScaledVector(a, 1.05).addScaledVector(s, .78 + (3.82 + 4.4 * phone) * reveal);
+      fov = 60 - 5 * lift - 3 * reveal;
     }],
   ];
   const upNow = O;
@@ -381,6 +392,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       return !busy && up.dot(O) > triggerDot;
     },
     begin,
+    breeze(dt) { flag.breeze(dt, camera.position); },
     // One step of the scene. Returns what is left of ordinary time for everybody in it
     update(dt, time) {
       T += dt;
@@ -388,7 +400,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       hero(); props();
       // Follow the bounces with his eyes and the angle of his whole face.
       if (T >= LAND && T < PLANT) {
-        const pitch = Math.atan2(.84 - flight.y, Math.max(.37, pipAt.x - .68 - flight.x));
+        const pitch = Math.atan2(.66 - flight.y, Math.max(.35, pipAt.x - .80 - flight.x));
         const blend = ss(T, LAND, LAND + .35) * (1 - ss(T, PLANT - .27, PLANT));
         pip.gear.gazePitch = lerp(pip.gear.gazePitch, pitch - pipAt.pitch, blend);
       }
@@ -396,9 +408,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       once('leap', LEAP, () => { sound.play('leapScore'); dust(5, .52, '#c0cff2'); sound.play('jump', { rate: .82 }); });
       once('land', LAND, () => { dust(7, .67, '#ac9481'); sound.play('land', { gain: .95, rate: .78 }); });
       once('release', RELEASE, () => sound.play('seedScore'));
-      once('sky', WIDE + 1, () => sound.play('gate', { gain: .72, rate: .5 }));
-      once('earth', AWAY + 1.4, () => sound.play('bell', { gain: .63, rate: .74 }));
-      once('dawn', HOME, () => sound.play('dawnScore'));
+      if (T >= WIDE) sound.anthem?.(Math.min(T, END) - WIDE);
       once('slow', 0.95, () => sound.play('wings', { gain: 0.8, rate: 0.45 }));
       once('grab', GRAB, () => { sound.play('caught', { gain: .38, rate: .9 }); shake(0.2); });
       once('words', END, () => {
@@ -413,7 +423,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       return pace;
     },
     // Where Pip stands on the stage, for main to put him there
-    where(up, heading) { dirOf(pipAt.x, pipAt.z, up); flatten(heading.copy(a).multiplyScalar(pipAt.face), up).normalize(); if (pipAt.turn) heading.applyAxisAngle(up, pipAt.turn); return pipAt; },
+    where(up, heading) { dirOf(pipAt.x, pipAt.z, up); flatten(heading.copy(a).multiplyScalar(pipAt.face), up).normalize(); return pipAt; },
     // The camera, after main has done its own
     shoot(cameraUp) {
       if (T < RELEASE) {
@@ -438,8 +448,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
         angle = Math.max(angle, 2 * Math.atan(half / camera.aspect) * 180 / Math.PI);
       }
       if (T >= HERO || (T >= BEAM && T < AWAY)) {
-        const half = T >= HERO ? .665 : lerp(.60, .34, ss(T, WIDE, AWAY));
-        const height = T >= HERO ? .56 + .25 * ss(1.34 - camera.aspect, 0, .54) : 0;
+        const half = T >= HERO ? .48 + .06 * ss(T, HERO + 6.9, HERO + 8.7) : lerp(.60, .34, ss(T, WIDE, AWAY));
+        const height = T >= HERO ? .47 : 0;
         angle = Math.max(angle, Math.min(110, 2 * Math.atan(Math.max(height, half / camera.aspect)) * 180 / Math.PI));
       }
       if (T > AWAY && T < HOME) {

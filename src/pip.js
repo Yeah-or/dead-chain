@@ -547,7 +547,7 @@ export function createPip() {
   // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
   // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
   const gear = {
-    gazePitch: 0, landing: 0, pitch: 0, alt: 0, flag: 0, flagTo: new THREE.Vector3(),
+    gazePitch: 0, landing: 0, impactTime: 2, pitch: 0, alt: 0, flag: 0, flagLoad: 0, flagTo: new THREE.Vector3(),
     lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0,
     to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0,
   }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
@@ -599,59 +599,89 @@ export function createPip() {
     if (gear.buzz > 0.01) { const z = gear.buzz; body.position.y += 0.34 * z; body.scale.y *= 1 + 0.2 * z; body.scale.x *= 1 - 0.09 * z; body.scale.z *= 1 - 0.09 * z; body.rotation.z += 0.09 * Math.sin(time * 70) * z; sprout.scale.y *= 1 + 0.45 * z; sprout.rotation.z += 0.3 * Math.sin(time * 55) * z; for (const e of eyes) e.scale.setScalar(1 + 0.4 * z); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 2.4, z); }); } // every leaf on end
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
     if (gear.flag > 0) {
+      const weight = gear.flag, effort = gear.flagLoad * weight;
+      body.rotation.x += .095 * effort - .04 * weight;
+      body.scale.y *= 1 - .054 * effort;
+      sprout.rotation.x -= .18 * effort;
+      plantFeet(.008);
       body.updateMatrix();
-      hand(front, grip.copy(gear.flagTo).applyMatrix4(inv.copy(body.matrix).invert()), gear.flag, PALM);
-      gear.flag = 0;
+      inv.copy(body.matrix).invert();
+      for (const arm of arms) {
+        grip.copy(gear.flagTo);
+        grip.x *= arm.k;
+        hand(arm, grip.applyMatrix4(inv), weight, PALM);
+      }
+      gear.flag = gear.flagLoad = 0;
     }
   }
 
-  // Pip has no neck. Pivot the whole egg about his heels during the grab.
-  // Both hips stay in their sockets even as his face follows the seed.
+  let pawStep;
+  // Pip has no neck. Pivot about his heels in flight, then support the
+  // whole egg on its belly and both paws while his eyes follow the seed.
   function followSeed(gaze, w) {
-    const pitch = gear.pitch, tilt = pitch + gaze;
+    const pitch = gear.pitch, t = gear.impactTime;
     const pivot = lerp(.064, .89, ss(pitch, .61, 1.24));
     body.position.y += pivot * (Math.cos(gaze) - 1);
     body.position.z += pivot * Math.sin(gaze);
     body.rotation.x = lerp(body.rotation.x, 0, w) + gaze;
-    body.rotation.y = lerp(body.rotation.y, -.21, w);
-    // Push up a little further as the sprout climbs past his eyeline.
-    const roll = .80 + .09 * tilt - .04 * ss(-tilt, .15, .45);
-    body.rotation.z = lerp(body.rotation.z, roll, w);
     if (!w) return;
 
-    // Roll onto his near shoulder. Project the lowest sole onto the snow,
-    // translating the entire rig up the local vertical of the planet.
-    body.scale.lerp(rest.set(1, 1, 1), w);
+    // Weight reaches the paws before the belly, then the leaves catch up.
+    // Sample film time so a dropped frame cannot leave a spring in flight.
+    const press = ss(t, -.045, .09) * (1 - ss(t, .09, .29));
+    const catchTilt = .99 + .12 * press;
+    // The eyes sit above the equator: their average surface normal points
+    // .26 rad higher than the egg's +Z axis.
+    const tilt = lerp(catchTilt, pitch + gaze + .26, ss(t, .095, .57));
+    body.rotation.x = lerp(body.rotation.x, tilt - pitch, w);
+    body.rotation.y *= 1 - w;
+    body.rotation.z *= 1 - w;
+    body.scale.lerp(rest.set(1 + .032 * press, 1 + .025 * press, 1 - .055 * press), w);
+    sprout.rotation.x += w * (.23 * ss(t, -.03, .14) * (1 - ss(t, .14, .38))
+      - .12 * ss(t, .24, .42) * (1 - ss(t, .42, .73)));
+    const tuck = .82 * (1 - ss(tilt, .36, .8)) + .23 * ss(t, -.08, .13) * (1 - ss(t, .13, .42));
     for (const hip of legs) {
-      hip.rotation.x *= 1 - w;
+      hip.rotation.x = lerp(hip.rotation.x, tuck, w);
       hip.rotation.z *= 1 - w;
     }
     const c = Math.cos(pitch), s = Math.sin(pitch);
     soleUp.set(0,c,-s).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale);
-    const support = Math.max(.77, footSupport());
-    const high = support - gear.alt / root.scale.x;
-    const forward = lerp(s * body.position.y + c * body.position.z, .84, w);
+    // The belly slides onto the raised lip. His feet land on the snow
+    // 10 cm below it, with both hip joints still fixed in their sockets.
+    const belly = Math.hypot(.78 * soleUp.y, .61 * soleUp.z) + .076 * Math.max(0, -soleUp.y * soleUp.z);
+    const support = Math.max(belly, footSupport() - .10 / root.scale.x);
+    const high = support - (t < 0 ? Math.min(gear.alt, .23) : gear.alt) / root.scale.x;
+    // Rock back over planted toes as the shoot rises. The paws come back
+    // over the edge of the soil and onto the lip.
+    const back = Math.max(0, .41 - tilt) * .85;
+    pawStep = 1 - ss(back, .09, .18);
+    const forward = lerp(s * body.position.y + c * body.position.z, .66 + .10 * ss(t, -.12, .4) - back, w);
     const up = lerp(c * body.position.y - s * body.position.z, high, w);
     body.position.y = up * c + forward * s;
     body.position.z = forward * c - up * s;
     return support;
   }
 
-  // Catch his weight with one paw, leaving the other reaching after the seed.
+  // Both paws brace against the soil 3 cm above the lip. Roll the sockets
+  // around the egg as he pushes up so the rounded pads maintain contact.
+  const pawUp = new THREE.Vector3(), pawForward = new THREE.Vector3();
   function brace(w, support) {
-    const [high, low] = arms;
-    // Steepen the forearm as the shoulder rises. A rounded pad rests about
-    // .405 below its socket at the normal bracing angle.
-    const gap = support + soleUp.dot(low.shoulder.position);
-    const down = clamp(.82 + (gap - .405) / .39, .55, .98);
-    const ahead = grip.set(0,0,1).addScaledVector(soleUp, -soleUp.z).normalize();
-    ahead.multiplyScalar(Math.sqrt(1 - down * down)).addScaledVector(soleUp, -down).normalize();
-    low.shoulder.quaternion.slerp(aimQ.setFromUnitVectors(DOWN, ahead), w);
-    low.swing.rotation.x *= 1 - w;
-    low.swing.scale.y = lerp(low.swing.scale.y, clamp(gap / .457, 1, 1.29), w);
-    high.shoulder.rotation.z = lerp(high.shoulder.rotation.z, .22, w);
-    high.swing.rotation.x = lerp(high.swing.rotation.x, -1.02, w);
-    high.swing.scale.y = lerp(high.swing.scale.y, 1, w);
+    const scale = soleUp.length();
+    pawUp.copy(soleUp).divideScalar(scale);
+    pawForward.set(0, -pawUp.z, pawUp.y).normalize();
+    const rise = ss(gear.impactTime, .085, .54);
+    const down = .65 + .23 * rise, ahead = Math.sqrt(1 - down * down);
+    const length = 1 + .13 * rise;
+    const drop = .20 * length * down + Math.hypot(.265 * length * down, .149 * ahead);
+    const height = (.03 * pawStep / root.scale.x - support) / scale + drop + .006;
+    grip.copy(pawForward).multiplyScalar(ahead).addScaledVector(pawUp, -down).normalize();
+    aimQ.setFromUnitVectors(DOWN, grip);
+    for (const { shoulder, swing, k } of arms) {
+      shoulder.position.lerp(rest.set(k * .52, 0, 0).addScaledVector(pawUp, height).addScaledVector(pawForward, .15), w);
+      shoulder.quaternion.slerp(aimQ, w);
+      swing.rotation.x *= 1 - w;
+      swing.scale.y = lerp(swing.scale.y, length, w);
+    }
   }
 
   // A menu-only performance on the existing rig. Each gesture fades to the
@@ -766,6 +796,7 @@ export function createPip() {
       });
       arms.forEach(({ shoulder, swing: g, k }, i) => {
         const p = phase + i * Math.PI;
+        shoulder.position.set(k * .58, -.02, .02);
         g.rotation.x = lerp(Math.sin(p-.29)*.96*run + .25*run, -.46 + .17*k*launch, air);
         shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * .84 + .41*launch + .16*float + Math.max(0, -k * lean) * 0.9 + Math.abs(surge) * 0.5)); if (!stone) g.scale.y = 1; // an arm flung out on the outside of a turn
       });

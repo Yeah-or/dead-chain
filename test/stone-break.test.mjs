@@ -21,50 +21,67 @@ function prone(t) {
 }
 const idle = { speed: 0, turn: 0, airborne: false, time: 0, beat: 0 };
 
-test('Pip rolls onto one palm and watches the seed and sprout without moving his hip joints', t => {
-  const p = prone(t), box = new Box3();
+test('Pip lands on both paws and follows the seed without rolling or moving the hip sockets', t => {
+  const p = prone(t), box = new Box3(), centre = new Vector3(), gaze = new Vector3();
   const feet = p.body.children.filter(o => o.position.y === -.56);
-  const arm = p.body.children.find(o => o.position.x === -.58);
+  const arms = p.body.children.filter(o => Math.abs(o.position.x) === .58);
   assert.equal(feet.length, 2);
-  const joints = feet.map(f => f.position.clone());
-  for (let i = 0; i <= 24; i++) {
-    // Root stays tipped forward, the seed bounces and then sprouts high.
-    const tilt = .75 - .05 * i;
-    Object.assign(p.gear, { landing: 1, pitch: 1.26, alt: .33, gazePitch: tilt - 1.26 });
+  assert.equal(arms.length, 2);
+  const joints = feet.map(f => f.position.clone()), sockets = arms.map(a => a.position.clone());
+  const low = limb => box.setFromObject(limb, true).min.y - R;
+  function sample(impactTime, tilt) {
+    Object.assign(p.gear, { landing: 1, pitch: 1.26, alt: .23, impactTime, gazePitch: tilt - 1.26 });
     p.update(1 / 60, idle);
     p.root.updateMatrixWorld(true);
-    const gaze = p.body.getWorldDirection(new Vector3());
-    assert.ok(Math.abs(Math.atan2(-gaze.y, gaze.z) - tilt) < .001 && gaze.x < -.1);
-    assert.ok(p.body.rotation.z > .68 && p.body.rotation.z < .89);
-    assert.deepEqual(p.body.scale.toArray(), [1, 1, 1]);
-    box.makeEmpty();
-    feet.forEach((foot, k) => {
+    assert.ok(Math.abs(p.body.rotation.z) + Math.abs(p.body.rotation.y) < .001);
+    for (const [k, foot] of feet.entries()) {
       assert.ok(foot.position.equals(joints[k]));
-      assert.ok(Math.abs(foot.rotation.x) + Math.abs(foot.rotation.z) < .001);
-      box.expandByObject(foot, true);
-    });
-    assert.ok(Math.abs(box.min.y - R) < .004, 'the lower foot stays on the snow');
-    assert.ok(Math.abs(box.setFromObject(arm, true).min.y - R) < .01, 'lower arm takes his weight');
-    if (tilt >= 0) assert.ok(box.setFromObject(p.body, true).min.y >= R - .01);
+      assert.ok(Math.abs(foot.rotation.x) <= .84 && Math.abs(foot.rotation.z) < .001);
+    }
+    assert.ok(Math.abs(low(feet[0]) - low(feet[1])) < .001);
+    assert.ok(Math.abs(low(arms[0]) - low(arms[1])) < .001);
+    assert.ok(low(arms[0]) >= .095 && low(arms[0]) < .136, 'palms bear weight on the soil or its lip');
+    return p.body.getWorldPosition(centre).y - R;
+  }
+
+  const contact = sample(0, .4);
+  const squash = sample(.09, .4);
+  assert.ok(squash < contact - .015 && p.body.scale.z < .96);
+  assert.ok(p.body.getWorldDirection(gaze).y < -.88, 'belly down on impact');
+  assert.ok(sample(.45, .4) > contact + .04, 'press up to see the seed');
+  for (let i = 0; i <= 16; i++) {
+    const tilt = .45 - .05 * i;
+    sample(1, tilt);
+    p.body.getWorldDirection(gaze);
+    assert.ok(Math.abs(Math.atan2(-gaze.y, gaze.z) - .26 - tilt) < .001);
+    assert.deepEqual(p.body.scale.toArray(), [1, 1, 1]);
+    assert.ok(Math.abs(low(feet[0])) < .013, 'feet settle on the snow');
+    if (tilt >= .2) assert.ok(Math.abs(low(arms[0]) - .13) < .005);
   }
   p.update(1 / 60, idle);
   assert.ok(Math.abs(p.body.rotation.x) < .001 && Math.abs(p.body.rotation.z) < .001);
+  arms.forEach((a,k) => assert.ok(a.position.equals(sockets[k])));
 });
 
-test('one paw lifts the victory flag without moving the other or keeping the pose on the next frame', t => {
+test('both paws reach the grips on a tilted surface and relax when Pip lets go', t => {
   const p = prone(t), target = new Vector3(), grip = new Vector3();
   p.root.rotation.set(-.66, .42, -.37);
   for (let i = 0; i <= 30; i++) {
     const k = i / 30;
     p.gear.flag = 1;
-    p.gear.flagTo.set(.81 + .08 * Math.sin(Math.PI * k), .745 + .51 * k, .244 - .055 * k);
+    p.gear.flagLoad = k;
+    p.gear.flagTo.set(.55, 1.31 - .61 * k, .43 - .095 * k);
     p.update(1 / 60, { ...idle, time: k });
-    p.root.localToWorld(target.copy(p.gear.flagTo));
-    assert.ok(p.palm(0, grip).distanceTo(target) < .001);
-    assert.ok(p.root.worldToLocal(p.palm(1, grip)).y < .75);
+    for (let arm = 0; arm < 2; arm++) {
+      target.copy(p.gear.flagTo);
+      if (arm) target.x *= -1;
+      p.root.localToWorld(target);
+      assert.ok(p.palm(arm, grip).distanceTo(target) < .001);
+    }
   }
   p.update(1 / 60, idle);
-  assert.ok(p.root.worldToLocal(p.palm(0, grip)).y < .75);
+  assert.equal(p.gear.flagLoad, 0);
+  for (let i = 0; i < 2; i++) assert.ok(p.root.worldToLocal(p.palm(i, grip)).y < .75);
 });
 
 test('the pack splits along its cracks and both braids vanish with it, even on the walk home', t => {

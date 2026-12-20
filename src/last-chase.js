@@ -6,7 +6,7 @@ import { MAX_ACTIVE } from './pacing.js';
 const { lerp, smoothstep: ease, clamp } = MathUtils;
 export const LEAP = .46, GRAB = LEAP + 3, RELEASE = GRAB + .18, LAND = 4.78;
 export const PLANT = 8.96, BEAM = 11.09, WIDE = 14.75, AWAY = 19.6, HOME = 27.6;
-export const HEAL = 29.5, HERO = 34, END = 39.5;
+export const HEAL = 29.5, HERO = 34, END = 47.5;
 const FRIENDS = ['benny', 'nonja', 'ninjacat', 'xiii', 'kira', 'ninja', 'king', 'santa',
   'anonDenim', 'blockPale', 'blockKing', 'anonRed', 'blockSkull', 'anonBeanie', 'blockCross'];
 
@@ -65,7 +65,6 @@ export function finalPack(enemies, heart, axis, at, place, point) {
     // Heads follow the moving position, not the centre of the grove.
     target.copy(seed).addScaledVector(heart, .68 * ease(t, PLANT, BEAM));
     const watch = ease(t, LEAP, GRAB - .35) * (1 - ease(t, BEAM, BEAM + .38));
-    const turn = ease(t, HERO - .6, HERO + 1);
     const watchX = t < PLANT ? seedX : 0, watchZ = t < PLANT ? seedZ : 0;
     if (catcher) {
       const e = catcher, dive = ease(t, GRAB - 1.18, GRAB);
@@ -92,7 +91,6 @@ export function finalPack(enemies, heart, axis, at, place, point) {
       c.speed = c.pose === 'run' ? 5 : 0;
       c.rate = t < BEAM ? .2 : 1;
       if (c.pose === 'wonder') c.k = ease(t, HOME + 2.3, HERO);
-      if (turn) e.heading.applyAxisAngle(e.up, -Math.atan2(-z, -x) * turn);
     }
     for (const { e, x, z, dx, dz, delay, radius } of tracks) {
       const c = e.cast, stop = RELEASE + .08 + delay * .96;
@@ -110,10 +108,6 @@ export function finalPack(enemies, heart, axis, at, place, point) {
       c.pose = t < stop ? 'run' : t < hit && e.n % 3 ? 'wonder' : t < hit + 1.5 ? 'shock' :
         t < HERO + delay * .85 ? 'wonder' : 'cheer';
       c.k = ease(t, HEAL + delay, HERO);
-      if (turn) {
-        const direction = Math.atan2(-z, -x);
-        e.heading.applyAxisAngle(e.up, -direction * turn);
-      }
     }
   }
   return { cast, chase };

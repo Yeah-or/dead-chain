@@ -295,7 +295,7 @@ const label = (text) => { $('block').textContent = parade ? 'Sample orders, not 
 label('Looking for the chain');
 if (filmOnly) {
   document.body.classList.add('screening');
-  $('intro').textContent = 'The final seed · 00:40';
+  $('intro').textContent = 'The final seed · 00:48';
   $('title').querySelector('.mission').textContent = 'Twelve proofs of life. One last leap.';
   $('start').textContent = 'Watch finale';
   $('walk').hidden = true;
@@ -645,7 +645,7 @@ const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.
 let stageElapsed = 0;
 function stage(dt, intermediate) {
   const k = finale.update(dt, uniforms.uTime.value), at = finale.where(up, heading);
-  // Preserve Pip's facing and grip until the victory portrait is dismissed.
+  // The film controls Pip until the victory panel is dismissed.
   state.alt = state.floor = at.alt; state.speed = 0; state.turn = 0; state.grounded = true; view.copy(heading); flatten(moonDir, up);
   // The scripted pack has no collision simulation. Sample the skinned
   // bodies and their look targets once per picture, even on a late frame.
@@ -1094,6 +1094,7 @@ function frame(now) {
     if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
     const filming = state.mode === 'finale' || finale.holdShot;
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
+    if (!filming && finale.after) finale.breeze(dt);
     if (state.mode === 'title') world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate());
     else world.meadow.update(filming ? finale.focus : up, filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view, false, filming && camera.position.length() > R + 52);
   }

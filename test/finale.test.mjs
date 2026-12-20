@@ -34,7 +34,7 @@ test('The spring front hugs the globe and disappears at the antipode', () => {
   assert.equal(wave.visible, false);
 });
 
-test('Ending holds the portrait, restores controls and reloads on a fresh run', t => {
+test('Ending holds the flag above the sprout, restores controls and reloads on a fresh run', t => {
   const before = { document: globalThis.document, Path2D: globalThis.Path2D, location: globalThis.location };
   t.after(() => Object.assign(globalThis, before));
   const noop = () => {}, ctx = new Proxy({}, { get: () => () => ({ addColorStop: noop }) });
@@ -49,7 +49,7 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
   assert.equal(GRAB - LEAP, 3);
   assert.ok(GRAB < RELEASE && RELEASE < LAND && LAND < PLANT);
   for (const aspect of [390 / 844, 9 / 16, 16 / 9]) {
-    const cues = [], breaks = [], trunks = [];
+    const cues = [], score = [], breaks = [], trunks = [];
     const compact = aspect === 9 / 16;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, aspect, .1, 900);
     const pip = { fracture: t => breaks.push(t), root: new THREE.Group(), gear: { to: new THREE.Vector3() } };
@@ -62,7 +62,7 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
         return { who, n: n++, zombie: man, man, cast: {}, size: 1, up: up.clone(), exit: up.clone(), heading: up.clone() };
       },
     };
-    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name) }, world: { solids: { add: o => trunks.push(o) } }, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
+    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name), prepareAnthem: () => cues.push('prepare'), anthem: t => score.push(t) }, world: { solids: { add: o => trunks.push(o) } }, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
     const up = walk(film.heart, anyTangent(film.heart).applyAxisAngle(film.heart, aspect * 4), 4.55), heading = new THREE.Vector3();
     film.warm(noop);
     const guide = scene.getObjectByName('Grove guide');
@@ -126,15 +126,16 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
       if (time > PLANT + 1 && time < BEAM) assert.ok(plant.visible && plant.children[0].scale.y > .6);
       if (time < BEAM) assert.ok(!beam.visible);
       if (time > BEAM + .3 && time < WIDE) assert.ok(beam.visible && beam.children[0].scale.y > .4);
-      if (time < HERO) assert.ok(!flag.visible);
-      if (time > HERO + 2.3) {
+      if (time < WIDE) assert.ok(!flag.visible && !score.length);
+      if (time > HERO + 9.24) {
         assert.ok(flag.visible);
         const cloth = flag.getObjectByName('Injective silk');
         cloth.updateWorldMatrix(true, false);
         const p = cloth.geometry.attributes.position;
-        for (const vertex of [0, 60, p.count - 61, p.count - 1]) {
+        const nx = cloth.geometry.parameters.widthSegments;
+        for (const vertex of [0, nx, p.count - nx - 1, p.count - 1]) {
           screen.fromBufferAttribute(p, vertex).applyMatrix4(cloth.matrixWorld).project(camera);
-          assert.ok(Math.abs(screen.x) < .98 && Math.abs(screen.y) < .82, 'the entire flag stays in the shot');
+          assert.ok(Math.abs(screen.x) < .98 && Math.abs(screen.y) < .82, `flag at ${time.toFixed(2)} aspect ${aspect} ${screen.toArray()}`);
         }
       }
       if (time > BEAM + .4) assert.ok(film.cast.every(e => !e.cast.watch));
@@ -149,9 +150,12 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
     const marks = film.cast.map(e => e.at);
     assert.ok(marks.filter(a => a.x > 4).length >= 4);
     assert.ok(marks.some(a => a.x < 0) && marks.some(a => a.z < -1) && marks.some(a => a.z > 1));
-    for (const cue of ['leapScore', 'caught', 'seedScore', 'land', 'rootScore', 'fracture', 'dawnScore']) {
+    for (const cue of ['leapScore', 'caught', 'seedScore', 'land', 'rootScore', 'fracture', 'prepare']) {
       assert.equal(cues.filter(s => s === cue).length, 1, cue);
     }
+    assert.ok(score[0] >= 0 && score[0] <= dt);
+    assert.equal(score.at(-1), END - WIDE);
+    assert.ok(!cues.includes('dawnScore'));
     assert.ok(!cues.includes('rope') && film.cast.every(e => e.cast.pose !== 'hoist'));
     assert.ok(breaks.some(t => t > .54 && t < .6));
     const last = camera.fov;
@@ -162,7 +166,7 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
     assert.equal(trunks.length, 1);
     assert.ok(trunks[0].dir.equals(film.heart) && trunks[0].h > 40);
     buttons.walk();
-    assert.ok(!flag.visible && plant.visible);
+    assert.ok(flag.visible && plant.visible);
     assert.ok(!film.holdShot);
     buttons.anew();
   }
