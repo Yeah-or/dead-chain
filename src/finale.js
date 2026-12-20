@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { location } from './locations.js';
 import { uniforms, NOISE } from './materials.js';
-import { cottage, cottagePanes } from './shapes.js';
 import { injective } from './sites/logos.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
@@ -18,10 +17,13 @@ const keys = (t, list) => {
   for (let i = 1; i < list.length; i++) if (t < list[i][0]) { const [a, va] = list[i - 1], [b, vb] = list[i]; return lerp(va, vb, ss(t, a, b)); }
   return list.at(-1)[1];
 };
-const GRAB = 1.1, LAND = 2.3, RIM = 8.0, TIP = 9.0, BEAM = 9.5, WIDE = 15, AWAY = 20, HOME = 28, HEAL = 29.5, LOGO = 34, BUILD = 40.5, HERO = 47, END = 52;
-const TRIGGER = 4.6; // metres from the heart: one jump too far
+const GRAB = 1.1, LAND = 2.3, RIM = 8.0, TIP = 9.0, BEAM = 9.5, WIDE = 15, AWAY = 20, HOME = 28, HEAL = 29.5, LOGO = 34, HERO = 41, END = 46;
+// From the grab to the beam the world runs slow, and the seed with it: it is let go of, falls, bounces twice and rolls to a stop, all in
+// the time those things take, slowed as everybody else is. Seconds of its own time for each part, and how fast it is going along the ground in each
+const SLOW = 0.3854, FALL = 0.486, HOP = 0.333, SKIP = 0.14, ROLL = 1.7, PACE = [1, 0.72, 0.55, 0.45], GIRTH = 0.085, REST = 0.215;
+const RUN = PACE[0] * FALL + PACE[1] * HOP + PACE[2] * SKIP + PACE[3] * ROLL / 2; // how far it gets, for a speed of 1
+const CAST = 8, TRIGGER = 4.6; // metres from the heart: one jump too far
 const FRIENDS = ['benny', 'nonja', 'ninjacat', 'xiii', 'kira', 'ninja', 'king', 'santa', 'anonDenim', 'blockPale'];
-const HOMES = [['#c8553a', '#f4e7cf'], ['#3f7fb8', '#f6efe2'], ['#d9a13a', '#efe3d0'], ['#5b9a5a', '#f7ead6'], ['#8a5fc9', '#f3ead9']];
 
 export function createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake, world, onEnd, onWalk }) {
   const O = location('sprout').dir.clone().normalize();
@@ -62,13 +64,13 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   });
   const beam = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 520, 28, 24, true).translate(0, 260, 0), beamMat(false)), core = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 520, 14, 8, true).translate(0, 260, 0), beamMat(true));
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 72).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#9dffb0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-  const glare = new THREE.PointLight('#6dff8a', 0, 60, 1.4); glare.position.y = 2.2;
-  beam.add(shaft, core, ring, glare); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0.1, beam.position); beam.visible = false; scene.add(beam);
+  const glare = { p: surfacePoint(O, 2.3, new THREE.Vector3()), color: '#6dff8a', power: 0 }; // lent one of the world's lamps: a light of its own would have every surface on the planet compiled again the moment it came on
+  beam.add(shaft, core, ring); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0.1, beam.position); beam.visible = false; scene.add(beam);
   for (const m of [shaft, core, ring]) m.frustumCulled = false;
 
   // --- What they put up afterwards ----------------------------------------
   const town = new THREE.Group(); town.visible = false; scene.add(town);
-  let logo = null, ropes = null; const houses = [];
+  let logo = null, ropes = null;
   function raise() { // made the first time it is needed: nobody who never gets this far pays for it
     if (logo) return;
     const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d');
@@ -87,8 +89,6 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.7, 0.5, 16), rim); neck.position.y = 1.0;
     logo.add(disc, hoop, foot, neck); town.add(logo);
     ropes = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 6), 3)), new THREE.LineBasicMaterial({ color: '#e9dcae' })); ropes.frustumCulled = false; scene.add(ropes); ropes.visible = false;
-    const walls = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 }), panes = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffd58a').multiplyScalar(1.4) }), glass = cottagePanes();
-    HOMES.forEach(([roof, wall]) => { const h = new THREE.Group(), m = new THREE.Mesh(cottage(roof, wall), walls); m.castShadow = m.receiveShadow = true; h.add(m, new THREE.Mesh(glass, panes)); h.scale.setScalar(0.001); town.add(h); houses.push(h); });
   }
 
   // --- The panel at the very end -------------------------------------------
@@ -99,7 +99,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   const glow = scene.getObjectByName('heartlight');
   let phase = 'none', T = 0, d0 = 4, dGrab = 2.5, cast = [], catcher = null, runners = [], haulers = [], owners = [], beat = {}, flip = 1, bearing0 = 0, sent = 0, hold = 0;
   const once = (name, at, fn) => { if (!beat[name] && T >= at) { beat[name] = true; fn(); } };
-  const basis = new THREE.Matrix4(), q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), up0 = new THREE.Vector3(0, 1, 0);
+  const basis = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), up0 = new THREE.Vector3(0, 1, 0);
   const pipAt = { x: 4, z: 0, alt: 0, pitch: 0, face: -1, turn: 0 }, seedAt = new THREE.Vector3(), cam = new THREE.Vector3(), look = new THREE.Vector3();
   let fov = 50, pace = 1, heal = 0;
 
@@ -117,8 +117,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     flatten(a.copy(up).sub(O), O); if (a.lengthSq() < 1e-10) a.copy(anyTangent(O)); a.normalize(); s.crossVectors(O, a).normalize();
     { const g0 = gaps()[0], c = Math.cos(g0), n = Math.sin(g0); a.multiplyScalar(c).addScaledVector(s, n).normalize(); s.crossVectors(O, a).normalize(); } // down the nearest way in between two stones
     d0 = clamp(up.angleTo(O) * R, 4.1, TRIGGER); dGrab = d0 - 1.3; T = 0; if (glow) glow.visible = false; world.dim = 1; beat = {}; phase = 'play'; heal = 0; pace = 1;
-    cast = enemies.stage();
-    for (const who of FRIENDS) { if (cast.length >= 10) break; if (cast.some((e) => e.who === who)) continue; const e = enemies.cast(who, dirOf(7, 0, t3), a); if (e) cast.push(e); }
+    cast = enemies.stage(); while (cast.length > CAST) enemies.dismiss(cast.pop()); // there is room inside the stones for eight, and no more
+    for (const who of FRIENDS) { if (cast.length >= CAST) break; if (cast.some((e) => e.who === who)) continue; const e = enemies.cast(who, dirOf(7, 0, t3), a); if (e) cast.push(e); }
     for (const e of cast) if (e.zombie === e.man) { e.size = Math.min(e.size, 1.35); e.zombie.rig.scale.setScalar(e.size); }
     catcher = cast.find((e) => e.zombie === e.man && e.who !== 'ninjacat') || cast[0];
     if (catcher) { catcher.size = 1.15; catcher.zombie.rig.scale.setScalar(1.15); }
@@ -127,8 +127,10 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     const lane = (want) => g.reduce((best, th) => (Math.abs(th - want) < Math.abs(best - want) ? th : best), g[0]);
     runners.forEach((e, i) => { const th = lane(i ? 2.65 : -2.75); e.bearing = th; put(e, Math.cos(th) * 7.4, Math.sin(th) * 7.4); set(e, 'run', 0.16, 9); });
     // the rest are already inside the stones, all round him, and that is where they stop
-    const spots = [-0.6, -1.0, 1.75, -1.42, 2.2, -1.85, 3.14, -2.3]; // none of them between the camera and him
-    rest.filter((e) => !runners.includes(e)).forEach((e, i) => { const th = spots[i % spots.length], r = 3.2 + (i % 3) * 0.12; put(e, Math.cos(th) * r, Math.sin(th) * r, [1.2, 0]); set(e, 'run', 1, 0); });
+    // each with his back to a gap between two stones, so that when the light puts him on his back he goes down through the gap and not through a stone;
+    // and none of them between the camera and Pip
+    const GAP = 0.698, spots = [[-1, 3.2], [-2, 3.2], [3, 3.2], [2, 3.2], [-3, 3.2]];
+    rest.filter((e) => !runners.includes(e)).forEach((e, i) => { const [k, r] = spots[i % spots.length], th = k * GAP; put(e, Math.cos(th) * r, Math.sin(th) * r); set(e, 'run', 1, 0); });
     if (catcher) { put(catcher, d0 + 1.9, 0); set(catcher, 'run', 1, 9); }
     seed.visible = true; beacon.visible = false; raise();
     sound.play('wings', { gain: 0.9, rate: 0.7 });
@@ -160,38 +162,41 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       }
     }
     if (catcher && T >= HOME + 1 && T < LOGO) { if (T < HEAL + 1.8) set(catcher, 'wonder', 1, 0, ss(T, HOME + 1.5, HEAL + 1.4)); else set(catcher, 'cheer'); }
+    once('mend', AWAY + 3, () => { for (const e of cast) e.zombie.mend?.(true); }); // while the camera is high over the planet: no wounds, no seams, no rags, on any of them
     once('haul', LOGO, () => { // hand over hand, six of them, one rope each
       haulers = cast.filter((e) => e.zombie === e.man).slice(0, 6); owners = cast.filter((e) => !haulers.includes(e));
-      haulers.forEach((e, i) => { const th = [0.55, -0.55, 1.5, -1.5, 2.5, -2.5][i], r = 5.2; put(e, Math.cos(th) * r, Math.sin(th) * r); e.cast.pitch = e.cast.lift = 0; e.faint = 0; set(e, 'hoist'); });
-      owners.forEach((e, i) => { const th = [1.0, -1.0, 2.0, -2.0, 3.14][i % 5], r = 5.3 + 0.5 * Math.floor(i / 5); put(e, Math.cos(th) * r, Math.sin(th) * r); e.cast.pitch = e.cast.lift = 0; e.faint = 0; set(e, 'cheer'); });
+      // all of them inside the stones, on the bare earth, where there is nothing to stand in: six on the ropes, the rest between them
+      haulers.forEach((e, i) => { const th = [0.52, -0.52, 1.57, -1.57, 2.62, -2.62][i], r = 3.45; put(e, Math.cos(th) * r, Math.sin(th) * r); e.cast.pitch = e.cast.lift = 0; e.faint = 0; set(e, 'hoist'); });
+      owners.forEach((e, i) => { const th = [1.05, -1.05, 2.1, -2.1, 3.14][i % 5], r = 3.3; put(e, Math.cos(th) * r, Math.sin(th) * r); e.cast.pitch = e.cast.lift = 0; e.faint = 0; set(e, 'cheer'); });
     });
-    once('homes', BUILD, () => { // a house each. Five get built while we watch
-      const all = [...haulers, ...owners];
-      houses.forEach((h, i) => { const e = all[i % all.length]; if (!e) return; const th = h.userData.th, r = 5.9; put(e, Math.cos(th) * r - Math.sin(th) * 0.7, Math.sin(th) * r + Math.cos(th) * 0.7, [Math.cos(th) * 7.6, Math.sin(th) * 7.6]); set(e, 'build'); e.house = i; });
-      all.forEach((e) => { if (e.house === undefined) set(e, 'cheer'); });
-    });
-    if (T >= BUILD && T < HERO) for (const e of cast) if (e.house !== undefined && T > BUILD + 0.9 * e.house + 1.5) set(e, 'cheer');
     once('gather', HERO, () => { // all of them under it, and him in front
-      cast.forEach((e, i) => { const side = i % 2 ? -1 : 1, k = Math.floor(i / 2), x = 2.6 - 0.2 * k, z = side * (1.5 + 0.95 * k); put(e, x, z, [9, 0]); set(e, 'cheer'); e.cast.pitch = e.cast.lift = 0; e.faint = 0; });
+      const ARC = [[0.5, 3.35], [-0.5, 3.35], [0.95, 3.35], [-0.95, 3.35], [1.4, 3.35], [-1.4, 3.35], [1.85, 3.35], [-1.85, 3.35], [0.3, 2.55], [-0.3, 2.55]]; // an arc round the foot of it, a body's width apart, clear of the stones
+      cast.forEach((e, i) => { const [th, r] = ARC[i % ARC.length]; put(e, Math.cos(th) * r, Math.sin(th) * r, [9, 0]); set(e, 'cheer'); e.cast.pitch = e.cast.lift = 0; e.faint = 0; });
     });
   }
 
   function props(dt) {
-    // The seed: thrown, three bounces, a long slow roll, a moment on the edge
-    const x0 = dGrab - 1.15, f = 0.2;
-    let x, y, roll;
-    if (T < GRAB) { x = keys(T, [[0, d0 - 0.5], [0.6, d0 - 1.45], [GRAB, x0]]); y = keys(T, [[0, 0.62], [0.6, 0.62], [0.9, 1.0], [GRAB, 0.95]]) + floor(x, 0); roll = 0; }
-    else if (T < LAND) { const u = (T - GRAB) / (LAND - GRAB); x = lerp(x0, 1.72, u); y = lerp(0.95, f, u * u) + 0.3 * 4 * u * (1 - u); roll = u * 5; }
-    else if (T < 3.0) { const u = (T - LAND) / 0.7; x = lerp(1.72, 1.42, u); y = f + 0.24 * 4 * u * (1 - u); roll = 5 + u * 4; }
-    else if (T < 3.5) { const u = (T - 3) / 0.5; x = lerp(1.42, 1.27, u); y = f + 0.09 * 4 * u * (1 - u); roll = 9 + u * 3; }
-    else if (T < RIM) { const u = (T - 3.5) / (RIM - 3.5), e = 1 - (1 - u) ** 2.2; x = lerp(1.27, 0.655, e); y = f; roll = 12 + e * 9; }
-    else if (T < TIP) { const u = (T - RIM) / (TIP - RIM); x = 0.655 - 0.03 * u + 0.016 * Math.sin(u * 15) * (1 - u); y = f; roll = 21 + 0.25 * Math.sin(u * 15) * (1 - u) + u * 0.5; }
-    else { const u = clamp((T - TIP) / (BEAM - TIP), 0, 1); x = lerp(0.625, 0.12, u * u); y = lerp(f, 0.04, u * u); roll = 21.5 + u * 5; }
-    const z = T < GRAB ? 0 : 0.05 * Math.sin(roll * 0.7) * ss(T, GRAB, 3);
+    // The seed. Carried; let go of at the grab; then it falls, bounces twice and rolls, turning exactly as far as it travels, to a stop on the edge of the light.
+    // It hangs there, rocks, and goes in
+    const x0 = dGrab - 1.15, far = x0 - 0.655, v = far / RUN;
+    let x, y, spin = 0, loose = 1;
+    if (T < GRAB) { x = keys(T, [[0, d0 - 0.5], [0.6, d0 - 1.45], [GRAB, x0]]); y = keys(T, [[0, 0.62], [0.6, 0.62], [0.9, 1.0], [GRAB, 0.95]]) + floor(x, 0); loose = 0; }
+    else {
+      let t = Math.min((T - GRAB) * SLOW, FALL + HOP + SKIP + ROLL), d = 0, h = 0;
+      loose = ss(t, 0, 0.3);
+      const air = (span, pace, up, from) => { const u = Math.min(t, span); d += v * pace * u; spin += (v * pace * u * 0.55) / GIRTH; if (t < span) h = from + up * u - 4.9 * u * u; t -= u; return t <= 0; };
+      if (!air(FALL, PACE[0], 0.6, 0.95 + 0.13 - REST) && !air(HOP, PACE[1], 4.9 * HOP, 0) && !air(SKIP, PACE[2], 4.9 * SKIP, 0)) { const u = t / ROLL, run = v * PACE[3] * ROLL * (u - u * u / 2); d += run; spin += run / GIRTH; h = 0; }
+      x = x0 - d; y = REST + Math.max(0, h);
+      if (T >= RIM && T < TIP) { const u = (T - RIM) / (TIP - RIM), rock = 0.2 * Math.sin(u * 13) * (1 - u) + 0.35 * u * u; x -= rock * GIRTH; spin += rock; } // on the edge: forward, back, forward
+      if (T >= TIP) { const u = clamp((T - TIP) / (BEAM - TIP), 0, 1), e = u * u, go = 0.35 * GIRTH + (0.625 - 0.12) * e; x = 0.655 - go; spin += go / GIRTH; y = lerp(REST, 0.04, ss(u, 0.2, 1)); }
+    }
+    const z = 0.05 * ((x0 - x) / far) ** 2 * (T < GRAB ? 0 : 1); // it does not roll quite straight
     P(x, y, z, seedAt); seed.position.copy(seedAt);
-    basis.makeBasis(t1.copy(s), t2.copy(O), t3.copy(a)); seed.quaternion.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(X, T < GRAB ? 0.3 : -roll * 1.7 + 1.57));
+    // lying on its side, turning about its length the way it is going; out of his hands it comes upright and tumbles over into that
+    basis.makeBasis(t1.copy(O), t2.copy(s), t3.copy(a).negate()); seed.quaternion.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(up0, -spin));
+    if (loose < 1) { basis.makeBasis(t1.copy(s), t2.copy(O), t3.copy(a)); q2.setFromRotationMatrix(basis).multiply(q.setFromAxisAngle(X, 0.3)); seed.quaternion.slerp(q2, 1 - loose); }
     seed.visible = T < BEAM + 0.05; seed.userData.halo.scale.setScalar(0.42 + 0.3 * ss(T, RIM, TIP) + 0.06 * Math.sin(T * 9));
-    once('b1', LAND, () => { sound.play('slab', { gain: 0.5, rate: 2.2 }); }); once('b2', 3.0, () => sound.play('slab', { gain: 0.35, rate: 2.5 })); once('b3', 3.5, () => sound.play('slab', { gain: 0.22, rate: 2.8 }));
+    once('b1', GRAB + FALL / SLOW, () => { sound.play('slab', { gain: 0.5, rate: 2.2 }); }); once('b2', GRAB + (FALL + HOP) / SLOW, () => sound.play('slab', { gain: 0.35, rate: 2.5 })); once('b3', GRAB + (FALL + HOP + SKIP) / SLOW, () => sound.play('slab', { gain: 0.22, rate: 2.8 }));
     once('in', TIP + 0.3, () => sound.play('bell', { gain: 0.9, rate: 1.4 }));
 
     // The beam
@@ -199,7 +204,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       const t = T - BEAM, r = (t < 0.5 ? lerp(0.1, 1.5, ss(t, 0, 0.5)) : lerp(1.5, 1.0, ss(t, 0.5, 1.6))) * lerp(1, 0.42, ss(T, WIDE, AWAY)) * (1 - ss(T, LOGO - 3, LOGO - 0.4));
       beam.visible = r > 0.001; shaft.scale.set(r, Math.min(1, t * 1.6), r); core.scale.set(r, Math.min(1, t * 2.2), r);
       beamU.uOn.value = ss(t, 0, 0.25); ring.scale.setScalar(1 + t * 34); ring.material.opacity = 0.9 * (1 - ss(t, 0.3, 2.6)); ring.visible = t < 2.7;
-      glare.intensity = (t < 0.4 ? 260 * ss(t, 0, 0.4) : lerp(260, 40, ss(t, 0.4, 3))) * lerp(1, 0.15, ss(T, WIDE, AWAY)) * (1 - ss(T, LOGO - 3, LOGO - 0.4));
+      glare.power = (t < 0.4 ? 260 * ss(t, 0, 0.4) : lerp(260, 40, ss(t, 0.4, 3))) * lerp(1, 0.15, ss(T, WIDE, AWAY)) * (1 - ss(T, LOGO - 3, LOGO - 0.4)); world.flare = glare.power > 0.5 ? glare : null;
       once('beam', BEAM, () => { sound.play('quake'); sound.play('gate', { rate: 0.6 }); sound.play('notes', { gain: 1, rate: 0.8 }); shake(0.55); bloom(O); });
       once('beam2', BEAM + 0.5, () => { sound.play('wings', { gain: 1, rate: 0.5 }); shake(0.3); });
     }
@@ -210,15 +215,10 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     if (T >= LOGO - 0.5) {
       town.visible = true; const up = ss(T, LOGO + 0.4, LOGO + 5.6), y = lerp(-8.4, 0.12, up) + (up < 1 ? Math.sin(T * 9) * 0.03 * (1 - up) : 0);
       surfacePoint(O, 0, town.position); basis.makeBasis(s, O, a); town.quaternion.setFromRotationMatrix(basis); logo.position.y = y; logo.rotation.y = 0;
-      const p = ropes.geometry.attributes.position; ropes.visible = T < BUILD && haulers.length > 0;
+      const p = ropes.geometry.attributes.position; ropes.visible = T < LOGO + 5.9 && haulers.length > 0;
       haulers.forEach((e, i) => { P(0, y + 7.4, 0, t3); p.setXYZ(i * 2, t3.x, t3.y, t3.z); surfacePoint(e.up, e.alt + 1.5 * e.size, t3).addScaledVector(e.heading, 0.4 * e.size); p.setXYZ(i * 2 + 1, t3.x, t3.y, t3.z); });
       p.needsUpdate = true;
       once('up', LOGO + 5.6, () => { sound.play('land', { gain: 1, rate: 0.7 }); shake(0.3); sound.music?.(true); });
-      houses.forEach((h, i) => {
-        const th = h.userData.th ??= [0.62, -0.62, 1.3, -1.3, 2.2][i], r = 7.6, k = ss(T, BUILD + 0.9 * i, BUILD + 0.9 * i + 1.1);
-        h.position.set(Math.sin(th) * r, 0, Math.cos(th) * r); h.rotation.y = th + Math.PI; h.scale.setScalar(Math.max(0.001, 0.62 * k * (1 + 0.3 * Math.sin(k * Math.PI))));
-        once('h' + i, BUILD + 0.9 * i, () => { sound.play('slab', { gain: 0.7, rate: 1.1 + i * 0.1 }); });
-      });
     }
   }
 
@@ -245,24 +245,13 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     [BEAM - 0.02, (u) => { P(2.0 - 0.35 * u, 1.0 - 0.25 * u, 1.5 - 0.1 * u, cam); look.copy(seedAt).lerp(P(0, 0.15, 0, t3), 0.5); fov = 32 - 6 * u; }],
     [WIDE, (u) => { const e = ss(u, 0, 1); P(lerp(4.2, 7.5, e), lerp(1.0, 4.5, e), lerp(5.6, 7.4, e), cam); P(0, lerp(1.2, 16, ss(u, 0.02, 0.75)), 0, look); fov = 60; }],
     [AWAY, (u) => { const th = 0.6 + 0.5 * u, r = lerp(30, 70, u); P(Math.cos(th) * r, lerp(30, 86, u), Math.sin(th) * r, cam); P(0, 6, 0, look); fov = 55; }],
-    [HOME, (u) => { away(u); }],
+    // up and away until the whole planet is in the picture, and the green going round it
+    [HOME, (u) => { const e = ss(u, 0, 0.9), th = 1.1 + 0.45 * u; P(Math.cos(th) * lerp(70, 215, e), lerp(86, 470, e), Math.sin(th) * lerp(70, 215, e), cam); P(0, 6, 0, look).multiplyScalar(1 - 0.92 * e); fov = 55 - 5 * e; }],
     [LOGO, (u) => { const th = 1.0 - 0.7 * u; P(1.9 * Math.cos(th), 1.2 + 0.2 * u, 1.9 * Math.sin(th), cam); P(3.3, 0.85, -0.6, look); fov = 62; }],
-    [BUILD, (u) => { P(6.5 + 0.8 * u, 1.0 + 0.5 * u, 0.5 - 0.5 * u, cam); P(0, lerp(1.2, 4.2, ss(u, 0.05, 0.85)), 0, look); fov = 66; }],
-    [HERO, (u) => { const th = -1.45 + 2.9 * u; P(1.3, 5.0 - 0.6 * u, -1.4 * Math.sin(th), cam); P(Math.cos(th) * 7.2, 0.9, Math.sin(th) * 7.2, look); fov = 68; }],
-    [1e9, (u) => { const k = ss(u, 0, 1); P(7.35 - 0.5 * k, 0.75 + 0.2 * k, 0.4 - 0.4 * k, cam); P(1.2, 3.0 + 0.5 * k, 0, look); fov = 66; }],
+    [HERO, (u) => { P(7.4 + 0.8 * u, 2.9 + 0.5 * u, 1.3 - 1.0 * u, cam); P(0.6, lerp(1.3, 3.6, ss(u, 0.05, 0.85)), 0, look); fov = 62; }], // from over the tops of the stones, so that the ones hauling are seen and not a wall
+    [1e9, (u) => { const k = ss(u, 0, 1); P(8.3 - 0.7 * k, 3.1 - 0.3 * k, 0.5 - 0.5 * k, cam); P(1.2, 2.5 + 0.3 * k, 0, look); fov = 60; }],
   ];
-  // While the green goes round the planet: a churchyard just before it gets there, then the same again somewhere else
-  const stops = [];
-  function away(u) {
-    if (!stops.length) {
-      const r = uniforms.uLifeR.value;
-      for (const lead of [70, 235]) { let best = null, score = 1e9; for (let i = 0; i < world.tombs.length; i += 7) { const t = world.tombs[i], d = t.dir.angleTo(O) * R, sc = Math.abs(d - (r + lead)); if (sc < score) { score = sc; best = t; } } stops.push(best ? best.dir.clone() : O.clone()); }
-    }
-    const i = u < 0.5 ? 0 : 1, v = u < 0.5 ? u * 2 : u * 2 - 1, c = stops[i], out = flatten(t1.copy(c).sub(O), c).normalize(), side = t2.crossVectors(c, out).normalize();
-    const th = 0.5 + 0.35 * v; surfacePoint(c, 6.5 + 1.5 * v, cam).addScaledVector(out, 13 * Math.cos(th) + 2 * v).addScaledVector(side, 13 * Math.sin(th)); surfacePoint(c, 1.0, look); fov = 56;
-    return c;
-  }
-  let upNow = O;
+  const upNow = O;
 
   return {
     get armed() { return phase === 'seed'; },
@@ -292,7 +281,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // One step of the scene. Returns what is left of ordinary time for everybody in it
     update(dt, time) {
       T += dt;
-      pace = T < 0.95 ? 1 : T < BEAM ? lerp(1, 0.17, ss(T, 0.95, 1.25)) : lerp(0.17, 1, ss(T, BEAM, BEAM + 0.8));
+      pace = T < 0.95 ? 1 : T < BEAM ? lerp(1, SLOW, ss(T, 0.95, 1.25)) : lerp(SLOW, 1, ss(T, BEAM, BEAM + 0.8));
       flip = 1;
       hero(); actors(dt); props(dt);
       once('slow', 0.95, () => sound.play('wings', { gain: 0.8, rate: 0.45 }));
@@ -302,7 +291,6 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       // which shot
       let from = 0;
       for (const [until, fn] of SHOTS) { if (T < until) { const span = Math.min(until, END + 4) - from; fn(clamp((T - from) / span, 0, 1)); break; } from = until; }
-      upNow = T >= AWAY && T < HOME && stops.length ? stops[(T - AWAY) / (HOME - AWAY) < 0.5 ? 0 : 1] : O;
       return pace;
     },
     // Where Pip stands on the stage, for main to put him there
@@ -314,6 +302,13 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     },
     // The village stays, and so do they: who is where, for after
     get cast() { return cast; },
+    // Everything the ending brings out is shown to the graphics card once while loading, so none of it is met for the first time in the middle of the film
+    warm(draw) {
+      raise(); const all = [seed, beacon, beam, town, ropes], was = all.map((o) => o.visible), meshes = [];
+      for (const o of all) { o.visible = true; o.traverse((m) => { if (m.frustumCulled) { m.frustumCulled = false; meshes.push(m); } }); }
+      beamU.uOn.value = 1; draw(); beamU.uOn.value = 0;
+      all.forEach((o, i) => { o.visible = was[i]; }); for (const m of meshes) m.frustumCulled = true;
+    },
     reset() { if (phase === 'seed') { seed.visible = beacon.visible = true; } },
   };
 }
