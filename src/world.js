@@ -328,11 +328,11 @@ export function createWorld(scene, sound, renderer) {
   const bigMat = leafy(maps, { sway: 0.045 }), smallMat = leafy(maps, { sway: 0.09, shy: 1 });
   const bigShapes = [0, 1, 2].map(() => sproutGeometry(rand, 1));
   const big = bigShapes.map((g) => batch(g, bigMat));
-  const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat));
+  const small = [0, 1, 2, 3].map(() => batch(sproutGeometry(rand, 0), smallMat, { cast: false })); // three thousand shadows the size of a hand cost more than all the zombies
   const dead = leafMaps(true), dry = { glow: 0.11, roughness: 0.95, alphaTest: 0.3, revive: 1 };
   const deadShapes = [0, 1, 2].map(() => witheredGeometry(rand, 1));
   const bigDead = deadShapes.map((g) => batch(g, leafy(dead, { sway: 0.02, ...dry })));
-  const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry })));
+  const smallDead = [0, 1, 2].map(() => batch(witheredGeometry(rand, 0), leafy(dead, { sway: 0.04, shy: 1, ...dry }), { cast: false }));
   const addMound = batch(S.sproutMound(), stone);
   const near = (dir, min, max) => walk(dir, turn(dir, rand() * 6.28), min + rand() * (max - min));
   let bigs = 0, smalls = 0;
@@ -424,6 +424,7 @@ export function createWorld(scene, sound, renderer) {
   }
 
   const models = []; // { mesh, near, far, center }: swapped by distance
+  const shady = [], SHADE = Math.cos(36 / R), here = new THREE.Vector3(); // the heavy ones throw a shadow only where the moon's shadow is drawn at all
   for (const b of batches) {
     const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
     let far = b.distant;
@@ -441,6 +442,7 @@ export function createWorld(scene, sound, renderer) {
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);
       if (far) models.push({ mesh, near: b.geometry, far, center: chunks.get(k).center });
+      if (b.cast && triangles(b.geometry) > 1200) shady.push({ mesh, center: chunks.get(k).center });
     }
   }
 
@@ -493,6 +495,7 @@ export function createWorld(scene, sound, renderer) {
       const cd = seen.copy(camPos).normalize();
       for (const c of chunks.values()) c.group.visible = c.center.dot(cd) > HORIZON;
       for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
+      here.copy(pipPos).normalize(); for (const m of shady) m.mesh.castShadow = m.center.dot(here) > SHADE;
       for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
       built.update(time, cd, this.lean);
       flock.update(time, pipPos);

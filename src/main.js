@@ -657,7 +657,8 @@ function frame(now) {
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
     world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
   }
-  if (!state.paused || redraw) { if (!lean || (shade = !shade)) moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
+  // Shadows are drawn again every other frame: nothing here moves fast enough to show it, and it is a fifth of the work
+  if (!state.paused || redraw) { if ((shade = !shade) || state.mode === 'finale') moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
