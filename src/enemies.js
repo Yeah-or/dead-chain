@@ -154,7 +154,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     e.lie.makeBasis(x, y, f).setPosition(e.exit.x * (R + level), e.exit.y * (R + level), e.exit.z * (R + level));
   }
 
-  let hit = 0, nearest = 99, prey = null, hunting = false, near = 20;
+  let hit = 0, nearest = 99, prey = null, hunting = false, near = 20, level = 0; // level: how many proofs of life this run
   const side = new THREE.Vector3(), aim = new THREE.Vector3(), push = new THREE.Vector3(), next = new THREE.Vector3(), tmp = new THREE.Vector3(), before = new THREE.Vector3(), right = new THREE.Vector3(), pos = new THREE.Vector3();
   // Sounds come from where he is; bigger ones are deeper and carry further
   const noise = (kind, e, gain = 1, rate = 1) => { surfacePoint(e.up, 0.5, spot); sound.play(VOICE[e.who]?.[kind] || kind, { at: spot, gain, rate: rate * (PITCH[e.who] || 1) * lerp(1.14, 0.7, clamp((e.size - 1) / 2.6, 0, 1)), reach: 7 + 4 * e.size }); };
@@ -552,12 +552,13 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     }
     return pace;
   }
+  // The more places Pip has left his proof in, the harder the run: smaller orders raise the dead, fewer of them give up, and they are a little quicker
   // Outrun, and not one of the big ones: he gives it up and is gone. Only what is dangerous keeps coming however far behind
   function lost(e, dt, pip) {
-    if (tierOf(e.order.usd) >= KEEPS || e.scaling !== null) { e.lost = 0; return false; }
+    if (tierOf(e.order.usd) >= Math.max(1, KEEPS - Math.floor(level / 3)) || e.scaling !== null) { e.lost = 0; return false; }
     const gap = metres(e.up, pip.up), rear = tmp.copy(e.up).sub(pip.up).dot(pip.heading) < 0;
-    e.lost = gap > 64 || (rear && gap > 38) ? (e.lost || 0) + dt : 0;
-    return e.lost > 2.5;
+    e.lost = gap > 80 + 8 * level || (rear && gap > 50 + 6 * level) ? (e.lost || 0) + dt : 0;
+    return e.lost > 4;
   }
   function chase(e, dt, pip, alt) {
     const gap = metres(e.up, pip.up); e.still = false;
@@ -595,7 +596,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       e.zombie.lunge = e.ground ? leap : 0.5; e.zombie.close = smoothstep(7.5 - gap, 0, 3);
       e.rest -= dt;
       // However far behind, he never loses Pip: out of sight he keeps up
-      const cold = e.slow > 0 ? 0.42 : 1, base = cold * Math.max(e.t > e.life ? Math.min(e.speed, STEADY) : e.speed, gap > 34 ? Math.min(STEADY, pip.speed * 0.97) : 0);
+      const cold = e.slow > 0 ? 0.42 : 1, base = cold * (1 + 0.006 * level) * Math.max(e.t > e.life ? Math.min(e.speed, STEADY) : e.speed, gap > 34 ? Math.min(STEADY, pip.speed * 0.97) : 0);
       // From behind he keeps up but does not close: what gets Pip should be something he could have seen coming
       const rear = e.style !== 'pass' && gap > 1.6 && pip.speed > 5 && tmp.copy(e.up).sub(pip.up).dot(pip.heading) < -0.2 * gap / R;
       const pace = (rear ? Math.min(1, (pip.speed * 0.9) / Math.max(1, base)) : 1) * base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
@@ -639,11 +640,11 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     },
     // Light up the ground as if an order had landed there
     mark(dir) { uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(dir.x, dir.y, dir.z, uniforms.uTime.value); },
-    get nearest() { return nearest; }, // metres to the closest one on his feet
+    get nearest() { return nearest; }, set level(n) { level = n; }, // metres to the closest one on his feet
     // An order just landed on the chain
     offer(order) {
       if (!hunting) return;
-      if (order.usd < SMALL && !order.sample) return; // pocket change raises nobody
+      if (order.usd < SMALL * Math.max(0, 1 - level / 3) && !order.sample) return; // pocket change raises nobody, while the run is young
       queue.push(order);
       if (queue.length > WAITING) queue.splice(queue.indexOf(queue.reduce((a, b) => (b.usd < a.usd ? b : a))), 1); // a busy chain: the cheapest gives up its place
     },
