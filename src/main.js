@@ -350,6 +350,8 @@ const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.
 // The ending plays itself: everybody is where the scene puts him
 function stage(dt) {
   const k = finale.update(dt, uniforms.uTime.value), at = finale.where(up, heading);
+  // the film leaves him with his back to the sign, and the camera that follows him would stand inside it: he is handed back looking at what he grew
+  if (state.mode !== 'finale') { flatten(probe.copy(finale.heart).sub(up), up); if (probe.lengthSq() > 1e-8) heading.copy(probe).normalize(); }
   state.alt = state.floor = at.alt; state.speed = 0; state.turn = 0; state.grounded = true; view.copy(heading); flatten(moonDir, up);
   enemies.update(dt, uniforms.uTime.value, { up, at: up, safe: true, ring: 0, heading, view, speed: 0, alt: 0, floor: 0, grounded: true }, { playing: false, alt: state.alt, distance: state.distance });
   heart.update(dt); weather(dt); renderer.toneMappingExposure = lerp(1.25, 1.02, uniforms.uDay.value) * finale.exposure;
