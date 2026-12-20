@@ -329,3 +329,34 @@ body.by-board #hud:has(#seed-clock:not([hidden])) ~ #deeds { display:none; }
   body:has(#seed-clock:not([hidden])) #meter { top:max(66px,calc(env(safe-area-inset-top) + 52px)); right:max(12px,env(safe-area-inset-right)); }
   body:has(#seed-clock:not([hidden])) #route { max-width:calc(50vw - 58px); }
 }
+
+/* The last shot stays visible while the player chooses what to do next. */
+body.alive #alive {
+  padding: max(22px, 4vh) max(24px, 4vw);
+  background: linear-gradient(90deg, rgba(5,20,24,.88), rgba(5,20,24,.61) 25%, transparent 44%);
+  justify-content: safe center;
+  gap: clamp(6px, 1.25vh, 14px);
+}
+body.alive #alive > * { max-width: 30vw; }
+body.alive #alive h2 { font-size: clamp(38px, 5vw, 90px); text-wrap: balance; }
+body.alive #alive p { font-size: clamp(17px, 1.4vw, 24px); line-height: 1.18; }
+body.alive #alive .small { display: none; }
+body.alive #alive button { padding: 9px 16px; font-size: clamp(16px, 1.28vw, 22px); }
+body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:transparent; }
+@media (max-aspect-ratio: 6/5) {
+  body.alive #alive {
+    background: linear-gradient(0deg, rgba(5,20,24,.96), rgba(5,20,24,.74) 22%, transparent 38%);
+    padding: 0 5vw max(3.3vh, env(safe-area-inset-bottom));
+    gap: .8vh; justify-content: safe flex-end;
+  }
+  body.alive #alive > * { max-width: 90vw; }
+  body.alive #alive h2 { font-size: clamp(28px, 5vh, 60px); }
+  body.alive #alive #time-win, body.alive #alive p { font-size: clamp(15px, 2vh, 20px); }
+  body.alive #alive button { padding: 5px 12px; }
+  body.alive:not(.screening) #alive p:first-of-type { display: none; }
+}
+@media (max-height: 490px) {
+  body.alive #alive { gap: 5px; }
+  body.alive #alive p:first-of-type { display: none; }
+  body.alive #alive button { padding: 4px 8px; }
+}

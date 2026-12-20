@@ -54,59 +54,105 @@ export function seedFlight(from, progress, out) {
   return out;
 }
 
-// The twelve proofs gather in the seed, then rise through its two leaves.
-// Reuse the actual vein maps on Pip's leaves. The sprout stays in the grove
-// when control returns to the player.
+// The largest sprouts around the clearing are 14 m tall. The crown of the
+// first sprout rises well above them, on a stem Pip can walk around.
+export const SPROUT_HEIGHT = 42, SPROUT_RADIUS = .59;
+const FORK = 32;
+
+// Keep the base centred inside its collision radius. Further up, the stem
+// sways back towards the beam. Its ribs twist slightly along the length.
+function stalk() {
+  const geometry = new THREE.CylinderGeometry(1, 1, 1, 48, 52);
+  const p = geometry.attributes.position, tint = new Float32Array(3 * p.count);
+  const base = new THREE.Color('#167645'), tip = new THREE.Color('#bcf957'), colour = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const y = 1.03 * (p.getY(i) + .5) - .03, u = Math.max(0, y);
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x) + u * 1.3;
+    const rib = (.5 + .5 * Math.sin(8 * a)) ** 3;
+    const radius = SPROUT_RADIUS * (1 - .24 * ease(u, 0, .04) + .42 * ease(u, .05, .28) -
+      .32 * ease(u, .32, .9) + .26 * u ** 22) * (.91 + .09 * rib);
+    const sway = Math.sin(u * TURN) * Math.sin(u * Math.PI) * ease(u, .05, .4);
+    p.setXYZ(i, x * radius + sway, y, z * radius - sway * .38);
+    colour.copy(base).lerp(tip, .07 + .78 * u + .14 * rib).multiplyScalar(.93 + .07 * Math.cos(16 * a + u));
+    colour.toArray(tint, i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// The normal veil hides scenery as cells are retired at 50–60 m. This
+// permanent landmark is nearly that tall on its own. Keep the world's
+// distance and altitude falloff, but let the crown clear the local mist.
+function crownMist(shader) {
+  const fog = THREE.ShaderChunk.fog_fragment.replace('length(vFogView)', '(.45 * length(vFogView))');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', fog);
+}
+
+// Two beats, one plant. Germination is visible at Pip's feet before the
+// burst. The same pair of leaves then folds for the ascent and unfurls.
 export function createBloom() {
   const root = new THREE.Group();
   const shoot = new THREE.Group();
-  const stem = new THREE.Mesh(
-    new THREE.CylinderGeometry(.043, .065, .74, 12).translate(0, .37, 0),
-    new THREE.MeshStandardMaterial({ color: '#87cb53', emissive: '#427425', roughness: .55 })
-  );
-  const blade = leafGeometry(.95, .26, 22, 12);
-  const leaf = new THREE.MeshStandardMaterial({ ...leafMaps(), bumpScale: .025, roughness: .45, emissive: '#155928' });
+  const stem = new THREE.Mesh(stalk(), new THREE.MeshStandardMaterial({
+    vertexColors: true, emissive: '#3e952b', roughness: .53,
+  }));
+  const blade = leafGeometry(1, .28, 52, 28), maps = leafMaps();
+  const leaf = new THREE.MeshStandardMaterial({
+    ...maps, bumpScale: .025, roughness: .45, emissive: '#faffac', emissiveMap: maps.map,
+  });
+  stem.material.onBeforeCompile = leaf.onBeforeCompile = crownMist;
   const leaves = [new THREE.Mesh(blade, leaf), new THREE.Mesh(blade, leaf)];
   shoot.add(stem, ...leaves); shoot.visible = false;
+  // The twelve proofs wind up the shoot. Give each a trail only for the
+  // eruption. All the motes share one draw, with no simulation after it.
+  const trails = 4;
   const sparks = new THREE.InstancedMesh(
     new THREE.OctahedronGeometry(1, 0),
     new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    12
+    12 * (trails + 1)
   );
   sparks.frustumCulled = false;
   sparks.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  for (let i = 0; i < 12; i++) sparks.setColorAt(i, new THREE.Color(i % 3 ? '#adffc2' : '#ffe591').multiplyScalar(1.8));
+  for (let i = 0; i < sparks.count; i++) sparks.setColorAt(i, new THREE.Color(i % 3 ? '#adffc2' : '#ffe591').multiplyScalar(1.8));
   const slot = new THREE.Object3D();
   root.name = 'First sprout'; root.add(shoot, sparks); root.visible = false;
   function update(time, raise) {
     root.visible = time > -2.4;
     if (!root.visible) return;
-    const grow = ease(time, .05, 1.55);
+    const grow = ease(time, .04, .94);
     shoot.visible = grow > .001;
     if (shoot.visible) {
-      const rebound = Math.sin(10 * time) * Math.exp(-2 * Math.max(0, time - 1.45));
-      const height = grow * (1 + .08 * rebound + .26 * raise);
-      stem.scale.y = height;
+      const height = grow * lerp(.71, FORK, raise), girth = grow * lerp(.1, 1, raise);
+      const flare = 1 - ease(time, 5.8, 10);
+      stem.scale.set(girth, height, girth);
+      stem.material.emissiveIntensity = .18 + .78 * flare;
+      leaf.emissiveIntensity = .23 + (.7 + .7 * raise) * flare;
       for (let i = 0; i < leaves.length; i++) {
-        const l = leaves[i], open = ease(time, .48 + i * .09, 1.6 + i * .07);
-        l.position.y = .71 * height;
-        l.rotation.set(-.18, i ? Math.PI : 0, 1.48 - 1.18 * open + .13 * rebound - .17 * raise, 'YXZ');
-        l.scale.setScalar(grow * (.18 + .82 * open) * (1 + .6 * raise));
+        const l = leaves[i], open = ease(time, .15 + i * .05, .92 + i * .08);
+        const fold = ease(raise, 0, .16) * (1 - ease(raise, .24 + i * .07, .9 + i * .06));
+        const extent = grow * (.24 + .76 * open) * lerp(.77, i ? 16.1 : 17.8, raise * (1 - .42 * fold));
+        const sway = .013 * Math.sin(time * 2.24 + i) + .038 * Math.sin(time * 8 + i) * flare;
+        l.position.y = height - .24 * girth;
+        l.rotation.set(-.21, .64 + i * Math.PI, lerp(1.39, i ? .31 : .47, open) + .78 * fold + sway, 'YXZ');
+        l.scale.set(extent, extent * (1 - .67 * fold), extent);
       }
     }
-    sparks.visible = time < 4.6;
+    sparks.visible = time < 8;
     if (!sparks.visible) return;
-    const gather = ease(time, -2.1, .12), ascend = ease(time, .2, 3.8);
-    const spin = gather * 1.5 + ascend * 6;
-    sparks.material.opacity = ease(time, -2.4, -1.65) * (1 - ease(time, 3.1, 4.6));
-    for (let i = 0; i < 12; i++) {
-      const angle = TURN * i / 12 + spin;
-      const r = lerp(1.52, .08, gather) + ascend * (i % 2 ? 2.8 : 1.65);
-      const y = .026 + .24 * Math.sin(gather * Math.PI) + ascend * (7 + i % 5);
-      const size = .023 + .009 * Math.sin(time * 7 + i) + .034 * ascend;
+    const gather = ease(time, -2.1, .12), rise = ease(time, .12, 1.85), scatter = ease(time, 5.6, 8);
+    const spin = gather * 1.5 + rise * 2 + scatter * .4;
+    sparks.material.opacity = ease(time, -2.4, -1.65) * (1 - scatter);
+    sparks.count = raise > 0 ? 12 * (trails + 1) : 12;
+    for (let i = 0; i < sparks.count; i++) {
+      const trail = Math.floor(i / 12), k = i % 12;
+      const t = raise * (1 - .026 * trail), angle = TURN * k / 12 + spin + t * 4.8;
+      const r = lerp(1.52, .08, gather) + rise * .79 + 3 * t + ease(t, .36, 1) * (6 + k % 4 * 2) + scatter * 5;
+      const y = .026 + .24 * Math.sin(gather * Math.PI) + rise * (.42 + k % 5 * .13) + t * (SPROUT_HEIGHT - 9 + k % 5 * 2.8) + scatter * 3;
+      const size = (.023 + .009 * Math.sin(time * 7 + k) + .14 * t) * (trail ? (1 - trail * .19) * ease(t, 0, .16) * (1 - scatter) : 1);
       slot.position.set(Math.cos(angle) * r, y, Math.sin(angle) * r);
-      slot.rotation.set(0, angle, .2 * Math.sin(angle));
-      slot.scale.set(size, size * (1.45 + 2.2 * ascend), size);
+      slot.rotation.set(0, -angle, -.58 * t);
+      slot.scale.set(size, size * (1.45 + 2.2 * t), size);
       slot.updateMatrix(); sparks.setMatrixAt(i, slot.matrix);
     }
     sparks.instanceMatrix.needsUpdate = true;

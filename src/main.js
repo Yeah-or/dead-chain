@@ -235,7 +235,22 @@ const doings = createDoings(scene, world, { enemies, sound, state, announce, jum
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
 // The ending: see finale.js
-const finale = createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake: (p) => { tremor = Math.max(tremor, p); }, world, onEnd: () => { state.mode = 'run'; document.body.classList.remove('finale'); document.body.classList.add('alive'); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); view.copy(heading); }, onWalk: () => { if (freeCam) input.lock(); } });
+const finale = createFinale(scene, {
+  pip, enemies, sound, camera, announce, dust, bloom, world,
+  shake: (p) => { tremor = Math.max(tremor, p); },
+  onEnd() {
+    document.body.classList.remove('finale');
+    document.body.classList.add('alive');
+  },
+  onWalk() {
+    state.mode = 'run';
+    document.body.classList.remove('alive');
+    input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire();
+    flatten(heading.copy(finale.heart).sub(up), up);
+    view.copy(heading);
+    if (freeCam) input.lock();
+  },
+});
 if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
 const navigation = createNavigation(world.sites.sites, doings, finale.heart);
 const mapCanvas = $('map'), minimap = createMinimap(mapCanvas, $('route'));
@@ -630,8 +645,7 @@ const probe = new THREE.Vector3(), back = new THREE.Vector3(), side = new THREE.
 let stageElapsed = 0;
 function stage(dt, intermediate) {
   const k = finale.update(dt, uniforms.uTime.value), at = finale.where(up, heading);
-  // Return the follow camera facing the new sprout.
-  if (state.mode !== 'finale') { flatten(probe.copy(finale.heart).sub(up), up); if (probe.lengthSq() > 1e-8) heading.copy(probe).normalize(); }
+  // Preserve Pip's facing and grip until the victory portrait is dismissed.
   state.alt = state.floor = at.alt; state.speed = 0; state.turn = 0; state.grounded = true; view.copy(heading); flatten(moonDir, up);
   // The scripted pack has no collision simulation. Sample the skinned
   // bodies and their look targets once per picture, even on a late frame.

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { R, anyTangent, walk, surfacePoint } from '../src/sphere.js';
-import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, END } from '../src/last-chase.js';
+import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, HERO, END } from '../src/last-chase.js';
 import { createFinale } from '../src/finale.js';
 import { impacts, pulseRing, seedFlight, setWave } from '../src/finale-effects.js';
 
@@ -49,7 +49,7 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
   assert.equal(GRAB - LEAP, 3);
   assert.ok(GRAB < RELEASE && RELEASE < LAND && LAND < PLANT);
   for (const aspect of [390 / 844, 9 / 16, 16 / 9]) {
-    const cues = [], breaks = [];
+    const cues = [], breaks = [], trunks = [];
     const compact = aspect === 9 / 16;
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, aspect, .1, 900);
     const pip = { fracture: t => breaks.push(t), root: new THREE.Group(), gear: { to: new THREE.Vector3() } };
@@ -62,11 +62,18 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
         return { who, n: n++, zombie: man, man, cast: {}, size: 1, up: up.clone(), exit: up.clone(), heading: up.clone() };
       },
     };
-    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name) }, world: {}, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
+    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name) }, world: { solids: { add: o => trunks.push(o) } }, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
     const up = walk(film.heart, anyTangent(film.heart).applyAxisAngle(film.heart, aspect * 4), 4.55), heading = new THREE.Vector3();
     film.warm(noop);
+    const guide = scene.getObjectByName('Grove guide');
+    const beam = scene.getObjectByName('Spring beam');
+    const flag = scene.getObjectByName('Victory flag');
+    const plant = scene.getObjectByName('First sprout').children[0];
     film.arm();
+    assert.ok(guide.visible && !beam.visible && !flag.visible);
+    assert.ok(guide.material.uniforms.uSize.value.x <= 16);
     assert.ok(film.carry(.01, up, false, 0));
+    assert.ok(guide.material.uniforms.uSize.value.x < 3);
     const seed = scene.getObjectByName('Last seed');
     film.suspend();
     assert.ok(film.armed && !seed.visible && !pip.gear.reach);
@@ -114,6 +121,22 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
           'seed in frame at ' + time.toFixed(2) + ' aspect ' + aspect + ' ' + screen.toArray());
       }
       if (time >= PLANT) assert.ok(!seed.visible);
+      if (time < PLANT) assert.ok(!plant.visible);
+      if (time < PLANT + 1) assert.ok(breaks.at(-1) < 0, 'no cracks until the leaves open');
+      if (time > PLANT + 1 && time < BEAM) assert.ok(plant.visible && plant.children[0].scale.y > .6);
+      if (time < BEAM) assert.ok(!beam.visible);
+      if (time > BEAM + .3 && time < WIDE) assert.ok(beam.visible && beam.children[0].scale.y > .4);
+      if (time < HERO) assert.ok(!flag.visible);
+      if (time > HERO + 2.3) {
+        assert.ok(flag.visible);
+        const cloth = flag.getObjectByName('Injective silk');
+        cloth.updateWorldMatrix(true, false);
+        const p = cloth.geometry.attributes.position;
+        for (const vertex of [0, 60, p.count - 61, p.count - 1]) {
+          screen.fromBufferAttribute(p, vertex).applyMatrix4(cloth.matrixWorld).project(camera);
+          assert.ok(Math.abs(screen.x) < .98 && Math.abs(screen.y) < .82, 'the entire flag stays in the shot');
+        }
+      }
       if (time > BEAM + .4) assert.ok(film.cast.every(e => !e.cast.watch));
       high = Math.max(high, camera.position.length() - R);
       assert.ok(camera.position.distanceTo(film.target) > .5);
@@ -136,7 +159,10 @@ test('Ending holds the portrait, restores controls and reloads on a fresh run', 
     assert.equal(last, camera.fov);
     assert.ok(scene.getObjectByName('First sprout').visible);
     assert.ok(!scene.getObjectByName('Last seed').visible);
+    assert.equal(trunks.length, 1);
+    assert.ok(trunks[0].dir.equals(film.heart) && trunks[0].h > 40);
     buttons.walk();
+    assert.ok(!flag.visible && plant.visible);
     assert.ok(!film.holdShot);
     buttons.anew();
   }

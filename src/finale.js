@@ -7,7 +7,8 @@ import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { globeFov } from './skyline.js';
 import { location as venue } from './locations.js';
-import { createBloom, DROP_HEIGHT, impacts, pulseRing, seedFlight, setWave } from './finale-effects.js';
+import { createBloom, DROP_HEIGHT, impacts, pulseRing, seedFlight, setWave, SPROUT_HEIGHT, SPROUT_RADIUS } from './finale-effects.js';
+import { createVictoryFlag } from './victory-flag.js';
 import { FRACTURE_TIME } from './stone-break.js';
 import { uniforms, NOISE } from './materials.js';
 import { finalPack, LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, AWAY, HOME, HEAL, HERO, END } from './last-chase.js';
@@ -22,7 +23,9 @@ const keys = (t, list) => {
 };
 const SLOW = .21, TILT = .62, HAND_Y = .93, HAND_Z = .91;
 const TRIGGER = 4.6;
-const BREAK = PLANT + FRACTURE_TIME, RELEASE_X = 3.08;
+// A recognisable pair of leaves must be above the soil before the inscription cracks.
+const CRACK = PLANT + 1.03, BREAK = CRACK + FRACTURE_TIME, RELEASE_X = 3.08;
+const shootGrowth = t => ss(t, BEAM + .04, WIDE - .72);
 
 export function createFinale(scene, { pip, enemies, sound, camera, announce, dust, bloom, shake, world, onEnd, onWalk }) {
   const O = venue('sprout').dir.clone().normalize(), triggerDot = Math.cos(TRIGGER / R);
@@ -30,6 +33,9 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   // The stage: x metres from the heart towards where Pip came from, z metres to the side, y up
   const dirOf = (x, z, out = new THREE.Vector3()) => { const l = Math.hypot(x, z); return l < 1e-4 ? out.copy(O) : walk(O, t1.copy(a).multiplyScalar(x / l).addScaledVector(s, z / l), l, out); };
   const P = (x, y, z, out = new THREE.Vector3()) => surfacePoint(dirOf(x, z, t2), y, out);
+  // The crane follows the stem, independent of the hills under the camera.
+  const crane = (radius, angle, height) => cam.copy(O).multiplyScalar(R + height)
+    .addScaledVector(a, radius * Math.cos(angle)).addScaledVector(s, radius * Math.sin(angle));
   const floor = (x, z) => (Math.hypot(x, z) < 2.2 ? 0.13 : Math.hypot(x, z) < 2.6 ? 0.1 : 0);
 
   // --- The seed -----------------------------------------------------------
@@ -49,10 +55,14 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   seed.visible = false; scene.add(seed);
   const first = createBloom(), flight = {};
   surfacePoint(O, .15, first.root.position); scene.add(first.root);
-  // Seen from anywhere on the planet once he has it: this is where it goes
-  const beacon = column(surfacePoint(O, 0, new THREE.Vector3()), O, { height: 260, bottom: 0.9, top: 1.5, uTime: { value: 0 },
-    paint: 'a = 1.5 * (1. - smoothstep(.82, 1., vY)) * smoothstep(0., .004, vY); c = vec3(.345, 1., .54);' });
-  beacon.material.uniforms.uA.value = 0.2; beacon.visible = false; scene.add(beacon);
+  const flag = createVictoryFlag(pip);
+  scene.add(flag.root);
+  // The route and compass lead to the clearing. The warm marker reaches
+  // just over the trees at a distance and rests on the soil up close.
+  const beacon = column(surfacePoint(O, 0, new THREE.Vector3()), O, { height: 16, bottom: .83, top: .49, uTime: uniforms.uTime,
+    paint: 'a = (1. - smoothstep(.22, 1., vY)) * smoothstep(0., .04, vY); c = vec3(1., .85, .44);' });
+  beacon.name = 'Grove guide';
+  beacon.material.uniforms.uA.value = 0.15; beacon.visible = false; scene.add(beacon);
 
   // --- The beam -----------------------------------------------------------
   const beamU = { uTime: uniforms.uTime, uNoise: uniforms.uNoise, uOn: { value: 0 } };
@@ -64,19 +74,20 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
         float streak = vnoise(vec3(a * 2.4, h * .05 - uTime * ${core ? '2.6' : '1.5'}, ${core ? '3.' : '9.'})), fine = vnoise(vec3(a * 7., h * .22 - uTime * 4., 1.));
         float face = pow(abs(dot(normalize(vN), vV)), ${core ? '.6' : '1.6'});
         float up = exp(-h * .0045) * smoothstep(0., 1.2, h + .3);
-        vec3 c = mix(vec3(.18, 1., .36), vec3(.85, 1., .7), ${core ? '.75' : 'streak * .5'});
+        vec3 c = mix(vec3(.015, 1., .23), vec3(.63, 1., .53), ${core ? '.68' : 'streak * .33'});
         float k = (${core ? '1.5' : '.5 + streak * .9 + fine * .5'}) * face * up * uOn;
         gl_FragColor = vec4(c * k * ${core ? '2.2' : '1.25'}, 1.); }`,
   });
   const beam = new THREE.Group(), shaft = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 520, 28, 24, true).translate(0, 260, 0), beamMat(false)), core = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 520, 14, 8, true).translate(0, 260, 0), beamMat(true));
   const ring = pulseRing(), wave = pulseRing();
+  beam.name = 'Spring beam';
   const glare = { p: surfacePoint(O, 2.3, new THREE.Vector3()), color: '#6dff8a', power: 0 }; // lent one of the world's lamps: a light of its own would have every surface on the planet compiled again the moment it came on
   beam.add(shaft, core, ring, wave); beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), O); surfacePoint(O, 0, beam.position); beam.visible = false; scene.add(beam);
   for (const m of [shaft, core, ring]) m.frustumCulled = false;
 
   // --- The panel at the very end -------------------------------------------
   const panel = document.getElementById('alive');
-  document.getElementById('walk')?.addEventListener('click', () => { panel.hidden = true; document.getElementById('walk').blur(); onWalk?.(); });
+  document.getElementById('walk')?.addEventListener('click', () => { flag.hide(); panel.hidden = true; document.getElementById('walk').blur(); onWalk?.(); });
   document.getElementById('anew')?.addEventListener('click', () => location.reload());
 
   const glow = scene.getObjectByName('heartlight');
@@ -116,7 +127,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     enterZ = R * s.dot(up);
     enterY = Math.max(0, altitude);
     T = 0; beat = {}; phase = 'play'; pace = 1;
-    if (glow) glow.visible = false;
+    if (glow) glow.material.uniforms.uA.value = .38;
     world.dim = 1;
     first.root.quaternion.setFromRotationMatrix(basis.makeBasis(s, O, a));
     surfacePoint(up, enterY + .7, look);
@@ -159,9 +170,15 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       seed.scale.setScalar(1 - .82 * ss(T, PLANT - .44, PLANT));
     }
     // From the heart of the planet the first sprout grows above the crowd.
-    const grow = ss(T, HOME + 1.4, HERO + .45);
+    const grow = shootGrowth(T);
     first.update(T - PLANT, grow);
-    first.root.scale.setScalar(1 + 1.8 * grow);
+    // Keep the opening visible through the roll. When the seed lands the
+    // light turns green at ground level, then travels up with the shoot.
+    if (glow && T < BEAM) glow.material.uniforms.uA.value = .38 * (1 - ss(T, PLANT - .08, PLANT + .14));
+    if (T >= PLANT && T < BEAM) {
+      glare.power = 6 + 36 * ss(T, PLANT, PLANT + .24) * (1 - ss(T, PLANT + .24, CRACK));
+      world.flare = glare;
+    }
     for (let i = 0; i < impacts.length; i++) {
       const at = lerp(RELEASE, PLANT, impacts[i]);
       if (T >= at && !beat['tap' + i]) {
@@ -169,7 +186,10 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
         sound.play('slab', { gain: .42 * .7 ** i, rate: 2.2 + i * .3 });
       }
     }
-    once('plant', PLANT, () => sound.play('rootScore'));
+    once('plant', PLANT, () => {
+      if (glow) glow.visible = false;
+      sound.play('rootScore');
+    });
     once('grow', PLANT + .12, () => sound.play('unfurl', { rate: .68, gain: .8 }));
     once('crack', BREAK, () => { sound.play('fracture'); shake(.12); });
 
@@ -180,13 +200,15 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       shaft.visible = core.visible = beam.visible;
       shaft.scale.set(r, Math.max(.0001, Math.min(1, t * 1.6)), r);
       core.scale.set(r, Math.max(.0001, Math.min(1, t * 2.2)), r);
-      beamU.uOn.value = ss(t, 0, .25);
+      // Let the veins read against the light as the leaves unfurl.
+      beamU.uOn.value = ss(t, 0, .22) * (1 - .77 * ss(t, .52, 1.75));
       // The first front reaches each actor exactly when they flinch. The wider
       // second front rides the same expanding latitude as the spring shader.
       setWave(ring, 26 * t, 1 - ss(t, .3, 2.25));
       setWave(wave, uniforms.uLifeR.value, ss(t, .5, 1.2) * (1 - ss(T, HOME - 1, HOME)));
       glare.power = (t < 0.4 ? 260 * ss(t, 0, 0.4) : lerp(260, 40, ss(t, 0.4, 3))) * lerp(1, 0.15, ss(T, WIDE, AWAY)) * (1 - ss(T, HOME - .2, HEAL + .25)); world.flare = glare.power > 0.5 ? glare : null;
       once('beam', BEAM, () => { sound.play('quake', { gain: .52 }); sound.play('gate', { rate: 0.6 }); sound.play('notes', { gain: 1, rate: 0.8 }); shake(0.55); bloom(O); });
+      once('trunk', WIDE, () => world.solids?.add({ dir: O, r: SPROUT_RADIUS, h: SPROUT_HEIGHT }));
       once('beam2', BEAM + 0.5, () => { sound.play('wings', { gain: 1, rate: 0.5 }); shake(0.3); });
     }
     uniforms.uHeal.value = ss(T, HEAL, HEAL + 1.6);
@@ -194,7 +216,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // Swap to the healed meshes while the camera is above the cloud layer.
     once('mend', AWAY + 3, () => { for (const e of pack.cast) e.zombie.mend?.(true); });
     once('heal', HEAL, () => { sound.play('notes', { gain: 0.9, rate: 1.5 }); sound.play('chirp'); });
-    once('music', HERO + .8, () => sound.music?.(true));
+    once('raise', HERO + .52, () => sound.play('unfurl', { gain: .66, rate: .94 }));
+    once('music', HERO + 1.8, () => sound.music?.(true));
   }
 
   // The lunge reaches Pip three seconds after takeoff. A short tug
@@ -212,26 +235,34 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     const impact = ss(T, GRAB, RELEASE);
     pipAt.x = lerp(lerp(d0, startX, approach * (1.65 - .65 * approach)), RELEASE_X, air)
       - .08 * (1 - impact) * ss(air, .5, .94) - .16 * fall * (2 - fall);
-    pipAt.z = enterZ * (1 - ss(T, -.08, LEAP + .42));
+    // Step to one side while turning so the silk clears the standing stones.
+    const step = ss(T, HOME + 2.6, HERO - .42);
+    pipAt.z = enterZ * (1 - ss(T, -.08, LEAP + .42)) - .81 * step;
+    pipAt.x -= .23 * step;
     pipAt.alt = lerp(enterY * (1 - ss(T, 0, LEAP + 1)), lift, jump) -
       .035 * tuck + (.33 + breath - lift) * fall * fall + recoil;
-    pipAt.alt = pipAt.alt * (1 - rise) + .155 * Math.sin(rise * Math.PI);
+    pipAt.alt = pipAt.alt * (1 - rise) + .155 * Math.sin(rise * Math.PI) + .07 * Math.sin(step * Math.PI);
     pipAt.pitch = (TILT * ss(air, 0, .95) + .64 * fall + breath - recoil) * (1 - rise);
     pipAt.turn = Math.PI * ss(T, HOME + 2.55, HERO - .36);
-    pipAt.speed = T < LEAP ? 4.2 : 0;
+    pipAt.speed = T < LEAP ? 4.2 : 1.18 * Math.sin(step * Math.PI);
     pipAt.air = T < LAND && (T >= LEAP || enterY > .22);
     const g = pip.gear;
     const follow = ss(T, RELEASE, LAND + .28);
-    const flinch = ss(T, PLANT, BREAK) * (1 - ss(T, BREAK, BEAM + .3));
-    g.gazePitch = -(1 - rise) * (.31 * ss(air, 0, .82) + .57 * follow - .27 * flinch);
+    const flinch = ss(T, CRACK, BREAK) * (1 - ss(T, BREAK, BEAM + .3));
+    g.landing = ss(T, LAND - .18, LAND + .32) * (1 - rise);
+    g.pitch = pipAt.pitch;
+    g.alt = pipAt.alt - floor(pipAt.x - .62, pipAt.z);
+    const lookUp = .28 * ss(T, PLANT, CRACK) + .55 * ss(T, BEAM, BEAM + .86);
+    g.gazePitch = -(1 - rise) * (.31 * ss(air, 0, .82) + .57 * follow + lookUp - .15 * flinch);
     g.reach = 1 - ss(T, LAND - .32, LAND + .64);
-    g.dance = ss(T, HERO - .45, HERO + .65);
+    g.dance = 0;
+    flag.pose(T - HERO);
     const strain = ss(T, RELEASE, RELEASE + .55);
     g.to.set(0, lerp(lerp(.85, HAND_Y, jump), 1.52, strain), lerp(lerp(.7, HAND_Z, jump), .4 + breath, strain));
-    pipAt.mood.watch = T > LEAP && T < BEAM;
+    pipAt.mood.watch = (T > LEAP && T < BEAM) || T > END - 1;
     pipAt.mood.fear = .66 + .34 * impact - .62 * ss(T, LAND, LAND + .7) - .38 * ss(T, PLANT, BEAM);
     pipAt.mood.ouch = .95 * ss(T, LAND - .08, LAND) * (1 - ss(T, LAND + .055, LAND + .35)) + .48 * flinch;
-    pipAt.mood.joy = ss(T, BREAK + .15, BEAM + 1) * .75 + .22 * ss(T, HEAL, HERO);
+    pipAt.mood.joy = ss(T, BREAK + .15, BEAM + 1) * .5 + .34 * ss(T, HEAL, HERO) - .43 * ss(T, HERO + 1.7, HERO + 3.1);
   }
 
   // Cuts stay on the same side of the run. First show Pip's face, then
@@ -254,44 +285,48 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       fov = 56 - 3 * u;
     }],
     [6.24, u => {
-      P(.63 - .24 * u, .62 - .25 * u, 1.12 - .15 * u, cam);
-      look.copy(seedAt).lerp(P(2.58, .51, 0, t3), .13);
-      fov = 38 - 3 * u;
+      P(.53 - .24 * u, .71 - .19 * u, 1.33 - .15 * u, cam);
+      look.copy(seedAt).lerp(P(2.47, .7, 0, t3), .22);
+      fov = 42 - 3 * u;
     }],
     [7.53, u => {
       // Hold the moving seed and both fallen faces in the same frame.
-      P(1.61 + .16 * u, .75 + .14 * u, 2.85 - .18 * u, cam);
-      P(2.29, .7, -.22, look).lerp(seedAt, .2);
-      fov = 43 - 3 * u;
+      P(1.14 + .23 * u, .77 + .14 * u, 2.99 - .18 * u, cam);
+      P(2.29, .82, -.22, look).lerp(seedAt, .2);
+      fov = 46 - 3 * u;
     }],
-    [PLANT + .29, u => {
-      P(.94 - .58 * u, .39 + .17 * u, .9 - .18 * u, cam);
-      look.copy(seedAt).lerp(P(0, .175, 0, t3), .34);
-      fov = 36 + 4 * u;
+    [CRACK, u => {
+      // Match the rolling seed to its first pair of leaves in a single shot.
+      const follow = ss(T, PLANT - .08, PLANT + 1.03);
+      P(.94 - .58 * u + 1.23 * follow, .39 + .17 * u + .44 * follow, .9 - .18 * u + .52 * follow, cam);
+      look.copy(seedAt).lerp(P(0, .175, 0, t3), .34).lerp(P(0, .69, 0, t3), follow);
+      fov = 36 + 4 * u + 7 * follow;
     }],
     [BEAM, u => {
       // The inscription cracks first. Back off as the fragments separate.
-      P(pipAt.x + .68 - .56 * u, 1.83 + .48 * u, .92 + .72 * u, cam);
-      P(pipAt.x - .36, 1.04 - .27 * u, 0, look);
-      fov = 45 + 9 * u;
+      P(pipAt.x + .89 - .26 * u, 1.37 + .61 * u, .74 + .96 * u, cam);
+      P(pipAt.x - .25, .87 - .12 * u, 0, look);
+      fov = 43 + 10 * u;
     }],
     [WIDE, u => {
-      const e = ss(u, 0, 1);
-      // Climb through the clearing before travelling over the giant leaves.
-      P(lerp(4.9, 5.2, e), lerp(3.7, 11, e), 3.9, cam);
-      P(0, lerp(.9, 3.4, e), 0, look); fov = 63 - 6 * e;
+      const e = shootGrowth(T), pull = ss(e, .27, 1);
+      // Rise through the gap inside the old canopy before pulling back.
+      // The lens stays level with the bud as it overtakes the neighbouring trees.
+      crane(3.8 + 38.7 * pull, .53 + .1135 * pull, 3.7 + 29.3 * e);
+      P(0, lerp(.96 + 36.3 * e, 23, pull), 0, look);
+      fov = 65 + 2 * pull;
     }],
     [AWAY, u => {
-      const th = .6435 + .43 * u, r = 6.5 + 63.5 * u * u;
-      P(Math.cos(th) * r, 11 + 75 * u * u, Math.sin(th) * r, cam);
-      P(0, lerp(3.4, 6, ss(u, 0, 1)), 0, look); fov = 57;
+      const e = ss(u, 0, 1), th = .6435 + .43 * u * u;
+      crane(42.5 + 51 * u * u, th, 33 + 35 * u * u);
+      P(0, lerp(23, 6, e), 0, look); fov = 67 - 10 * e;
     }],
     [HOME, u => {
       // Match the previous shot's outgoing velocity, coast to an orbital
       // reveal, then stay on the whole sphere for a beat.
-      const e = u * (.65 + u * (1.7 - 1.35 * u)), th = 1.0735 + .68 * u * (1 - .5 * u);
-      const r = 70 + 145 * u * (1.4 + u * (.2 - .6 * u)), high = 86 + 384 * e;
-      P(Math.cos(th) * r, high, Math.sin(th) * r, cam);
+      const e = u * (.32 + u * (2.36 - 1.68 * u)), th = 1.0735 + 1.38 * u * (1 - .5 * u);
+      const r = 93.5 + 143 * u * (1.18 + u * (.64 - .82 * u)), high = 68 + 358 * e;
+      crane(r, th, high);
       P(0, 6, 0, look).multiplyScalar(1 - ss(u, 0, .86));
       fov = 57 - 9 * ss(u, 0, .95);
     }],
@@ -300,16 +335,20 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       P(pipAt.x - .25 * (1 - u), .67 + .25 * u, .04, look);
       fov = 54 - 6 * u;
     }],
-    [HERO + .4, u => {
+    [HERO, u => {
       P(5.21, 5.32 + .67 * u, 3.83 + .38 * u, cam);
       P(.69, .92 + 1.25 * u, 0, look);
       fov = 50 + 8 * u;
     }],
     [Infinity, u => {
       const push = ss(u, 0, 1);
-      P(5.27 - .31 * push, 1.26 - .31 * push, .43 * (1 - push), cam);
-      P(2.51, .98 - .13 * push, 0, look);
-      fov = 58 + 2 * push;
+      // Let the staff enter the empty side of the frame, then leave room
+      // for the whole free edge while the emblem unfolds into the wind.
+      const lift = ss(T, HERO + .32, HERO + 1.72);
+      const narrow = ss(1.34 - camera.aspect, 0, .54);
+      P(5.77 + .23 * lift + .08 * push, 1.20 + .12 * lift, -.93, cam);
+      P(2.69, .96 + .32 * lift - narrow * .67 * push, -.73 + .81 * lift - .72 * (1 - narrow) * push, look);
+      fov = 57 + 2 * lift;
     }],
   ];
   const upNow = O;
@@ -333,7 +372,9 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     // After Pip is placed, every frame he carries it: in both hands, held out in front
     carry(dt, up, busy, time) {
       if (phase !== 'seed') return false;
-      beacon.material.uniforms.uA.value = 0.16 + 0.07 * Math.sin(time * 2.2);
+      const far = ss(up.angleTo(O) * R, 8, 48);
+      beacon.material.uniforms.uSize.value.x = lerp(2.4, 16, far);
+      beacon.material.uniforms.uA.value = (.16 + .04 * Math.sin(time * 2.2)) * far;
       seed.position.copy(pip.root.localToWorld(t1.set(0, 1.02 + 0.03 * Math.sin(time * 3), 0.74)));
       seed.quaternion.copy(pip.root.quaternion).multiply(q.setFromAxisAngle(X, 0.35)); seed.userData.halo.scale.setScalar(0.42 + 0.05 * Math.sin(time * 5));
       if (!busy) { pip.gear.reach = 1; pip.gear.to.set(0, 0.98, 0.7); hold = 1; } else if (hold) { pip.gear.reach = hold = 0; }
@@ -347,7 +388,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       hero(); props();
       // Follow the bounces with his eyes and the angle of his whole face.
       if (T >= LAND && T < PLANT) {
-        const pitch = Math.atan2(.69 - flight.y, Math.max(.37, pipAt.x - .68 - flight.x));
+        const pitch = Math.atan2(.84 - flight.y, Math.max(.37, pipAt.x - .68 - flight.x));
         const blend = ss(T, LAND, LAND + .35) * (1 - ss(T, PLANT - .27, PLANT));
         pip.gear.gazePitch = lerp(pip.gear.gazePitch, pitch - pipAt.pitch, blend);
       }
@@ -380,7 +421,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
         seed.position.copy(pip.root.localToWorld(t1.copy(pip.gear.to)));
         seed.quaternion.copy(pip.root.quaternion).multiply(q.setFromAxisAngle(X, .35));
       }
-      pip.fracture?.(T - PLANT);
+      pip.fracture?.(T - CRACK);
+      flag.place();
       camera.position.copy(cam);
       if (!calm) {
         const kick = (at, amount) => T >= at ? amount * Math.exp(-7 * (T - at)) * Math.sin((T - at) * 34) : 0;
@@ -395,6 +437,11 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
         const half = T < LAND + .14 ? .52 : T < 6.24 ? .36 : .62;
         angle = Math.max(angle, 2 * Math.atan(half / camera.aspect) * 180 / Math.PI);
       }
+      if (T >= HERO || (T >= BEAM && T < AWAY)) {
+        const half = T >= HERO ? .665 : lerp(.60, .34, ss(T, WIDE, AWAY));
+        const height = T >= HERO ? .56 + .25 * ss(1.34 - camera.aspect, 0, .54) : 0;
+        angle = Math.max(angle, Math.min(110, 2 * Math.atan(Math.max(height, half / camera.aspect)) * 180 / Math.PI));
+      }
       if (T > AWAY && T < HOME) {
         // Center the planet before the orbital hold. Ease towards the final
         // envelope early so the zoom never snaps when the disc fits.
@@ -408,7 +455,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     get cast() { return pack?.cast ?? []; },
     // Everything the ending brings out is shown to the graphics card once while loading, so none of it is met for the first time in the middle of the film
     warm(draw) {
-      const all = [seed, beacon, beam, ring, wave, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
+      const all = [seed, beacon, beam, ring, wave, flag.root, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
       for (const o of all) { o.visible = true; o.traverse((m) => { if (m.frustumCulled) { m.frustumCulled = false; meshes.push(m); } }); }
       beamU.uOn.value = 1;
       if (pip.warmFracture) pip.warmFracture(draw); else draw();

@@ -116,8 +116,8 @@ export function createSites(scene, locations, api) {
       b.lamp(0, 1.4, 0, '#8dffa8', 44); b.lamp(0, 4.5, 0, '#c9ffd2', 30);
     }, 6, 'The Heart of the Grove');
     // and the light itself: not a beam yet, only as much as a thing that is waiting gives off
-    const m = column(grove.dir.clone().multiplyScalar(R + height(grove.dir) + 0.05), grove.dir, { height: 11, bottom: 0.6, top: 1.7, uTime: uniforms.uTime,
-      paint: 'float breath = .7 + .3 * sin(uTime * 1.1); a = pow(max(1e-3, 1. - vY), 2.2) * breath * (.8 + .2 * sin(uTime * 2.3 - vY * 14.)) * .95; c = mix(vec3(.45, 1., .6), vec3(1., .95, .6), vY);' });
+    const m = column(grove.dir.clone().multiplyScalar(R + height(grove.dir) + 0.05), grove.dir, { height: 3.4, bottom: 0.74, top: 1.22, uTime: uniforms.uTime,
+      paint: 'float breath = .76 + .15 * sin(uTime * 1.1); a = pow(max(1e-3, 1. - vY), 2.2) * breath * (.8 + .2 * sin(uTime * 2.3 - vY * 14.)) * .62; c = mix(vec3(1., .84, .42), vec3(.84, 1., .8), vY);' });
     m.renderOrder = 11; m.name = 'heartlight'; scene.add(m);
   }
   // Signposts: near the start, and on the edge of each place

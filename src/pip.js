@@ -386,15 +386,19 @@ export function createPip() {
   // Lowest point of a posed foot. The pad is an ellipsoid, so its support
   // along the local up vector is exact even with the body leaning into a turn.
   const soleUp = new THREE.Vector3(), padUp = new THREE.Vector3(), inverse = new THREE.Quaternion();
-  function plantFeet(clearance) {
-    soleUp.set(0,1,0).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale);
+  function footSupport() {
     let low = Infinity;
     for (const hip of legs) {
       const n = padUp.copy(soleUp).applyQuaternion(inverse.copy(hip.quaternion).invert());
       const radius = Math.sqrt((n.x*.175)**2 + (n.y*.11)**2 + (n.z*.235)**2);
       low = Math.min(low, soleUp.dot(hip.position) - .33*n.y + .06*n.z - radius);
     }
-    body.position.y = clamp(body.position.y,-low,-low+clearance);
+    return -low;
+  }
+  function plantFeet(clearance) {
+    soleUp.set(0,1,0).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale);
+    const support = footSupport();
+    body.position.y = clamp(body.position.y,support,support+clearance);
   }
 
   // --- The stone off his back ------------------------------------------------
@@ -461,11 +465,12 @@ export function createPip() {
   const grip = new THREE.Vector3(), aimQ = new THREE.Quaternion(), DOWN = new THREE.Vector3(0, -1, 0), inv = new THREE.Matrix4();
   let gasp = 1, spread = false;
   // A hand to a point, given as the body sees it
-  function hand({ shoulder, swing: g }, to, w) {
+  const PALM = .386;
+  function hand({ shoulder, swing: g }, to, w, contact = .44) {
     if (w <= 0.001) return;
     to.sub(shoulder.position); const d = to.length();
     shoulder.quaternion.slerp(aimQ.setFromUnitVectors(DOWN, to.divideScalar(d || 1)), w);
-    g.rotation.x *= 1 - w; g.scale.y = lerp(g.scale.y, clamp(d / 0.44, 0.7, 2.6), w);
+    g.rotation.x *= 1 - w; g.scale.y = lerp(g.scale.y, clamp(d / contact, 0.7, 2.6), w);
   }
   // The same for a point next to his feet
   function touch(a, x, y, z, w) { body.updateMatrix(); hand(a, grip.set(x, y, z).applyMatrix4(inv.copy(body.matrix).invert()), w); }
@@ -541,7 +546,11 @@ export function createPip() {
   // sling 0..1 with `aim` a direction or null and `draw` how far the band is pulled;
   // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
   // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
-  const gear = { gazePitch: 0, lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0, to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0 }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
+  const gear = {
+    gazePitch: 0, landing: 0, pitch: 0, alt: 0, flag: 0, flagTo: new THREE.Vector3(),
+    lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0,
+    to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0,
+  }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
   function hands(dt, time) {
     held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.ball = damp(held2.ball, gear.ball, 12, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
     if (gear.aim) way.copy(gear.aim);
@@ -589,6 +598,60 @@ export function createPip() {
     }
     if (gear.buzz > 0.01) { const z = gear.buzz; body.position.y += 0.34 * z; body.scale.y *= 1 + 0.2 * z; body.scale.x *= 1 - 0.09 * z; body.scale.z *= 1 - 0.09 * z; body.rotation.z += 0.09 * Math.sin(time * 70) * z; sprout.scale.y *= 1 + 0.45 * z; sprout.rotation.z += 0.3 * Math.sin(time * 55) * z; for (const e of eyes) e.scale.setScalar(1 + 0.4 * z); arms.forEach(({ shoulder, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * 2.4, z); }); } // every leaf on end
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
+    if (gear.flag > 0) {
+      body.updateMatrix();
+      hand(front, grip.copy(gear.flagTo).applyMatrix4(inv.copy(body.matrix).invert()), gear.flag, PALM);
+      gear.flag = 0;
+    }
+  }
+
+  // Pip has no neck. Pivot the whole egg about his heels during the grab.
+  // Both hips stay in their sockets even as his face follows the seed.
+  function followSeed(gaze, w) {
+    const pitch = gear.pitch, tilt = pitch + gaze;
+    const pivot = lerp(.064, .89, ss(pitch, .61, 1.24));
+    body.position.y += pivot * (Math.cos(gaze) - 1);
+    body.position.z += pivot * Math.sin(gaze);
+    body.rotation.x = lerp(body.rotation.x, 0, w) + gaze;
+    body.rotation.y = lerp(body.rotation.y, -.21, w);
+    // Push up a little further as the sprout climbs past his eyeline.
+    const roll = .80 + .09 * tilt - .04 * ss(-tilt, .15, .45);
+    body.rotation.z = lerp(body.rotation.z, roll, w);
+    if (!w) return;
+
+    // Roll onto his near shoulder. Project the lowest sole onto the snow,
+    // translating the entire rig up the local vertical of the planet.
+    body.scale.lerp(rest.set(1, 1, 1), w);
+    for (const hip of legs) {
+      hip.rotation.x *= 1 - w;
+      hip.rotation.z *= 1 - w;
+    }
+    const c = Math.cos(pitch), s = Math.sin(pitch);
+    soleUp.set(0,c,-s).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale);
+    const support = Math.max(.77, footSupport());
+    const high = support - gear.alt / root.scale.x;
+    const forward = lerp(s * body.position.y + c * body.position.z, .84, w);
+    const up = lerp(c * body.position.y - s * body.position.z, high, w);
+    body.position.y = up * c + forward * s;
+    body.position.z = forward * c - up * s;
+    return support;
+  }
+
+  // Catch his weight with one paw, leaving the other reaching after the seed.
+  function brace(w, support) {
+    const [high, low] = arms;
+    // Steepen the forearm as the shoulder rises. A rounded pad rests about
+    // .405 below its socket at the normal bracing angle.
+    const gap = support + soleUp.dot(low.shoulder.position);
+    const down = clamp(.82 + (gap - .405) / .39, .55, .98);
+    const ahead = grip.set(0,0,1).addScaledVector(soleUp, -soleUp.z).normalize();
+    ahead.multiplyScalar(Math.sqrt(1 - down * down)).addScaledVector(soleUp, -down).normalize();
+    low.shoulder.quaternion.slerp(aimQ.setFromUnitVectors(DOWN, ahead), w);
+    low.swing.rotation.x *= 1 - w;
+    low.swing.scale.y = lerp(low.swing.scale.y, clamp(gap / .457, 1, 1.29), w);
+    high.shoulder.rotation.z = lerp(high.shoulder.rotation.z, .22, w);
+    high.swing.rotation.x = lerp(high.swing.rotation.x, -1.02, w);
+    high.swing.scale.y = lerp(high.swing.scale.y, 1, w);
   }
 
   // A menu-only performance on the existing rig. Each gesture fades to the
@@ -634,8 +697,7 @@ export function createPip() {
       if (elapsed < 0) return;
       if (!freed && elapsed >= FRACTURE_TIME) {
         freed = true;
-        tomb.visible = ropes[0].visible = false;
-        ropes[1].visible = true;
+        tomb.visible = ropes[0].visible = ropes[1].visible = false;
       }
       splinters().update(elapsed);
     },
@@ -648,7 +710,7 @@ export function createPip() {
     // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)
     // localToWorld only updates ancestors. A grab does not need a full second
     // walk of the sprout, tomb and facial meshes each time a hand is queried.
-    palm(i, out) { return arms[i].swing.localToWorld(out.set(0, -.386, 0)); },
+    palm(i, out) { return arms[i].swing.localToWorld(out.set(0, -PALM, 0)); },
     shoulder(i, out) { return arms[i].swing.localToWorld(out.set(0, 0, 0)); },
     // Back where it belongs, with a jolt
     carry() {
@@ -665,8 +727,8 @@ export function createPip() {
     update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null, titleTime }) {
       const title = Number.isFinite(titleTime);
       if (freed) stone = null;
-      const gaze = clamp(gear.gazePitch, -1.2, 0);
-      gear.gazePitch = 0;
+      const gaze = clamp(gear.gazePitch, -1.95, 0), landing = gear.landing;
+      gear.gazePitch = gear.landing = 0;
       const canSlide = !stone && !moves?.vault && !moves?.climb && !airborne;
       slid = damp(slid, canSlide ? slide : 0, canSlide ? 17 : 28, dt);
       if (slid < .001) slid = 0;
@@ -753,25 +815,13 @@ export function createPip() {
       if (!airborne && !stone && !moves?.vault && !moves?.climb && swim + sit < .01 && duck < .01) {
         plantFeet(.015 + sprint*.075*hop);
       }
-      // After the tackle he props himself up to watch the seed. Rotate
-      // around his belly and keep his feet trailing behind on the snow.
-      if (gaze < 0) {
-        const c = Math.cos(gaze), s = Math.sin(gaze);
-        body.rotation.x += gaze;
-        body.rotation.y *= 1 - ss(-gaze, 0, .37);
-        body.position.z += .064 * gaze;
-        for (const hip of legs) {
-          const { y, z } = hip.position;
-          hip.position.y = y * c + z * s;
-          hip.position.z = z * c - y * s;
-          hip.rotation.x -= gaze;
-        }
-      }
+      const support = gaze || landing ? followSeed(gaze, landing) : 0;
       // The sash compresses slightly under the block as it takes his weight.
       ropes[0].scale.z = 1 - .105*glide;
       soil.position.z = .054*glide;
       grass.position.z = .03*glide;
       if (!stone && !moves?.vault && !moves?.climb && swim + sit < .3) hands(dt,time);
+      if (landing) brace(landing, support);
       // The crouch state decays after a slide. Never apply both poses in full.
       duck *= 1 - glide;
       if (duck > 0.01) { // head down, leaves laid back, scuttling
