@@ -785,8 +785,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onDread, onFoot, 
         const away = metres(e.up, pip.up); if (e.mode === 'run') nearest = Math.min(nearest, away);
         const body = e.zombie.mesh;
         const seen = eye.distanceTo(body.parent.position) / Math.max(1, 0.8 * e.size);
-        e.seen = seen; const rank = e.rank ?? 0, full = this.lean ? 1 : 2, some = this.lean ? 4 : 7;
-        e.zombie.detail(rank < full && seen < (e.mode === 'stage' ? 6 : 8.5) ? NEAR : rank < some && seen < 18 ? MIDDLE : FAR); // twenty of them round him were two million triangles, and as many again for their shadows
+        e.seen = seen; const rank = e.rank ?? 0, full = this.lean ? 1 : 2, some = this.lean ? 5 : 12;
+        e.zombie.detail(rank < full && seen < (e.mode === 'stage' ? 6 : 10) ? NEAR : rank < some && seen < 26 ? MIDDLE : FAR); // twenty of them round him were two million triangles, and as many again for their shadows
         body.castShadow = rank < (this.lean ? 4 : 8) && away < (this.lean ? 6 : 10) + 3 * e.size;
         if (e.mode === 'run' && e.ground && e.zombie === e.man && e.tread !== e.zombie.tread) {
           e.tread = e.zombie.tread;
