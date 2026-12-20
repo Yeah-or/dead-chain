@@ -254,4 +254,22 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
 #dead #run-options #garden-dead { margin:0 }
 #tour-go:focus-visible { outline:2px solid #91f6be; outline-offset:3px }
 
+/* The starting sign can be read at its own resolution. */
+#read-board, #close-board {
+  margin:0; border:1px solid #cda66c; border-radius:8px; padding:9px 16px;
+  background:#081624ef; color:#fff2ca; font:700 18px/1.2 'Barlow Condensed',sans-serif;
+}
+#read-board {
+  position:fixed; z-index:4; left:max(12px,env(safe-area-inset-left));
+  bottom:max(54px,calc(env(safe-area-inset-bottom) + 52px));
+}
+#board-view {
+  margin:auto; width:fit-content; max-width:100vw; max-height:100dvh;
+  background:none; border:0; padding:0; overflow:hidden;
+}
+#board-view::backdrop { background:#030911e6 }
+#board-sheet { width:min(98vw, (100dvh - 66px)*1.81818); max-width:100vw; overflow:auto; touch-action:pan-x pan-y }
+#board-sheet canvas { display:block; width:max(100%, min(950px, (100dvh - 66px)*1.81818)); height:auto }
+#close-board { display:block; margin:10px auto 4px }
+.reading-board #paused, .reading-board #read-board { display:none }
 #paused #horde-stats { font:500 18px/1.35 'Barlow Condensed',sans-serif; color:#b5f4df; max-width:92vw; text-align:center; white-space:pre-line }

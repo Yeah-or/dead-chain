@@ -4,7 +4,8 @@ import { column } from '../column.js';
 import * as THREE from 'three';
 import { R, SPAWN, height, walk, anyTangent, flatten, signedAngle } from '../sphere.js';
 import { uniforms } from '../materials.js';
-import { Build, torii, label, fit, GOTHIC, SLIM } from './kit.js';
+import { Build, torii, label } from './kit.js';
+import { BOARD, layoutAtlas, buildBoard } from './atlas.js';
 import { createLive } from './live.js';
 import { metro, timesSquare, wallStreet, canary } from './city.js';
 import { helix, choice, hydro, talis, room } from './defi.js';
@@ -51,26 +52,14 @@ export function createSites(scene, locations, api) {
     if (id.startsWith('park')) sites.push(built[built.length - 1].site); // something to climb: it has floors and edges of its own
   };
   const spot = (from, min, max, r) => { for (let i = 0; i < 60; i++) { const a = api.rand() * 6.283, d = walk(from, anyTangent(from).applyAxisAngle(from, a), min + api.rand() * (max - min)); if (api.free(d, r)) return d; } return null; };
-  // The board at the start: the whole planet on it, him in the middle, and every place where it really is
-  { const ahead = anyTangent(SPAWN), spot = walk(walk(SPAWN, ahead, 10.5), ahead.clone().applyAxisAngle(SPAWN, Math.PI / 2), 5.5), back = flatten(SPAWN.clone().sub(spot), spot);
-    small('board-start', spot, back, [1536, 1100], (b) => {
-      b.art('map', 1500, 1060, (x, w, h) => {
-        x.fillStyle = '#0b1220'; x.fillRect(0, 0, w, h); x.strokeStyle = '#e8e2d0'; x.lineWidth = 8; x.strokeRect(10, 10, w - 20, h - 20);
-        fit(x, 'WHERE EVERYTHING IS', w / 2, 92, w * 0.8, 74, `700 %px ${GOTHIC}`, '#e8e2d0', 'center'); fit(x, 'Up is straight ahead of you. Follow the beam of the same colour', w / 2, 140, w * 0.8, 32, `500 %px ${SLIM}`, '#9fb0c8', 'center');
-        const cx = w / 2, cy = 610, far = Math.max(...locations.filter((l) => l.dir).map((l) => SPAWN.angleTo(l.dir) * R)), S = 1, px0 = (m) => 425 * Math.sqrt(m / far); // near things spread out, far things drawn in
-        for (const r of [100, 200, 300, 400, 500, 600]) { if (r > far + 40) break; x.strokeStyle = 'rgba(159,176,200,.22)'; x.lineWidth = 2; x.beginPath(); x.ellipse(cx, cy, px0(r) * 1.55, px0(r), 0, 0, 7); x.stroke(); fit(x, `${r} m`, cx + 6, cy - px0(r) + 26, 90, 22, `500 %px ${SLIM}`, 'rgba(159,176,200,.6)'); }
-        const places = locations.filter((l) => l.dir).map((l) => { const a = signedAngle(ahead, flatten(l.dir.clone().sub(SPAWN), SPAWN), SPAWN), m = SPAWN.angleTo(l.dir) * R; return { l, m, px: cx - Math.sin(a) * px0(m) * 1.55, py: cy - Math.cos(a) * px0(m) * S }; }).sort((p, q) => q.m - p.m);
-        for (const { l, m, px, py } of places) {
-          const col = BEACONS[l.id] || '#7dffa0'; x.strokeStyle = col; x.globalAlpha = 0.35; x.lineWidth = 3; x.beginPath(); x.moveTo(cx, cy); x.lineTo(px, py); x.stroke(); x.globalAlpha = 1;
-          x.fillStyle = '#0b1220'; x.beginPath(); x.arc(px, py, 46, 0, 7); x.fill(); x.strokeStyle = col; x.lineWidth = 5; x.stroke(); x.drawImage(emblem(l.id, col).image, px - 58, py - 58, 116, 116);
-          x.lineWidth = 7; x.strokeStyle = '#0b1220'; x.font = `700 34px ${SLIM}`; x.textAlign = 'center'; const t = `${l.name.replace('Times Square, 42 St Station', '42 St Station').replace('Canary Capital at Nasdaq', 'Canary Capital')}  ${Math.round(m)} m`; x.strokeText(t, px, py + 80); x.fillStyle = '#f2eee0'; x.fillText(t, px, py + 80);
-        }
-        x.fillStyle = '#7dffa0'; x.strokeStyle = '#0b1220'; x.lineWidth = 5; x.beginPath(); x.moveTo(cx, cy - 30); x.lineTo(cx + 20, cy + 22); x.lineTo(cx, cy + 10); x.lineTo(cx - 20, cy + 22); x.closePath(); x.fill(); x.stroke(); fit(x, 'YOU', cx, cy + 58, 120, 30, `700 %px ${SLIM}`, '#7dffa0', 'center');
-      });
-      b.hang('map', 0, 4.1, 0, 8.4, 5.94, { lit: 1.25, back: { mat: 'wood', color: '#2a1d14' }, depth: 0.16 });
-      for (const k of [-1, 1]) b.box(k * 3.6, -0.12, 0.26, 0.26, 7.3, { mat: 'wood', color: '#3a281b' });
-      b.box(0, -0.12, 9, 0.3, 0.26, { y: 7.2, mat: 'wood', color: '#3a281b', solid: false }); for (const k of [-1, 0, 1]) b.lamp(k * 3, 7.6, 1.6, '#ffe2b0', 30);
-    }, 6, ''); }
+  const rows = layoutAtlas([...locations, location('sprout')]);
+  // Share the exact same emblems between the printed key and sky beacons.
+  const icons = Object.fromEntries(rows.map(({ id }) => [id, emblem(id, BEACONS[id] || '#8affcb')]));
+  let artwork;
+  small(BOARD.id, BOARD.dir, BOARD.front, [BOARD.width, BOARD.height], b => {
+    buildBoard(b, rows, BEACONS, icons);
+    artwork = b.sheet.c;
+  }, 6);
   locations.forEach((l, i) => { // a gate on the way to every other place or so
     const d = i % 3 === 2 ? null : spot(l.dir, l.radius + 12, l.radius + 34, 3.4);
     if (d) small('gate' + i, d, flatten(l.dir.clone().sub(d), d), [8, 8], (b) => { torii(b, 0, 0, { w: 4 + b.r(1.4), h: 4.6 + b.r(1.6), tilt: b.r(0.12, -0.12), broken: b.r() < 0.4 }); });
@@ -126,7 +115,7 @@ export function createSites(scene, locations, api) {
     });
   });
   const nearest = (d, n, skip) => locations.filter((l) => l !== skip).sort((p, q) => p.dir.angleTo(d) - q.dir.angleTo(d)).slice(0, n);
-  const first = walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, 0.5), 9); post('post', first, nearest(SPAWN, 5));
+  const first = walk(SPAWN, anyTangent(SPAWN).applyAxisAngle(SPAWN, -0.73), 9); post('post', first, nearest(SPAWN, 5));
   for (const l of locations) { const d = spot(l.dir, l.radius + 3, l.radius + 6, 1); if (d) post('post-' + l.id, d, nearest(l.dir, 3, l)); }
 
   // A light over each place in its own colour, thinning out to nothing under the logo that hangs above it
@@ -140,7 +129,7 @@ export function createSites(scene, locations, api) {
     }));
     m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), l.dir); m.position.copy(l.dir).multiplyScalar(R + 9);
     m.frustumCulled = false; m.renderOrder = 11; scene.add(m);
-    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: emblem(l.id, color), transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 }));
+    const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: icons[l.id], transparent: true, depthWrite: false, fog: false, toneMapped: false, opacity: 0 }));
     sign.position.copy(l.dir).multiplyScalar(R + 9 + TALL + 4); sign.scale.setScalar(19); sign.renderOrder = 12; scene.add(sign);
     return { m, sign, dir: l.dir };
   });
@@ -158,7 +147,7 @@ export function createSites(scene, locations, api) {
   const screens = sites.filter(s => BUILDERS[s.id]), visibleScreen = Math.cos(74 / R);
   let last = 0;
   return {
-    sites, live, gates: built.flatMap((b) => b.gates),
+    sites, live, artwork, gates: built.flatMap((b) => b.gates),
     warm(draw) { // one frame with everything in it, so no shader is left to compile on the way
       for (const b of built) b.group.visible = true;
       const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });

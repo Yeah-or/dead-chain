@@ -23,6 +23,14 @@ Every four proofs become a checkpoint. Getting caught after seven brings Pip bac
 
 Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 24 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
 
+## Reading the starting sign
+
+Walk up to the front of the board and press **B** or tap **Read world map**. The same printed map opens at reading size and pauses the run. On a phone you can swipe across the index. Press **B**, **Esc** or **Back to Pip** to resume. The top of the compass points along Pip's initial heading. The distances are from the spawn point. You can jump to the sign in World tour with `?tour=board-start`.
+
+## Checking a close chase
+
+Start **Horde 24** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 24 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+
 ## Beyond the twelve proofs
 
 - **Survival challenges.** The stopwatch counts active play in one life, including a restart from a checkpoint. Menus, pauses, practice and the ending film do not count. Use **Copy challenge link** after a loss or a win. The next player sees the target and whether they beat it. Times are local and links are friendly challenges without server verification.

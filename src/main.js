@@ -5,6 +5,7 @@ import '@fontsource/barlow-condensed/700.css';
 import './style.css';
 import './garden.css';
 import { createGarden } from './garden.js';
+import { BOARD, createAtlasReader } from './sites/atlas.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, clues, nextStop } from './route.js';
@@ -158,6 +159,7 @@ const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
 const survival = createSurvival();
 const garden = createGarden({ state, setPaused, sound });
+const readBoard = createAtlasReader(world.sites.artwork, state, setPaused);
 const activities = createActivities(world.places, {
   announce, sound, dust, onWin: id => !tour && !horde && !finale.after && garden.rewardActivity(id),
 });
@@ -420,7 +422,7 @@ let nextPlace;
     quants: 'Injective Quants', nonja: 'Nonja’s dojo', washout: 'Washout', flyover: 'Flyover', switchback: 'Switchback' };
   const all = world.sites.sites;
   const tourSites = [...all.filter(s => s.name), null,
-    ...Object.keys(trailNames).map(kind => all.find(s => s.trail === kind)).filter(Boolean)];
+    ...Object.keys(trailNames).map(kind => all.find(s => s.trail === kind)).filter(Boolean), BOARD];
   const next = $('next'), choose = $('tour-go');
   const first = new URLSearchParams(location.search).get('tour');
   const beginAt = first && tourSites.findIndex(s => s?.id === first || s?.trail === first);
@@ -449,7 +451,14 @@ let nextPlace;
     if (!tour) return;
     const site = tourSites[at = (at + 1) % tourSites.length];
     choose.value = String(at);
-    if (site) {
+    if (site === BOARD) {
+      walk(BOARD.dir, BOARD.front, 4.6, up);
+      flatten(heading.copy(BOARD.dir).sub(up), up);
+      view.copy(heading); moonDir.copy(view).applyAxisAngle(up, .55);
+      Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
+      water.reset(); moves.reset();
+      $('place').textContent = '';
+    } else if (site) {
       jumpTo(site);
       if (site.trail) announce(trailNames[site.trail]);
     }
@@ -900,7 +909,9 @@ function frame(now) {
     redraw = false;
   }
   const d = Math.floor(state.distance);
-  garden.update(up, !horde && !doings.busy && !burial.busy && !water.busy && !moves.busy && !finale.holdShot);
+  const free = !horde && !doings.busy && !burial.busy && !water.busy && !moves.busy && !finale.holdShot;
+  garden.update(up, free);
+  readBoard(up, free && !finale.after);
   hud(state.paused ? 0 : dt);
   guide(dt);
   if (doings.mapped && state.mode === 'run' && !finale.holdShot && !state.paused && (mapElapsed += dt) >= 1 / 30) {
