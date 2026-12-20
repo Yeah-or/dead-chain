@@ -535,7 +535,8 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     const paper = new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.85 }), inside2 = new THREE.MeshStandardMaterial({ color: '#2f7d4c', roughness: 0.8 }), ribbon = new THREE.MeshStandardMaterial({ color: '#b3261c', roughness: 0.6 }), roll = new THREE.Group();
     { const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.86, 16, 1, true), paper), core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 12), inside2), lap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.86, 0.07), paper); lap.position.set(0.086, 0, 0.02); roll.add(tube, core, lap);
       for (const y of [-0.16, 0.16]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 6, 16).rotateX(Math.PI / 2), ribbon); t.position.y = y; roll.add(t); } const bow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(2.2, 1, 1), ribbon); bow.position.set(0, 0.16, 0.1); roll.add(bow); }
-    roll.traverse((o) => { o.frustumCulled = false; }); roll.matrixAutoUpdate = false; roll.visible = false; scene.add(roll);
+    // Tucked under his arm, on his own body: it leans, bobs and slides with him, and nothing of it is inside him or the stone
+    roll.traverse((o) => { o.frustumCulled = false; o.castShadow = true; }); roll.visible = false; roll.scale.setScalar(1 / SIZE); roll.position.set(0.74, -0.2, 0.1); roll.rotation.set(Math.PI / 2 - 0.3, 0, -0.12); pip.body.add(roll);
     const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4();
     let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; home();
     things.push({ site: talis, reset() { has = false; took = 0; gone = false; art.visible = true; roll.visible = false; gear.roll = 0; if (hold === this) hold = null; home(); },
@@ -549,13 +550,6 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           return;
         }
         if (has && !inside && world.places.find(up) !== talis) { has = false; gone = true; gear.roll = 0; dust(14, 1.6, '#efe6cf'); sound.play('notes', { gain: 0.8, rate: 1.3 }); if (!deed('talis', 'Got away with Pip #1. It rides on his back now')) announce('Got away with it'); }
-      },
-      late(up) {
-        if (!roll.visible) return;
-        X.crossVectors(up, heading).normalize();
-        // Off the wall and straight on to his back, behind the stone: both hands are free to run with
-        { Yv.copy(X).multiplyScalar(0.8).addScaledVector(up, 0.6).normalize(); Z.crossVectors(X, Yv).normalize(); X.crossVectors(Yv, Z); roll.matrix.makeBasis(X, Yv, Z).setPosition(at.copy(feet).addScaledVector(up, 0.78).addScaledVector(heading, -0.52)); } // slung across the headstone
-        roll.matrixWorldNeedsUpdate = true;
       } });
   }
 

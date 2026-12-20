@@ -465,7 +465,7 @@ export function createPip() {
   }
 
   return {
-    root, gear, sprout, tomb,
+    root, body, gear, sprout, tomb,
     // The same stone with another name cut in it: the one that comes down on him at the end
     epitaph(name) {
       const s = tomb.clone(), ink = inscription(name);
