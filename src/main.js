@@ -14,7 +14,8 @@ import { checkpoint, createLeaf, createNavigation } from './route.js';
 import { createPacer, createHordeStats, LITE } from './preview.js';
 import { MAX_ACTIVE } from './pacing.js';
 import { menuBackdrop, stackedPortrait } from './title-places.js';
-const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
+const filmOnly = new URLSearchParams(location.search).get('finale') === '1';
+const standalone = filmOnly || location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { installMoonCache } from './shadow-cache.js';
@@ -55,7 +56,7 @@ const TIPS = [
   'Run through the red gates for a burst of speed.',
   'Every four proofs of life unlock a checkpoint.',
 ];
-$('boot-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+$('boot-tip').textContent = filmOnly ? 'The final seed · Best with headphones' : TIPS[Math.floor(Math.random() * TIPS.length)];
 const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
 await boot('Cutting the letters', 0.18);
 // Headstones are drawn with the title font, so it has to be ready first.
@@ -92,7 +93,7 @@ const rim = new THREE.DirectionalLight('#7a6bff', 0.9);
 scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
 await boot('Digging the graves', 0.3);
-const sound = createSound();
+const sound = createSound({ persist: !filmOnly });
 const world = createWorld(scene, sound, renderer);
 await boot('Waking Pip', 0.62);
 const snow = createSnow(scene, world);
@@ -277,7 +278,14 @@ function bloom(from) { spring.on = true; spring.r = 0.01; uniforms.uLifeO.value.
 const parade = standalone || debugScene && debugScene.has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
 const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
 label('Looking for the chain');
-if (parade) {
+if (filmOnly) {
+  document.body.classList.add('screening');
+  $('intro').textContent = 'The final seed · 00:40';
+  $('title').querySelector('.mission').textContent = 'Twelve proofs of life. One last leap.';
+  $('start').textContent = 'Watch finale';
+  $('walk').hidden = true;
+  $('anew').textContent = 'Replay finale';
+} else if (parade) {
   $('intro').textContent = 'Practice run · sample orders';
   $('run-info').textContent = 'Sample orders bring zombies. Bigger orders wake bigger ones.';
 }
@@ -430,6 +438,22 @@ function start() {
   state.blend = 1;
   tilt = squeeze = 0; reach = 7.3; rise = FOLLOW_HEIGHT;
   uniforms.uWaveOrigin.value.copy(up);
+  // A direct screening uses the game's own sequence. No ranked run,
+  // rewards, pointer lock or mission state is needed to watch it.
+  if (filmOnly) {
+    freeCam = false;
+    document.activeElement?.blur?.();
+    document.body.classList.add('running', 'finale');
+    sound.wake();
+    up.copy(walk(finale.heart, anyTangent(finale.heart), 4.48));
+    flatten(heading.copy(finale.heart).sub(up), up);
+    view.copy(heading);
+    world.meadow.update(up, view, true);
+    state.mode = 'finale';
+    finale.begin(up, 0);
+    last = performance.now();
+    return;
+  }
   if (tour || horde) {
     document.body.classList.add('trial');
     $('next').hidden = false;
@@ -480,13 +504,13 @@ function setPaused(p) {
 $('start').addEventListener('click', start);
 addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !['BUTTON', 'SUMMARY'].includes(e.target.tagName) && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
 for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
-setCam(freeCam);
+if (!filmOnly) setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
   redraw = true;
   if (document.hidden && state.mode === 'run' && !finale.holdShot) setPaused(true);
   else if (document.hidden) sound.sleep();
-  else if (state.mode === 'dead') sound.wake();
+  else if (state.mode === 'dead' || state.mode === 'finale') sound.wake();
 });
 function setMuted(on) {
   sound.mute(on);
@@ -888,7 +912,7 @@ const backdrop = (() => {
   let last;
   try { last = localStorage.getItem(key); } catch { /* storage unavailable */ }
   const spot = menuBackdrop(world.sites.sites, last);
-  try { localStorage.setItem(key, spot.id); } catch { /* optional history */ }
+  if (!filmOnly) try { localStorage.setItem(key, spot.id); } catch { /* optional history */ }
   spot.view = spot.heading.clone();
   spot.moonDir = spot.heading.clone().applyAxisAngle(spot.up, .55);
   return spot;
@@ -1192,7 +1216,7 @@ pipeline.compile(scene, camera);
 const moonCache = installMoonCache(renderer, moonLight, () =>
   uniforms.uLifeR.value === 0 && state.mode !== 'finale' && !finale.holdShot);
 if (profiling) renderProbe = pipeline.profile();
-await boot('Listening for the chain', 0.96);
+await boot(filmOnly ? 'Scoring the final scene' : 'Listening for the chain', 0.96);
 last = performance.now();
 renderer.setAnimationLoop(frame);
 // Two frames drawn, and the curtain goes up

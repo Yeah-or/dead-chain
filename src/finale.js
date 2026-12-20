@@ -360,7 +360,11 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       once('dawn', HOME, () => sound.play('dawnScore'));
       once('slow', 0.95, () => sound.play('wings', { gain: 0.8, rate: 0.45 }));
       once('grab', GRAB, () => { sound.play('caught', { gain: .38, rate: .9 }); shake(0.2); });
-      once('words', END, () => { panel.hidden = false; document.getElementById('walk')?.focus(); });
+      once('words', END, () => {
+        panel.hidden = false;
+        const walkButton = document.getElementById('walk');
+        (walkButton?.hidden ? document.getElementById('anew') : walkButton)?.focus();
+      });
       if (T >= END && phase === 'play') { phase = 'after'; pip.gear.reach = pip.gear.dance = 0; onEnd?.(); }
       // which shot
       let from = 0;

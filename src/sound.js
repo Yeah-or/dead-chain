@@ -21,7 +21,7 @@ const KINDS = {
 };
 const KEY = 'dead-chain:muted';
 
-export function createSound() {
+export function createSound({ persist = true } = {}) {
   let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
   const busy = {}, buffers = {}; let tune = null, song = null, nudged = 0, hushUntil = 0;
@@ -70,7 +70,7 @@ export function createSound() {
     get muted() { return muted; },
     mute(on) {
       muted = on;
-      try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* private mode */ }
+      if (persist) try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* private mode */ }
       if (ctx) out.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.03);
     },
     // The record at the lounge: on, or off

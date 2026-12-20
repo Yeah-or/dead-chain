@@ -1,4 +1,6 @@
 /* The same carved title is used on the illustrated splash and the live world. */
+body.screening :is(#title .cams, #time-intro, #brief, #chain, #meter, #alive .small, #walk) { display: none !important; }
+body.screening #title #start { font-size: clamp(24px, min(3vw, 5vh), 40px); }
 #boot, body #title {
   --spring: #cbff80;
   --aqua: #81e5fb;
