@@ -26,7 +26,7 @@ const EPITAPHS = [
 // So are those lost in the fog.
 // How far off the scenery is drawn, and how near it has to be for the detailed models. The fog has all but closed by 110 metres.
 // On a machine that cannot keep up, both come in
-const SIGHT = [Math.cos(118 / R), Math.cos(94 / R)], DETAIL = [Math.cos(44 / R), Math.cos(28 / R)];
+const SIGHT = [Math.cos(100 / R), Math.cos(86 / R)], DETAIL = [Math.cos(44 / R), Math.cos(28 / R)];
 const COLS = Math.round(R / 20); // chunks per cube-face side
 function chunkOf(d) {
   const ax = Math.abs(d.x), ay = Math.abs(d.y), az = Math.abs(d.z);

@@ -48,7 +48,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.25;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(FOG, 0.017);
+scene.fog = new THREE.FogExp2(FOG, 0.021); // thick enough that the edge of what is drawn, a hundred metres off, is lost in it
 const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 900);
 
 const hemi = new THREE.HemisphereLight('#7fa6d8', '#1d2333', 1.15);
@@ -166,7 +166,7 @@ function weather(dt) {
   if (spring.on) { spring.r = Math.min(800, spring.r + dt * lerp(9, 46, smoothstep(spring.r, 0, 160))); uniforms.uLifeR.value = spring.r; }
   const day = uniforms.uDay.value = damp(uniforms.uDay.value, spring.on && spring.r > 30 ? 1 : 0, 0.28, dt);
   if (day > 0.001) {
-    scene.fog.color.copy(FOG.lerp(MORNING.fog, day)); scene.fog.density = lerp(0.017, 0.0042, day);
+    scene.fog.color.copy(FOG.lerp(MORNING.fog, day)); scene.fog.density = lerp(0.021, 0.0042, day);
     moonLight.color.lerp(MORNING.sun, day); moonLight.intensity = lerp(moonLight.intensity, 4.4, day);
     hemi.color.lerpColors(NIGHT.sky, MORNING.sky, day); hemi.groundColor.lerpColors(NIGHT.ground, MORNING.ground, day); hemi.intensity = lerp(hemi.intensity, 2.1, day);
     rim.color.lerpColors(NIGHT.rim, MORNING.rim, day); renderer.toneMappingExposure = lerp(1.25, 1.02, day);
