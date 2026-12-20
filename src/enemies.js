@@ -56,7 +56,7 @@ export const TIERS = [
 export const tierOf = (usd) => TIERS.findLastIndex((t) => usd >= t.from);
 export function sizeOf(usd, who) {
   const i = tierOf(usd), { from, size: [a, b] } = TIERS[i], to = TIERS[i + 1]?.from || 50000;
-  if (PETS[who]) return (who === 'kira' ? 0.5 : 0.58) + 0.035 * Math.min(4, power(usd));
+  if (PETS[who]) return (who === 'kira' ? 0.68 : 0.78) + 0.04 * Math.min(4, power(usd));
   if (who === 'ninjacat') return 0.72 + 0.07 * Math.min(4, power(usd)); // a cat on his hind legs: up to Pip's leaves, never a giant // the cat and the dog never stand taller than Pip
   return lerp(a, b, clamp(power(usd / Math.max(from, 0.5)) / power(to / Math.max(from, 0.5)), 0, 1));
 }
@@ -65,6 +65,7 @@ const bags = {};
 const draw = (from) => {
   if (!bags[from]?.length) bags[from] = [...CAST[from]].sort(() => Math.random() - 0.5);
   const who = bags[from].pop();
+  if (who === 'pet' && Math.random() < 0.5) return draw(from); // the cat and the dog are a rare sight
   return CAST[who] && who !== from ? draw(who) : who;
 };
 // What each of them says when the others groan, and how high
