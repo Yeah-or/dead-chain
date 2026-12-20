@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ShaderLib } from 'three';
-import { HOLES, uniforms, groupPits, updatePitBounds, weathered, groundMaterial, grassMaterial } from '../src/materials.js';
+import { HOLES, uniforms, updatePitBounds, weathered, groundMaterial, grassMaterial } from '../src/materials.js';
 import { rng } from '../src/sphere.js';
 
 test('each uploaded box encloses every full grass cut, even after regrouping', () => {
@@ -19,7 +19,7 @@ test('each uploaded box encloses every full grass cut, even after regrouping', (
     assert.deepEqual(pits.map(p => p.toArray()), previous);
     if (n < 6) continue;
     for (let i = 0; i < n; i++) {
-      const p = pits[i], box = 2 * Math.floor(i / 6);
+      const p = pits[i], box = i < HOLES / 2 ? 0 : 2;
       for (const axis of ['x', 'y', 'z']) {
         const offset = Math.abs(f(p[axis]) - f(boxes[box][axis]));
         assert.ok(f(offset + Math.sqrt(f(p.w))) < f(boxes[box + 1][axis]));
@@ -40,15 +40,13 @@ test('terrain, floors and blades share the camera bounds and retain their own cu
   }
 });
 
-
-test('six-pit clusters preserve all holes, including cuts between two boxes', () => {
+test('pit bounds preserve all holes, including cuts between two boxes', () => {
   const pits = uniforms.uPits.value, boxes = uniforms.uPitBounds.value;
   const rand = rng(667);
   for (let n = 0; n <= HOLES; n++) {
     uniforms.uPitN.value = n;
     for (let i = 0; i < HOLES; i++) pits[i].set(rand()*20, rand()*12, rand()*4, rand()*5);
     const live = pits.slice(0, n), stale = pits.slice(n);
-    groupPits(pits, 0, n);
     updatePitBounds();
     assert.deepEqual(new Set(pits.slice(0,n)), new Set(live));
     assert.deepEqual(pits.slice(n), stale);
@@ -57,10 +55,10 @@ test('six-pit clusters preserve all holes, including cuts between two boxes', ()
       for (const scale of [.6, 1]) {
         const cut = p => (p.x-x)**2+(p.y-y)**2+(p.z-z)**2 < p.w*scale;
         let result = false;
-        for (let k = 0; k < n; k += 6) {
-          const c = boxes[k/3], r = boxes[k/3+1];
+        for (let k = 0; k < n; k += 12) {
+          const c = boxes[k/6], r = boxes[k/6+1];
           if (n >= 6 && (Math.abs(x-c.x)>r.x || Math.abs(y-c.y)>r.y || Math.abs(z-c.z)>r.z)) continue;
-          for (let i = k; i < Math.min(n,k+6); i++) result ||= cut(pits[i]);
+          for (let i = k; i < Math.min(n,k+12); i++) result ||= cut(pits[i]);
         }
         assert.equal(result, live.some(cut));
       }

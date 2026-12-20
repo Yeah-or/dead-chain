@@ -15,7 +15,7 @@ const standalone = location.protocol === 'file:' || document.documentElement.has
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
-import { uniforms, FOG, groupPits, updatePitBounds } from './materials.js';
+import { uniforms, FOG, updatePitBounds } from './materials.js';
 import { createFinale } from './finale.js';
 import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
@@ -919,7 +919,6 @@ function frame(now) {
     moonLight.shadow.needsUpdate = !orbital && !reuse;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
     enemies.prepareView();
-    groupPits(uniforms.uPits.value, 0, uniforms.uPitN.value);
     updatePitBounds();
     world.prepareGround();
     if (horde) updateMs = performance.now() - began;
