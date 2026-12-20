@@ -47,12 +47,14 @@ For a 1440p comparison, check that the pause report shows **2560×1440** without
 
 ### GPU breakdown
 
-[Open the profiler on Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra&profile=1), choose **Horde 20**, let the pack surround Pip, then pause. The normal game does not issue profiling queries. The optional profiler samples at most one frame in twelve and only counts Horde frames with all 20 within six metres. It reports mean timings for the current sampling session. Use the ordinary Ultra link above for final frame-rate comparisons.
+[Open the profiler on Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra&profile=1), choose **Horde 20**, let the pack surround Pip, then pause. The normal game does not issue profiling queries. The optional profiler samples at most one frame in six. In Horde, only frames with all 20 within six metres qualify. It alternates whole-frame and single-pass queries across separate frames. It reports mean timings for the current sampling session. Use the ordinary Ultra link above for final frame-rate comparisons.
 
+- **GPU frame** measures from the start of shadow rendering to the end of the final edge pass. The profiler hides pass timings when their sum disagrees substantially with the whole frame. This can happen when a driver attributes the same work to several passes.
 - **GPU ms** measures the shadow pass, lighting into multisampled HDR, bloom, ACES tone mapping and final edge pass. Lighting and the HDR scene share a draw. Hardware timestamps require WebGL 2 disjoint timer queries. Results arrive asynchronously. Invalid samples are discarded.
 - **CPU submit ms** measures time spent issuing draw commands. This remains available when the browser omits GPU timers. Frame intervals include browser scheduling and GPU execution as well.
 - **Static shadows** counts reuse of an exact depth map. A change to the light projection, static caster set, transform or geometry invalidates it. Moving bodies keep their live shadows. The camera pass batches compatible props across terrain patches and clips fully occluded geometry against opaque walls. It leaves the shadow layer intact.
-- **World view** keeps the original 185 m ground radius. The running camera sits slightly higher with a wider field of view. The rising camera hands individual detailed patches to an orbital surface with matching perimeter vertices, and large landmarks stay visible.
+- **Crowd animation** shares each rig’s full-precision joint rows between its clothing, voxel and depth materials. The vertex shader reads the rows from uniforms, so each skinned vertex no longer samples a bone texture.
+- **World view** keeps the original 185 m ground radius. The running camera sits slightly higher with a wider field of view. The rising camera hands individual detailed patches to an orbital surface with matching perimeter vertices, and large landmarks stay visible. The orbital mesh draws only the active patch indices. Changes to scenery and foliage upload the changed part of each instance buffer.
 
 ## Beyond the twelve proofs
 

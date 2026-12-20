@@ -84,3 +84,13 @@ test('a large panorama falls back without dropping cells or combining transparen
   const labels = setup([[[0,-1]], [[0,-2]]], { transparent: true });
   assert.deepEqual(labels.frame(), labels.sources);
 });
+
+test('a single prop change sends just its own matrix to the GPU', () => {
+  const {frame, sources} = setup([[[0,-4]], [[1,-5]], [[2,-6]]]);
+  const [out] = frame();
+  out.instanceMatrix.clearUpdateRanges();
+  sources[1].setMatrixAt(0, new Matrix4().makeTranslation(1.2, 0, -5));
+  sources[1].instanceMatrix.needsUpdate = true;
+  frame();
+  assert.deepEqual(out.instanceMatrix.updateRanges, [{ start:16, count:16 }]);
+});

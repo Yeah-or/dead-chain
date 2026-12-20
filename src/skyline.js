@@ -107,7 +107,22 @@ export function orbitalView(patches, soil, batches, chunks) {
   const index = terrain.geometry.index, original = index.array.slice();
   const stride = index.count / patches.length;
   // Ground patches and chunk keys were inserted in the same cube-face order.
-  const cells = [...chunks.values()], covered = new Uint8Array(cells.length);
+  const cells = [...chunks.values()];
+  // Keep the visible patches in a dense prefix. Replacing a disappearing
+  // patch with the last visible one changes at most one block of indices.
+  // The position and normal buffers never move, including at mixed edges.
+  const slots = new Int32Array(cells.length), owners = new Int32Array(cells.length);
+  const blocks = cells.map((_, i) => {
+    slots[i] = owners[i] = i;
+    return original.subarray(i * stride, (i + 1) * stride);
+  });
+  let used = cells.length;
+  function place(i, slot) {
+    owners[slot] = i;
+    slots[i] = slot;
+    index.array.set(blocks[i], slot * stride);
+    index.addUpdateRange(slot * stride, stride);
+  }
   for (const b of batches) {
     if (!b.skyline) continue;
     let count = 0;
@@ -116,7 +131,7 @@ export function orbitalView(patches, soil, batches, chunks) {
     const mesh = new THREE.InstancedMesh(b.skyline, b.material, count), ranges = [];
     let i = 0;
     for (const [key, list] of b.cells) {
-      ranges.push({ cell: chunks.get(key), start: i, end: i + list.length });
+      ranges.push({ cell: chunks.get(key), start: i, end: i + list.length, offset: i * 16 });
       for (const m of list) mesh.setMatrixAt(i++, m);
     }
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -133,26 +148,40 @@ export function orbitalView(patches, soil, batches, chunks) {
     for (let i = 0; i < cells.length; i++) {
       const cell = cells[i];
       cell.farVisible = !cell.group.visible && cell.center.dot(eye) > rim;
-      const active = Number(!cell.farVisible);
-      if (covered[i] === active) continue;
-      covered[i] = active; changed = true;
-      const from = i * stride, to = from + stride;
-      // Degenerate only the coarse triangles covered by a full patch.
-      // No overlapping surfaces and no moving positions or normals.
-      if (active) index.array.fill(0, from, to);
-      else index.array.set(original.subarray(from, to), from);
-      index.addUpdateRange(from, stride);
+      const slot = slots[i];
+      if (cell.farVisible === (slot >= 0)) continue;
+      changed = true;
+      if (cell.farVisible) place(i, used++);
+      else {
+        slots[i] = -1;
+        used--;
+        if (slot !== used) place(owners[used], slot);
+      }
     }
     if (!changed) return;
-    index.needsUpdate = true;
+    terrain.geometry.setDrawRange(0, used * stride);
+    if (index.updateRanges.length) index.needsUpdate = true;
+    // Preserve planting order. A change to a distant patch doesn't need
+    // to re-upload the transforms of every tree on the planet.
     for (const { mesh, ranges, transforms } of foliage) {
       const target = mesh.instanceMatrix;
-      let n = 0;
-      for (const r of ranges) if (r.cell.farVisible) {
-        for (let i = 16 * r.start; i < 16 * r.end; i++) target.array[n++] = transforms[i];
+      let n = 0, first = Infinity, last = 0;
+      for (const r of ranges) {
+        if (!r.cell.farVisible) { r.offset = -1; continue; }
+        const length = (r.end - r.start) * 16;
+        if (r.offset !== n) {
+          r.offset = n;
+          first = Math.min(first, n);
+          last = n + length;
+          for (let i = 0; i < length; i++) target.array[n + i] = transforms[r.start * 16 + i];
+        }
+        n += length;
       }
       mesh.count = n / 16;
-      target.needsUpdate = true;
+      if (last > first) {
+        target.addUpdateRange(first, last - first);
+        target.needsUpdate = true;
+      }
     }
   };
   return group;

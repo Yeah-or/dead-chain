@@ -26,7 +26,7 @@ export function createPropBatches(land, visibleGround, occlusion) {
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.count = 0; // upload the buffers with zero instances during warmup
       land.add(mesh);
-      const draw = { mesh, rigid, dirty: false,
+      const draw = { mesh, rigid, first: Infinity, end: 0,
         owner: new Uint32Array(size), slot: new Uint32Array(size), version: new Uint32Array(size) };
       tiers.set(g, draw);
       draws.push(draw);
@@ -70,15 +70,19 @@ export function createPropBatches(land, visibleGround, occlusion) {
           draw.slot[j] = i;
           draw.version[j] = input.version;
           for (let k = 0; k < 16; k++) target[j*16+k] = input.array[i*16+k];
-          draw.dirty = true;
+          draw.first = Math.min(draw.first, j);
+          draw.end = j + 1;
         }
       }
     }
     for (const draw of draws) {
       draw.mesh.visible = draw.mesh.count > 0;
-      if (draw.dirty) {
-        draw.mesh.instanceMatrix.needsUpdate = true;
-        draw.dirty = false;
+      if (draw.end > draw.first) {
+        const target = draw.mesh.instanceMatrix;
+        target.addUpdateRange(draw.first * 16, (draw.end - draw.first) * 16);
+        target.needsUpdate = true;
+        draw.first = Infinity;
+        draw.end = 0;
       }
     }
   }
