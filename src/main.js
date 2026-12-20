@@ -10,7 +10,8 @@ import { BOARD, createAtlasReader } from './sites/atlas.js';
 import { createActivities } from './sites/activities.js';
 import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, createNavigation } from './route.js';
-import { createGallery, createPacer, createHordeStats } from './preview.js';
+import { createPacer, createHordeStats } from './preview.js';
+import { menuBackdrop } from './title-places.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
@@ -44,7 +45,14 @@ const $ = (id) => document.getElementById(id);
 const { damp, lerp, clamp, smoothstep } = THREE.MathUtils;
 
 // The loading screen: what is being done, and how far along. Each stage hands the page back for a moment so that it is seen
-const TIPS = ['Slide across the Times Square crosswalk to take over the screens.', 'Find the greenhouse in Sprout Grove. Your plants survive the night.', 'Keep bouncing on the trader’s bed to leap higher.', 'Open Characters to see all sixteen models up close.', 'The bigger the order, the bigger the one that comes up for you.', 'Twelve places, twelve proofs of life. Then a seed, and the heart of the grove.', 'A red gate makes him faster. Water is the one place they will not follow.'];
+const TIPS = [
+  'Follow the blue-violet glow to an open grave.',
+  'Slide across Times Square to take over the screens.',
+  'Visit Pip’s greenhouse in Sprout Grove.',
+  'Bounce on the trader’s bed to jump higher.',
+  'Run through the red gates for a burst of speed.',
+  'Every four proofs of life unlock a checkpoint.',
+];
 $('boot-tip').textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
 const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
 await boot('Cutting the letters', 0.18);
@@ -145,6 +153,7 @@ function say(text, more = '', tone = '') {
 // The heart beats louder the closer the nearest zombie is
 const heart = createHeartbeat(() => {
   uniforms.uWaveOrigin.value.copy(up);
+  if (state.mode === 'run' && !state.paused) burial.block();
   const fear = state.mode === 'run' && !water.safe(up) ? 1 - smoothstep(enemies.nearest, 3, 16) : 0;
   sound.play('heart', { gain: state.mode === 'dead' ? 0.35 : lerp(0.4, 1.3, fear), rate: lerp(0.95, 1.12, fear) });
 });
@@ -194,7 +203,11 @@ function showDeeds(n, of, id) {
   void d.offsetWidth;
   if (n) d.classList.add('tick');
 }
-let tour = new URLSearchParams(location.search).has('tour'), horde = false; // ?tour: nobody rises, look around in peace
+// Only local development builds accept test scenes. Old bookmarks always
+// start a regular run on the published game.
+const debugScene = import.meta.env.DEV && new URLSearchParams(location.search);
+const tour = !!debugScene && debugScene.has('tour');
+const horde = !!debugScene && !tour && debugScene.has('horde');
 await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
   // A fox charm is spent first. A leaf never cancels the same hit twice.
@@ -255,7 +268,7 @@ const spring = { on: false, r: 0 };
 const NIGHT = { sky: new THREE.Color('#7fa6d8'), ground: new THREE.Color('#1d2333'), rim: new THREE.Color('#7a6bff') }, MORNING = { fog: new THREE.Color('#6fa9d6'), sun: new THREE.Color('#fff0d2'), sky: new THREE.Color('#cfe8ff'), ground: new THREE.Color('#5f8a3c'), rim: new THREE.Color('#ffd7a0') };
 function bloom(from) { spring.on = true; spring.r = 0.01; uniforms.uLifeO.value.copy(from).normalize(); }
 // ?parade: made-up orders of every size in turn, to see who comes for how much. The chain is left out of it
-const parade = standalone || new URLSearchParams(location.search).has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
+const parade = standalone || debugScene && debugScene.has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
 const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
 label('Looking for the chain');
 if (parade) {
@@ -268,11 +281,20 @@ function march(dt) {
   parade.in = i === 5 ? 14 : 6;
   arrive({ usd: parade.usd[i] * (0.9 + Math.random() * 0.2), side: i % 2 ? 'sell' : 'buy', ticker: 'Sample', sample: true });
 }
-function arrive(order) { if (state.mode === 'run' && !state.paused && !tour && !horde && !finale.after) enemies.offer(order); }
+// Keep the same interaction when the existing offline feed takes over.
+function arrive(order) {
+  if (state.mode !== 'run' || state.paused || tour || horde) return;
+  burial.order();
+  if (!finale.after) enemies.offer(order);
+}
 let seedTick = 0;
 const chain = parade ? { last: [], live: false } : connectChain({
-  onBlock(height) { heart.beat(); if (!state.paused) burial.block(height); world.sites.live.block(height); label(`Block ${height.toLocaleString('en-US')}`); },
-  onOrder: (order) => { if (!state.paused) burial.order(order); world.sites.live.order(order); if (!parade) arrive(order); },
+  onBlock(height) {
+    if (state.mode !== 'title') heart.beat();
+    world.sites.live.block(height);
+    label(`Block ${height.toLocaleString('en-US')}`);
+  },
+  onOrder: (order) => { world.sites.live.order(order); arrive(order); },
   onStatus(live) {
     heart.setLive(live);
     $('chain').classList.toggle('live', live);
@@ -380,7 +402,12 @@ $('revive').onclick = () => restart(true);
 
 let hint = 0; // seconds the first directions stay up
 function start() {
-  if (state.mode === 'run' || gallery.open) return;
+  if (state.mode !== 'title') return;
+  // Only the camera was visiting a landmark. The player has never left
+  // the spawn point (or the saved revive position).
+  state.blend = 1;
+  tilt = squeeze = 0; reach = 7.3; rise = FOLLOW_HEIGHT;
+  uniforms.uWaveOrigin.value.copy(up);
   if (tour || horde) {
     document.body.classList.add('trial');
     $('next').hidden = false;
@@ -397,6 +424,7 @@ function start() {
   $('start').blur();
   sound.wake();
   if (tour) nextPlace();
+  world.meadow.update(up, view, true);
   if (freeCam && !flowers.open) input.lock();
 }
 let practiceStats;
@@ -428,7 +456,7 @@ function setPaused(p) {
   }
 }
 $('start').addEventListener('click', start);
-addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !gallery.open && !['BUTTON', 'SUMMARY'].includes(e.target.tagName) && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
+addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !['BUTTON', 'SUMMARY'].includes(e.target.tagName) && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
 for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
 setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
@@ -446,14 +474,11 @@ function setMuted(on) {
 $('sound').addEventListener('click', () => { setMuted(!sound.muted); $('sound').blur(); });
 setMuted(sound.muted);
 
-// --- The tour: N, or the button, goes on to the next place
-const gallery = createGallery({ up, heading, enemies, pip, camera, state });
-$('horde').onclick = () => { tour = false; horde = true; start(); };
-$('tour').onclick = () => { tour = true; start(); };
+// --- Pause menu and local scene checks --------------------------------------
 $('meter').onclick = () => { if (state.mode === 'run' && !state.paused && !finale.holdShot) setPaused(true); };
 $('menu').onclick = () => location.reload();
 let nextPlace;
-{
+if (tour || horde) {
   let at = -1;
   // Include one example of each trail. Extra stops never enter the proof list.
   const trailNames = { qunt: 'QUNT ruins', wardrobe: 'Benny’s wardrobe', inj: 'INJ steps',
@@ -472,16 +497,11 @@ let nextPlace;
   const tourSites = [...all.filter(s => s.name), null,
     ...Object.keys(trailNames).map(tourTrail).filter(Boolean), BOARD];
   const next = $('next'), choose = $('tour-go');
-  const first = new URLSearchParams(location.search).get('tour');
-  let showBlooms = first === 'greenhouse' && new URLSearchParams(location.search).get('bloom') === '1';
+  const first = debugScene.get('tour');
+  let showBlooms = first === 'greenhouse' && debugScene.get('bloom') === '1';
   const beginAt = first && tourSites.findIndex(s => s?.id === first || s?.trail === first);
   if (beginAt > 0) at = beginAt - 1;
-  if (tour) {
-    $('intro').textContent = 'World tour · No enemies';
-    $('start').textContent = 'Explore';
-    $('tour').textContent = 'Regular run';
-    $('tour').onclick = () => { tour = false; start(); };
-  }
+  $('intro').textContent = tour ? 'World tour' : 'Horde practice';
   for (const [index, s] of tourSites.entries()) {
     const item = document.createElement('option');
     item.value = String(index);
@@ -580,6 +600,13 @@ function drift(dt) {
   }
 }
 function step(dt, intermediate = false) {
+  if (state.mode === 'title') {
+    // Keep this scene independent from the simulation, orders and footsteps.
+    const time = uniforms.uTime.value;
+    pip.update(dt, { speed: 0, turn: 0, airborne: false, beat: 0, time, titleTime: time });
+    snow.update(dt, backdrop.up, true, renderer.domElement.height * 1.2);
+    return;
+  }
   if (flowers.open) { snow.update(dt, up, false, renderer.domElement.height * 1.2); return; }
   // Allow a late jump just off a ledge. Never turn a fall into a grave,
   // a slide or a second jump into another full launch.
@@ -595,7 +622,7 @@ function step(dt, intermediate = false) {
   if (input.takeLeaf() && running && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state);
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
-  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, live: chain.live, playing: running });
+  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running });
   doings.update(dt, running, up);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
@@ -825,7 +852,22 @@ let swift = 0, camAlt = 0, reach = 7.3, rise = FOLLOW_HEIGHT;
 
 let camFloor = 0, camHold = 0, squeeze = 0;
 const dragged = new THREE.Vector3(); let drag = 0;
+// The title uses a separate coordinate frame, never a teleport of the player.
+const runFrame = { up, heading, view, moonDir };
+const backdrop = (() => {
+  const key = 'dead-chain:title-place';
+  let last;
+  try { last = localStorage.getItem(key); } catch { /* storage unavailable */ }
+  const spot = menuBackdrop(world.sites.sites, last);
+  try { localStorage.setItem(key, spot.id); } catch { /* optional history */ }
+  spot.view = spot.heading.clone();
+  spot.moonDir = spot.heading.clone().applyAxisAngle(spot.up, .55);
+  return spot;
+})();
+
 function place(dt) {
+  const onTitle = state.mode === 'title';
+  const { up, heading, view, moonDir } = onTitle ? backdrop : runFrame;
   // Caught: he is pulled down until only his eyes and his own headstone show.
   const buried = fates.on ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
   if (state.dead) state.alt = damp(state.alt, state.floor, 14, dt);
@@ -841,7 +883,7 @@ function place(dt) {
   const wide = camera.aspect > 1.3;
 
   // Title: in front of Pip, drifting gently, with room for the title on the left.
-  const a = Math.sin(uniforms.uTime.value * 0.22) * 0.22 - 0.35;
+  const a = Math.sin(uniforms.uTime.value * 0.16) * 0.13 * calm - 0.35;
   const t = titleT.copy(heading).applyAxisAngle(up, a), tr = titleR.crossVectors(t, up);
   const square = smoothstep(camera.aspect, 0.5, 1); // lift Pip clear of the title below him
   camA.copy(pos).addScaledVector(t, (wide ? 4.3 : lerp(5.4, 6.4, square)) * PIP).addScaledVector(up, 1.45 * PIP);
@@ -910,13 +952,13 @@ function place(dt) {
 
   const filming = state.mode === 'finale' || finale.holdShot;
   if (filming) { finale.shoot(camUp); uniforms.uCut.value = -1; } else if (uniforms.uCut.value < 0) uniforms.uCut.value = 1;
-  if (gallery.open) gallery.frame(pos, uniforms.uTime.value);
   if (flowers.open) { flowers.shoot(); uniforms.uCut.value = -1; }
   sound.listen(camera.position, earSide.setFromMatrixColumn(camera.matrix, 0));
   uniforms.uUp.value.copy(filming ? camUp : up);
   uniforms.uPip.value.copy(pos);
-  uniforms.uBeat.value = heart.level;
-  uniforms.uWaveR.value = heart.since * 72;
+  uniforms.uBeat.value = onTitle ? 0 : heart.level;
+  // At 46 m the wave has cleared both the soil and the blades of grass.
+  uniforms.uWaveR.value = onTitle ? 46 : heart.since * 72;
   skyMoon.value.copy(moonDir).addScaledVector(up, 0.16).normalize();
 
   moonLight.target.position.copy(pos).addScaledVector(view, (crowded ? 5 : 10) * k);
@@ -949,7 +991,8 @@ function frame(now) {
     const n = Math.max(1, Math.ceil(dt / 0.0175));
     try { for (let i = 0; i < n; i++) step(dt / n, i + 1 < n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     if (finale.holdShot) redraw = true;
-    place(dt); fates.update(dt, pip.root.position); doings.late(up);
+    place(dt);
+    if (state.mode !== 'title') { fates.update(dt, pip.root.position); doings.late(up); }
     if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
       if (!tour && !horde) garden.settle();
       survival.finish(true);
@@ -958,7 +1001,8 @@ function frame(now) {
     if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
     const filming = state.mode === 'finale' || finale.holdShot;
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
-    world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view, false, filming && camera.position.length() > R + 52);
+    if (state.mode === 'title') world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate());
+    else world.meadow.update(filming ? finale.focus : up, filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view, false, filming && camera.position.length() > R + 52);
   }
   // Under sustained pressure, reuse the previous shadow map for one frame.
   // A cut, resume or jump in camera position always refreshes it immediately.
@@ -982,6 +1026,7 @@ function frame(now) {
     redraw = false;
   }
   const d = Math.floor(state.distance);
+  if (state.mode === 'title') { tune(raw, false, false, true); return; }
   const free = !horde && !flowers.open && !doings.busy && !burial.busy && !water.busy && !moves.busy && !finale.holdShot;
   garden.update(up, free);
   readBoard(up, free && !finale.after, view);
@@ -991,7 +1036,7 @@ function frame(now) {
   if (d !== shown) $('distance').textContent = shown = d;
 
   if (horde && !state.paused) practiceStats.frame(raw, enemies.pool, renderer.domElement.width, renderer.domElement.height, updateMs);
-  tune(raw, state.mode === 'run', state.paused || finale.holdShot, state.mode === 'title' && !gallery.open);
+  tune(raw, state.mode === 'run', state.paused || finale.holdShot);
 }
 
 // The button: whatever can be done right here
@@ -1007,7 +1052,7 @@ function hud(dt) {
   if (hint > 0 && running && !state.paused) {
     hint -= dt;
     if (burial.phase) hint = 0;
-    else say(hint > 0 ? 'Follow the arrow' : null, 'Earn 12 proofs. Every four secure a checkpoint.', 'low');
+    else say(hint > 0 ? 'Bury Injective' : null, 'Plant the INJ headstone beside a blue-violet grave to win.', 'low');
   }
   // A word about gates and about the pool
   const swims = running && water.busy;
@@ -1024,7 +1069,7 @@ function hud(dt) {
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
   const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';
-  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the stone' : '';
+  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the INJ headstone' : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const wing = !running || water.busy || burial.busy ? '' : moves.spread ? 'Fold the leaves' : moves.roomy(up, state) ? 'Open the leaves' : '';
   if (wing !== winged) { winged = wing; $('leaf').hidden = !wing; if (wing) $('leaves').textContent = wing; }
@@ -1082,7 +1127,7 @@ moonLight.shadow.mapSize.set(16, 16);
 world.warm(preview);
 world.update(uniforms.uTime.value, pos, camera.position);
 world.meadow.warm(preview);
-world.meadow.update(up, ahead.copy(view).negate(), true);
+world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
 enemies.warm(preview);
 finale.warm(preview);
 moonLight.shadow.mapSize.copy(shadowSize);

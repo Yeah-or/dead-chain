@@ -587,6 +587,42 @@ export function createPip() {
     if (gear.reach > 0.01) arms.forEach((arm) => touch(arm, gear.to.x + arm.k * 0.15, gear.to.y, gear.to.z, gear.reach));
   }
 
+  // A menu-only performance on the existing rig. Each gesture fades to the
+  // ordinary idle pose before the next. Never feed it back into motion springs.
+  const greeting = { fear: 0, joy: 0, ouch: 0, blink: 0, chuckle: 0 };
+  const gesture = (t, start, up, down, end) => ss(t, start, up) * (1 - ss(t, down, end));
+  let savedLid = null;
+  function greet(seconds) {
+    const t = seconds % 13;
+    const wave = gesture(t, .65, 1.22, 2.85, 3.46);
+    const glance = gesture(t, 4.12, 4.69, 5.65, 6.36);
+    const fear = greeting.fear = gesture(t, 4.54, 4.82, 5.46, 6.09);
+    const joy = greeting.joy = gesture(t, 6.85, 7.31, 8.45, 9.05);
+    greeting.blink = gesture(t, .31, .38, .41, .51) + gesture(t, 3.77, 3.84, 3.87, 3.97)
+      + gesture(t, 6.32, 6.39, 6.42, 6.52) + gesture(t, 10.64, 10.71, 10.74, 10.84);
+
+    // Lift one hand beside his cheek, then give two loose waves.
+    const arm = arms[0], wag = Math.sin((t - 1.2) * 7.2);
+    arm.shoulder.rotation.z = lerp(arm.shoulder.rotation.z, 2.32 + .36 * wag, wave);
+    arm.swing.rotation.x -= .26 * wave;
+    body.rotation.z += .065 * wave - .07 * fear;
+    sprout.rotation.z -= wave * (.08 + .045 * wag);
+
+    // Turn first, then startle. Let the leaves follow a fraction later.
+    body.rotation.y = lerp(body.rotation.y, .64, glance);
+    body.rotation.x -= .14 * fear;
+    if (fear) reach(-.46, 1.24, 1, fear);
+    sprout.rotation.x += .2 * gesture(t, 4.68, 4.97, 5.59, 6.26);
+
+    // A relieved chuckle comes from the shoulders, never a scale pulse.
+    if (!joy) return;
+    const phase = (t - 7) * 10.8, chuckle = greeting.chuckle = Math.sin(phase);
+    body.rotation.x += joy * (.04 - .068 * chuckle);
+    reach(-.67, .86 + .12 * chuckle, 1, joy);
+    sprout.rotation.x -= joy * .13 * Math.sin(phase - .75);
+    for (const { pivot, s } of leaves) pivot.rotation.z += s * joy * .16 * Math.sin(phase - 1 + s * .18);
+  }
+
   return {
     root, body, gear, sprout, tomb,
     // The same stone with another name cut in it: the one that comes down on him at the end
@@ -611,7 +647,9 @@ export function createPip() {
     // speed in m/s, turn in rad/s (for leaning), airborne flag, beat 0..1
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null }) {
+    // titleTime: elapsed menu seconds. Leave unset for all gameplay and cinematics.
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null, titleTime }) {
+      const title = Number.isFinite(titleTime);
       const canSlide = !stone && !moves?.vault && !moves?.climb && !airborne;
       slid = damp(slid, canSlide ? slide : 0, canSlide ? 17 : 28, dt);
       if (slid < .001) slid = 0;
@@ -658,7 +696,7 @@ export function createPip() {
       const push = clamp((speed - was) / Math.max(dt, 1e-3) * 0.014, -0.3, 0.3); was = speed; surge = damp(surge, airborne ? 0 : push, 7, dt);
       const bounce = Math.sin(phase+.21), hop = bounce*bounce;
       spring(sq, 0, 260, 17, dt);
-      const stretch = clamp(sq.x + (hop - 0.5) * 0.09 * run + idle * 0.012 * (1 - run) + beat * 0.012, -0.28, 0.28);
+      const stretch = title ? 0 : clamp(sq.x + (hop - 0.5) * 0.09 * run + idle * 0.012 * (1 - run) + beat * 0.012, -0.28, 0.28);
       body.scale.set(1 - stretch * 0.5, 1 + stretch, 1 - stretch * 0.5);
       body.position.y = BASE + sprint * (.095*hop-.028) + Math.min(0,stretch)*.75;
       body.position.y -= .032*recovery;
@@ -694,6 +732,7 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves,time,dt);
+      if (title) greet(titleTime);
       if (!airborne && !stone && !moves?.vault && !moves?.climb && swim + sit < .01 && duck < .01) {
         plantFeet(.015 + sprint*.075*hop);
       }
@@ -737,16 +776,30 @@ export function createPip() {
         sprout.rotation.z *= 1-w*.54;
       }
 
-      blink -= dt;
-      if (blink < -0.12) blink = 1.8 + Math.random() * 3;
-      // What he feels shows: a fright opens his eyes and his mouth and puts his brows up in the middle; glad, his eyes close to arcs
-      // and he laughs; hurt, he screws them shut
-      for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
-      const { fear, joy, ouch } = feel, scared = Math.max(0, fear - joy), wide = 1 + 0.2 * scared, shake = scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
-      for (const e of eyes) { e.scale.y = damp(e.scale.y, blink < 0 ? 0.08 : gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch), 45, dt); e.scale.x = 1 + 0.1 * scared + 0.08 * joy; }
+      // Keep the menu's blinks and expressions separate. Even starting a run
+      // mid-laugh must leave the gameplay eyes and blink timer untouched.
+      if (title) {
+        if (savedLid === null) savedLid = eyes[0].scale.y;
+      } else {
+        if (savedLid !== null) {
+          for (const e of eyes) e.scale.y = savedLid;
+          savedLid = null;
+        }
+        blink -= dt;
+        if (blink < -0.12) blink = 1.8 + Math.random() * 3;
+        for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
+      }
+      const { fear, joy, ouch } = title ? greeting : feel;
+      const scared = Math.max(0, fear - joy), wide = 1 + 0.2 * scared;
+      const shake = !title && scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
+      const lid = gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch);
+      for (const e of eyes) {
+        e.scale.y = title ? lerp(lid, .08, greeting.blink) : damp(e.scale.y, blink < 0 ? .08 : lid, 45, dt);
+        e.scale.x = 1 + 0.1 * scared + 0.08 * joy;
+      }
       const open = Math.max(scared, ouch * 0.8);
-      gape.visible = open > 0.12 && joy < 0.3; if (gape.visible) gape.scale.set((0.55 + 0.6 * open) * (1 + shake * 4), 0.35 + 0.8 * open + 0.12 * Math.sin(time * 9) * scared, 1);
-      grin.visible = joy > 0.12; if (grin.visible) grin.scale.set(0.5 + 0.6 * joy, (0.3 + 0.8 * joy) * (1 + 0.1 * Math.sin(time * 16)), 1);
+      gape.visible = open > 0.12 && joy < 0.3; if (gape.visible) gape.scale.set((0.55 + 0.6 * open) * (1 + shake * 4), 0.35 + 0.8 * open + (title ? 0 : 0.12 * Math.sin(time * 9) * scared), 1);
+      grin.visible = joy > 0.12; if (grin.visible) grin.scale.set(0.5 + 0.6 * joy, (0.3 + 0.8 * joy) * (1 + 0.1 * (title ? greeting.chuckle : Math.sin(time * 16))), 1);
       for (const m of calm) m.visible = !gape.visible && !grin.visible;
       const show = Math.max(scared, joy * 0.8, ouch);
       for (const { j, sd, y } of brows) { j.visible = show > 0.1; if (!j.visible) continue; j.scale.setScalar(0.4 + 0.6 * Math.min(1, show)); j.rotation.z = sd * (0.45 * ouch - 0.5 * scared); j.position.y = y + 0.035 * scared + 0.03 * joy - 0.03 * ouch; }

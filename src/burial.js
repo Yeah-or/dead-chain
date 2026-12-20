@@ -8,7 +8,6 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { R, height, surfacePoint, flatten, walk, signedAngle, standMatrix } from './sphere.js';
 import { PULSE, uniforms, weathered } from './materials.js';
 import { paint, merge } from './shapes.js';
-import { dollars } from './enemies.js';
 
 const { clamp, damp, lerp, smoothstep } = THREE.MathUtils;
 export const SILENCE = 6; // seconds without an order to bury it completely
@@ -64,7 +63,7 @@ export function createBurial(scene, world, { pip, scale, sound, say, dust, dig, 
       me.at = me.near; me.depth = me.shown = me.kick = me.kickV = me.tilt = me.tiltV = me.hush = me.pushed = 0; me.full = me.armed = false;
       go('heave');
       sound.play('heave');
-      say('Quiet now', `${SILENCE} seconds without a single order and it stays down`);
+      say('Bury Injective', 'Plant the INJ headstone');
       return true;
     },
     // Changed his mind
@@ -77,7 +76,7 @@ export function createBurial(scene, world, { pip, scale, sound, say, dust, dig, 
       say(null);
     },
     // A real order landed while he was at it
-    order(o) {
+    order() {
       if (me.phase !== 'work') return;
       me.hush = 0;
       if (me.pushed > 0) return; // one push for everything in the same block
@@ -87,19 +86,19 @@ export function createBurial(scene, world, { pip, scale, sound, say, dust, dig, 
       shove(0.55 + 0.75 * had);
       mark(me.at.dir); dig(me.at.dir, 5 + Math.round(9 * had), 0.5 + 0.4 * had, stone());
       sound.play('burst', { gain: 0.45 + 0.5 * had, rate: 1.25 });
-      say(`${dollars(o.usd)} ${o.side}`, 'An order landed and pushed it back up', 'hit');
+      say('Hold steady!', 'Keep pushing', 'hit');
     },
     // Even with no orders there is always another block
-    block(n) {
+    block() {
       if (me.phase !== 'work' || !me.full || me.t < me.full + 0.35) return;
       me.full = false; me.depth = 0.12; me.pushed = 0.28;
       shove(1.7); mark(me.at.dir); dig(me.at.dir, 22, 1.1, stone());
       sound.play('burst');
-      say('Buried for one block', `Then came block ${n.toLocaleString('en-US')}. It is not dead`, 'hit');
+      say('Almost!', 'Try again', 'hit');
     },
     reset() { me.phase = me.at = me.near = null; me.focus = me.best = 0; say(null); pip.carry(); },
-    // steer: is the player pulling away; live: can we hear the chain at all
-    update(dt, { up, heading, view, state, steering, jump, live, playing }) {
+    // Steer and jump can interrupt the animation.
+    update(dt, { up, heading, view, state, steering, jump, playing }) {
       if (!playing) { if (me.phase === 'heave' || me.phase === 'work') me.grab(); me.near = null; }
       me.t += dt;
       const on = me.phase === 'heave' || me.phase === 'work';
@@ -127,12 +126,12 @@ export function createBurial(scene, world, { pip, scale, sound, say, dust, dig, 
           sound.play('tamp', { rate: lerp(1.1, 0.8, me.depth) }); dust(1, 0.6); dig(me.at.dir, 2, 0.3, stone());
           me.shown = lerp(me.shown, me.depth, 0.75); me.kickV -= 0.5;
         }
-        if (live && me.pushed <= 0 && !me.full) {
+        if (me.pushed <= 0 && !me.full) {
           me.depth = Math.min(1, me.depth + dt / SILENCE);
           me.best = Math.max(me.best, me.depth);
-          if (me.depth === 1) { me.full = me.t; sound.play('slab', { rate: 0.8 }); say('It is in', 'Not a sound'); }
-          else if (me.hush > 1.1) say('Keep going', `Quiet for ${me.hush.toFixed(1)} seconds`);
-        } else if (!live) say('The line is dead', 'No word from the chain, so nobody can say it is');
+          if (me.depth === 1) { me.full = me.t; sound.play('slab', { rate: 0.8 }); say('Hold it there!'); }
+          else if (me.hush > 1.1) say('Keep going');
+        }
         if (me.shown > me.depth) me.shown = damp(me.shown, me.depth, 16, dt);
       } else if (me.phase === 'grab') {
         if (me.t - dt < GRAB * 0.82 && me.t >= GRAB * 0.82) { sound.play('rope'); sound.play('tamp', { rate: 0.8 }); dust(3, 0.8); }

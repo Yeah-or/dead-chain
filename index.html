@@ -12,29 +12,22 @@
   </head>
   <body>
     <div id="boot" role="status" aria-live="polite">
-      <div class="boot-brand">
-        <img src="./src/dead-chain.svg" width="960" height="208" alt="Dead Chain" />
-        <p>If it's dead, why are you running?</p>
-      </div>
-      <div class="boot-progress">
-        <div class="stage"><span id="boot-stage">Fetching the game</span><span id="boot-pct">4%</span></div>
-        <div class="bar" aria-hidden="true"><i id="boot-fill"></i><b></b></div>
-        <p class="tip" id="boot-tip">Open Characters to see Pip and the whole cast up close.</p>
+      <div class="boot-panel">
+        <div class="boot-brand">
+          <img src="./src/dead-chain.svg" width="960" height="208" alt="Dead Chain" />
+          <p>If it’s dead, why are you running?</p>
+        </div>
+        <div class="boot-progress">
+          <div class="stage"><span id="boot-stage">Fetching the game</span><span id="boot-pct">4%</span></div>
+          <div class="bar" aria-hidden="true"><i id="boot-fill"></i><b></b></div>
+          <p class="tip" id="boot-tip">Follow the blue-violet glow to an open grave.</p>
+        </div>
       </div>
     </div>
     <script>
       // If the game cannot start, say so, and do not leave the bar running for ever
       addEventListener('error', function () { var b = document.getElementById('boot'); if (!b || b.classList.contains('done')) return; b.classList.add('failed'); document.getElementById('boot-stage').textContent = 'It would not start. Reload the page'; document.getElementById('boot-pct').textContent = ''; });
     </script>
-    <div id="viewer" hidden>
-      <div id="orbit"></div>
-      <button id="back">← Menu</button>
-      <div id="model-nav">
-        <button id="previous" aria-label="Previous character">‹</button>
-        <div><small id="number"></small><h2 id="model"></h2><small>Drag to rotate</small></div>
-        <button id="forward" aria-label="Next character">›</button>
-      </div>
-    </div>
     <button id="meter" type="button" title="Pause and adjust graphics"></button>
     <canvas id="view" aria-label="Dead Chain game"></canvas>
     <div id="vignette"></div>
@@ -46,7 +39,7 @@
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5z" fill="currentColor"/><path class="on" d="M16 8.8a4.6 4.6 0 0 1 0 6.4M18.6 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="m16.2 9.4 5.2 5.2m0-5.2-5.2 5.2"/></svg></button>
     <section id="bury" hidden aria-live="polite"><p id="word"></p><p id="more"></p></section>
     <div id="depth" hidden><span><i id="fill"></i></span><b id="percent">0%</b></div>
-    <button id="act" type="button" hidden><kbd class="desktop">E</kbd><span id="what">Plant the stone</span></button>
+    <button id="act" type="button" hidden><kbd class="desktop">E</kbd><span id="what">Plant the INJ headstone</span></button>
     <button id="leaf" type="button" hidden><kbd class="desktop">Q</kbd><span id="leaves">Open the leaves</span></button>
     <button id="arm" type="button"><kbd class="desktop">F</kbd><span id="armed">Pack a snowball</span></button>
     <canvas id="map" hidden aria-label="Map of the planet"></canvas>
@@ -72,35 +65,12 @@
         <div class="identity">
           <p class="ribbon"><span id="intro">Survival on Injective</span></p>
           <h1><img src="./src/dead-chain.svg" width="960" height="208" alt="Dead Chain" /></h1>
-          <p class="motto">If it's dead, why are you running?</p>
+          <p class="mission">Find a grave glowing <strong>blue and violet.</strong><br>Plant the INJ headstone beside it to win.</p>
           <p id="time-intro" hidden></p>
         </div>
 
         <div class="play-options">
-          <button id="start" type="button">Run<kbd aria-hidden="true" class="desktop">Enter</kbd></button>
-          <nav id="modes" aria-label="Practice and explore">
-            <button id="horde" type="button">
-              <svg viewBox="0 0 28 28" aria-hidden="true">
-                <path d="M9 20H7a3 3 0 0 1-3-3v-5a10 10 0 0 1 20 0v5a3 3 0 0 1-3 3h-2v4H9Zm3 1v3m4-3v3M16 2l-3 4 2 2-1 2"/>
-                <path fill="currentColor" stroke="none" d="M7 12l6 2c-1 5-7 3-6-2m14 0-6 2c1 5 7 3 6-2"/>
-              </svg>
-              <span>Horde <b>20</b></span>
-            </button>
-            <button id="cast" type="button">
-              <svg viewBox="0 0 28 28" aria-hidden="true">
-                <path d="M3 24v-1q1-6 8-6t8 6v1Zm18-6q5 1 5 6m-7-10a4 4 0 1 0 0-8"/>
-                <circle cx="11" cy="9" r="5"/>
-              </svg>
-              Characters
-            </button>
-            <button id="tour" type="button">
-              <svg viewBox="0 0 28 28" aria-hidden="true">
-                <circle cx="14" cy="14" r="11"/>
-                <path d="M3 14h22M14 3c-6 4-6 18 0 22 6-4 6-18 0-22ZM6 7q8 4 16 0M6 21q8-4 16 0"/>
-              </svg>
-              World tour
-            </button>
-          </nav>
+          <button id="start" type="button">Play<kbd aria-hidden="true" class="desktop">Enter</kbd></button>
           <div class="cams" role="group" aria-label="Camera">
             <span aria-hidden="true">Camera</span>
             <button type="button" data-cam="free" title="Turn the camera yourself">Free look</button>
@@ -114,6 +84,7 @@
             How to play
           </summary>
           <ol>
+            <li><span><b>Bury Injective to win.</b> Find a grave glowing blue and violet. Stand by the slot at its head and plant the INJ headstone.</span></li>
             <li><span><b>Stay alive.</b> <span id="run-info">Live Injective orders wake zombies. The bigger the order, the bigger the zombie.</span></span></li>
             <li><span><b>Find 12 proofs of life.</b> Checkpoints save your progress at 4 and 8. Bring the final seed to the heart of Sprout Grove.</span></li>
             <li><span><b>Earn up to 10 SEED per run.</b> Visit the greenhouse to plant or save for a revive.</span></li>
@@ -125,7 +96,7 @@
             <div><dt><kbd>Shift</kbd></dt><dd>Slide</dd></div>
             <div><dt><kbd>Q</kbd></dt><dd>Open leaves in the air</dd></div>
             <div><dt><kbd>F</kbd></dt><dd>Use weapon</dd></div>
-            <div><dt><kbd>E</kbd></dt><dd>Interact or plant the stone</dd></div>
+            <div><dt><kbd>E</kbd></dt><dd>Interact or plant the INJ headstone</dd></div>
             <div><dt><kbd>G</kbd></dt><dd>Greenhouse nearby</dd></div>
             <div><dt><kbd>B</kbd></dt><dd>Read the starting map</dd></div>
             <div><dt><kbd>Esc</kbd></dt><dd>Pause and adjust graphics</dd></div>

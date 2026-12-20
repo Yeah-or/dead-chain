@@ -24,38 +24,58 @@
   overflow: hidden;
 }
 #boot.done { opacity: 0; visibility: hidden; pointer-events: none; }
-#boot .boot-brand, #boot .boot-progress {
+#boot .boot-panel {
   position: absolute;
-  left: var(--gutter);
+  left: var(--gutter); top: 50%;
+  transform: translateY(-50%);
   width: min(36vw, 70vh, 660px);
+  display: grid;
+  gap: clamp(25px, 5.4vh, 64px);
+  container-type: inline-size;
 }
-#boot .boot-brand { top: 40%; transform: translateY(-50%); text-align: center; }
-#boot img, #title .identity img { display: block; width: 100%; height: auto; filter: drop-shadow(0 6px 12px #0006); }
-#boot .boot-brand p, #title .motto {
-  margin: clamp(10px, 1.65vh, 19px) 0 0;
-  font-size: clamp(18px, min(2vw, 3.5vh), 34px);
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: .018em;
-  color: #e5f2ff;
+#boot img, #title .identity img {
+  display: block; width: 100%; height: auto;
+  filter: drop-shadow(0 6px 12px #0006);
 }
-#boot .boot-progress { bottom: max(10vh, calc(env(safe-area-inset-bottom) + 20px)); }
+#boot .boot-brand p {
+  display: flex; align-items: center; justify-content: center;
+  gap: 3.1%; margin: clamp(6px, 1.15vh, 14px) 0 0;
+  color: #e1efff; text-align: center; text-transform: uppercase;
+  font-size: 4.35cqi; font-weight: 500; line-height: 1.2;
+  letter-spacing: .105em; white-space: nowrap;
+}
+#boot .boot-brand p::before, #boot .boot-brand p::after {
+  content: ""; height: 1px; flex: 1;
+  background: linear-gradient(90deg, transparent, #99d2ffae);
+}
+#boot .boot-brand p::after { transform: scaleX(-1); }
+#boot .boot-progress { padding: 0 .65%; }
+#title .mission {
+  font-size: clamp(18px, min(2vw, 3.38vh), 32px);
+  font-weight: 500; line-height: 1.27; letter-spacing: .012em;
+  margin-top: clamp(14px, 2.2vh, 26px);
+  color: #eff7ff;
+}
+#title .mission strong {
+  font-weight: 500; color: #bfccff;
+  text-shadow: 0 0 15px #7152ff8c, 0 2px 7px #020819;
+}
 #boot .stage {
   display: flex;
   gap: 14px;
-  align-items: end;
+  align-items: baseline;
   justify-content: space-between;
   line-height: 1.3;
-  letter-spacing: .13em;
+  letter-spacing: .105em;
   text-transform: uppercase;
-  font-size: clamp(13px, 1.3vw, 20px);
+  font-size: clamp(12px, 3.65cqi, 21px);
   font-weight: 700;
-  margin: 0 0 12px;
+  margin: 0 0 5px;
 }
 #boot #boot-pct { font-variant-numeric: tabular-nums; color: var(--spring); }
 #boot .bar {
   position: relative;
-  height: 5px;
+  height: clamp(3px, .65vh, 6px); border-radius: 5px;
   overflow: hidden;
   background: #d2dcff30;
   box-shadow: 0 0 24px #77caff59;
@@ -74,11 +94,10 @@
 }
 @keyframes sweep-glass { from {transform: translateX(-101%)} to {transform: translateX(340%)} }
 #boot .tip {
-  margin: 13px 0 0;
-  max-width: 39ch;
-  font: 500 clamp(16px, 1.33vw, 22px)/1.25 "Barlow Condensed", system-ui, sans-serif;
-  color: #c5d8f7;
-  min-height: 2.5em;
+  margin: 6px 0 0;
+  font-size: clamp(13px, 3.9cqi, 22px); line-height: 1.24;
+  font-weight: 400; color: #d3e4fa;
+  text-wrap: balance;
 }
 #boot.failed .bar, #boot.failed .tip { display: none; }
 #boot.failed .stage { color: #ffdd9d; letter-spacing: .025em; text-transform: none; }
@@ -98,24 +117,14 @@ body:has(#boot:not(.done)) #title { visibility: hidden; opacity: 0; }
   #boot.done .boot-brand, #boot.done .boot-progress { opacity: 0; transition: opacity .15s; }
   body:has(#boot.done):not(.running) #title { transition-delay: .16s; }
 }
-body:not(.running) #chain {
-  z-index: 1; left: max(6vw, env(safe-area-inset-left), 24px);
-  bottom: max(18px, calc(env(safe-area-inset-bottom) + 8px));
-  max-width: 75vw; font-size: 15px;
-  color: #dbe8ff; letter-spacing: .05em;
-}
-body:not(.running) #chain.live i { background: #8cf7ca; box-shadow: 0 0 12px #40ffc9; }
+/* The live counters belong to a run. Keep the menu still between gestures. */
+body:not(.running) :is(#chain, #meter) { display: none; }
 body:not(.running) #sound {
   background: #071936d9;
   border: 1px solid #8ddaff61;
   border-radius: 12px;
 }
 body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
-body:not(.running) #meter {
-  background: #020e25a6; color: #d1ebff;
-  padding: 6px 11px; max-width: 150px;
-  font-size: 15px; letter-spacing: .04em;
-}
 #title .landing {
   --space: clamp(8px, 1.6vh, 18px);
   width: min(41vw, 76vh, 628px);
@@ -204,33 +213,11 @@ body:not(.running) #meter {
   padding: 5px 8px;
 }
 #title #start:hover { background: linear-gradient(108deg, #baffe4, #f2ffa5); box-shadow: 0 4px 0 #53a592, 0 16px 40px #9bf1b23b; }
-#title #modes {
-  margin: calc(var(--space) + 3px) 0 0;
-  display: grid; grid-template-columns: repeat(3, minmax(0,1fr));
-  gap: clamp(6px, .75vw, 13px);
-}
-#title #modes button {
-  min-width: 0;
-  min-height: clamp(56px, 8vh, 80px);
-  display: flex; align-items: center; justify-content: center;
-  gap: .4em;
-  padding: 7px 3px;
-  border: 1px solid #7cb4d678;
-  border-radius: 4px 4px 10px 4px;
-  background: linear-gradient(#1a3456ef, #0a1933ed);
-  box-shadow: inset 0 1px 0 #ffffff12;
-  font: 600 clamp(17px, min(1.63vw, 2.85vh), 24px)/1 "Barlow Condensed", sans-serif;
-  white-space: nowrap;
-}
-#title #modes b { padding: 0; margin: 0; font-size: inherit; background: none; color: var(--spring); }
-#title #modes button:hover { background: #1e4661; border-color: var(--aqua); }
-#title #modes svg, #title summary svg {
+#title summary svg {
   flex: none; width: 1.26em; height: 1.26em; fill: none;
   stroke: var(--aqua); stroke-width: 1.7;
   stroke-linejoin: round; stroke-linecap: round;
 }
-#title #modes #horde svg { color: #dfc0ff; stroke: currentColor; }
-#title #modes #cast svg { stroke: #c5f89a; }
 #title .cams {
   display: grid; grid-template-columns: auto 1fr 1fr; gap: 5px;
   align-items: center;
@@ -294,23 +281,18 @@ body:not(.running) #meter {
 #title #brief b { color: var(--spring); }
 #title #brief dl { margin: 0; padding-top: 16px; gap: 9px 14px; border-top: 1px solid #a3d9f74d; font-size: 16px; }
 #title #brief kbd { padding: 4px 6px; background: #344764; border-radius: 4px; font: 700 13px/1.2 "Barlow Condensed", sans-serif; }
-@media (max-width: 1099px), (max-height: 610px) {
-  #title #modes button { flex-direction: column; gap: 4px; }
-  #title #modes svg { width: 21px; height: 21px; }
-}
+
 @media (max-height: 590px) and (min-aspect-ratio: 13/10) {
   body #title { padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: max(34px, env(safe-area-inset-bottom)); }
   #title .landing { width: min(44vw, 99vh); --space: 7px; }
-  #title .ribbon, #title .motto { display: none; }
+  #title .ribbon { display: none; }
+  #title .mission { font-size: 16px; margin-top: 6px; }
   #title .identity { margin-bottom: 13px; }
   #title #start { min-height: 45px; font-size: 25px; }
-  #title #modes button { flex-direction: row; min-height: 44px; font-size: 16px; }
-  #title #modes svg { display: none; }
   #title .cams button { min-height: 32px; font-size: 16px; }
   #title .cams span { padding: 0 9px; font-size: 12px; }
-  body:not(.running) #chain { font-size: 13px; bottom: 8px; }
   #boot .tip { display: none; }
-  #boot .boot-progress { bottom: 13vh; }
+  #boot .boot-panel { gap: 5vh; }
 }
 @media (max-aspect-ratio: 13/10) {
   /* Keep the centre of the frame free for Pip when the camera turns upright. */
@@ -328,18 +310,13 @@ body:not(.running) #meter {
   }
   #title .identity { margin: 0 auto auto; width: min(100%, 41vh); }
   #title .ribbon { margin-bottom: 10px; font-size: 12px; }
-  #title .motto { margin-top: 6px; font-size: 18px; }
+  #title .mission { margin-top: 9px; font-size: clamp(16px, 4.8vw, 21px); }
   #title #time-intro { margin-top: 5px; font-size: 16px; }
   #title .landing:has(#brief[open]) { justify-content: center; }
   #title #start { min-height: clamp(48px, 7vh, 64px); }
-  #title #modes button { min-height: 60px; font-size: 17px; }
   #title .cams span { padding: 0 8px; font-size: 12px; }
   #title .cams button { min-height: 38px; }
   #title #brief { margin-top: 2px; }
-  body:not(.running) #chain {
-    bottom: max(9px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
-    text-align: center; max-width: 94vw; width: max-content; font-size: 13px;
-  }
   #boot {
     /* Keep the five running figures in the frame even on a tall phone. */
     --art: min(166vw, 134vh);
@@ -350,26 +327,27 @@ body:not(.running) #meter {
       url('./cover.jpg') 94% 50% / var(--art) auto no-repeat, #040a1b;
     text-align: center;
   }
-  #boot .boot-brand, #boot .boot-progress {
-    width: min(86vw, 49vh, 510px);
+  #boot .boot-panel {
+    top: max(4.5vh, calc(env(safe-area-inset-top) + 5px));
+    bottom: max(5vh, calc(env(safe-area-inset-bottom) + 10px));
     left: 50%; transform: translateX(-50%);
+    width: min(86vw, 49vh, 510px);
+    align-content: space-between;
   }
-  #boot .boot-brand { top: max(5vh, calc(env(safe-area-inset-top) + 4px)); }
-  #boot .boot-progress { bottom: max(5vh, calc(env(safe-area-inset-bottom) + 8px)); }
-  #boot .boot-brand p { margin-top: 8px; font-size: 18px; }
-  #boot .tip { max-width: 100%; text-wrap: balance; }
+  #boot .boot-brand p { margin-top: 6px; }
+  #boot .tip { font-size: clamp(14px, 4.4cqi, 19px); }
 }
 @media (max-aspect-ratio: 13/10) and (min-aspect-ratio: 3/4) {
-  body #title { background: linear-gradient(0deg, #02091bfa, #03122bd6 39%, transparent 65%); }
+  body #title { background: linear-gradient(#030b21ed, transparent 36%, transparent 53%, #030e28e0 82%, #010818ed); }
   #title .landing { width: min(88vw, 63vh, 536px); --space: 7px; }
-  #title .identity { margin: 0 auto 12px; }
-  #title .motto, #title .ribbon { display: none; }
+  #title .identity { margin: 0 auto auto; width: min(100%, 45vh); }
+  #title .ribbon { display: none; }
+  #title .mission { margin-top: 6px; font-size: 16px; }
 }
 @media (max-height: 660px) and (max-aspect-ratio: 13/10) {
   #title .landing { --space: 6px; }
-  #title .ribbon, #title .motto { display: none; }
-  #title #modes button { min-height: 44px; }
-  #title #modes svg { display: none; }
+  #title .ribbon { display: none; }
+  #title .mission { font-size: 16px; margin-top: 6px; }
   #title .cams button { min-height: 32px; font-size: 16px; }
   #boot .tip { display: none; }
 }

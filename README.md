@@ -17,19 +17,21 @@ npm run dev
 
 ## Finishing a run
 
+**Bury Injective to win.** Find a grave glowing blue and violet. Place the INJ headstone in the slot at the head of the grave.
+
 The route and the map you unlock at Hydro share a target. The diamond leads to the next action, dots mark other unfinished proofs, and the grove takes over after the twelfth proof. Each of the twelve proofs gives Pip a short break from new ordinary spawns. The third earns one rescue leaf. If Pip also has the shrine charm he spends that first.
 
 Every four proofs become a checkpoint. A free retry after seven brings Pip back to the start with the first four still complete. With all twelve, carry the seed to Sprout Grove. You keep the seed if caught. Returning to the main menu or reloading starts a fresh journey.
 
-Open **Characters** for a close look at Pip and the fifteen pursuers. **Horde** keeps all 20 slots active for practice with no game over. Press H to regroup them. **World tour** visits the landmarks without a chase. Press N for the next stop. In the pause menu choose Auto, Ultra or Smooth for graphics.
+The title visits a different landmark each time you open it. **Play** always starts at the same signpost. Press **Esc** during a run to choose Auto, Ultra or Smooth.
 
 ## Reading the starting sign
 
-Walk up to the front of the board and press **B** or tap **Read world map**. The same printed map opens at reading size and pauses the run. On a phone you can swipe across the index. Press **B**, **Esc** or **Back to Pip** to resume. The top of the compass points along Pip's initial heading. The distances are from the spawn point. You can jump to the sign in World tour with `?tour=board-start`.
+Walk up to the front of the board and press **B** or tap **Read world map**. The same printed map opens at reading size and pauses the run. On a phone you can swipe across the index. Press **B**, **Esc** or **Back to Pip** to resume. The top of the compass points along Pip's initial heading. The distances are from the spawn point.
 
 ## Inside Pip’s Greenhouse
 
-[Visit your collection](https://yeah-or.github.io/dead-chain/?tour=greenhouse&bloom=1) and choose **Explore**. The arrows cycle between the aisle and the specimens you own. Use **Esc** or **Back to Pip** to return, then press **G** near the greenhouse to plant. Unpurchased plants show only a name, silhouette and price.
+Visit the glasshouse in Sprout Grove. Press **G** at the door or tap **Greenhouse** to plant. You can also visit from the game-over screen. Unpurchased plants show only a name, silhouette and price.
 
 A fresh collection costs 80 SEED. Pip Seedling, INJ Helix, Oracle Bells, RWA Rose, Validator Fern and Genesis Lotus cost 5, 8, 11, 14, 18 and 24 respectively. Each run pays 10 SEED in total. A proof advances up to three and a new stunt advances one. Victory or the first death pays the rest. Eight runs fund all six plants if you save that income. The browser keeps your balance and your plants.
 
@@ -41,13 +43,13 @@ On the death screen, **Revive here** keeps the current position, distance and pr
 
 ## Checking a close chase
 
-[Open Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra), start **Horde 20** and stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 20 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+For local testing only, run `npm run dev`, append `?horde&quality=ultra` to the Vite address, and press **Play**. Stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 20 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
 
 For a 1440p comparison, check that the pause report shows **2560×1440** without a size range. The reported distance covers the farthest pursuer in the entire sample. **Game update** times the simulation and scene preparation up to the rendering call. The frame interval includes rendering and scheduling. A 60 FPS run has about 16.7 ms per frame. Check the slow frames as well as the average.
 
 ### GPU breakdown
 
-[Open the profiler on Ultra](https://yeah-or.github.io/dead-chain/?quality=ultra&profile=1), choose **Horde 20**, let the pack surround Pip, then pause. The normal game does not issue profiling queries. The optional profiler samples at most one frame in six. In Horde, only frames with all 20 within six metres qualify. It alternates whole-frame and single-pass queries across separate frames. It reports mean timings for the current sampling session. Use the ordinary Ultra link above for final frame-rate comparisons.
+Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase. Press **Play**, let the pack surround Pip, then pause. The normal game does not issue profiling queries. The optional profiler samples at most one frame in six. In Horde, only frames with all 20 within six metres qualify. It alternates whole-frame and single-pass queries across separate frames. It reports mean timings for the current sampling session. Leave out `profile=1` for final frame-rate comparisons.
 
 - **GPU frame** measures from the start of shadow rendering to the end of the final edge pass. The profiler hides pass timings when their sum disagrees substantially with the whole frame. This can happen when a driver attributes the same work to several passes.
 - **GPU ms** measures the shadow pass, lighting into multisampled HDR, bloom, ACES tone mapping and final edge pass. Lighting and the HDR scene share a draw. Hardware timestamps require WebGL 2 disjoint timer queries. Results arrive asynchronously. Invalid samples are discarded.
@@ -61,7 +63,7 @@ For a 1440p comparison, check that the pause report shows **2560×1440** without
 - **Survival challenges.** The stopwatch counts active play in one life, including a restart from a checkpoint. Menus, pauses, practice and the ending film do not count. Use **Copy challenge link** after a loss or a win. The next player sees the target and whether they beat it. Times are local and links are friendly challenges without server verification.
 - **Bonus routes.** Try vaulting both Helix rails, landing on the steam vent at Hydro, chaining higher bounces on the bed or running along the shrine gates. A stunt grants five seconds of speed and can pay one SEED on the first success per run. The nineteen gates cover 29 m. Keep looking forward to move into a lower chase shot, or turn away to leave it.
 - **Times Square.** Five screens rotate between the original artwork, Injective Quants and Pip every seven seconds. Slide across the crosswalk to take over all five for five seconds.
-- **The road.** Forty-four routes include 21 large Flyover and Switchback courses, ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe. The world tour includes an example of each. Pause the tour to jump directly to any stop.
+- **The road.** Forty-four routes include 21 large Flyover and Switchback courses, ramps, sunken paths, split levels, broken QUNT and INJ letters, Nonja's training ground, Quants displays and Benny's wardrobe.
 - **Hacker House.** Press **E** by the lever to drop the crane load on pursuers and set off fireworks on both sides of the stage.
 - **Helix.** Ride the moving spiral up to the crown. The 100× lever stops the stairs for 15 seconds and stuns nearby pursuers for seven.
 - **Greenhouse.** Plant in Sprout Grove or on the game-over screen. The story seed is separate. Practice does not award currency.
@@ -78,18 +80,15 @@ For a 1440p comparison, check that the pause report shows **2560×1440** without
 | Vault something low | Space right in front of it | Tap right in front of it |
 | Grab an edge and climb | Space twice | Tap twice |
 | Leaf parachute | Q to open or fold | Leaves button |
-| Plant the stone, or grab it back | E next to a grave; any direction or Space also grabs it | The button |
+| Plant the INJ headstone or grab it back | E near the slot, then E again to leave | Tap the action button |
 | Climb into a ring in the pool | Click it, or E | Tap it |
 | Slide | Shift or C | Flick down |
 | Greenhouse | G at the glasshouse or the button after a loss | Tap Greenhouse |
-| Visit a stop in World tour | N or the pause menu | Next place or the pause menu |
 | Pause and graphics | P, Esc or the FPS counter | Tap the FPS counter |
 | Shoot the slingshot, or make and throw a snowball | F | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |
 
-Want to look around in peace? [Take the tour](https://yeah-or.github.io/dead-chain/?tour): no zombies, and N (or the button) moves on to the next place.
-
-Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?parade): sample orders of every size, one after another, from a small one to one of about $9,000. They are made up, and the game says so on screen.
+For local scene testing, `?tour` and `?parade` are available on the Vite development server. The public game has a single play mode.
 
 ## What works
 
@@ -116,7 +115,7 @@ Want to meet everyone? [Watch the parade](https://yeah-or.github.io/dead-chain/?
 - Only single orders on markets priced in dollars count, not the chain's other traffic (some 25 transactions a second, 27 MB a minute). Orders are what people placed, not necessarily trades that were filled
 - Veins in the ground pulse with every block in Injective's blue (#4d3dff), and light up where each order lands
 - Getting caught buries Pip and links to the transaction that did it
-- **Planting the stone** (`src/burial.js`). Open graves stand under beams of light, visible over the horizon. At the head of each, Pip can swing the headstone off his back and drive it into the ground. It takes six seconds of silence. Every real order pushes it back up, and even if it goes all the way in, the next block throws it out. He can tear it out and run at any moment: the stone flips back over his head while he is already on the move. Replayed orders never count against him, and with no connection nothing moves at all
+- **Planting the stone** (`src/burial.js`). Approach the slot under a blue-violet beam. Pip swings the headstone off his back and drives it into the ground. Jump or steer away to pick it up and run.
 - **Choice**. Step through either gate. A win sends Pip to another unfinished place if one remains. A loss calls in up to four zombies. Leave the booth and return after six seconds for a guaranteed second chance.
 - **The fan in the pagoda**: every floor has the middle torn out and the roof is broken through. The front door is boarded up and half the porch has come down, so the way in is round the back. Step on the fan and Pip is thrown twenty metres up, over the roof, with his leaves open
 - **The opening bell** on the trading floor. Come near and a dozen of them get up all round it at once. Climb to the bell and ring it: most of them fall to pieces, and the rest stand dazed for three or four seconds
