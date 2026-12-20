@@ -29,7 +29,9 @@ import { malletSwing, actFor, strokeAt } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
 import { createPacing } from './pacing.js';
+import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
+import { streamlineSkin, batchCrowd } from './crowd.js';
 
 const { lerp, clamp, smoothstep } = THREE.MathUtils;
 const POOL = HOLES;
@@ -111,7 +113,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   for (const [who, levels] of Object.entries({ ...clothes, ...furs })) {
     const far = levels[FAR];
     far.setAttribute('aPart', far.attributes.kind);
-    distant[who] = coarsen(far, who.startsWith('block') ? 0.054 : 0.072);
+    distant[who] = coarsen(far, who.startsWith('block') ? 0.066 : 0.088);
     far.deleteAttribute('aPart');
     distant[who].deleteAttribute('aPart');
   }
@@ -147,6 +149,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     for (const part of [e.man.root, e.beast.root, e.hole, e.pit]) part.removeFromParent();
   };
   pool.forEach(clear);
+  streamlineSkin(pool[0].man.mesh.material);
+  streamlineSkin(pool[0].beast.mesh.material);
 
   // Flying clods of earth
   const CLODS = 320;
@@ -201,6 +205,8 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
 
   // Orders whose zombie has no body to rise in yet
   const pacing = createPacing(), frustum = new THREE.Frustum(), ball = new THREE.Sphere();
+  const warmBatches = batchCrowd(scene, camera, frustum, pool, shadowLayer);
+  const finish = createSeedRun(world, pool);
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
@@ -279,9 +285,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     return pick;
   }
 
-  function rise(e, order, pip, heading, formation = null) {
+  function rise(e, order, pip, heading, formation = null, flank = null, limitGiant = false) {
     if (e.mode !== 'off') clear(e);
-    const who = order.who || draw(TIERS[tierOf(order.usd)].who), size = sizeOf(order.usd, who), tree = !formation && who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null, exit = formation || tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
+    const who = order.who || draw(TIERS[tierOf(order.usd)].who);
+    const size = Math.min(limitGiant ? 2.45 : Infinity, sizeOf(order.usd, who));
+    const tree = !formation && !flank && who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null;
+    const exit = formation || flank || tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
     Object.assign(e, { way: ANYWHERE, jeer: 0, cut: false, faint: 0, tired: 0, place: -1, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, mantle: 0, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
@@ -300,6 +309,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     if (tree) e.zombie.trunk = measure(e);
     e.life = 18 + 4 * power(order.usd); e.lunge = 0; e.lost = 0;
     e.horde = !!formation; e.tier = tierOf(order.usd); e.age = 0;
+    if (flank) e.act2 = Math.max(e.act2, 1.1);
     if (formation) {
       // No 24 simultaneous burst sounds or a frame of particles in a preview.
       e.mode = 'run'; e.speed = speedOf(order.usd, 100, who); e.grow = 1;
@@ -311,7 +321,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     uniforms.uHits.value[hit++ % uniforms.uHits.value.length].set(exit.x, exit.y, exit.z, uniforms.uTime.value);
     if (tree) { const [x, z, r] = e.zombie.trunk.on(e.zombie.trunk.top); e.knot = surfacePoint(exit, e.zombie.trunk.top).addScaledVector(right, x).addScaledVector(e.heading, z + r * 0.92); dig(exit, 12, 0.7, e.knot); } else dig(exit, 5, 0.5);
     noise('dig', e);
-    if (tierOf(order.usd) === TIERS.length - 1) onDread(order);
+    if (!limitGiant && e.tier === TIERS.length - 1) onDread(order);
     e.moan = 0.4 + Math.random() * 2.5;
   }
 
@@ -565,6 +575,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
   function tricks(e, dt, pip, gap, alt) {
     e.act2 -= dt;
     let pace = 1;
+    // The final wave can flank a sprinting runner, but must not launch
+    // a sword or ranged attack into his blind spot while he holds his line.
+    if (finish.active && e.order.seed && pip.speed >= 8 && behind(e, pip) && e.fire <= 0 && e.slash <= 0)
+      e.act2 = Math.max(e.act2, 0.4);
     const rise = pip.floor - e.alt;
     if (e.hops && e.ground && e.scaling === null && !e.sees && (!e.path || e.left < 4) && rise > 1.2 && rise < (e.who === 'nonja' || e.who === 'ninjacat' ? 4.6 : 14) && gap < 8) {
       if ((e.coil += dt) > 0.55) { e.coil = 0; spring(e, pip, gap, rise); return 1; }
@@ -666,7 +680,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       }
       // From behind he keeps up but does not close: what gets Pip should be something he could have seen coming
       const rear = e.style !== 'pass' && gap > 1.6 && pip.speed > 5 && tmp.copy(e.up).sub(pip.up).dot(pip.heading) < -0.2 * gap / R;
-      const pace = (rear ? Math.min(1, (pip.speed * 0.9) / Math.max(1, base)) : 1) * base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
+      let pace = (rear ? Math.min(1, (pip.speed * 0.9) / Math.max(1, base)) : 1) * base * e.surge * trick * lerp(0.55, 1, smoothstep(e.t, 0, 0.4)) * (1 + 0.4 * leap) * (wild ? 0.34 : 1) * (e.rest > 0 ? 0.3 : 1) * (e.path && !e.sees ? lerp(1, 0.4, smoothstep(off, 0.35, 1.3)) : 1);
+      // Apply the rear limit after any dash or passing manoeuvre, so
+      // even a pack of high-value orders leaves a runnable escape lane.
+      if (finish.active && e.order.seed && pip.speed >= 8 && behind(e, pip)) pace = Math.min(pace, pip.speed * .95);
       e.now = pace;
       if (e.scaling === null) { const from = before.copy(e.up); settle(e, walk(e.up, e.heading, pace * dt, next), dt); e.stall = metres(from, e.up) < pace * dt * 0.3 && e.fire <= 0 ? e.stall + dt : Math.max(0, e.stall - dt * 2); }
       feet(e, dt);
@@ -693,10 +710,10 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     flatten(e.heading.copy(pip.up).sub(e.up), e.up);
   }
 
-  function spawn(order, rotate = false) {
+  function spawn(order, rotate = false, flank = null, limitGiant = false) {
     const e = spare(order, prey.up, rotate);
     if (!e) return false;
-    rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading);
+    rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading, null, flank, limitGiant);
     return true;
   }
 
@@ -762,7 +779,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         for (const part of [e.man.root, e.beast.root, e.hole, e.pit]) part.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; meshes.push(o); } });
       }
       const men = Object.keys(clothes), beasts = Object.keys(furs);
-      props.warm(true); weapons.warm(true);
+      props.warm(true); weapons.warm(true); warmBatches(true);
       // Compile the instanced material before the first burst of earth.
       clods.setMatrixAt(0, m.makeScale(0, 0, 0)); clods.visible = true; clods.count = 1;
       for (const e of pool) e.man.sword.visible = e.man.pistol.visible = true;
@@ -782,7 +799,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         }
         draw();
       }
-      props.warm(false); weapons.warm(false); clods.visible = false; clods.count = 0;
+      props.warm(false); weapons.warm(false); warmBatches(false); clods.visible = false; clods.count = 0;
       meshes.forEach((o) => { o.frustumCulled = true; });
       pool.forEach(clear);
     },
@@ -834,6 +851,7 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     },
     reset(options) {
       pacing.reset(options); pool.forEach(clear); props.reset(); weapons.reset();
+      finish.reset(options?.retry);
       uniforms.uPitN.value = 0;
       for (const b of bits) b.life = 0;
       clods.visible = false; clods.count = 0;
@@ -881,11 +899,12 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
       const full = pressure || this.lean ? 1 : 2, some = pressure ? 3 : this.lean ? 5 : 12;
       for (let i = 0; i < crowd.length; i++) {
         const e = crowd[i], body = e.zombie.mesh;
-        const near = (e.mode === 'stage' ? 6 : pressure ? 7 : 10) + (e.level === NEAR ? 0.55 : 0);
-        const mid = (pressure ? 14 : 26) + (e.level === MIDDLE ? 1 : 0);
+        const near = (e.mode === 'stage' ? 6 : pressure ? 4.8 : 10) + (e.level === NEAR ? 0.55 : 0);
+        const mid = (pressure ? 11 : 26) + (e.level === MIDDLE ? 1 : 0);
         const level = e.inView && i < full && e.seen < near ? NEAR :
           e.inView && i < some && e.seen < mid ? MIDDLE : FAR;
-        const small = pressure && level === FAR && e.seen > (e.distant ? 14 : 16) && !e.zombie.well && e.mode !== 'stage';
+        const switchAt = pressure ? 11 : this.lean ? 25 : 38;
+        const small = level === FAR && crowd.length >= 9 && e.seen > switchAt - (e.distant ? 2 : 0) && !e.zombie.well && e.mode !== 'stage';
         if (e.level !== level || e.distant !== small) {
           e.zombie.detail(level);
           if (small) body.geometry = distant[e.who];
@@ -917,12 +936,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
     },
     // pip: { up, heading, view, speed, alt, floor, grounded }; with safe, up is as
     // near as anybody gets to him and at is where he really is. playing: is anyone there to hunt
-    update(dt, time, pip, { playing, alt, distance, intermediate = false }) {
-      if (hunting && !playing) pacing.reset();
+    update(dt, time, pip, { playing, alt, distance, intermediate = false, heart = null, seedOrders = null }) {
+      if (hunting && !playing) { pacing.reset(); finish.reset(); }
       prey = pip; hunting = playing;
-      frameIndex++;
+      if (!intermediate) frameIndex++;
       near = distance < 80 ? 33 : 26; // a little more room while the run is young
-      if (playing) pacing.advance(dt, level, pool, pip.safe, spawn);
+      if (playing) {
+        const approaching = finish.step(dt, pip, heart, seedOrders, pacing.protected, spawn);
+        pacing.advance(dt, level, pool, pip.safe || approaching, spawn);
+      }
 
       nearest = 99;
       for (const e of pool) {
@@ -1013,12 +1035,15 @@ export function createEnemies(scene, world, { onCatch, onPaid, onSlip, onDread, 
         // strides until the picture is drawn. Never defer a weapon, climb,
         // lunge or jump. Movement and contacts use every substep.
         const offscreen = !e.inView && away > 10 + 3 * e.size;
-        const stride = offscreen ? 4 : e.seen > 34 ? 2 : 1;
+        const stride = offscreen ? 5 : e.seen > (this.emergency ? 15 : 34) ? 2 : 1;
         const elapsed = dt + e.animDebt;
-        const skipPose = (this.lean && intermediate && elapsed < .05 && !e.plan && e.lunge <= 0 && !e.jeer) ||
-          (stride > 1 && (frameIndex + e.n) % stride && elapsed < (offscreen ? 0.064 : 0.034));
-        if (skipPose && e.mode === 'run' && e.ground && !e.still && e.scaling === null && !e.fly && !e.fire && !e.slash && e.size <= 3) {
+        const skipPose = (this.lean && intermediate && elapsed < .068 && !e.plan && e.lunge <= 0 && e.jeer <= 0) ||
+          (stride > 1 && (frameIndex + e.n) % stride && elapsed < (offscreen ? 0.08 : 0.034));
+        if (skipPose && e.mode === 'run' && e.ground && e.scaling === null && e.fly <= 0 && e.fire <= 0 && e.slash <= 0 && e.size <= 3) {
           e.animDebt = elapsed;
+          // AI and contact checks above already advanced on this substep.
+          // The next visible pose uses the current position and orientation.
+          if (intermediate && e.pitReady && !e.tree && e.grow === 1) continue;
         } else {
           e.animDebt = 0;
           if (staged) e.zombie.update(elapsed * staged.rate, e.zombie === e.beast ? (staged.pose === 'run' ? 'run' : 'greet') : staged.pose, k, staged.speed, time); else

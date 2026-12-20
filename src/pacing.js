@@ -24,7 +24,7 @@ export function createPacing() {
     rescue() { shield = now + 1.5; relief(4); },
     get recovery() { return Math.min(1, Math.max(0, (rest - now) / 1.4)); },
     offer(order) {
-      // The seed keeps its own accelerating timer in main. Location events
+      // Explicit seed orders have a single short-lived slot. Location events
       // have a separate lane so the bell, guards and Santa do not wait for
       // the chain, and the chain cannot bury their orders in a busy block.
       if (order.seed) { seed = { order, until: now + 1 }; return; }
