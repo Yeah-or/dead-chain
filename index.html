@@ -49,7 +49,9 @@
     <button id="meter" type="button" title="Pause and adjust graphics"></button>
     <canvas id="view" aria-label="Dead Chain game"></canvas>
     <div id="vignette"></div>
-    <header id="hud"><span id="distance">0</span><small>metres</small></header>
+    <header id="hud"><span id="distance">0</span><small>metres</small>
+      <span id="survival"><svg viewBox="0 0 20 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="13" r="8"/><path d="M7 2h6m-3 0v3m6 2 2-2m-8 3v5l3 2"/></svg><span id="survived" role="timer" aria-label="Time survived">00:00.0</span><span id="beat-time"></span></span>
+    </header>
     <div id="route"><span id="bearing"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 21 21 12 16 3 21Z" fill="currentColor"/></svg></span><span id="objective"></span><span id="rescue" hidden>+1</span></div>
     <p id="chain"><i></i><span id="block">Looking for the chain</span></p>
     <button id="sound" type="button" aria-label="Sound" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.6L13 19V5L7.6 9.5z" fill="currentColor"/><path class="on" d="M16 8.8a4.6 4.6 0 0 1 0 6.4M18.6 6.2a8.2 8.2 0 0 1 0 11.6"/><path class="off" d="m16.2 9.4 5.2 5.2m0-5.2-5.2 5.2"/></svg></button>
@@ -67,6 +69,7 @@
       <h1>Dead Chain</h1>
       <svg class="pulse" viewBox="0 0 600 60" aria-hidden="true"><path pathLength="100" d="M0 32h210l14-9 13 9h18l9 6 15-34 17 52 13-24h19l15-11 16 11h241" /></svg>
       <p class="tag">If it's dead, why are you running?</p>
+      <p id="time-intro" hidden></p>
       <div class="go"><button id="start">Run<kbd class="desktop">Enter</kbd></button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
       <nav id="modes" aria-label="Practice and explore">
         <button id="horde">Horde <b>24</b></button><button id="cast">Characters</button><button id="tour">World tour</button>
@@ -100,14 +103,21 @@
       <h2 id="caught">Benny got you</h2>
       <p id="order"><b id="amount"></b><span><span id="side"></span> <span id="ticker"></span></span></p>
       <p id="details"></p>
-      <p id="score"></p><p id="retry-note"></p>
-      <button id="again">Run again</button>
+      <p id="time-out"></p><p id="score"></p><p id="retry-note"></p>
+      <div id="run-options">
+        <button id="again">Run again</button>
+        <button id="share-out" class="quiet" hidden>Copy challenge link</button>
+      </div>
+      <input id="link-out" class="challenge-url" readonly hidden aria-label="Challenge link">
       <a id="proof" target="_blank" rel="noopener noreferrer">See the transaction</a>
     </section>
     <section id="alive" hidden aria-live="polite">
       <h2>Injective is alive</h2>
       <p>It never died. It was waiting for somebody stubborn enough to plant it again.</p>
       <p class="small">Every one of them is himself again, and the whole planet is yours to walk.</p>
+      <p id="time-win"></p>
+      <button id="share-win" class="quiet" hidden>Copy challenge link</button>
+      <input id="link-win" class="challenge-url" readonly hidden aria-label="Challenge link">
       <button id="walk">Walk the living planet</button>
       <button id="anew" class="quiet">Start again from the night</button>
     </section>

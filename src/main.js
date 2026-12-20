@@ -3,6 +3,7 @@ import '@fontsource/barlow-condensed/400.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/700.css';
 import './style.css';
+import { createSurvival } from './survival.js';
 import { checkpoint, createLeaf, clues, nextStop } from './route.js';
 import { createGallery, createPacer } from './preview.js';
 const standalone = location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
@@ -150,6 +151,7 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 // What shows on Pip's face: a fright when something dead is close, glad for a few seconds after a proof of life, hurt when he slips or is stuck
 const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
+const survival = createSurvival();
 function showDeeds(n, of, id) {
   enemies.level = n;
   if (id && !tour && !horde) {
@@ -289,6 +291,7 @@ function die(order, who, from = null, how = '', by = 1) {
   // Watch from where the one who got him isn't standing in the way
   const a = from ? signedAngle(view, flatten(side.copy(from).sub(up), up), up) : 0, usual = Math.PI - 0.5, off = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
+  survival.finish(false);
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
   if (state.alt > 0.5 || state.floor > 0.5) {
@@ -348,6 +351,7 @@ function start() {
     $('next').textContent = horde ? 'Regroup (H)' : 'Next place (N)';
   }
   state.mode = 'run';
+  survival.start(!tour && !horde);
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   hint = (tour || horde || proofs) ? 0 : 4;
   if (horde) { announce('Horde practice · invincible'); state.blend = 1; enemies.previewHorde(up, view); }
@@ -478,6 +482,7 @@ function step(dt, intermediate = false) {
     ? 0 : Math.max(0, (state.edgeTime || 0) - dt);
   if (state.mode === 'finale') { stage(dt); return; }
   const running = state.mode === 'run';
+  if (running) survival.advance(dt);
   if (running) pressOn(dt);
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
@@ -816,6 +821,7 @@ function frame(now) {
     try { for (let i = 0; i < n; i++) step(dt / n, i + 1 < n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     place(dt); fates.update(dt, pip.root.position); doings.late(up);
     if (finale.armed && state.mode === 'run' && finale.carry(dt, up, doings.busy || burial.busy || water.busy || moves.busy, uniforms.uTime.value) && !burial.busy && !water.busy && !doings.busy) {
+      survival.finish(true);
       state.mode = 'finale'; moves.reset(); input.unlock(); say(null); document.body.classList.add('finale'); finale.begin(up); // one jump short of it: the rest is out of his hands
     }
     if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
@@ -833,6 +839,7 @@ function frame(now) {
     minimap.draw(mapElapsed, up, view, doings.did, visited, doings.asks);
     mapElapsed %= 1 / 30;
   }
+  if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;
 
   tune(raw, state.mode === 'run', state.paused, state.mode === 'title' && !gallery.open);

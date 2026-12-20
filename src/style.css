@@ -219,3 +219,33 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
   #bury.low {bottom:23%}
   #dead {padding:12px 5vw} #dead button {margin:8px 0}
 }
+
+/* Keep the stopwatch in the same sight line as distance. */
+.running:not(.trial) #hud { display:grid; justify-content:center; justify-items:center; top:max(14px, env(safe-area-inset-top)) }
+.running:not(.trial) #distance { font-size:clamp(34px,4.6vw,50px); line-height:1 }
+.running:not(.trial) #hud small { font-size:14px; margin-top:-2px; letter-spacing:.1em; text-transform:uppercase }
+#survival { display:flex; align-items:center; gap:6px; margin-top:5px; padding:3px 10px 4px; background:#061021bd; border:1px solid #b8fcff33; border-radius:16px; font:500 17px/1 'Barlow Condensed',sans-serif; font-variant-numeric:tabular-nums }
+#survival svg { width:14px; height:16px; color:#8bffc3 }
+#beat-time { color:#e0d5ff }
+#beat-time:empty,.trial #survival { display:none }
+#beat-time.won,#time-intro,#time-out,#alive #time-win { color:#8bffc3; font-variant-numeric:tabular-nums }
+#time-intro { font-size:19px; margin-top:6px; text-shadow:0 1px 6px #021327 }
+#time-out,#alive #time-win { font:600 clamp(19px,1.8vw,26px)/1.2 'Barlow Condensed',sans-serif; margin-top:6px }
+#run-options { display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin:18px 0 10px }
+#run-options button,#alive button { margin:0 }
+#run-options .quiet { border:1px solid #b1c5ef66; color:var(--bone); background:#0c1627c4; border-radius:10px; font:600 18px 'Barlow Condensed',sans-serif; padding:10px 16px }
+#run-options .quiet:hover,#alive button.quiet:hover { background:#4945ad }
+.challenge-url { width:min(82vw,370px); padding:8px; background:#101d2d; color:#fff; border:1px solid #b1c5ef66; border-radius:5px }
+#alive { overflow-y:auto; justify-content:safe flex-end; padding-top:16px }
+@media(max-width:680px), (max-height:500px) {
+  .running:not(.trial) #hud { top:max(7px,env(safe-area-inset-top)) }
+  .running:not(.trial) #distance { font-size:32px }
+  .running:not(.trial) #hud small { display:none }
+  #survival { font-size:14px; gap:3px; padding:3px 7px; margin-top:3px }
+  #survival svg { width:12px; height:13px }
+  #beat-time:not(:empty) { position:absolute; top:100%; margin-top:3px; left:50%; transform:translateX(-50%); white-space:nowrap }
+  #run-options {gap:7px; margin-top:12px}
+  #run-options #again { font-size:26px; padding:8px 18px 10px }
+  #run-options .quiet {font-size:16px; padding:8px}
+  #place {top:94px}
+}
