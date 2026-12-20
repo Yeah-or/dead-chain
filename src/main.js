@@ -169,7 +169,7 @@ function weather(dt) {
   if (spring.on) { spring.r = Math.min(800, spring.r + dt * lerp(9, 46, smoothstep(spring.r, 0, 160))); uniforms.uLifeR.value = spring.r; }
   const day = uniforms.uDay.value = damp(uniforms.uDay.value, spring.on && spring.r > 30 ? 1 : 0, 0.28, dt);
   if (day > 0.001) {
-    scene.fog.color.copy(FOG.lerp(MORNING.fog, day)); scene.fog.density = lerp(0.021, 0.0042, day);
+    scene.fog.color.copy(FOG.lerp(MORNING.fog, day)); scene.fog.density = lerp(0.021, 0.0042, day) * (state.mode === 'finale' ? lerp(1, 0.1, smoothstep(camera.position.length() - R, 25, 220)) : 1); // from high above the whole planet is seen, not a haze
     moonLight.color.lerp(MORNING.sun, day); moonLight.intensity = lerp(moonLight.intensity, 4.4, day);
     hemi.color.lerpColors(NIGHT.sky, MORNING.sky, day); hemi.groundColor.lerpColors(NIGHT.ground, MORNING.ground, day); hemi.intensity = lerp(hemi.intensity, 2.1, day);
     rim.color.lerpColors(NIGHT.rim, MORNING.rim, day); renderer.toneMappingExposure = lerp(1.25, 1.02, day);
@@ -687,7 +687,7 @@ function frame(now) {
     world.meadow.update(filming ? finale.focus : up, state.mode === 'title' ? ahead.copy(view).negate() : filming ? ahead.copy(finale.target).sub(camera.position).normalize() : view);
   }
   // Shadows are drawn again every other frame: nothing here moves fast enough to show it, and it is a fifth of the work
-  if (!state.paused || redraw) { moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); redraw = false; }
+  if (!state.paused || redraw) { moonLight.shadow.needsUpdate = !(state.mode === 'finale' && camera.position.length() > R + 150); pipeline.render(scene, camera); redraw = false; } // from high over the planet no shadow can be made out, and the whole of it is in the picture: that pass is left out
 
   const d = Math.floor(state.distance);
   hud(state.paused ? 0 : dt);
@@ -775,10 +775,13 @@ function tune(raw) {
 }
 await boot('Lighting the lamps', 0.84);
 place(0);
-world.warm(() => pipeline.render(scene, camera));
-world.meadow.warm(() => pipeline.render(scene, camera));
+// Shadows are part of every one of these pictures: what throws one has a second shader for it, and that has to be met here too, not in the middle of a run
+const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.render(scene, camera); };
+world.warm(preview);
+world.meadow.warm(preview);
 world.meadow.update(up, ahead.copy(view).negate(), true);
-enemies.warm(() => pipeline.render(scene, camera));
+enemies.warm(preview);
+finale.warm(preview);
 pipeline.compile(scene, camera);
 await boot('Listening for the chain', 0.96);
 last = performance.now();

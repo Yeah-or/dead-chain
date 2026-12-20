@@ -483,8 +483,11 @@ export function createWorld(scene, sound, renderer) {
       built.warm(draw);
     },
     lean: 0,
+    flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
     update(time, pipPos, camPos) {
-      const HORIZON = SIGHT[this.lean], FINE = DETAIL[this.lean];
+      // From high above, all of the planet that can be seen from there is drawn, down to its edge, and none of it finely
+      const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
+      const HORIZON = whole ?? SIGHT[this.lean], FINE = whole === null ? DETAIL[this.lean] : 2;
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
       lights.forEach((l, i) => {
@@ -498,7 +501,8 @@ export function createWorld(scene, sound, renderer) {
       for (const m of models) m.mesh.geometry = m.center.dot(cd) > FINE ? m.near : m.far;
       here.copy(pipPos).normalize(); for (const m of shady) m.mesh.castShadow = m.center.dot(here) > SHADE;
       for (const b of beams) b.mesh.visible = b.dir.dot(cd) > b.reach;
-      built.update(time, cd, this.lean);
+      built.update(time, cd, this.lean, whole);
+      { const l = lights[2], f = this.flare; if (f) { l.position.copy(f.p); l.color.set(f.color); l.intensity = f.power; l.distance = 60; l.decay = 1.4; } else { l.distance = 16; l.decay = 1.6; } }
       flock.update(time, pipPos);
       sky.position.copy(camPos);
     },

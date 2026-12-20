@@ -144,8 +144,8 @@ export function createSites(scene, locations, api) {
       const all = []; for (const b of built) b.group.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; all.push(o); } });
       draw(); for (const o of all) o.frustumCulled = true;
     },
-    update(time, dir, lean = 0) {
-      for (const b of built) b.group.visible = dir.dot(b.center) > (lean ? b.near : b.reach);
+    update(time, dir, lean = 0, whole = null) {
+      for (const b of built) b.group.visible = dir.dot(b.center) > (whole ?? (lean ? b.near : b.reach));
       for (const b of beams) { const d = dir.angleTo(b.dir) * R; b.m.visible = d < 250; const far = 1 - THREE.MathUtils.smoothstep(d, 170, 250); b.m.material.uniforms.uSeen.value = THREE.MathUtils.smoothstep(d, 34, 60) * far; b.sign.visible = b.m.visible; b.sign.material.opacity = 0.92 * far; }
       live.update(Math.min(0.1, time - last), sites.some((s) => dir.dot(s.dir) > Math.cos(70 / R))); last = time;
     },
