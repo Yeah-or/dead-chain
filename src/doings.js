@@ -671,14 +671,14 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       act() { party = 40; cool = 46; beat = 0; show = told = 0; sound.play('scrape', { gain: 0.5, rate: 2 }); announce('Music. Get on the dance floor'); },
       update(dt, l, inside, up, seen) {
         globe.visible = disc.visible = seen; cool -= dt;
-        // On the floor with the music on, everybody dances the same dance. Ten seconds in they start to miss the beat; ten more and they are on their backs
+        // On the floor with the music on, everybody dances the same dance. Five seconds in they start to miss the beat; five more and they are on their backs
         const over = inside && party > 1.6 && Math.abs(l.x - FLOOR.x) < FLOOR.half && Math.abs(l.z - FLOOR.z) < FLOOR.half; air = state.grounded ? 0 : air + dt;
         const on = over && air < 0.9; // a hop on the floor is still dancing
         if (on) {
           if (show <= 0) { ring.by = this; calm = ring; announce('Dance off. Stay on the floor'); }
-          show += dt; party = Math.max(party, 2); enemies.dance(places, floor); enemies.tire(THREE.MathUtils.smoothstep(show, 10, 19));
-          if (show > 10 && told < 1) { told = 1; announce('They are losing the beat'); }
-          if (show > 20) { const n = enemies.drop(); laugh = n ? 2 : 0; if (n) enemies.jeer(floor, 2); stop(false); party = 1.5; cool = 30; sound.play('land', { gain: 1, rate: 0.6 }); shake?.(0.3); dust(14, 1.8, '#ff4fa8'); if (!deed('lounge', n ? 'Danced them into the floor. Two seconds to run' : 'Danced alone, and well')) announce(n ? 'Out cold. Two seconds to run' : 'Nobody came. Still counts'); }
+          show += dt; party = Math.max(party, 2); enemies.dance(places, floor); enemies.tire(THREE.MathUtils.smoothstep(show, 5, 9.5));
+          if (show > 5 && told < 1) { told = 1; announce('They are losing the beat'); }
+          if (show > 10) { const n = enemies.drop(); laugh = n ? 2 : 0; if (n) enemies.jeer(floor, 2); stop(false); party = 1.5; cool = 30; sound.play('land', { gain: 1, rate: 0.6 }); shake?.(0.3); dust(14, 1.8, '#ff4fa8'); if (!deed('lounge', n ? 'Danced them into the floor. Two seconds to run' : 'Danced alone, and well')) announce(n ? 'Out cold. Two seconds to run' : 'Nobody came. Still counts'); }
         } else if (show > 0) { stop(true); if (inside) announce('He left the floor'); }
         if (laugh > 0 && (laugh -= dt) <= 0 && calm === ring) calm = null; // the rest have had their laugh
         gear.dance = THREE.MathUtils.damp(gear.dance, on && state.speed < 1.5 ? 1 : 0, 10, dt); sound.music(party > 0 && seen && !state.paused);
