@@ -8,6 +8,11 @@ const CELLS = 24, TEXELS = 4;
 const lattice = Float32Array.from({ length: CELLS ** 3 }, rng(99));
 const at = (x, y, z) => lattice[((z % CELLS) * CELLS + (y % CELLS)) * CELLS + (x % CELLS)];
 // The very same noise, for code that has to agree with the shaders
+// The fog closes completely before the edge of what is drawn: past about 86 metres at night everything is the colour of the fog itself,
+// so a hill or a tower coming into range has nothing to appear out of. The sky near the horizon is that same colour (see addSky)
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('float fogFactor = 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth );',
+  'float fogFactor = max( 1.0 - exp( - fogDensity * fogDensity * vFogDepth * vFogDepth ), smoothstep( 1.3 / fogDensity, 1.8 / fogDensity, vFogDepth ) );');
+
 export function noiseAt(x, y, z) {
   const wrap = (v) => ((v % CELLS) + CELLS) % CELLS;
   x = wrap(x); y = wrap(y); z = wrap(z);

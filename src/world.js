@@ -623,8 +623,8 @@ function addSky(scene, rand, randomDir) {
     vertexShader: `varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
     fragmentShader: `uniform vec3 uUp,uFog,uMoon; uniform float uTime,uDread,uDay; varying vec3 vD; ${NOISE}
       void main(){ vec3 d=normalize(vD); float h=dot(d,uUp);
-      vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(-.32,.22,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
-      float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(-.2,.3,h);
+      vec3 c=mix(uFog,vec3(.022,.04,.10),smoothstep(.02,.34,h)); c=mix(c,vec3(.008,.011,.035),smoothstep(.15,.8,h));
+      float neb=fbm2(d*3.2+5.); c+=vec3(.05,.035,.12)*smoothstep(.45,.8,neb)*smoothstep(.1,.45,h);
       float m=dot(d,uMoon); float ang=acos(clamp(m,-1.,1.));
       float disc=smoothstep(.064,.062,ang); float crater=disc>0.?fbm(d*46.):0.;
       c*=1.-.72*uDread;
