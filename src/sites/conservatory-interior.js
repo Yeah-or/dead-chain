@@ -25,7 +25,13 @@ function finish(kind, roughness, metalness, bounce) {
         diffuseColor.rgb *= 1. + 1.05 * (grain.a - .5);
         float roughnessFactor = clamp(roughness - .45 * (grain.a - .5), .25, .98);` : '#include <roughnessmap_fragment>')
       .replace('#include <emissivemap_fragment>', `
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .91, .8) * ${bounce.toFixed(2)};`);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1., .91, .8) * ${bounce.toFixed(2)};`)
+      // Keep the lamp reflections warm without bleaching the enamel or
+      // the lighter petals. Preserve hue by scaling all channels together.
+      .replace('#include <opaque_fragment>', `
+        float peak = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
+        outgoingLight *= ${kind ? '.86' : '.82'} / (1. + ${kind ? '.28' : '.59'} * peak);
+        #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'nursery-' + kind;
   return mat;
@@ -89,9 +95,27 @@ export function breeze(mesh, site, start, radius) {
     apply(shader, renderer);
     shader.uniforms.uBreeze = { value: site.forward };
     shader.uniforms.uTime = uniforms.uTime;
-    shader.vertexShader = 'attribute float aFlex; uniform vec3 uBreeze; uniform float uTime;\n' +
+    shader.fragmentShader = 'varying vec2 vVein;\n' + shader.fragmentShader
+      .replace('#include <color_fragment>', `
+        #include <color_fragment>
+        // Narrow branching ribs fade below a pixel instead of shimmering.
+        vec2 blade = vec2((vVein.x * 255. - 128.) / 127., vVein.y);
+        float s = abs(blade.x), t = blade.y;
+        float branch = t * 7. - s * (1.02 + .34 * s);
+        float aa = max(fwidth(branch), .001);
+        float spine = max(fwidth(blade.x), .001);
+        if (vVein.x > .001) {
+          float central = 1. - smoothstep(.012, .036 + spine, s);
+          float fork = 1. - smoothstep(.012, .036 + aa, abs(fract(branch) - .5));
+          float fade = smoothstep(0., .14, t) * (1. - smoothstep(.79, 1., t));
+          float vein = central * (1. - smoothstep(.04,.16,spine))
+                     + fork * .4 * (1. - smoothstep(.05,.23,aa)) * (1. - s);
+          diffuseColor.rgb *= .92 + .34 * vein * fade + .06 * cos(branch * 6.283);
+        }`);
+    shader.vertexShader = 'attribute vec2 aVein; varying vec2 vVein; attribute float aFlex; uniform vec3 uBreeze; uniform float uTime;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', `
         #include <begin_vertex>
+        vVein = aVein;
         transformed += uBreeze * (.023 * aFlex * sin(1.35*uTime + dot(position, uBreeze)*.83));`);
   };
 }

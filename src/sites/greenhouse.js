@@ -15,11 +15,12 @@ const brass = '#eab675', frame = '#21635d', rim = '#97f8c8', amber = '#ffe2a4';
 // Smooth normals across each blade without welding the creases of
 // neighbouring leaves together. The purchase ranges use triangle order.
 function surface(b, columns, rows, point, pointed = false) {
-  const pos = [], color = [], indices = [];
+  const pos = [], color = [], indices = [], veins = [];
   for (let j = 0; j <= rows; j++) {
     for (let i = 0; i <= columns; i++) {
       const p = (columns + 1) * j + i, q = p + columns + 1;
       point(i * 2 / columns - 1, j / rows, pos, color);
+      if (pointed) veins.push(Math.round(i * 254 / columns) + 1, Math.round(j * 255 / rows));
       if (i === columns || j === rows) continue;
       if (j || !pointed) indices.push(p, p+1, q);
       if (j < rows-1 || !pointed) indices.push(q, p+1, q+1);
@@ -28,6 +29,7 @@ function surface(b, columns, rows, point, pointed = false) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  if (pointed) g.setAttribute('aVein', new THREE.Uint8BufferAttribute(veins, 2, true));
   g.setIndex(indices);
   g.computeVertexNormals();
   (b.parts.leaf ||= []).push(g.toNonIndexed());
@@ -41,7 +43,7 @@ function blade(b, x, y, z, angle, length, width, rise, curl, root, tip, tilt = 0
     const w = width * taper, across = w * side, along = length * t;
     pos.push(x + cos * along - sin * across, y + rise * t + curl * taper +
       w * (.28 * (1 - Math.abs(side)) + side * tilt), z + sin * along + cos * across);
-    c.lerpColors(a,d,t).multiplyScalar(side ? .92 + .18 * side * side : 1.53).toArray(color,color.length);
+    c.lerpColors(a,d,t).multiplyScalar(side ? .82 + .13 * side * side : 1.07).toArray(color,color.length);
   }, true);
 }
 
@@ -67,9 +69,9 @@ function rose(b, x, y, z) {
 function specimen(b, p, x, y, z) {
   const { id, color, light } = p;
   const bud = (u, v, w, sx, sy, sz, shade, twist = 0) => {
-    const sides = sy > .2 ? 20 : sy < .03 ? 6 : 10;
+    const sides = sy > .2 ? 26 : sy < .03 ? 6 : 10;
     b.at('leaf', new THREE.SphereGeometry(1, sides, Math.ceil(.65*sides)), shade,
-      { x:x+u, y:y+v, z:z+w, s:[sx, sy, sz], rz:twist }, 1.25);
+      { x:x+u, y:y+v, z:z+w, s:[sx, sy, sz], rz:twist }, 1.04);
   };
   const stem = (points, r = .035) =>
     b.at('leaf', pipe(points, r, 9, 5), '#59ad62', { x, y, z });
@@ -79,13 +81,17 @@ function specimen(b, p, x, y, z) {
   };
   ring(8, .04, .43, .105, .15, .14, '#146945', '#8ade7c');
   if (id === 'piplet') {
-    bud(0, .50, 0, .35, .45, .35, color);
+    const lime = new THREE.Color(color);
+    bud(0, .50, 0, .35, .45, .35, (px, py, pz, shade) => {
+      const t = THREE.MathUtils.smoothstep(py, y + .07, y + .84);
+      shade.set('#65b742').lerp(lime, t * t * (3 - 2 * t));
+    });
     stem([[0, .86, 0], [0, 1, 0], [0, 1.06, 0]], .055);
     for (const side of [-1, 1]) {
       blade(b, x, y + 1.03, z, side * PI/2, .49, .205, .33, .095, '#176843', '#95ed58', side*.72);
       // The little face looks into the aisle.
       const a = side * .42, dx = -Math.sign(x) * Math.cos(a);
-      bud(dx * .345, .54, .34 * Math.sin(a), .043, .066, .055, '#08111d');
+      bud(dx * .346, .54, .34 * Math.sin(a), .047, .073, .06, '#08111d');
       bud(dx * .389, .564, .34 * Math.sin(a) - .015, .014, .016, .014, '#fff');
       bud(dx * .32, .475, .46 * Math.sin(a), .022, .024, .044, '#ffa69c');
     }
@@ -122,7 +128,7 @@ function specimen(b, p, x, y, z) {
         const a = side*PI, scallop = Math.cos(5*a);
         const r = .014 + .099*Math.sin(t*2.25)**.66 + t**5*(.09+.018*scallop);
         pos.push(x+u+r*Math.cos(a), y+h+.017-.30*t-.025*scallop*t**4, z+w+r*Math.sin(a));
-        c.lerpColors(base,rim,t).multiplyScalar(1.4+.22*scallop).toArray(col,col.length);
+        c.lerpColors(base,rim,t).multiplyScalar(1.03+.22*scallop).toArray(col,col.length);
       });
       stem([[u,h-.13,w],[u,h-.31,w]],.009);
       bud(u, h - .315, w, .044, .077, .044, amber);
@@ -134,9 +140,9 @@ function specimen(b, p, x, y, z) {
       const a = TAU * i / 21, s = Math.sin(a), c = Math.cos(a), h = 1.17 + .32 * s;
       const petal = new THREE.SphereGeometry(1, 7, 5).scale(.048, .235, .084)
         .rotateX(PI / 2 - a).rotateZ(face * .39);
-      b.at('leaf', petal, i % 2 ? light : color, { x: x - face * .12 * s, y: y + h, z: z + .33 * c }, 1.6);
+      b.at('leaf', petal, i % 2 ? light : color, { x: x - face * .12 * s, y: y + h, z: z + .33 * c }, 1.14);
     }
-    bud(0, 1.17, 0, .118, .218, .218, '#793e24', face * .39);
+    bud(0, 1.17, 0, .118, .218, .218, '#5d2415', face * .39);
     for (let i = 0; i < 55; i++) {
       const t = .196 * Math.sqrt(i / 55), a = i * 2.399963;
       const dx = .118*Math.sqrt(1 - (t/.218)**2), dy = t*Math.sin(a);
@@ -160,7 +166,7 @@ export function greenhouse(scene, live, api, book = collection) {
   const b = new Build(GREENHOUSE, api, { turn: .45, sheet: [1180, 412] });
   const beam = (x, y, z, w, h, d, color = frame, rz = 0, mat = 'iron') =>
     b.box(x, z, w, d, h, { y, mat, color, soft: 0, solid: false, rz });
-  const orb = (x, y, z, r, color = amber) => b.at('glow', new THREE.SphereGeometry(r, r < .08 ? 6 : 12, r < .08 ? 4 : 8), color, { x, y, z }, 2.2);
+  const orb = (x, y, z, r, color = amber) => b.at('glow', new THREE.SphereGeometry(r, r < .08 ? 6 : 12, r < .08 ? 4 : 8), color, { x, y, z }, 1.44);
   b.pave(0, 0, 7.8, 8.2, { mat: 'floor', color: ['#334748', '#325353', '#315358'], tile: .9, miss: 0, ragged: 0, gap: .014 });
   b.pave(0, 0, 2.6, 13, { mat: 'floor', color: ['#959c88', '#bbac91', '#a99a7b'], tile: .63, miss: 0, ragged: 0, lift: .067 });
   // The aisle remains a usable escape route with two open ends.
@@ -223,7 +229,7 @@ export function greenhouse(scene, live, api, book = collection) {
     beam(0, 4, z, .035, 1.14, .035, brass);
     b.at('iron', new THREE.CylinderGeometry(.086, .35, .19, 12), brass, { x: 0, y: 4.05, z });
     orb(0, 3.9, z, .163);
-    if (z) b.lamp(0, 3.68, z, '#ffe7b6', 39);
+    if (z) b.lamp(0, 3.68, z, '#ffecd2', 7.5);
   }
 
   // One merged leaf mesh. Rebuild only its index on purchase, keeping
@@ -237,6 +243,12 @@ export function greenhouse(scene, live, api, book = collection) {
     specimen(b, p, x, 1.39, z);
     spans.push(start());
   });
+  // Curved leaves retain a local frame for the midrib. Stems, the face,
+  // round petals and bulbs use the reserved zero coordinate.
+  for (const leaf of leaves) {
+    if (!leaf.hasAttribute('aVein')) leaf.setAttribute('aVein',
+      new THREE.BufferAttribute(new Uint8Array(leaf.attributes.position.count * 2), 2, true));
+  }
   const leafIndex = Object.keys(b.parts).indexOf('leaf');
   const finishes = houseFinishes(b);
   const built = b.finish(scene, { ...live, ...finishes });

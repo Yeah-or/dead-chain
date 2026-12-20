@@ -6,10 +6,10 @@ export function createBloomTour(site, camera, pip, input, state) {
   const el = id => document.getElementById(id);
   const panel = el('bloom-view');
   const point = (x, y, z) => site.at(x, z).clone().multiplyScalar(R + y);
-  const shots = [{ name: 'Pip’s Greenhouse', from: point(0, 2.32, -4.6), target: point(0, 2.02, .55) }];
+  const shots = [{ name: 'Pip’s Greenhouse', from: point(0, 2.33, -5.00), target: point(0, 2.02, .55) }];
   PLANTS.forEach((p, i) => {
     const x = i % 2 ? 2.56 : -2.56, z = (Math.floor(i / 2) - 1) * 2.24;
-    shots.push({ name: p.name, from: point(0, 2.25, z - .55), target: point(x, 1.89, z) });
+    shots.push({ name: p.name, from: point(0, i === 0 ? 2.24 : i === 1 || i === 2 ? 2.66 : 3.12, z - .31), target: point(x, i === 0 ? 1.94 : 2.1, z) });
   });
   let index = -1;
   function select(i) {
@@ -57,7 +57,7 @@ export function createBloomTour(site, camera, pip, input, state) {
       camera.position.copy(shot.from);
       camera.up.copy(site.dir);
       camera.lookAt(shot.target);
-      const fov = index ? (camera.aspect < 1 ? 69 : 57) : (camera.aspect < 1.4 ? 83 : 73);
+      const fov = index ? (camera.aspect < 1 ? 69 : 55) : (camera.aspect < 1.4 ? 83 : 73);
       if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
     },
   };
