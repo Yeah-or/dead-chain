@@ -426,7 +426,10 @@ export function createWorld(scene, sound, renderer) {
 
   const models = []; // { mesh, near, far, center }: swapped by distance
   const shady = [], SHADE = Math.cos(36 / R), here = new THREE.Vector3(); // the heavy ones throw a shadow only where the moon's shadow is drawn at all
+  const specks = []; // what is too small to be made out from high over the planet: headstones, railings, flowers, lamps
   for (const b of batches) {
+    if (!b.geometry.boundingSphere) b.geometry.computeBoundingSphere();
+    let span = 0; for (const list of b.cells.values()) for (const m of list) span = Math.max(span, m.getMaxScaleOnAxis()); span *= b.geometry.boundingSphere.radius;
     const triangles = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
     let far = b.distant;
     if (!far && triangles(b.geometry) > 250) {
@@ -443,6 +446,7 @@ export function createWorld(scene, sound, renderer) {
       mesh.computeBoundingSphere();
       chunks.get(k).group.add(mesh);
       if (far) models.push({ mesh, near: b.geometry, far, center: chunks.get(k).center });
+      if (span < 1.9) specks.push(mesh);
       if (b.cast && triangles(b.geometry) > 1200) shady.push({ mesh, center: chunks.get(k).center });
     }
   }
@@ -482,12 +486,13 @@ export function createWorld(scene, sound, renderer) {
       for (const c of list) each(c, (o) => { o.frustumCulled = true; });
       built.warm(draw);
     },
-    lean: 0,
+    lean: 0, thin: false,
     flare: null, // { p, color, power }: one great light that is not a lantern. It takes the place of the third lamp, so the count of lights never changes and nothing has to be compiled again
     update(time, pipPos, camPos) {
       // From high above, all of the planet that can be seen from there is drawn, down to its edge, and none of it finely
       const high = camPos.length() - R, whole = high > 40 ? Math.cos(Math.min(Math.PI, Math.acos(R / (R + high)) + 0.2)) : null;
       const HORIZON = whole ?? SIGHT[this.lean], FINE = whole === null ? DETAIL[this.lean] : 2;
+      const thin = high > 190; if (thin !== this.thin) { this.thin = thin; for (const m of specks) m.visible = !thin; } // from there the whole planet is in the picture, and only what can be seen is drawn
       for (const n of lamps) n.d = n.p.distanceToSquared(pipPos);
       lamps.sort((a, b) => a.d - b.d);
       lights.forEach((l, i) => {
@@ -504,7 +509,7 @@ export function createWorld(scene, sound, renderer) {
       built.update(time, cd, this.lean, whole);
       { const l = lights[2], f = this.flare; if (f) { l.position.copy(f.p); l.color.set(f.color); l.intensity = f.power; l.distance = 60; l.decay = 1.4; } else { l.distance = 16; l.decay = 1.6; } }
       flock.update(time, pipPos);
-      sky.position.copy(camPos);
+      sky.position.copy(camPos); sky.scale.setScalar(whole === null ? 1 : Math.min(2.2, Math.max(1, (camPos.length() + 250) / 400))); // the sky is a dome 400 m off: from high up it has to stand behind the far edge of the planet, not in front of it
     },
   };
 }
