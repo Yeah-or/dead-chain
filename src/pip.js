@@ -456,7 +456,9 @@ export function createPip() {
     if (w * a > 0.01) body.rotation.y += clamp(Math.atan2(way.x, way.z), -1.5, 1.5) * 0.85 * w * a; // turns from the waist to whatever he is aiming at
     if (w > 0.01) { // carried at his side, or out at arm's length with the other hand hauling the band back to his cheek
       const sway = 0.03 * Math.sin(time * 2.1);
-      touch(front, lerp(0.5, 0.16 + way.x * 0.95, a), lerp(BASE - 0.12 + sway, BASE + 0.1 + way.y * 0.95, a), lerp(0.34, 0.1 + way.z * 0.95, a), w * lerp(0.85, 1, a));
+      // Held out in front of his shoulder, clear of his belly, and it rides with his stride
+      const stride = Math.sin(phase * 2) * 0.05 * run;
+      touch(front, lerp(0.68, 0.16 + way.x * 0.95, a), lerp(BASE + 0.02 + sway + stride, BASE + 0.1 + way.y * 0.95, a), lerp(0.42 + stride * 0.8, 0.1 + way.z * 0.95, a), w);
       const back = 0.72 - gear.draw * 0.74;
       if (a > 0.01) { touch(rear, -0.1 + way.x * back, BASE + 0.13 + way.y * back, 0.08 + way.z * back, w * a); body.rotation.z += 0.06 * gear.draw * a; body.rotation.x -= 0.1 * gear.draw * a; }
       for (const e of eyes) if (a > 0.5 && gear.draw > 0.3) e.scale.y = Math.min(e.scale.y, 0.55); // one eye would do, but he has no talent for it
@@ -494,6 +496,7 @@ export function createPip() {
     },
     // Where the end of an arm is in the world, once he has been put where he stands (0: the hand a slingshot sits in)
     palm(i, out) { root.updateMatrixWorld(true); return arms[i].swing.localToWorld(out.set(0, -0.43, 0)); },
+    shoulder(i, out) { return arms[i].swing.localToWorld(out.set(0, 0, 0)); },
     // Back where it belongs, with a jolt
     carry() {
       if (tomb.parent === body) return;

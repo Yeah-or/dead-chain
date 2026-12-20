@@ -41,8 +41,15 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
   const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, warm: 0, shots: [], pull: null }, MELT = 5; // a snowball lasts five seconds in a warm hand
   const told = () => onArm?.(arm.sling && arm.ammo > 0 ? `Slingshot  ${arm.ammo === Infinity ? '\u221e' : arm.ammo}` : arm.ball ? 'Snowball ready' : arm.scoop > 0 ? 'Packing snow' : 'Pack a snowball');
   const give = (n, sling = true) => { arm.sling = sling; arm.ammo = n; told(); };
-  const pellet = (color, r) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), new THREE.MeshBasicMaterial({ color })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; scene.add(m); return m; };
-  const stones = [pellet('#fff3c8', 0.1), pellet('#fff3c8', 0.1)], goal = new THREE.Vector3();
+  // What the slingshot throws: a pebble, grey and chipped, with a little of the moon on it
+  const chipped = (seed, r) => { const g = new THREE.IcosahedronGeometry(r, 1), at = g.attributes.position, c = new Float32Array(at.count * 3), v = new THREE.Vector3();
+    for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).normalize(); const n = Math.sin(v.x * 5 + seed) * Math.cos(v.y * 4 - seed * 2) * 0.6 + Math.sin(v.z * 9 + v.x * 7 + seed * 3) * 0.4, q = r * (1 + 0.2 * n), k = 0.75 + 0.25 * n;
+      at.setXYZ(i, v.x * q * 1.15, v.y * q * 0.78, v.z * q); c[i * 3] = 0.52 * k; c[i * 3 + 1] = 0.5 * k; c[i * 3 + 2] = 0.47 * k; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
+  const flint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: '#6b6a66', emissiveIntensity: 0.45 });
+  const pebble = (seed, r = 0.1) => { const m = new THREE.Mesh(chipped(seed, r), flint); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.castShadow = true; scene.add(m); return m; };
+  const stones = [pebble(1), pebble(5)], goal = new THREE.Vector3();
+
   // A snowball is a handful of snow squeezed twice: lumpy, grey in its dents, and it glitters a little
   const packed = (seed) => { const g = new THREE.IcosahedronGeometry(0.17, 3), at = g.attributes.position, c = new Float32Array(at.count * 3), v = new THREE.Vector3();
     for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).normalize(); const n = Math.sin(v.x * 7 + seed) * Math.cos(v.y * 6 - seed * 2) * 0.5 + Math.sin(v.z * 13 + v.x * 9 + seed * 3) * 0.3 + Math.sin(v.y * 23 + v.z * 19) * 0.2, r = 0.17 * (1 + 0.11 * n), k = 0.8 + 0.2 * n + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.06;
@@ -571,7 +578,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     // The two bands and the pouch between them: wherever the forks are, and wherever the pouch has been pulled to
     const Y = new THREE.Vector3(0, 1, 0), tip = new THREE.Vector3(), straps = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 6).translate(0, 0.5, 0), band); m.frustumCulled = false; scene.add(m); return m; }), pouch = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), leather); pouch.frustumCulled = false; scene.add(pouch);
     const string = () => { straps.forEach((m, i) => { tip.set(i ? 0.22 : -0.22, 0.77, 0).applyMatrix4(sling.matrix); m.position.copy(tip); side.copy(pocket).sub(tip); const l = side.length(); m.quaternion.setFromUnitVectors(Y, side.divideScalar(l || 1)); m.scale.set(1, l, 1); m.visible = sling.visible; }); pouch.position.copy(pocket); pouch.visible = sling.visible; sling.matrixWorldNeedsUpdate = true; };
-    const rest = frame(canary, cage.x, cage.y, cage.z, 0.5), stone = fixed(new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), new THREE.MeshBasicMaterial({ color: '#fff3c8' })), rest); stone.visible = false; scene.add(stone);
+    const rest = frame(canary, cage.x, cage.y, cage.z, 0.5), stone = pebble(3, 0.09);
     const atRest = () => { sling.matrix.copy(rest).scale(sized.setScalar(1.6)); pocket.set(0, 0.6, -0.07).applyMatrix4(sling.matrix); string(); };
     const P = (p) => canary.at(p[0], p[2]).multiplyScalar(R + p[1]), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), spin = new THREE.Matrix4();
     const put = (pos, turn = 0, roll = 0) => { c.copy(pos).normalize(); a.crossVectors(c, canary.forward).normalize(); b.crossVectors(a, c); m.makeBasis(a, c, b).setPosition(pos).multiply(spin.makeRotationY(turn)).multiply(offset.makeRotationZ(roll)).scale(sized.setScalar(1.4)); bird.matrix.copy(m); bird.matrixWorldNeedsUpdate = true; };
@@ -581,7 +588,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
     // In the crook of his arms, on its back, head to one side
     const cradled = (up, out) => { pip.palm(0, p0); pip.palm(1, p1); left.crossVectors(up, heading).normalize(); b.copy(up).multiplyScalar(0.62).addScaledVector(left, 0.78).normalize(); c.copy(heading).multiplyScalar(0.55).addScaledVector(up, 0.6).addScaledVector(b, -(0.6 * b.dot(up))).normalize(); a.crossVectors(b, c).normalize(); c.crossVectors(a, b); return out.makeBasis(a, b, c).setPosition(p0.add(p1).multiplyScalar(0.5).addScaledVector(up, 0.07).addScaledVector(b, -0.3)).scale(sized.setScalar(1.02)); };
     const ss = THREE.MathUtils.smoothstep, face = (to, up, dt) => { side.copy(to).sub(up); side.addScaledVector(up, -side.dot(up)); if (side.lengthSq() < 1e-8) return; heading.lerp(side.normalize(), 1 - Math.exp(-dt * 10)).addScaledVector(up, -heading.dot(up)).normalize(); view.lerp(heading, 1 - Math.exp(-dt * 2)).addScaledVector(up, -view.dot(up)).normalize(); };
-    let mode, at, to, t, wait, has, shot, from = new THREE.Vector3(), aim = new THREE.Vector3(), down = new THREE.Vector3(), pos = new THREE.Vector3(), miss = new THREE.Vector3(), flap = 0, snap = 9; const lay = { x: 0, z: 0 }, home = [cage.x + 0.5, 0.1, cage.z + 0.4];
+    let mode, at, to, t, wait, has, shot, from = new THREE.Vector3(), aim = new THREE.Vector3(), down = new THREE.Vector3(), pos = new THREE.Vector3(), miss = new THREE.Vector3(), flap = 0, snap = 9; const lay = { x: 0, z: 0 }, home = cage.home;
     const start = () => { has = false; arm.sling = false; arm.ammo = 0; arm.pull = null; shot = 0; stone.visible = false; sling.visible = true; atRest(); gear.cradle = gear.reach = gear.bow = 0; if (hold === thing) hold = null; if (done.has('canary')) { mode = 'caged'; put(pos.copy(P(home)), 2.4); } else { mode = 'perch'; at = 0; wait = 3; put(pos.copy(P(perches[0])), Math.PI); } };
     const flat = (l, p) => Math.hypot(l.x - p[0], l.z - p[2]), inCage = (l) => Math.hypot(l.x - cage.x, l.z - cage.z) < cage.r;
     // Is the canary where he is looking? He has to turn to it himself
@@ -607,7 +614,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
           return;
         }
         if (mode === 'down') { mode = 'scoop'; t = 0; hold = thing; has = false; give(0, false); sling.visible = false; string(); was.copy(bird.matrix); sound.play('heave', { gain: 0.4, rate: 1.2 }); return; }
-        if (mode === 'held') { mode = 'stow'; t = 0; hold = thing; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp'); }
+        if (mode === 'held') { mode = 'stow'; t = 0; hold = thing; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp'); deed('canary', 'Caged. The canary sings again'); } // the proof is his the moment he has brought it back, whatever happens next
       },
       update(dt, l, inside, up) {
         if (shot > 0) { shot -= dt; const k = 1 - Math.max(0, shot) / 0.32; side.lerpVectors(from, aim, k); stone.matrix.makeTranslation(side.x, side.y, side.z); stone.matrixWorldNeedsUpdate = true;
@@ -620,7 +627,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
         else if (mode === 'stow') { // holds it out, sets it down, and it shakes itself
           t += dt / 1.15; const k = Math.min(1, t); face(c.copy(P(home)).normalize(), up, dt);
           gear.cradle = 1 - ss(k, 0.05, 0.4); gear.reach = ss(k, 0.1, 0.45) * (1 - ss(k, 0.6, 0.9)); gear.bow = 0.6 * ss(k, 0.15, 0.45) * (1 - ss(k, 0.6, 0.9)); own(side.copy(P(home)).addScaledVector(up, 0.45), gear.to);
-          if (k >= 1) { mode = 'caged'; hold = null; has = true; gear.cradle = gear.reach = gear.bow = 0; sling.visible = true; atRest(); give(3); put(pos.copy(P(home)), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); deed('canary', 'Caged. The canary sings again'); }
+          if (k >= 1) { mode = 'caged'; hold = null; has = true; gear.cradle = gear.reach = gear.bow = 0; sling.visible = true; atRest(); give(3); put(pos.copy(P(home)), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); }
         }
         if (!inside && mode !== 'held') return;
         flap += dt * 26;
@@ -634,8 +641,10 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       late(up) {
         if (has && sling.visible) {
           const S = 0.78, p = arm.pull, fwd = p ? aimW : heading; pip.palm(0, palm);
-          a.crossVectors(up, fwd).normalize(); b.crossVectors(fwd, a).normalize();
-          sling.matrix.makeBasis(a, b, fwd).setPosition(palm.addScaledVector(b, -0.2 * S)).scale(sized.setScalar(S));
+          // It sits in his fist and goes where his arm goes: the handle stands square to the arm, as upright as that allows, forks to the front
+          pip.shoulder(0, c); c.subVectors(palm, c).normalize(); b.copy(up).addScaledVector(c, -up.dot(c) * (p ? 0 : 0.8)).normalize();
+          a.crossVectors(b, fwd).normalize(); c.crossVectors(a, b);
+          sling.matrix.makeBasis(a, b, c).setPosition(palm.addScaledVector(b, -0.15 * S)).scale(sized.setScalar(S));
           if (p && !p.let) { pip.palm(1, pocket); snap = 0; stone.visible = true; stone.matrix.makeTranslation(pocket.x, pocket.y, pocket.z); stone.matrixWorldNeedsUpdate = true; }
           else { if (snap === 0 && shot <= 0) stone.visible = false; snap += 1 / 60; pocket.set(0, 0.62, -0.06 + 0.3 * Math.exp(-snap * 13) * Math.cos(snap * 42)).applyMatrix4(sling.matrix); }
           string();
