@@ -19,12 +19,16 @@ const KINDS = {
   breath: [0.5, 0.08, 0.2, 1], unfurl: [0.5, 0.15, 0.2, 2],
   bury: [0.85, 0.3, 0, 1], wings: [0.34, 0.1, 0.12, 3], chirp: [0.16, 0.3, 0.25, 3],
 };
-const KEY = 'dead-chain:muted';
+const KEY = 'dead-chain:muted', MUSIC = 'dead-chain:music';
+// The records at the Inj Lounge, in the order they are put on
+const RECORDS = [['dance2', 'Lights Out'], ['dance3', 'Grave Shift'], ['dance4', 'Pump the Crypt'], ['dance5', 'Bone Rave'], ['dance', 'The Last Record']];
 
 export function createSound({ persist = true } = {}) {
   let bank = null, RATE = 0, muted = false, ctx = null, out, dry, wet, air, ear = null, right = null;
   try { muted = localStorage.getItem(KEY) === '1'; } catch { /* private mode */ }
-  const busy = {}, buffers = {}; let tune = null, song = null, nudged = 0, hushUntil = 0;
+  const busy = {}, buffers = {}; let tunes = [], which = -1, song = null, nudged = 0, hushUntil = 0;
+  let theme = null, bed = null, wanted = false, quiet = false; // the music of the run: its loop, the one playing, whether the run wants it, whether the player has turned it off
+  try { quiet = localStorage.getItem(MUSIC) === '0'; } catch { /* private mode */ }
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
 
@@ -45,7 +49,7 @@ export function createSound({ persist = true } = {}) {
   }
   function fill() {
     for (const k in KINDS) buffers[k] = bank[k].map((a) => buffer([a]));
-    tune = buffer(bank.dance);
+    tunes = RECORDS.map(([k]) => buffer(bank[k])); theme = buffer(bank.score);
     // Echo has to match the device's own sample rate, unlike everything else
     const rate = ctx.sampleRate, k = RATE / rate, n = Math.floor((bank.echo[0].length - 1) / k), tail = ctx.createBuffer(2, n, rate);
     bank.echo.forEach((from, c) => { const to = tail.getChannelData(c); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x); to[i] = from[j] + (from[j + 1] - from[j]) * (x - j); } });
@@ -75,10 +79,21 @@ export function createSound({ persist = true } = {}) {
     },
     // The record at the lounge: on, or off
     music(on) {
-      if (!ctx || !tune || !!song === on) return;
-      if (on) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = tune; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(dry); const s = ctx.createGain(); s.gain.value = 0.12; g.connect(s); s.connect(wet); src.start(); g.gain.setTargetAtTime(0.5, ctx.currentTime, 0.12); song = { src, g, s }; }
-      else { const { src, g, s } = song; song = null; g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); setTimeout(() => { try { src.stop(); for (const n of [src, g, s]) n.disconnect(); } catch { /* already gone */ } }, 1300); }
+      if (!ctx || !tunes.length || !!song === on) return;
+      if (on) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = tunes[Math.max(0, which)]; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(dry); const s = ctx.createGain(); s.gain.value = 0.12; g.connect(s); s.connect(wet); src.start(); g.gain.setTargetAtTime(0.5, ctx.currentTime, 0.12); song = { src, g, s }; api.score(wanted); }
+      else { const { src, g, s } = song; song = null; api.score(wanted); g.gain.setTargetAtTime(0, ctx.currentTime, 0.2); setTimeout(() => { try { src.stop(); for (const n of [src, g, s]) n.disconnect(); } catch { /* already gone */ } }, 1300); }
     },
+    // The next record goes on the deck: its name
+    record() { if (song) api.music(false); which = (which + 1) % RECORDS.length; return RECORDS[which][1]; },
+    // The music of the run. It gives way to a record at the lounge, and the player can turn it off without losing the rest
+    score(on) {
+      wanted = on; if (!ctx || !theme) return;
+      const play = on && !quiet && !song;
+      if (play && !bed) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = theme; src.loop = true; g.gain.value = 0; src.connect(g); g.connect(dry); const s = ctx.createGain(); s.gain.value = 0.2; g.connect(s); s.connect(wet); src.start(); bed = { src, g, on: false }; }
+      if (bed && bed.on !== play) { bed.on = play; bed.g.gain.setTargetAtTime(play ? 0.34 : 0, ctx.currentTime, play ? 0.9 : 0.25); }
+    },
+    get quiet() { return quiet; },
+    hush(on) { quiet = on; if (persist) try { localStorage.setItem(MUSIC, on ? '0' : '1'); } catch { /* private mode */ } api.score(wanted); },
     // Where the listener is, and which way is right
     listen(position, side) { ear = position; right = side; },
     play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {

@@ -830,7 +830,7 @@ export function createDoings(scene, world, options) {
     const stop = (ran) => { if (calm === ring && (ran || laugh <= 0)) calm = null; enemies.drop(ran); show = told = 0; };
     things.push({ site: lounge, reset() { party = cool = laugh = 0; met = false; stop(true); sound.music(false); },
       offer(up) { if (cool > 0 || world.places.find(up) !== lounge) return ''; const l = lounge.local(up, here); return Math.hypot(l.x - deck.x, l.z - deck.z) < deck.near ? 'Play the record' : ''; },
-      act() { party = 40; cool = 46; beat = 0; show = told = 0; sound.play('scrape', { gain: 0.5, rate: 2 }); announce('Music. Get on the dance floor'); },
+      act() { party = 40; cool = 46; beat = 0; show = told = 0; sound.play('scrape', { gain: 0.5, rate: 2 }); const name = sound.record?.(); announce(name ? `${name}. Get on the dance floor` : 'Music. Get on the dance floor'); }, // a different record every time
       update(dt, l, inside, up, seen) {
         globe.visible = disc.visible = seen; cool -= dt;
         // On the floor with the music on, everybody dances the same dance. Five seconds in they start to miss the beat; five more and they are on their backs

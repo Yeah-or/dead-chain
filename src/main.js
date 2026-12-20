@@ -165,7 +165,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
 function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
 let flowers;
-const input = createInput($('view'), { free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+const input = createInput($('view'), { onMusic: () => setMusic(sound.quiet), free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
     if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
@@ -519,6 +519,10 @@ function setMuted(on) {
 }
 $('sound').addEventListener('click', () => { setMuted(!sound.muted); $('sound').blur(); });
 setMuted(sound.muted);
+// The music of the run has a switch of its own
+function setMusic(on) { sound.hush(!on); $('music').setAttribute('aria-pressed', String(on)); $('music').title = on ? 'Turn music off (B)' : 'Turn music on (B)'; }
+$('music').addEventListener('click', () => { setMusic(sound.quiet); $('music').blur(); });
+setMusic(!sound.quiet);
 
 // --- Pause menu and local scene checks --------------------------------------
 $('meter').onclick = () => { if (state.mode === 'run' && !state.paused && !finale.holdShot) setPaused(true); };
@@ -1105,7 +1109,7 @@ function frame(now) {
   const free = !horde && !flowers.open && !doings.busy && !burial.busy && !water.busy && !moves.busy && !finale.holdShot;
   garden.update(up, free);
   readBoard(up, free && !finale.after, view);
-  hud(state.paused ? 0 : dt);
+  hud(state.paused ? 0 : dt); sound.score(state.mode === 'run' && !state.paused);
   guide(dt);
   if (state.mode === 'run') survival.draw();
   if (d !== shown) $('distance').textContent = shown = d;

@@ -307,6 +307,78 @@ export function synthesize() {
     for (let i = 0; i < n; i++) a[i] = Math.tanh((a[i] / top) * 1.6) * 0.8;
     return [a];
   })();
+  // More records for the Inj Lounge, each a loop of eight bars made from a few lines: how fast, a root for every bar,
+  // where the bass and the lead fall on the sixteen steps of a bar, how the drums go. All of them our own
+  const club = ({ beat, bars = 8, roots, bass, lead, voice = 'square', up = 4, decay = 14, kick = [0, 4, 8, 12], clap = [4, 12], open = [2, 6, 10, 14], stab = null, chord = [0, 3, 7], ride = 0 }) => {
+    const step = beat / 4, n = Math.round(bars * 16 * step * RATE), a = new Float32Array(n), dt = 1 / RATE;
+    const since = (hits) => Array.from({ length: 16 }, (_, at) => { for (let k = 0; k < 16; k++) if (hits.includes((at - k + 16) % 16)) return k; return 99; }); // steps since the last one, the bar going round
+    const kAge = since(kick), cAge = since(clap), oAge = since(open);
+    let last = 0, lp = 0, bp = 0, top = 0, bAge = 9, bF = roots[0], lAge = 9, lF = roots[0] * up, sAge = 9, sF = roots[0] * 4, prev = -1, p1 = 0, p2 = 0, p3 = 0, pb = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / RATE, at = t / step, st = Math.floor(at), s16 = st % 16, bar = Math.floor(st / 16) % bars, q = (at - st) * step, x = noise(), hiss = x - last; last = x;
+      if (st !== prev) {
+        prev = st; const root = roots[bar % roots.length], b = bass[bar % bass.length][s16], l = lead[bar % lead.length][s16];
+        if (b != null) { bF = root * 2 ** (b / 12); bAge = 0; } if (l != null) { lF = root * up * 2 ** (l / 12); lAge = 0; }
+        if (stab && stab.includes(s16)) { sAge = 0; sF = root * 4; }
+      }
+      bAge += dt; lAge += dt; sAge += dt;
+      const tk = kAge[s16] * step + q, thump = Math.sin(TAU * (48 * tk + 3.4 * (1 - Math.exp(-36 * tk)))) * Math.exp(-tk * 8) * 1.1, pump = Math.min(1, (tk / beat) * 2.4 + 0.14);
+      const hat = hiss * (Math.exp(-q * 150) * 0.1 + (oAge[s16] < 2 ? Math.exp(-(oAge[s16] * step + q) * 28) * 0.26 : 0) + (s16 % 2 ? 0 : ride * Math.exp(-q * 50)));
+      bp += (x - bp) * 0.35; const tc = cAge[s16] * step + q, crack = cAge[s16] < 3 ? bp * (Math.exp(-tc * 20) + 0.6 * Math.exp(-Math.abs(tc - 0.018) * 160)) * 0.7 : 0;
+      pb = (pb + bF * dt) % 1; lp += ((pb * 2 - 1) * 0.6 + Math.sin(TAU * pb) * 0.7 - lp) * (0.08 + 0.2 * Math.exp(-bAge * 14)); const low = lp * pump * Math.exp(-bAge * 3.2) * 0.85;
+      p1 = (p1 + lF * dt) % 1; p2 = (p2 + lF * 1.007 * dt) % 1; p3 = (p3 + lF * 0.5 * dt) % 1; const env = Math.exp(-lAge * decay) * Math.min(1, lAge * 400);
+      const tone = voice === 'saw' ? (p1 * 2 - 1 + p2 * 2 - 1) * 0.32 : voice === 'pluck' ? Math.sin(TAU * p1) * 0.62 + Math.sin(TAU * p1 * 3) * 0.2 * env : voice === 'brass' ? Math.tanh((p1 * 2 - 1 + (p3 * 2 - 1) * 0.6) * 1.8) * 0.42 : (p1 < 0.38 ? 0.5 : -0.5) + Math.sin(TAU * p2 * 2) * 0.25;
+      const hit = sAge < 0.6 ? chord.reduce((sum, k) => sum + Math.sin(TAU * t * sF * 2 ** (k / 12)) + 0.4 * Math.sin(TAU * t * sF * 2 * 2 ** (k / 12)), 0) * Math.exp(-sAge * 8) * Math.min(1, sAge * 300) * 0.075 : 0;
+      a[i] = thump + hat + crack + low + tone * env * 0.42 * pump + hit * pump; top = Math.max(top, Math.abs(a[i]));
+    }
+    for (let i = 0; i < n; i++) a[i] = Math.tanh((a[i] / top) * 1.6) * 0.8;
+    return [a];
+  };
+  const _ = null;
+  // Lights Out: electro house, the bass off the beat and a riff that keeps coming back
+  const dance2 = club({ beat: 0.469, roots: [43.65, 43.65, 51.91, 38.89], up: 8, voice: 'saw', decay: 9, stab: [0, 6], chord: [0, 7, 12],
+    bass: [[_, _, 0, _, _, _, 0, 12, _, _, 0, _, _, _, 0, 7]],
+    lead: [[0, _, _, 3, _, _, 7, _, 5, _, _, 3, _, _, 0, _], [0, _, _, 3, _, _, 7, _, 5, _, _, 3, _, _, 0, _], [7, _, _, 11, _, _, 12, _, 11, _, 7, _, 5, _, 4, _], [0, _, _, 4, _, _, 7, _, 5, _, _, 4, _, 7, 5, 4]] });
+  // Grave Shift: disco, the bass jumping the octave, bells on top and strings on the off beat
+  const dance3 = club({ beat: 0.5, roots: [55, 55, 43.65, 49], up: 8, voice: 'pluck', decay: 5, stab: [3, 10], chord: [0, 7, 12],
+    bass: [[0, _, 12, _, 0, _, 12, _, 0, _, 12, _, 0, 12, 7, 12]],
+    lead: [[12, _, _, _, 15, _, 12, _, 10, _, _, _, 7, _, 10, _], [12, _, 14, _, 15, _, _, _, 19, _, 17, _, 15, _, 14, _], [16, _, _, _, 19, _, 16, _, 12, _, _, _, 16, _, 19, _], [14, _, 17, _, 19, _, _, _, 17, _, 14, _, 12, _, 10, _]] });
+  // Pump the Crypt: hands in the air, fast, a run of sixteenths that never lets go
+  const dance4 = club({ beat: 0.435, roots: [73.42, 58.27, 87.31, 65.41], voice: 'saw', decay: 22, ride: 0.07, stab: [0], chord: [0, 7, 12],
+    bass: [[_, _, 0, _, _, _, 0, _, _, _, 0, _, _, _, 0, 12]],
+    lead: [[0, 7, 12, 7, 15, 7, 12, 7, 0, 7, 12, 7, 14, 7, 12, 7], [0, 7, 12, 7, 16, 12, 19, 12, 16, 12, 14, 12, 12, 7, 11, 7], [0, 7, 12, 7, 16, 7, 12, 7, 0, 7, 12, 7, 14, 7, 12, 7], [0, 7, 12, 7, 16, 12, 19, 12, 22, 19, 16, 12, 19, 16, 12, 7]] });
+  // Bone Rave: the kick trips over itself, brass answers
+  const dance5 = club({ beat: 0.48, roots: [49, 49, 58.27, 43.65], voice: 'brass', decay: 7, kick: [0, 4, 7, 8, 12, 14], stab: [2, 11], chord: [0, 7, 12],
+    bass: [[0, _, _, 0, _, _, 7, _, 0, _, _, 0, _, 5, _, 7]],
+    lead: [[_, _, 7, _, _, 7, _, _, 10, _, _, _, 7, _, 5, _], [12, _, _, 10, _, _, 7, _, _, _, 5, _, 7, _, _, _], [_, _, 7, _, _, 7, _, _, 11, _, _, _, 7, _, 4, _], [12, _, _, 14, _, _, 16, _, _, _, 14, _, 12, _, 10, _]] });
+
+  // The run itself: sixteen bars in D minor that go round for as long as he does. A music box over a pulse like a heart,
+  // a low held chord under both, and from the ninth bar a voice like a saw played with a bow, and the drum on every beat
+  const score = (() => {
+    const BEAT = 0.5, BARS = 16, n = Math.round(BARS * 4 * BEAT * RATE), a = new Float32Array(n), dt = 1 / RATE, D = 73.42, F = 87.31, Bb = 58.27, A = 55;
+    const ROOT = [D, D, Bb, A, D, D, Bb, A, D, F, Bb, A, D, F, Bb, A], third = (r) => (r === D ? 3 : 4);
+    const VOICE = [587.33, 698.46, 880, 783.99, 698.46, 587.33, 659.26, 554.37, 587.33, 440, 523.25, 698.46, 587.33, 466.16, 440, 440]; // two to a bar, bars nine to sixteen
+    const wait = Math.round(0.75 * RATE), line = new Float32Array(wait); let w = 0, top = 0;
+    for (let pass = 0; pass < 2; pass++) { // twice round, so the echo of the end is already there at the beginning
+      let last = 0, lp = 0, bp = 0, pb = 0, p1 = 0, pv = 0, vf = 440;
+      for (let i = 0; i < n; i++) {
+        const t = i / RATE, beat = t / BEAT, bar = Math.floor(beat / 4), root = ROOT[bar], full = bar >= 8, e8 = Math.floor(beat * 2), q = (beat * 2 - e8) * BEAT / 2, tb = (beat % 1) * BEAT, x = noise(), hiss = x - last; last = x;
+        const inBar = (beat / 4) % 1, hold = Math.sqrt(Math.sin(Math.PI * inBar)), tr = 0.8 + 0.2 * Math.sin(TAU * t * 0.23);
+        const pad = (Math.sin(TAU * t * root * 2) + 0.7 * Math.sin(TAU * t * root * 3) + 0.5 * Math.sin(TAU * t * root * 2 * 2 ** (third(root) / 12)) + 0.35 * Math.sin(TAU * t * root * 4.01)) * 0.05 * hold * tr;
+        pb = (pb + root * dt) % 1; lp += ((pb * 2 - 1) * 0.5 + Math.sin(TAU * pb) - lp) * 0.07; const pulse = lp * Math.exp(-q * 7) * (e8 % 2 ? 0.3 : 0.55) * (bar < 4 ? 0.6 : 1);
+        const NOTES = [0, 7, 12, 12 + third(root), 19, 12 + third(root), 12, bar % 4 === 3 ? 13 : 7], f = root * 4 * 2 ** (NOTES[e8 % 8] / 12);
+        p1 = (p1 + f * dt) % 1; const box = (Math.sin(TAU * p1) + 0.32 * Math.sin(TAU * p1 * 3) + 0.12 * Math.sin(TAU * p1 * 5.4)) * Math.exp(-q * 6.5) * Math.min(1, q * 500) * 0.2;
+        const echo = line[w]; line[w] = box + echo * 0.38; w = (w + 1) % wait;
+        const beatN = Math.floor(beat) % 4, drum = full || beatN % 2 === 0 ? Math.sin(TAU * (40 * tb + 2.6 * (1 - Math.exp(-30 * tb)))) * Math.exp(-tb * 9) * (full ? 0.5 : 0.36) : 0;
+        bp += (x - bp) * 0.5; const tick = e8 % 2 ? (x - bp) * Math.exp(-q * 90) * 0.13 : 0, shake = full ? hiss * Math.exp(-(((beat * 4) % 1) * BEAT / 4) * 110) * 0.035 : 0;
+        let sing = 0;
+        if (full) { const k = Math.floor((beat - 32) / 2), want = VOICE[k], into = ((beat - 32) / 2) % 1; vf += (want - vf) * 0.0007; pv = (pv + vf * (1 + 0.006 * Math.sin(TAU * t * 5.4)) * dt) % 1; sing = (Math.sin(TAU * pv) + 0.18 * Math.sin(TAU * pv * 2)) * 0.085 * Math.min(1, into * 5) * (0.75 + 0.25 * Math.sin(TAU * t * 0.5)); }
+        if (pass) { a[i] = pad + pulse + box + echo * 0.5 + drum + tick + shake + sing; top = Math.max(top, Math.abs(a[i])); }
+      }
+    }
+    for (let i = 0; i < n; i++) a[i] = Math.tanh((a[i] / top) * 1.25) * 0.72;
+    return [a];
+  })();
   // Skyrocket whistle, double report and a rain of tiny delayed pops.
   const salute = set(2, () => {
     const boom = filter(), sparks = filter(), pitch = 680 + rand() * 160;
@@ -320,7 +392,7 @@ export function synthesize() {
       return hit * (bass + 0.35 * noise()) + 0.54 * sparks(noise(), 3300, 0.9).bd * crackle * Math.exp(-d * 1.4);
     });
   });
-  return { ...finaleSounds(), salute, dance, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  return { ...finaleSounds(), salute, dance, dance2, dance3, dance4, dance5, score, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

@@ -88,6 +88,7 @@ Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase
 | Pause and graphics | P, Esc or the FPS counter | Tap the FPS counter |
 | Shoot the slingshot, then throw it | E | The button in the corner |
 | Sound on or off | M, or the button in the corner | The button |
+| Music on or off | B, or the note beside it | The note |
 
 For local scene testing, `?tour` and `?parade` are available on the Vite development server. The public game has a single play mode.
 

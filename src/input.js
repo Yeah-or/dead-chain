@@ -5,7 +5,7 @@ const KEYS = {
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createInput(surface, { onPause, onMute, onTap = () => false, free = () => false, onUnlock = () => {} }) {
+export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTap = () => false, free = () => false, onUnlock = () => {} }) {
   const down = new Set();
   let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, slide = false, turn = 0, tilt = 0;
   const locked = () => document.pointerLockElement === surface;
@@ -23,6 +23,7 @@ export function createInput(surface, { onPause, onMute, onTap = () => false, fre
     if (e.code === 'KeyQ') leaf = true;
     if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyC') && !e.repeat) slide = true;
     if (e.code === 'KeyM') onMute();
+    if (e.code === 'KeyB' && !e.repeat) onMusic();
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));

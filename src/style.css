@@ -56,6 +56,12 @@ dl.keys dd { margin: 0; }
 #chain.live i { background: #7a6dff; box-shadow: 0 0 10px var(--pulse); }
 #sound { position: fixed; z-index: 6; top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 44px; height: 44px; margin: 0; padding: 9px; border-radius: 50%; background: rgba(7, 16, 28, .45); color: var(--bone); }
 #sound:hover { transform: none; }
+#music { position: fixed; z-index: 6; top: max(16px, env(safe-area-inset-top)); right: calc(max(16px, env(safe-area-inset-right)) + 52px); width: 44px; height: 44px; margin: 0; padding: 9px; border-radius: 50%; background: rgba(7, 16, 28, .45); color: var(--bone); }
+#music:hover { transform: none; }
+#music svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#music[aria-pressed="true"] .off { display: none; }
+#music[aria-pressed="false"] { opacity: .7; }
+body:not(.running) #music { display: none; }
 #sound svg { display: block; width: 100%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 #sound svg path:first-child { stroke: none; }
 #sound[aria-pressed="true"] .off, #sound[aria-pressed="false"] .on { display: none; }
@@ -164,7 +170,7 @@ body.alive #arm, body.alive #chain, body.alive #hud { display: none !important; 
 body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:auto}
 @media(max-width:640px){body.trial #next{font-size:16px;padding:8px 12px;right:12px}}
 #menu:hover, .profiles button[aria-pressed=true], body.trial #next:hover { background:#5541ce; }
-#meter { position:fixed; top:max(22px,env(safe-area-inset-top)); right:76px; padding:6px 11px; background:#080e1eb3; border-radius:6px; z-index:4; pointer-events:none; font:500 15px/1.25 'Barlow Condensed', sans-serif; font-variant-numeric:tabular-nums; color:#c9ffdf; }
+#meter { position:fixed; top:max(22px,env(safe-area-inset-top)); right:128px; padding:6px 11px; background:#080e1eb3; border-radius:6px; z-index:4; pointer-events:none; font:500 15px/1.25 'Barlow Condensed', sans-serif; font-variant-numeric:tabular-nums; color:#c9ffdf; }
 #meter:empty,.trial #deeds,.trial #chain,.trial.finale #next {display:none}
 .profiles {margin-top:14px}
 #paused #resume {margin:14px 0}
