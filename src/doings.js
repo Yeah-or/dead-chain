@@ -340,7 +340,7 @@ export function createDoings(scene, world, { enemies, sound, state, announce, ju
       offer(up) { if (sip || state.alt > 1 || world.places.find(up) !== den) return ''; const l = den.local(up, here); return cool <= 0 && which(l) ? 'Drink' : pressed <= 0 && atBuy(l) ? 'Buy INJ' : ''; },
       act(up) {
         can = which(den.local(up, here));
-        if (!can) { pressed = 3; sound.play('slab', { gain: 0.6, rate: 1.8 }); if (!awake) announce('Too sleepy to trade. Drink first'); else if (!deed('room', 'Bought 1 INJ. Wide awake')) announce('Bought another'); return; }
+        if (!can) { pressed = 3; sound.play('slab', { gain: 0.6, rate: 1.8 }); if (!deed('room', awake ? 'Bought 1 INJ. Wide awake' : 'Bought 1 INJ, half asleep')) announce('Bought another'); return; }
         const dx = Math.sin(can.a), dz = Math.cos(can.a); seat = den.at(can.x + dx * 0.34, can.z + dz * 0.34); face = den.facing(can.x + dx * 0.34, can.z + dz * 0.34, can.a + Math.PI);
         sip = DUR; gulp = 0; hold = drink; },
       update(dt, l, inside, up) {
