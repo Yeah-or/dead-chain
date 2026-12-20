@@ -1,6 +1,7 @@
 // Three old places in the east of the graveyard: a garden of raked sand, a
 // shrine behind a row of red gates and a pagoda that is coming down.
 import * as THREE from 'three';
+import { gateRun } from './torii-run.js';
 import { Build, V, SLIM, GOTHIC, fit, pipe, turned, torii, paperLantern, stoneLantern, slabOf } from './kit.js';
 import { nft, PORTRAIT } from './nft.js';
 import { injective } from './logos.js';
@@ -185,13 +186,10 @@ export function shrine(loc, api) {
   b.art('plate', 420, 84, (x, w, h) => { const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, '#f0cd73'); g.addColorStop(0.5, '#c8922e'); g.addColorStop(1, '#e2b653'); x.fillStyle = g; x.fillRect(0, 0, w, h); fit(x, 'PREMIER NINJA', w / 2, 60, w * 0.86, 56, `700 %px ${SLIM}`, '#2a1608', 'center'); });
   b.art('offer', 360, 120, (x, w, h) => { x.fillStyle = '#3a2416'; x.fillRect(0, 0, w, h); fit(x, 'Something lives in here', w / 2, 78, w * 0.9, 52, `700 %px ${GOTHIC}`, '#e8c46a', 'center'); });
   for (const [n, t] of [['post1', ['H', 'O', 'L', 'D']], ['post2', ['S', 'T', 'A', 'K', 'E']]]) b.art(n, 70, 400, (x, w, h) => { x.fillStyle = '#c22a17'; x.fillRect(0, 0, w, h); t.forEach((c, i) => fit(x, c, w / 2, 70 + i * 74, 60, 70, `700 %px ${GOTHIC}`, '#140c0a', 'center')); });
-  b.pave(0, -4, 5, 40, { tile: 1.3, color: ['#70757a', '#7c8186', '#656a6f'], miss: 0.1 }); b.pave(0, 13, 20, 14, { tile: 1.6, color: ['#63686c', '#6f7478', '#585d61'], miss: 0.08 });
+  b.pave(0, -5, 5, 44, { tile: 1.3, color: ['#70757a', '#7c8186', '#656a6f'], miss: 0.1 }); b.pave(0, 13, 20, 14, { tile: 1.6, color: ['#63686c', '#6f7478', '#585d61'], miss: 0.08 });
   // The great gate
-  torii(b, 0, -22, { w: 7.6, h: 8.6, tilt: 0.025 }); for (const [k, n] of [[-1, 'post1'], [1, 'post2']]) b.hang(n, k * 3.8, 3.4, -22.46, 0.5, 2.9, { ry: Math.PI, lit: 0 }); b.lamp(-5, 2.6, -24, '#ff6a3a', 50); b.lamp(5, 2.6, -20, '#ffb057', 40);
-  // A tunnel of gates that winds a little
-  for (let i = 0; i < 11; i++) { const z = -16 + i * 1.75, x = Math.sin(i * 0.45) * 1.1; torii(b, x, z, { w: 3.3, h: 3.5, ry: Math.cos(i * 0.45) * 0.25, tilt: i === 4 ? 0.09 : i === 8 ? -0.07 : b.r(0.03, -0.03), broken: i === 4 }); if (i % 3 === 1) { paperLantern(b, x, 2.45, z, 0.8); b.lamp(x, 2, z, '#ff6a3a', 24); } }
-  // Nothing dead goes in under the gates, or comes up out of the ground there
-  b.site.wards.push({ x: 0, z: -7.3, hw: 2.7, hd: 9.9, c: 1, s: 0 });
+  torii(b, 0, -26, { w: 7.6, h: 8.6, tilt: 0.025 }); for (const [k, n] of [[-1, 'post1'], [1, 'post2']]) b.hang(n, k * 3.8, 3.4, -26.46, 0.5, 2.9, { ry: Math.PI, lit: 0 }); b.lamp(-5, 2.6, -27, '#ff6a3a', 50); b.lamp(5, 2.6, -24, '#ffb057', 40);
+  gateRun(b);
   // One that came down: a way up on to the rest
   b.at('paint', new THREE.CylinderGeometry(0.24, 0.28, 6.4, 14).rotateX(Math.PI / 2 - 0.36), '#b02415', { x: -5.4, y: 1.35, z: -11, ry: 0.15 }); b.site.solid(-5.4, -11, 0.75, 6, 1.62, { ry: 0.15, slope: 0.37 }); b.box(-5, -7.4, 1.8, 1.8, 2.6, { color: '#70757a' });
   // The shrine: steps, deck, red posts, a roof too big for it

@@ -278,6 +278,46 @@ export function shank(add, s, n, look, bare) {
   }
 }
 
+// Contact shading stays on the same vertices when a sleeve or paw bends.
+// Darken the feet at the soil line and the cloth under the chin or muzzle.
+// No extra material, triangles, texture lookup or per-frame CPU work.
+function contactTint(g, quadruped) {
+  const {position, color, kind} = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i);
+    if (kind.getX(i) >= 3.5) continue;
+    let shadow = .24*(1-smoothstep(y,.015,.15));
+    if (quadruped) {
+      if (y > .32 && y < .63) shadow += .17*(1-smoothstep(y,.32,.63));
+    } else if (y > 1.28 && y < 1.62) {
+      const neck = Math.max(0,1 - Math.abs(1.48-y)*5);
+      shadow += .23*neck*(1-smoothstep(Math.abs(position.getX(i)),.1,.29));
+    }
+    if (shadow > 0) {
+      const c = i*3, rgb = color.array;
+      rgb[c] *= 1-shadow; rgb[c+1] *= 1-.91*shadow; rgb[c+2] *= 1-.68*shadow;
+    }
+  }
+  return g;
+}
+
+// Height of the lower of toe and heel in the rig's local space. Working from
+// the joint transforms avoids a recursive matrix walk + inverse per foot.
+const support = V(), down = V();
+export function soleHeight(hips, thigh, shin, foot, chest = null, toe = .17) {
+  const half = (toe + .085)/2;
+  support.set(0,-.084,toe-half);
+  down.set(0,0,half);
+  support.applyQuaternion(foot.quaternion).add(foot.position).applyQuaternion(shin.quaternion)
+    .add(shin.position).applyQuaternion(thigh.quaternion).add(thigh.position);
+  down.applyQuaternion(foot.quaternion).applyQuaternion(shin.quaternion).applyQuaternion(thigh.quaternion);
+  if (chest) {
+    support.applyQuaternion(chest.quaternion).add(chest.position);
+    down.applyQuaternion(chest.quaternion);
+  }
+  return hips.position.y + support.applyQuaternion(hips.quaternion).y - Math.abs(down.applyQuaternion(hips.quaternion).y);
+}
+
 // --- Assembly ---------------------------------------------------------------
 function geometry(model, detail, list) {
   Q = detail;
@@ -309,7 +349,7 @@ function geometry(model, detail, list) {
   };
   model(add);
   Q = 1;
-  return mergeGeometries(parts);
+  return contactTint(mergeGeometries(parts), list !== BONES);
 }
 
 function material() {
@@ -439,6 +479,25 @@ export const swordsman = (who) => who === 'nonja' || who === 'ninjacat' || who.s
 // How far in front of the hole he lands, in body units
 export const OUT = 0.72;
 
+// Cadence, weight transfer, roll of the leading shoulder and head carriage.
+// These affect the performance of a step only. Chase speed and damage stay
+// entirely in the simulation. Variants on one skeleton keep different gaits.
+const MOVEMENT = {
+  benny:      [1,    .91,  .04, -.04],
+  nonja:      [1.09, .79, -.09,  .03],
+  ninjacat:   [1.11, .70,  .06, -.07],
+  xiii:       [.97,  .89, -.07,  .08],
+  anonRed:    [1.03, .99, -.09,  .03],
+  anonDenim:  [.94, 1.12,  .11,  .06],
+  anonBeanie: [1.07, .81, -.05, -.04],
+  king:       [.92, 1.16,  .05, -.09],
+  santa:      [.89, 1.26, -.06,  .02],
+  blockPale:  [1.05, .89,  .05,  .04],
+  blockKing:  [.96, 1.11, -.06, -.07],
+  blockCross: [1.08, .92, -.04,  .02],
+  blockSkull: [.93, 1.09,  .06,  .08],
+};
+
 // clothes: what wardrobe() made. One rig can be anybody, see wear().
 export function createZombie(clothes, mended = null) {
   let who = Object.keys(clothes)[0], level = NEAR;
@@ -456,6 +515,8 @@ export function createZombie(clothes, mended = null) {
   const held = arm(B.handR);
   let phase = Math.random() * 6, run = 0, swing = 0, swingV = 0, drawn = 0, gun = 0;
   const gait = Math.random() * 6; // no two stagger alike
+  const tempo = 1 + .027*Math.sin(gait*2);
+  let stride = MOVEMENT[who] || MOVEMENT.benny, sprint = 0;
   const now = { lean: 0, reach: 0 };
 
   // Put a hand or a foot at a point (in the rig's space) and let the elbow or
@@ -516,10 +577,10 @@ export function createZombie(clothes, mended = null) {
     slash: 0, // how far through a stroke of the sword, 0 to 1
     aim: 0, // 1 while he points the money gun
     get sword() { return held.sword; }, get pistol() { return held.pistol; },
-    reset() { this.lunge = this.close = this.slash = this.aim = 0; run = drawn = gun = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
+    reset() { this.lunge = this.close = this.slash = this.aim = 0; run = sprint = drawn = gun = swing = swingV = shut[0] = shut[1] = 0; held.sword.visible = held.pistol.visible = false; now.lean = now.reach = 0; from.mode = 'off'; from.t = 1; },
     close: 0, // 1 within reach of Pip
     get tread() { return Math.floor(phase / Math.PI - 0.5); }, // goes up by one with every foot he puts down
-    wear(name) { who = name; this.well = false; held.wear(who); this.detail(level); },
+    wear(name) { who = name; stride = MOVEMENT[name] || MOVEMENT.benny; this.well = false; held.wear(who); this.detail(level); },
     well: false, // himself again: the body without a mark on it
     mend(on) { this.well = on; this.detail(level); },
     detail(l) { level = l; const g = ((this.well && mended?.[who]) || clothes[who])[l]; if (mesh.geometry !== g) mesh.geometry = g; },
@@ -529,39 +590,48 @@ export function createZombie(clothes, mended = null) {
         if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); if (from.mode === 'climb') from.p.z -= OUT; from.t = 0; }
         from.mode = mode;
       }
-      const running = mode === 'run', fast = smoothstep(speed, 4.8, 8.2);
-      run = damp(run, running ? 1 : 0, 9, dt);
-      phase += dt * lerp(2.1 + speed * 0.95, 3.2 + speed * 0.92, fast) * run;
-      const sw = Math.sin(phase), hop = Math.abs(Math.cos(phase)), slow = (1 - fast) * run;
+      const running = mode === 'run';
+      // Quicken the steps over a fraction of a stride at the start of a dash.
+      // Instant gait switches would teleport the supporting foot.
+      const fast = sprint = damp(sprint, smoothstep(speed,4.8,8.2),14,dt);
+      run = damp(run, running ? smoothstep(speed,0,1.35) : 0, 9, dt);
+      phase += dt * lerp(2.1 + speed * .95, 3.2 + speed * .92, fast) * run * tempo * stride[0];
+      const sw = Math.sin(phase), push = Math.cos(phase), hop = push*push, slow = (1-fast)*run;
+      const breath = Math.sin(time * (1.98*tempo) + gait) * (1-run);
+      const carry = stride[1], shift = stride[2]*run;
       const loud = (running && (fast > 0.5 || Math.sin(time * 1.3 + gait) > -0.2)) || (mode === 'climb' && k > 0.3) || mode === 'shock' || mode === 'grab';
       B.pout.scale.setScalar(loud ? 1e-4 : 1); B.scream.scale.setScalar(loud ? 1 : 1e-4);
 
       rig.position.y = 0; rig.rotation.set(0, 0, 0);
-      B.hips.position.set(sw * 0.045 * slow, HIP + run * (hop * lerp(0.025, 0.07, fast) - 0.05), 0);
+      B.hips.position.set((sw*.041*slow - .016*push*run)*carry, HIP + run*(hop*lerp(.027,.065,fast) - .05)*carry, 0);
       B.hips.rotation.set(0, sw * 0.16 * run, sw * 0.07 * slow);
       // Each foot that comes down takes his weight: the hips sink on to it and ride forward over it
-      const land = Math.max(0, Math.sin(phase * 2 + 0.7)); B.hips.position.y -= land * lerp(0.018, 0.035, fast) * run; B.hips.position.z = Math.sin(phase * 2 - 0.4) * lerp(0.012, 0.03, fast) * run; B.hips.rotation.z += -sw * 0.05 * fast * run;
+      const land = Math.max(0, Math.sin(phase * 2 + 0.7)); B.hips.position.y -= land * lerp(.018,.035,fast) * run * carry; B.hips.position.z = Math.sin(phase * 2 - 0.4) * lerp(0.012, 0.03, fast) * run; B.hips.rotation.z += -sw * 0.05 * fast * run;
       legs.forEach((l, i) => {
         // Slow ones drag the barefoot leg behind them
-        const p = phase + i * Math.PI, f = Math.sin(p), drag = i ? slow : 0;
+        const p = phase + i * Math.PI, f = i ? -sw : sw, drag = i ? slow : 0;
         l.up.rotation.set((-f * lerp(0.52, 0.95, fast) - 0.18) * run * (1 - drag * 0.45) + drag * 0.22, l.s * 0.12 * slow + drag * 0.3, l.s * 0.03);
         l.low.rotation.x = (0.28 + Math.max(0, Math.cos(p + 0.5)) * lerp(0.75, 1.45, fast)) * run * (1 - drag * 0.6);
-        l.foot.rotation.x = run * (0.12 - Math.max(0, Math.cos(p + 0.9)) * -0.35 + f * 0.2) + drag * 0.3;
+        // Roll across the heel at contact, peeling the toe up on recovery.
+        const plant = smoothstep(i ? push : -push,-.28,.64);
+        const lift = (.1 + Math.max(0,Math.cos(p+.9))*.39 + f*.17)*run + drag*.24;
+        l.foot.rotation.x = lerp(lift, -.83*(l.up.rotation.x + l.low.rotation.x) - .13*f*run, plant);
       });
       now.lean = damp(now.lean, (lerp(0.16, 0.3, fast) + 0.3 * this.lunge) * run, 9, dt);
       now.reach = damp(now.reach, run, 7, dt);
       const loll = Math.sin(time * 1.7 + gait);
-      B.chest.rotation.set(now.lean * 0.6, -sw * 0.2 * run, sw * lerp(0.1, 0.04, fast) * run);
-      B.upper.rotation.set(now.lean * 0.9 + 0.1, -sw * 0.08 * run, loll * 0.05 * slow);
+      B.chest.rotation.set(now.lean*.6 - breath*.028, -sw*.2*run + shift*.52, sw*lerp(.1,.04,fast)*run + shift);
+      B.upper.rotation.set(now.lean * 0.9 + 0.1, -sw * 0.08 * run, loll * .05 * slow - push*.034*run*carry);
       B.neck.rotation.set(-now.lean * 1.15 - 0.08, sw * 0.1 * run, loll * 0.12 * slow);
-      B.skull.rotation.set(0, loll * 0.1 * slow, lerp(0.06, Math.sin(gait) * 0.3, slow) + (running ? Math.sin(phase * 0.5) * 0.06 : 0));
+      B.skull.rotation.set(stride[3] + breath*.032, loll*(.1*slow + .085*(1-run)) - shift*.46, lerp(0.06, Math.sin(gait) * 0.3, slow) + (running ? Math.sin(phase * 0.5) * 0.06 : 0));
       arms.forEach((a, i) => { // both hands grabbing at Pip
         const f = Math.sin(phase + i * Math.PI), paw = Math.sin(time * 3.1 + i * 2 + gait);
         a.up.rotation.set(lerp(0.05, lerp(-1.42 + paw * 0.12 - i * 0.14, -1.2 + f * 0.5, fast), now.reach), 0, a.s * lerp(0.1, lerp(0.03, 0.2, fast), now.reach));
         a.low.rotation.set(lerp(-0.18, lerp(-0.22 + paw * 0.12, -0.55 + f * 0.25, fast), now.reach), 0, 0);
         a.hand.rotation.set(lerp(0.05, lerp(0.35 + paw * 0.3, -0.2 + f * 0.3, fast), now.reach), 0, 0);
         // What hangs off him arrives late: elbows and wrists a beat behind the shoulders, more the faster he goes
-        const late = Math.sin(phase + i * Math.PI - 0.9), later = Math.sin(phase + i * Math.PI - 1.7);
+        const late = (i ? -1 : 1)*(.62161*sw-.78333*push), later = (i ? -1 : 1)*(-.12884*sw-.99166*push);
+        a.up.rotation.z += a.s*.032*breath;
         a.low.rotation.x += late * lerp(0.07, 0.2, fast) * run; a.hand.rotation.x += later * lerp(0.16, 0.34, fast) * run; a.hand.rotation.z = a.s * later * 0.12 * run; a.up.rotation.z += a.s * Math.max(0, late) * 0.06 * run;
       });
       // and the head, which the body carries along and which nods as each foot lands
@@ -792,6 +862,10 @@ export function createZombie(clothes, mended = null) {
         const gust = Math.sin(time * 9 + gait) * 0.12 * (0.4 + run) + Math.sin(time * 2.3 + gait) * 0.1;
         B.knot.rotation.set(0.35 * fast * run - gust, gust * 1.4, gust * 0.7);
       }
+      if (!ninja) B.knot.rotation.set(0,0,0);
+      if (who !== 'ninjacat' && who !== 'xiii') {
+        B.earL.rotation.set(0,0,0); B.earR.rotation.set(0,0,0);
+      }
       B.knot.position.set(0.075, 0.125, -0.165); B.knot.scale.setScalar(1);
       if (who === 'ninjacat') B.skull.scale.multiplyScalar(1.24); // the cat's head is big for his body, as he is drawn
       if (who === 'ninjacat') { // the ends of his headband stream out behind, and his tail keeps his balance for him
@@ -813,11 +887,13 @@ export function createZombie(clothes, mended = null) {
         joints.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(from.q[i]).slerp(qa, w); });
         P.copy(B.hips.position); B.hips.position.lerpVectors(from.p, P, w);
       }
-      // Nobody wades. Whatever the stride has done, the lower ankle ends the height of a sole above the ground: the hips come up by what is missing
-      if (mode === 'run' || mode === 'go' || mode === 'dance' || mode === 'laugh' || mode === 'greet') {
-        let low = 9;
-        for (const l of legs) { l.foot.updateWorldMatrix(true, false); low = Math.min(low, rig.worldToLocal(X.setFromMatrixPosition(l.foot.matrixWorld)).y); }
-        if (low < 0.064) B.hips.position.y += 0.064 - low;
+      // A trotting ankle can look clear of the ground even with the toes
+      // through it. Support the full sole and allow flight only in a sprint.
+      if (running || mode === 'go' || mode === 'dance' || mode === 'laugh' || mode === 'greet') {
+        let low = Infinity;
+        for (const l of legs) low = Math.min(low,soleHeight(B.hips,l.up,l.low,l.foot,null,who === 'xiii' ? .242 : .17));
+        const float = running ? .065*fast*hop : 0;
+        B.hips.position.y += Math.max(0,-low) - (running ? Math.min(.15,Math.max(0,low-float)) : 0);
       }
       // The tie hangs straight down whatever he does, and swings
       const prone = smoothstep(B.hips.rotation.x, 0.5, 1.1), tilt = (B.hips.rotation.x + B.chest.rotation.x + B.upper.rotation.x) * (1 - prone) + 0.15 * prone, d = Math.min(dt, 0.04);

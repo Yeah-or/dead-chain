@@ -3,11 +3,93 @@ import { rewind } from './route.js';
 // the trader left on his desk. Each place says where its things stand
 // (site.spots); this file makes the parts that move and decides what happens.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { R } from './sphere.js';
 import pipUrl from './sites/pip-nft.webp';
 
 const { clamp } = THREE.MathUtils;
 const SANS = "'Barlow Condensed', sans-serif";
+
+// Everything fixed to one grip or pocket uses one mesh and one shadow.
+function propBatch(name) {
+  const parts = [];
+  const part = (g, paint, x = 0, y = 0, z = 0) => {
+    const at = g.attributes.position, rgb = new Float32Array(at.count * 3), tint = new THREE.Color(paint);
+    for (let i = 0; i < at.count; i++) {
+      const k = .94 + .06 * Math.cos(at.getX(i) * 102 + at.getY(i) * 12);
+      rgb[i*3] = tint.r * k; rgb[i*3+1] = tint.g * k; rgb[i*3+2] = tint.b * k;
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(rgb, 3));
+    g.deleteAttribute('uv');
+    parts.push(g.translate(x,y,z));
+  };
+  const ring = (y, r, wire, color) => part(new THREE.TorusGeometry(r, wire, 6, 24).rotateX(Math.PI/2), color, 0, y);
+  const finish = () => {
+    const mesh = new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({
+      vertexColors: true, roughness: .68, emissive: '#180f08', emissiveIntensity: .35,
+    }));
+    mesh.name = name;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  };
+  return {part, ring, finish};
+}
+
+function makeSling() {
+  const {part, ring, finish} = propBatch('Bentwood slingshot');
+  const profile = [[.001,-.025],[.05,-.017],[.057,.008],[.048,.062],[.048,.29],[.068,.36],[.063,.42],[.028,.46],[.001,.465]];
+  part(new THREE.LatheGeometry(profile.map(([r,y]) => new THREE.Vector2(r,y)), 14), '#b96c34');
+  part(new THREE.CylinderGeometry(.056,.055,.232,14), '#502717', 0,.15);
+  for (let i=0; i<5; i++) ring(.05 + i*.047, .054, .008, i%2 ? '#875033' : '#96603f');
+  for (const y of [.026,.274,.33]) ring(y,.053,.01,'#e8af55');
+  for (const side of [-1,1]) {
+    // Curved fork, slightly thicker on the outside bend, brass ferrule at the tip.
+    const line = new THREE.CatmullRomCurve3([[.012,.372],[.065,.435],[.166,.536],[.215,.656],[.22,.765]]
+      .map(([x,y]) => new THREE.Vector3(x*side,y,.03*Math.sin((y-.375)*8))));
+    part(new THREE.TubeGeometry(line,15,.046,10), '#c88044');
+    for (const y of [.696,.728,.761,.791]) {
+      part(new THREE.TorusGeometry(.047,.013,6,14).rotateX(Math.PI/2), y===.696?'#f9c458':'#ba2529',side*.22,y,.003);
+    }
+    part(new THREE.SphereGeometry(.046,12,8),'#bc7337',side*.22,.786);
+  }
+  part(new THREE.SphereGeometry(.037,12,8).scale(1,1,.33),'#ffcf64',0,.38,-.066);
+  return finish();
+}
+
+function makePocket(body) {
+  const leather = propBatch('Canvas pocket');
+  leather.part(new THREE.CylinderGeometry(.148,.118,.31,24), '#633720');
+  leather.ring(.149,.147,.016,'#bf8147');
+  leather.ring(-.14,.12,.012,'#995730');
+  leather.part(new THREE.CylinderGeometry(.148,.143,.076,24),'#40241c',0,.014);
+  // A running stitch on the lip, and the strap returning under his belt.
+  for (let j=-5;j<=5;j++) {
+    const a = j*.265;
+    leather.part(new THREE.BoxGeometry(.019,.009,.009).rotateY(-a),'#ebbc7c',.148*Math.sin(a),.115,-.148*Math.cos(a));
+  }
+  leather.part(new THREE.BoxGeometry(.092,.173,.133),'#663721',0,-.009,.114);
+  leather.part(new THREE.SphereGeometry(.032,10,6).scale(1,1,.35),'#ffb642',0,.015,-.147);
+  const pocket = leather.finish();
+  // Just behind the spare arm, straddling the rope on the outer hip.
+  pocket.position.set(-.532,-.384,-.407);
+  pocket.rotation.set(-.11,.81,.12);
+  body.add(pocket);
+  const paper = propBatch('Pip #1');
+  paper.part(new THREE.CylinderGeometry(.109,.104,.565,22),'#f2dfaf');
+  paper.part(new THREE.CylinderGeometry(.072,.072,.572,18),'#684834');
+  paper.part(new THREE.CylinderGeometry(.05,.05,.579,16),'#38251d');
+  for (const r of [.059,.08,.101]) paper.ring(.283,r,.007,'#ffe7ad');
+  paper.part(new THREE.BoxGeometry(.012,.565,.06),'#c8a570',.104,0,.017);
+  paper.part(new THREE.CylinderGeometry(.113,.113,.067,24),'#b62b25',0,.09);
+  paper.ring(.063,.112,.005,'#e95032');
+  paper.ring(.118,.112,.005,'#e95032');
+  paper.part(new THREE.SphereGeometry(.05,14,9).scale(1,1,.45),'#ed9c30',0,.09,-.117);
+  for (const d of [-1,1]) paper.part(new THREE.SphereGeometry(.022,10,6).scale(1,.52,.32).rotateZ(d*.6),'#285b40',d*.014,.095,-.138);
+  const roll = paper.finish();
+  pocket.add(roll);
+  pocket.visible = false;
+  return {pocket, roll};
+}
 
 // A spot on a site's own map as a matrix: x right, y up, z ahead, turned by ry
 function frame(site, x, y, z, ry = 0, out = new THREE.Matrix4()) {
@@ -401,10 +483,10 @@ export function createDoings(scene, world, options) {
   // and nothing dead goes in under them or comes up there
   { const gates = site('shrine'); if (gates) { let south = false, north = false; const tunnel = { site: gates, reset() { south = north = false; if (calm?.by === tunnel) calm = null; },
     update(dt, l, inside) {
-      const within = inside && l.z > -17.4 && l.z < 2.6 && Math.abs(l.x - Math.sin(((l.z + 16) / 1.75) * 0.45) * 1.1) < 2.2;
-      if (within && !calm) calm = { by: tunnel, up: gates.at(0, -7.25), ring: 10.5 }; else if (!within && calm?.by === tunnel) calm = null;
+      const within = inside && gates.tunnel && gates.tunnel.inside(l);
+      if (within && !calm) calm = { by: tunnel, up: gates.at(0, -8.5), ring: 15.5 }; else if (!within && calm?.by === tunnel) calm = null;
       if (!within) { south = north = false; return; }
-      if (l.z < -13) south = true; if (l.z > -1.5) north = true;
+      if (l.z < -20) south = true; if (l.z > 3) north = true;
       if (south && north) { south = north = false; deed('shrine', 'Through the red gates. Nothing dead follows him under them'); }
     } }; things.push(tunnel); } }
   // --- The old shrine: a fox fire that has to be caught, and then walks with him ---
@@ -548,26 +630,33 @@ export function createDoings(scene, world, options) {
     art.material.color.setScalar(0.92); const big = new THREE.Vector3(pic.s, pic.s, 1), home = () => { art.matrix.copy(hung).scale(big); art.matrixWorldNeedsUpdate = true; };
     scene.add(art);
     const where = talis.at(pic.x, pic.z + 6), GUARD = (usd) => ({ usd, side: 'sell', ticker: 'Talis security', note: 'Pip took the one picture at Talis that was not for sale.', tight: where });
-    // Off the wall it is a roll of canvas with a ribbon round it: across his back from the moment it is off the wall
-    const paper = new THREE.MeshStandardMaterial({ color: '#efe6cf', roughness: 0.85 }), inside2 = new THREE.MeshStandardMaterial({ color: '#2f7d4c', roughness: 0.8 }), ribbon = new THREE.MeshStandardMaterial({ color: '#b3261c', roughness: 0.6 }), roll = new THREE.Group();
-    { const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.86, 16, 1, true), paper), core = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 12), inside2), lap = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.86, 0.07), paper); lap.position.set(0.086, 0, 0.02); roll.add(tube, core, lap);
-      for (const y of [-0.16, 0.16]) { const t = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 6, 16).rotateX(Math.PI / 2), ribbon); t.position.y = y; roll.add(t); } const bow = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6).scale(2.2, 1, 1), ribbon); bow.position.set(0, 0.16, 0.1); roll.add(bow); }
-    // Tucked under his arm, on his own body: it leans, bobs and slides with him, and nothing of it is inside him or the stone
-    roll.traverse((o) => { o.frustumCulled = false; o.castShadow = true; }); roll.visible = false; roll.scale.setScalar(1 / SIZE); roll.position.set(0.74, -0.2, 0.1); roll.rotation.set(Math.PI / 2 - 0.3, 0, -0.12); pip.body.add(roll);
-    const X = new THREE.Vector3(), Yv = new THREE.Vector3(), Z = new THREE.Vector3(), at = new THREE.Vector3(), M = new THREE.Matrix4();
-    let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; home();
+    const {pocket: pouch, roll} = makePocket(pip.body);
+    const M = new THREE.Matrix4();
+    const stow = (k) => {
+      // The roll drops through the lip; only the top half and seal stay visible.
+      const ease = THREE.MathUtils.smoothstep(k,0,1);
+      roll.position.set(-.14*(1-ease), .21 + .45*(1-ease) - .035*Math.sin(k*Math.PI*2)*ease, -.13*(1-ease));
+      roll.rotation.set(.15*(1-ease), .52*(1-ease), .25*(1-ease));
+    };
+    stow(1);
+    let has = false, gone = done.has('talis'), took = 0; art.visible = !gone; pouch.visible = gone; home();
     hints.set('talis', () => has ? 'Run out of the gallery' : 'Take Pip #1 from the wall');
-    things.push({ site: talis, reset() { has = false; took = 0; gone = done.has('talis'); art.visible = !gone; roll.visible = false; gear.roll = 0; if (hold === this) hold = null; home(); },
+    things.push({ site: talis, reset() { has = false; took = 0; gone = done.has('talis'); art.visible = !gone; pouch.visible = gone; stow(1); gear.roll = 0; if (hold === this) hold = null; home(); },
       offer(up) { if (has || gone || took || state.alt > 1.2 || world.places.find(up) !== talis) return ''; const l = talis.local(up, here); return Math.hypot(l.x - pic.x, l.z - (pic.z + 1.2)) < pic.near ? 'Steal the Pip' : ''; },
       act() { took = 0.001; hold = this; gear.reach = 1; own(hung4.setFromMatrixPosition(hung), gear.to, true); sound.play('slab'); },
       update(dt, l, inside, up) {
         if (took) { // both hands up to it, and it comes off the wall rolling itself shut
           took += dt; const k = Math.min(1, took / 0.75);
-          art.matrix.copy(hung).scale(big).multiply(M.makeScale(Math.max(0.04, 1 - k), 1, 1)); art.matrixWorldNeedsUpdate = true;
+          const wrap = THREE.MathUtils.smoothstep(k, 0, .62), stash = THREE.MathUtils.smoothstep(k, .57, 1);
+          art.matrix.copy(hung).scale(big).multiply(M.makeScale(1 - wrap*.968, 1 - wrap*.61, 1));
+          art.visible = k < .62; art.matrixWorldNeedsUpdate = true;
+          pouch.visible = k >= .61;
+          if (pouch.visible) stow(stash);
+          gear.reach = 1 - stash;
           if (k >= 1) { took = 0; hold = null; has = true; art.visible = false; roll.visible = true; gear.reach = 0; gear.roll = 0; sound.play('bell', { gain: 0.5, rate: 2.2 }); sound.play('rope'); shake?.(0.3); announce('Alarm. Run out of the gallery with it', 'omen'); for (let i = 0; i < 6; i++) raise(GUARD(20 + Math.random() * 260)); }
           return;
         }
-        if (has && !inside && world.places.find(up) !== talis) { has = false; gone = true; gear.roll = 0; dust(14, 1.6, '#efe6cf'); sound.play('notes', { gain: 0.8, rate: 1.3 }); if (!deed('talis', 'Got away with Pip #1. It rides on his back now')) announce('Got away with it'); }
+        if (has && !inside && world.places.find(up) !== talis) { has = false; gone = true; gear.roll = 0; dust(14, 1.6, '#efe6cf'); sound.play('notes', { gain: 0.8, rate: 1.3 }); if (!deed('talis', 'Got away with Pip #1. It’s safe in his pocket')) announce('Got away with it'); }
       } });
   }
 
@@ -581,14 +670,13 @@ export function createDoings(scene, world, options) {
     part(new THREE.BoxGeometry(0.2, 0.05, 0.42).rotateX(0.5), gold, 0, 0.34, -0.5);
     const wings = [-1, 1].map((k) => { const w = part(new THREE.SphereGeometry(0.26, 10, 6).scale(1, 0.14, 0.7).translate(k * 0.2, 0, 0), gold, k * 0.2, 0.4, -0.02); w.userData.k = k; return w; });
     bird.matrixAutoUpdate = false; bird.frustumCulled = false; scene.add(bird);
-    const wood = new THREE.MeshStandardMaterial({ color: '#7b5a38', roughness: 0.8 }), band = new THREE.MeshStandardMaterial({ color: '#b3261c', roughness: 0.7 }), leather = new THREE.MeshStandardMaterial({ color: '#3a2a1e', roughness: 0.9 }), sling = new THREE.Group();
-    const stick = (x0, y0, x1, y1, r, m) => { const l = Math.hypot(x1 - x0, y1 - y0), o = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r, l, 8), m); o.position.set((x0 + x1) / 2, (y0 + y1) / 2, 0); o.rotation.z = -Math.atan2(x1 - x0, y1 - y0); o.frustumCulled = false; sling.add(o); };
-    stick(0, 0, 0, 0.42, 0.05, wood); stick(0, 0.4, -0.22, 0.78, 0.04, wood); stick(0, 0.4, 0.22, 0.78, 0.04, wood); for (const k of [-1, 1]) { const knot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), band); knot.position.set(k * 0.22, 0.77, 0); knot.frustumCulled = false; sling.add(knot); }
-    { const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.2, 8), leather); wrap.position.y = 0.14; wrap.frustumCulled = false; sling.add(wrap); }
+    const band = new THREE.MeshStandardMaterial({ color: '#d73526', roughness: .63 });
+    const leather = new THREE.MeshStandardMaterial({ color: '#54291b', roughness: .81 });
+    const sling = makeSling();
     sling.matrixAutoUpdate = false; scene.add(sling);
     // The two bands and the pouch between them: wherever the forks are, and wherever the pouch has been pulled to
-    const Y = new THREE.Vector3(0, 1, 0), tip = new THREE.Vector3(), straps = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 6).translate(0, 0.5, 0), band); m.frustumCulled = false; scene.add(m); return m; }), pouch = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), leather); pouch.frustumCulled = false; scene.add(pouch);
-    const string = () => { straps.forEach((m, i) => { tip.set(i ? 0.22 : -0.22, 0.77, 0).applyMatrix4(sling.matrix); m.position.copy(tip); side.copy(pocket).sub(tip); const l = side.length(); m.quaternion.setFromUnitVectors(Y, side.divideScalar(l || 1)); m.scale.set(1, l, 1); m.visible = sling.visible; }); pouch.position.copy(pocket); pouch.visible = sling.visible; sling.matrixWorldNeedsUpdate = true; };
+    const Y = new THREE.Vector3(0, 1, 0), tip = new THREE.Vector3(), straps = [0, 1].map(() => { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1, 6).translate(0, 0.5, 0), band); m.frustumCulled = false; scene.add(m); return m; }), pouch = new THREE.Mesh(new THREE.SphereGeometry(.056, 12, 8).scale(1.32,1,.65), leather); pouch.frustumCulled = false; scene.add(pouch);
+    const string = () => { spin.extractRotation(sling.matrix); sling.quaternion.setFromRotationMatrix(spin); straps.forEach((m, i) => { tip.set(i ? 0.22 : -0.22, 0.77, 0).applyMatrix4(sling.matrix); m.position.copy(tip); side.copy(pocket).sub(tip); const l = side.length(); m.quaternion.setFromUnitVectors(Y, side.divideScalar(l || 1)); m.scale.set(1, l, 1); m.visible = sling.visible; }); pouch.position.copy(pocket); pouch.quaternion.copy(sling.quaternion); pouch.visible = sling.visible; sling.matrixWorldNeedsUpdate = true; };
     const rest = frame(canary, cage.x, cage.y, cage.z, 0.5), stone = pebble(3, 0.09);
     const atRest = () => { sling.matrix.copy(rest).scale(sized.setScalar(1.6)); pocket.set(0, 0.6, -0.07).applyMatrix4(sling.matrix); string(); };
     const P = (p) => canary.at(p[0], p[2]).multiplyScalar(R + p[1]), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Matrix4(), spin = new THREE.Matrix4();
@@ -657,13 +745,28 @@ export function createDoings(scene, world, options) {
       // Once Pip stands where he stands this frame: the slingshot in his fist, the bird in his arms
       late(up) {
         if (has && sling.visible) {
-          const S = 0.78, p = arm.pull, fwd = p ? aimW : heading; pip.palm(0, palm);
-          // It sits in his fist and goes where his arm goes: the handle stands square to the arm, as upright as that allows, forks to the front
-          pip.shoulder(0, c); c.subVectors(palm, c).normalize(); b.copy(up).addScaledVector(c, -up.dot(c) * (p ? 0 : 0.8)).normalize();
-          a.crossVectors(b, fwd).normalize(); c.crossVectors(a, b);
-          sling.matrix.makeBasis(a, b, c).setPosition(palm.addScaledVector(b, -0.15 * S)).scale(sized.setScalar(S));
-          if (p && !p.let) { pip.palm(1, pocket); snap = 0; stone.visible = true; stone.matrix.makeTranslation(pocket.x, pocket.y, pocket.z); stone.matrixWorldNeedsUpdate = true; }
-          else { if (snap === 0 && shot <= 0) stone.visible = false; snap += 1 / 60; pocket.set(0, 0.62, -0.06 + 0.3 * Math.exp(-snap * 13) * Math.cos(snap * 42)).applyMatrix4(sling.matrix); }
+          const S = .66, p = arm.pull, lock = gear.lock;
+          pip.palm(0, palm);
+          // Carry the forks tipped outboard. As the arms rise, cant the
+          // handle across the body and line up the fork with the target.
+          c.copy(heading).lerp(aimW, lock);
+          if (c.lengthSq() < 1e-5) c.copy(heading);
+          c.normalize(); a.crossVectors(up, c);
+          if (a.lengthSq() < 1e-5) a.crossVectors(up, heading);
+          a.normalize().applyAxisAngle(c, -.31 + .92*lock + .095*Math.sin(gear.step)*gear.stride*(1-lock));
+          b.crossVectors(c,a);
+          sling.matrix.makeBasis(a, b, c).setPosition(palm.addScaledVector(b, -.145*S)).scale(sized.setScalar(S));
+          if (p && !p.let) {
+            pip.palm(1, pocket); snap = 0; stone.visible = true;
+            // For the first instant of pickup the pebble stays in the pouch.
+            side.set(0,.67,-.065).applyMatrix4(sling.matrix);
+            pocket.lerp(side, 1-ss(p.t,0,.105));
+            stone.matrix.makeTranslation(pocket.x,pocket.y,pocket.z); stone.matrixWorldNeedsUpdate = true;
+          } else {
+            if (snap === 0 && shot <= 0) stone.visible = false;
+            snap = p ? Math.max(.0001, p.t-DRAW) : 9;
+            pocket.set(0,.674,-.067+.28*Math.exp(-snap*14)*Math.cos(snap*49)).applyMatrix4(sling.matrix);
+          }
           string();
         }
         if (mode === 'scoop') blend(was, cradled(up, arms2), ss(Math.min(1, t), 0.36, 0.8), Math.sin(ss(Math.min(1, t), 0.36, 0.8) * Math.PI) * 0.12);

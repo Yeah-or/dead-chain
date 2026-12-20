@@ -2,7 +2,7 @@
 // made of, and everything they can do. Looks are in ninja.js and kira.js.
 import * as THREE from 'three';
 import {
-  q, V, PLAIN, SKIN, FUR, bell, at, loft, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR,
+  q, V, soleHeight, PLAIN, SKIN, FUR, bell, at, loft, tint, sweep, curve, place, ball, rip, skeleton, keys, cloak, OUT, NEAR,
 } from './zombie.js';
 
 const { lerp, clamp, smoothstep, damp } = THREE.MathUtils;
@@ -83,12 +83,14 @@ export function createBeast(clothes, mended = null) {
   const front = pair('arm', 'fore', 'hand'), hind = pair('thigh', 'shin', 'foot'), all = [...front, ...hind];
   const gait = Math.random() * 6, joints = bones.filter((b) => b.name !== 'pout' && b.name !== 'scream');
   const from = { mode: 'off', t: 1, q: joints.map(() => new THREE.Quaternion()), p: V() }, qa = new THREE.Quaternion(), P = V();
-  let phase = Math.random() * 6, run = 0;
+  let phase = Math.random() * 6, run = 0, gallop = 0;
+  const offset = [0, Math.PI, Math.PI, 0], bound = [0,.5,2.5,3.0];
+  const tempo = 1 + .032*Math.cos(gait);
 
   return {
     root, rig, mesh, bones: B, lunge: 0, close: 0, height: BEAST_HEIGHT,
     trunk: null, // the tree he is in: height above the ground → [x, z, radius]
-    reset() { this.lunge = this.close = run = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
+    reset() { this.lunge = this.close = run = gallop = 0; from.mode = 'off'; from.t = 1; B.tail.scale.setScalar(1); },
     wear(name) { who = name; this.well = false; this.detail(level); },
     well: false, // as it was before the grave: see wardrobe()
     mend(on) { this.well = on; this.detail(level); },
@@ -101,9 +103,9 @@ export function createBeast(clothes, mended = null) {
         if (from.mode !== 'off') { joints.forEach((b, i) => from.q[i].copy(b.quaternion)); from.p.copy(B.hips.position); if (from.mode === 'climb') from.p.z -= OUT; from.t = 0; }
         from.mode = mode;
       }
-      const moving = mode === 'run' || mode === 'go' || mode === 'tree', fast = smoothstep(speed, 3.6, 6.5);
-      run = damp(run, moving ? 1 : 0, 10, dt);
-      phase += dt * run * lerp(3.4 + speed * 1.7, 6 + speed * 1.15, fast);
+      const moving = mode === 'run' || mode === 'go' || mode === 'tree', fast = gallop = damp(gallop,smoothstep(speed,3.6,6.5),16,dt);
+      run = damp(run, moving ? smoothstep(speed,0,1.1) : 0, 10, dt);
+      phase += dt * run * lerp(3.4 + speed*1.7,6 + speed*1.15,fast) * (cat ? 1.085 : .96) * tempo;
       const sw = Math.sin(phase), breathe = Math.sin(time * 2.1 + gait), wag = Math.sin(time * 13 + gait);
 
       rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0); B.hips.scale.setScalar(1);
@@ -116,12 +118,23 @@ export function createBeast(clothes, mended = null) {
       // The head stays on what it is after while the body works under it, and the back end follows the front a moment late
       B.neck.rotation.x += run * Math.sin(phase * (fast > 0.5 ? 1 : 2) - 0.6) * lerp(0.04, 0.09, fast); B.skull.rotation.x -= run * Math.sin(phase * (fast > 0.5 ? 1 : 2) - 0.6) * lerp(0.03, 0.08, fast);
       B.hips.rotation.y = run * (1 - fast) * Math.sin(phase - 0.7) * 0.09; B.chest.rotation.y = -run * (1 - fast) * Math.sin(phase - 0.2) * 0.08;
-      const offset = [0, Math.PI, Math.PI, 0], bound = [0, 0.5, 2.5, 3.0];
+      // Kira reaches and gathers with her spine. Ninja leads with his
+      // heavier shoulders. Keep the eyes level over both patterns.
+      const boundWave = Math.sin(phase-.45) * run*fast;
+      const gather = boundWave*(cat ? .135 : .066);
+      B.chest.rotation.x += gather - .022*breathe;
+      B.skull.rotation.x -= gather*.57;
+      B.skull.rotation.y += .105*breathe*(1-run);
+      B.hips.position.x = sw * run * (cat ? .017 : .026)*(1-fast);
+      B.neck.rotation.z -= sw * .07 * run * (1-fast);
       all.forEach((l, i) => {
         const p = phase + lerp(offset[i], bound[i], fast), f = Math.sin(p), limp = (i === 1 ? 0.35 : 0) * (1 - fast);
         l.up.rotation.set(-f * lerp(0.48, 0.95, fast) * run * (1 - limp), 0, l.s * 0.03);
         l.low.rotation.set(Math.max(0, Math.cos(p)) * lerp(0.75, 1.35, fast) * run * (1 - limp), 0, 0);
-        l.end.rotation.set(run * Math.max(0, Math.cos(p + 0.7)) * 0.6 - run * 0.1, 0, 0);
+        const support = smoothstep(-Math.cos(p),-.25,.64);
+        const ankle = run*(Math.max(0,Math.cos(p+.7))*.56-.09);
+        const plane = -l.up.rotation.x - l.low.rotation.x - B.hips.rotation.x - (i<2 ? B.chest.rotation.x : 0);
+        l.end.rotation.set(lerp(ankle,plane*.82,support),0,0);
       });
       const tail = (x, y = 0, z = 0) => B.tail.rotation.set(x, y, z);
       let puff = 1, ears = 0, loud = mode === 'run' && (fast > 0.5 || Math.sin(time * 2 + gait) > 0.2);
@@ -217,7 +230,7 @@ export function createBeast(clothes, mended = null) {
       }
       // Arms-length from Pip: claws out
       if (mode === 'run' && this.lunge > 0) front.forEach((l) => { l.up.rotation.x = lerp(l.up.rotation.x, -1.25, this.lunge); l.low.rotation.x *= 1 - this.lunge; });
-      B.earL.rotation.set(-0.5 * ears - 0.15 * run * fast, 0, 0.45 * ears + Math.max(0, Math.sin(time * 1.7 + gait) - 0.93) * 4); B.earR.rotation.set(-0.5 * ears - 0.15 * run * fast, 0, -0.45 * ears);
+      B.earL.rotation.set(.07*boundWave - 0.5 * ears - 0.15 * run * fast, 0, 0.45 * ears + Math.max(0, Math.sin(time * 1.7 + gait) - 0.93) * 4); B.earR.rotation.set(.048*boundWave - .5*ears - .15*run*fast, 0, -.45*ears - .10*Math.max(0,wag)*run);
       B.tail.scale.set(puff, 1, puff);
       const gust = Math.sin(time * 9 + gait) * 0.12 * (0.4 + run) + Math.sin(time * 2.3) * 0.08;
       B.knot.rotation.set(0.3 * fast * run - gust, gust * 1.5, gust);
@@ -228,6 +241,15 @@ export function createBeast(clothes, mended = null) {
         const w = smoothstep(from.t, 0, 1);
         joints.forEach((b, i) => { qa.copy(b.quaternion); b.quaternion.copy(from.q[i]).slerp(qa, w); });
         P.copy(B.hips.position); B.hips.position.lerpVectors(from.p, P, w);
+      }
+      if (moving) {
+        let low = Infinity;
+        for (let i=0; i<all.length; i++) {
+          const l = all[i];
+          low = Math.min(low, soleHeight(B.hips,l.up,l.low,l.end,i<2 ? B.chest : null,.155));
+        }
+        const air = Math.max(0, boundWave)*.075;
+        B.hips.position.y += Math.max(0,-low) - Math.min(.08,Math.max(0,low-air));
       }
     },
   };
