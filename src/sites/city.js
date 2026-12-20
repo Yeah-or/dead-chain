@@ -455,8 +455,14 @@ export function canary(loc, api) {
   for (let i = 0; i < 14; i++) b.at('leaf', new THREE.SphereGeometry(0.12, 8, 5).scale(0.5, 0.08, 1.4), '#ffcf2a', { x: cx + b.r(3, -5), y: 0.08, z: cz + b.r(3, -3), ry: b.r(6) });
   // What it takes to put one back: a stand in the cage for the slingshot, and places up high where a canary sits
   b.drum(cx, cz, 0.16, 1.05, { mat: 'iron', color: '#d6a83c', sides: 10, solid: false }); b.drum(cx, cz, 0.42, 0.08, { y: 1.05, mat: 'iron', color: '#d6a83c', sides: 16, solid: false });
-  b.art('wanted', 360, 200, (x, w, h) => { x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h); fit(x, 'ESCAPED', w / 2, 74, w * 0.86, 72, `700 %px ${SLIM}`, '#a1221b', 'center'); fit(x, 'One canary. Answers to INJC.', w / 2, 122, w * 0.88, 30, `500 %px ${SLIM}`, '#1d2a6b', 'center'); fit(x, 'Slingshot inside. Bring it back alive-ish.', w / 2, 164, w * 0.9, 26, `500 %px ${SLIM}`, '#1d2a6b', 'center'); });
-  b.hang('wanted', cx - 2.9, 1.5, cz - 2.2, 1.8, 1, { ry: -2.2, lit: 0.7, back: { color: '#101218' }, depth: 0.06 }); b.drum(cx - 2.9, cz - 2.2, 0.06, 1.1, { mat: 'iron', color: '#3a4048', sides: 6, solid: false });
-  b.site.spots = { cage: { x: cx, z: cz, r: 1.9, y: 1.16 }, perches: [[-6, 8.32, 0.6], [5, 8.32, 0.6], [-1.3, 2.36, 5.3], [0, 7.62, 0.4], [9.5, 8.32, 0.6]] };
+  b.art('wanted', 1080, 600, (x, w, h) => { x.fillStyle = '#f5f2ea'; x.fillRect(0, 0, w, h); x.strokeStyle = '#a1221b'; x.lineWidth = 14; x.strokeRect(22, 22, w - 44, h - 44); fit(x, 'ESCAPED', w / 2, 238, w * 0.8, 220, `700 %px ${SLIM}`, '#a1221b', 'center'); fit(x, 'One canary. Answers to INJC.', w / 2, 376, w * 0.84, 92, `600 %px ${SLIM}`, '#1d2a6b', 'center'); fit(x, 'Slingshot inside. Bring it back alive-ish.', w / 2, 500, w * 0.86, 78, `600 %px ${SLIM}`, '#1d2a6b', 'center'); });
+  // The notice stands square on two posts, facing whoever comes to the door of the cage
+  { const sx = cx - 2.9, sz = cz - 2.2, ry = -2.2, ex = Math.cos(ry) * 0.84, ez = -Math.sin(ry) * 0.84;
+    b.hang('wanted', sx, 1.45, sz, 1.8, 1, { ry, lit: 1, back: { color: '#101218' }, depth: 0.07 });
+    for (const k of [-1, 1]) b.drum(sx + k * ex, sz + k * ez, 0.045, 2, { mat: 'iron', color: '#3a4048', sides: 8, solid: false }); }
+  // And a perch of its own by the door, clear of the stand, for when it is back
+  const hx = cx + 0.25, hz = cz - 1.1;
+  b.drum(hx, hz, 0.04, 0.9, { mat: 'iron', color: '#d6a83c', sides: 8, solid: false }); b.drum(hx, hz, 0.3, 0.05, { y: 0.9, mat: 'iron', color: '#d6a83c', sides: 18, solid: false });
+  b.site.spots = { cage: { x: cx, z: cz, r: 2.7, y: 1.16, home: [hx, 0.925, hz] }, perches: [[-6, 8.32, 0.6], [5, 8.32, 0.6], [-1.3, 2.36, 5.3], [0, 7.62, 0.4], [9.5, 8.32, 0.6]] };
   return b;
 }
