@@ -268,6 +268,15 @@ export function timesSquare(loc, api) {
     line('INJ Pass', 214, 62, '#fff', 700, SANS); line('Your primary agent wallet on Injective', 256, 25, '#b9b4ff', 500); line('One pass. Every ninja gets in.', 292, 22, '#7f7d92', 500); });
   news('n8', '#eef5e6', (x, w, h, line) => { L.talis(x, w / 2, 104, 150, '#1c2a16'); line('Talis', 210, 60, '#1c2a16', 700, SANS); line('Art for the afterlife', 262, 28, '#4a6a3a', 500); });
   news('n9', '#17130a', (x, w, h, line) => { L.choice(x, w / 2, 84, 96); line('Choice', 216, 62, '#fbbf12', 700, SANS); line('Every route. One swap. Mind the pool.', 266, 26, '#e8dcb8', 500); });
+  // Renzu: every lens on Injective. A lens over a row of numbers, and one of them read out
+  news('rz', ['#07090f', '#132a4a'], (x, w, h, line) => {
+    x.font = `500 19px ${SANS}`; x.textAlign = 'left'; x.fillStyle = 'rgba(140,190,255,.28)';
+    for (let r = 0; r < 5; r++) x.fillText('0x7a3f 12.4 INJ  +2.6k  1.2 BTC  10x  0x91c4 55.7k  PAXG  8x  0x3e0b', -30 - r * 46, 34 + r * 30);
+    x.fillStyle = 'rgba(10,18,34,.9)'; x.beginPath(); x.arc(w / 2, 92, 62, 0, 7); x.fill();
+    x.strokeStyle = '#6fd3ff'; x.lineWidth = 9; x.beginPath(); x.arc(w / 2, 92, 62, 0, 7); x.stroke();
+    x.lineCap = 'round'; x.lineWidth = 13; x.beginPath(); x.moveTo(w / 2 + 46, 138); x.lineTo(w / 2 + 84, 176); x.stroke();
+    fit(x, '+$2.6k', w / 2, 106, 104, 40, `700 %px ${SANS}`, '#8dffb4', 'center');
+    line('Renzu', 232, 66, '#fff', 700, SANS); line('Every lens on Injective', 272, 27, '#9fd8ff', 500); line('renzu.xyz', 304, 22, '#6f89a8', 500); });
   // Sprout.Fun, twice and not the same twice
   news('s1', ['#0b2a17', '#1f7a3f'], (x, w, h, line) => { for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(160,255,170,${0.05 + (i % 5) * 0.03})`; x.beginPath(); x.arc((i * 97) % w, (i * 61) % h, 3 + (i % 4) * 3, 0, 7); x.fill(); } sproutMark(x, w / 2, 112, 92); line('Sprout.Fun', 220, 70, '#eaffd8', 700, SANS); line('Plant a token. Watch it grow.', 266, 28, '#b6f5a8', 500); line('Launchpad on Injective', 298, 20, '#7fcf86', 500); });
   news('s2', '#f2ffd9', (x, w, h, line) => { x.fillStyle = '#1f7a3f'; x.fillRect(0, h - 74, w, 74); x.fillStyle = '#3d2a17'; x.fillRect(0, h - 84, w, 12); for (let i = 0; i < 5; i++) sproutMark(x, 60 + i * 90, h - 96 - i * 26, 22 + i * 11, i === 4 ? '#1f9a48' : '#6cc777'); x.textAlign = 'left'; fit(x, 'From seed', 26, 70, 250, 54, `700 %px ${SANS}`, '#143d22'); fit(x, 'to the moon', 26, 126, 260, 54, `700 %px ${SANS}`, '#1f9a48'); fit(x, 'in one block', 26, 160, 200, 24, `500 %px ${SLIM}`, '#3f6a47'); line('SPROUT.FUN', h - 22, 44, '#f2ffd9', 700, SANS); });
@@ -305,7 +314,7 @@ export function timesSquare(loc, api) {
     });
     b.lamp(X, 4, -20, '#ffcf1f', 30); b.lamp(X, 12, 3, '#ff8a3a', 30);
   }
-  const ROOF = 16, SHOP = ['n1', 'n6', 's1', 'n2', 'n7', 'n3', 'q1', 'n4', 'n8', 'n9', 'a1', 'n5', 'n2', 's2', 'n1', 'n3', 'n7', 'n5'], BIG = [['city', 1.85], ['canary', 1.6], ['dead', 1.6], ['etf', 0.81]];
+  const ROOF = 16, SHOP = ['n1', 'n6', 's1', 'n2', 'n7', 'n3', 'q1', 'n4', 'n8', 'n9', 'a1', 'n5', 'rz', 's2', 'n1', 'n3', 'n7', 'n5'], BIG = [['city', 1.85], ['canary', 1.6], ['dead', 1.6], ['etf', 0.81]];
   [[-20.5, -17, 8, 15], [-21, 0, 8, 13], [-19.5, 15, 8, 12], [20.5, -18, 8, 13], [21, -2, 8, 14], [19.5, 14, 8, 13]].forEach(([x, z, w, d], i) => {
     const h = ROOF - 0.5, s = Math.sign(x), X = x - s * (w / 2 + 0.06), ry = -s * Math.PI / 2;
     b.box(x, z, w, d, h, { mat: 'plain', color: b.pick(['#2a2f38', '#33302f', '#262b36']), soft: 0 });
