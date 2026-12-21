@@ -81,6 +81,18 @@
     <p id="combo" hidden></p>
     <p id="place" aria-live="polite"></p>
     <button id="next" type="button" hidden>Next place (N)</button>
+    <section id="tag" hidden>
+      <div id="tag-danger"></div>
+      <div id="tag-hud" hidden>
+        <div id="tag-score"><span class="p">Pip <b id="tag-pip">0</b></span><time id="tag-clock">1:00</time><span class="b"><b id="tag-benny">0</b> Benny</span></div>
+        <p id="tag-role"></p>
+      </div>
+      <div id="tag-mark" hidden><i></i><small id="tag-far"></small></div>
+      <div id="tag-say" hidden aria-live="polite"><b id="tag-big"></b><small id="tag-small"></small></div>
+      <div id="tag-over" hidden><small>The Playroom</small><h2 id="tag-result"></h2><p id="tag-final"></p><p id="tag-record"></p>
+        <div><button id="tag-again" type="button">Play again</button><button id="tag-leave" type="button" class="quiet">Back to the grove</button></div></div>
+    </section>
+    <div id="veil"></div>
     <nav id="bloom-view" aria-label="Greenhouse preview" hidden>
       <button id="bloom-prev" aria-label="Previous view">‹</button>
       <span aria-live="polite"><small id="bloom-count"></small><strong id="bloom-title"></strong></span>
@@ -212,6 +224,7 @@
         <button data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, same chase">Fastest</button>
       </div>
       <button type="button" class="ranks-link" data-rankings>Rankings</button>
+      <button id="leave-room" type="button">Leave the playroom</button>
       <button id="menu">Main menu</button><button id="resume">Keep running</button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
     <dialog id="ranks" aria-labelledby="ranks-title">
       <header><div><small>DEAD CHAIN</small><h2 id="ranks-title">Rankings</h2></div>

@@ -894,6 +894,8 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
 
   return {
     pool,
+    // One more of them, to stand somewhere that is not the planet: the playroom's Benny
+    actor: () => createZombie(clothes, well),
     set most(n) { most = n; },
     sparse: false, // the fastest profile: those a little way off are posed every other frame
     dig,

@@ -163,7 +163,7 @@ body.alive #arm, body.alive #chain, body.alive #hud { display: none !important; 
 
 /* Practice modes and graphics controls */
 .profiles { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
-#menu, .profiles button, body.trial #next {
+#menu, #leave-room, .profiles button, body.trial #next {
   background:rgba(13,20,44,.9); color:#f3f3ff; border:1px solid #b1acff66; border-radius:10px;
   font:500 19px/1 'Barlow Condensed',sans-serif; padding:10px 18px; margin:0;
 }
@@ -415,3 +415,41 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
   #word { font-size: 23px; }
   #more { font-size: 14px; margin-top: 2px; opacity: .9; }
 }
+
+/* The playroom under the hut: tag with Benny, seen through Pip's eyes */
+#veil { position: fixed; inset: 0; z-index: 4; background: #000; opacity: 0; pointer-events: none; }
+#tag { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #eef1ff; font-family: 'Barlow Condensed', sans-serif; }
+#tag[hidden], #tag [hidden] { display: none !important; }
+#tag-danger { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(255, 40, 70, .6) 100%); }
+#tag-hud { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 0; right: 0; display: grid; justify-items: center; gap: 5px; }
+#tag-score { display: flex; align-items: center; gap: 18px; padding: 5px 18px 7px; border-radius: 6px; background: rgba(6, 10, 28, .74); border: 1px solid rgba(77, 93, 255, .55); font: 600 21px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; text-transform: uppercase; }
+#tag-score b { font-size: 36px; vertical-align: -3px; margin: 0 4px; }
+#tag-score .p { color: #7dffa0; } #tag-score .b { color: #ff7d96; }
+#tag-clock { min-width: 2.3em; text-align: center; font: 700 46px/1 'Barlow Condensed', sans-serif; color: #fff; font-variant-numeric: tabular-nums; }
+#tag-clock.late { color: #ffd34d; animation: tag-beat 1s ease-in-out infinite; }
+@keyframes tag-beat { 50% { transform: scale(1.14); } }
+#tag-role { padding: 3px 12px 4px; border-radius: 4px; background: rgba(6, 10, 28, .62); font: 600 19px/1 'Barlow Condensed', sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+#tag-role[data-it=benny] { color: #ff9db0; } #tag-role[data-it=pip] { color: #9dffba; }
+#tag-mark { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; }
+#tag-mark i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); background: #ff5d7a; }
+#tag-mark[data-it=pip] i { background: #7dffa0; }
+#tag-mark small { position: absolute; left: -32px; top: 13px; width: 64px; text-align: center; font: 600 17px/1 'Barlow Condensed', sans-serif; text-shadow: 0 1px 5px #000, 0 0 2px #000; }
+#tag-say { position: absolute; left: 0; right: 0; top: 23vh; display: grid; justify-items: center; gap: 8px; padding: 0 16px; text-align: center; text-shadow: 0 2px 20px #000d, 0 0 3px #000; }
+#tag-say b { font: 700 clamp(46px, 8vw, 112px)/.95 'Grenze Gotisch', serif; color: #cfd8ff; }
+#tag-say small { max-width: 34em; font: 600 clamp(18px, 2.1vw, 26px)/1.15 'Barlow Condensed', sans-serif; letter-spacing: .04em; }
+#tag-say[data-tone=good] b { color: #7dffa0; } #tag-say[data-tone=bad] b { color: #ff7d96; }
+#tag-say[data-tone=count] b { font: 700 clamp(96px, 17vw, 210px)/.9 'Barlow Condensed', sans-serif; color: #fff; }
+#tag-over { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 16px; text-align: center; pointer-events: auto; background: rgba(5, 8, 24, .76); animation: rise-in .5s ease both; }
+#tag-over small { font: 600 20px/1 'Barlow Condensed', sans-serif; letter-spacing: .3em; text-transform: uppercase; color: #9aa6ff; }
+#tag-over h2 { font: 700 clamp(56px, 10vw, 124px)/.9 'Grenze Gotisch', serif; color: #eafff0; text-shadow: 0 2px 30px rgba(77, 93, 255, .7); }
+#tag-final { font: 700 62px/1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; }
+#tag-record { font: 500 20px/1 'Barlow Condensed', sans-serif; opacity: .8; margin-bottom: 10px; }
+#tag-over div { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+#tag-over button { font: 600 24px 'Barlow Condensed', sans-serif; letter-spacing: .04em; text-transform: uppercase; padding: 12px 26px; border: 0; border-radius: 4px; background: #7dffa0; color: #06200f; cursor: pointer; }
+#tag-over button.quiet { background: transparent; color: #eafff0; border: 1px solid rgba(234, 255, 240, .5); }
+#tag-over button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+#leave-room { display: none; margin-bottom: 10px; }
+body.arena #leave-room { display: inline-block; }
+body.arena #hud, body.arena #chain, body.arena #act, body.arena #leaf, body.arena #arm, body.arena #map, body.arena #deeds, body.arena #depth, body.arena #bury, body.arena #next, body.arena #place, body.arena #combo, body.arena #pad-fire, body.arena #read-board, body.arena #vignette, body.arena #say, body.arena #menu, body.arena #paused .ranks-link, body.arena #paused .cams, body.arena #tour-go { display: none !important; }
+@media (max-height: 520px) { #tag-score { font-size: 16px; gap: 10px; padding: 3px 12px 5px; } #tag-score b { font-size: 26px; } #tag-clock { font-size: 32px; } #tag-role { font-size: 15px; } #tag-say { top: 26vh; } }
+@media (prefers-reduced-motion: reduce) { #tag-clock.late, #tag-over { animation: none; } }

@@ -29,6 +29,8 @@ import { createFinale } from './finale.js';
 import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
 import { createInput } from './input.js';
+import { createArena } from './tag/arena.js';
+import { createHut } from './tag/hut.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
 import { createFates, SAID } from './fates.js';
@@ -119,6 +121,7 @@ let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below 
 // The picture is as large as the canvas is on the page, measured, not assumed. A phone that has just been turned, or a browser
 // inside another app whose bars come and go, reports the window's old size for a while, and the picture was drawn squashed
 const frameSize = { w: 0, h: 0 }; let frameCount = 0;
+let arena = null; // the playroom under the hut, once there is one
 const measure = () => { const v = $('view'); return [v.clientWidth || innerWidth, v.clientHeight || innerHeight]; };
 function resize(viewport = true) {
   const ratio = lerp(softest(), sharpest(), quality) * under;
@@ -127,6 +130,7 @@ function resize(viewport = true) {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 72 : 58;
     camera.updateProjectionMatrix();
+    arena?.resize(camera.aspect);
   }
   renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
   pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
@@ -175,7 +179,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
 function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button[data-cam]')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
 let flowers;
-const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => (arena?.looking && !state.paused) || (freeCam && state.mode === 'run' && !state.paused && !flowers?.open), onUnlock: () => { if ((arena?.looking || (freeCam && state.mode === 'run')) && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => (state.mode === 'run' || arena?.looking) && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
     if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
@@ -281,6 +285,32 @@ const finale = createFinale(scene, {
   },
 });
 if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
+
+// --- The hut by the grove, and Benny's playroom under it -----------------------
+// The door opens to anyone who has planted the seed, on this visit or an earlier one, and on the tour
+const hut = filmOnly ? null : createHut(scene, world);
+let planted = false; try { planted = localStorage.getItem('dead-chain:finished') === '1'; } catch { /* private mode */ }
+const roomOpen = () => tour || planted || !!finale.after;
+arena = filmOnly ? null : createArena({ pipeline, sound, input, actor: enemies.actor, heal: uniforms.uHeal, shadowless: () => shadowless, $, onLeave() {
+  state.mode = 'run'; document.body.classList.remove('arena');
+  input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
+  last = performance.now(); redraw = true;
+  if (freeCam && !flowers.open) input.lock();
+} });
+function enterRoom() {
+  if (state.mode !== 'run' || state.paused || !arena || arena.active) return;
+  state.mode = 'arena'; moves.reset(); say(null);
+  document.body.classList.add('arena');
+  arena.resize(camera.aspect); arena.enter();
+}
+// Straight to its door, for looking it over
+function toHut() {
+  walk(hut.dir, hut.forward, 6, up); flatten(heading.copy(hut.dir).sub(up), up);
+  view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
+  Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
+  water.reset(); moves.reset();
+}
+$('leave-room').onclick = () => { setPaused(false); arena?.leave(); };
 const navigation = createNavigation(world.sites.sites, doings, finale.heart);
 const mapCanvas = $('map'), minimap = createMinimap(mapCanvas, $('route'));
 mapCanvas.hidden = !doings.mapped;
@@ -523,6 +553,7 @@ function start(revived = false) {
   $('start').blur();
   sound.wake();
   if (tour) nextPlace();
+  if (tour && hut && query.get('scout') === 'playroom') toHut();
   world.meadow.update(up, view, true);
   if (freeCam && !flowers.open) input.lock();
 }
@@ -547,7 +578,7 @@ function setPaused(p) {
   }
   if (!p) renderProbe?.reset();
   $('tour-go').hidden = !tour || horde || doings.busy;
-  if (p) input.unlock(); else if (freeCam && !flowers.open) input.lock();
+  if (p) input.unlock(); else if ((freeCam || state.mode === 'arena') && !flowers.open) input.lock();
   if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
   redraw = true;
   if (p) sound.sleep(); else {
@@ -562,7 +593,7 @@ if (!filmOnly) setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
   redraw = true;
-  if (document.hidden && state.mode === 'run' && !finale.holdShot) setPaused(true);
+  if (document.hidden && (state.mode === 'run' || arena?.looking) && !finale.holdShot) setPaused(true);
   else if (document.hidden) sound.sleep();
   else if (state.mode === 'dead' || state.mode === 'finale') sound.wake();
 });
@@ -579,7 +610,7 @@ $('music').addEventListener('click', () => { setMusic(sound.quiet); $('music').b
 setMusic(!sound.quiet);
 
 // --- Pause menu and local scene checks --------------------------------------
-$('meter').onclick = $('pause-btn').onclick = () => { if (state.mode === 'run' && !state.paused && !finale.holdShot) setPaused(true); };
+$('meter').onclick = $('pause-btn').onclick = () => { if ((state.mode === 'run' || arena?.looking) && !state.paused && !finale.holdShot) setPaused(true); };
 $('menu').onclick = () => location.reload();
 let nextPlace;
 if (tour || horde) {
@@ -1124,6 +1155,13 @@ function frame(now) {
   const raw = (now - last) / 1000;
   last = now;
   const dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
+  if (state.mode === 'arena') { // down in the playroom the planet waits as it was
+    if (state.paused && !redraw) return;
+    if (!state.paused) { uniforms.uTime.value += dt; try { arena.update(dt); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } } }
+    arena.render(); redraw = false;
+    tune(raw, !state.paused, state.paused);
+    return;
+  }
   if ((state.paused || finale.holdShot) && !redraw) return;
   if (!state.paused && !finale.holdShot) {
     uniforms.uTime.value += dt;
@@ -1141,6 +1179,7 @@ function frame(now) {
         delivery.stop();
         if (!tour && !horde) garden.settle();
         rankings.finish(true, state.distance);
+        if (!tour && !horde) { planted = true; try { localStorage.setItem('dead-chain:finished', '1'); } catch { /* private mode */ } }
         survival.finish(true);
         state.mode = 'finale'; moves.reset(); input.unlock(); say(null);
         document.body.classList.add('finale');
@@ -1193,7 +1232,7 @@ function frame(now) {
 // The button: whatever can be done right here
 function act() {
   if (moves.busy || state.paused) return;
-  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy && !finale.after) burial.begin(state);
+  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (hut?.near(up) && roomOpen() && !water.busy && !finale.holdShot) enterRoom(); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy && !finale.after) burial.begin(state);
 }
 let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
@@ -1215,11 +1254,12 @@ function hud(dt) {
     else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Press Jump twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
     if (lesson && (lesson.t -= dt) <= 0) lesson = null;
   }
-  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', TOUCH ? 'Jump to get out. Tap a ring to climb in and float' : 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
+  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', TOUCH ? 'Jump to get out. Tap a ring to climb in and float' : 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : hut?.near(up) && !roomOpen() ? ['The door is shut', 'It opens once the seed is planted in the heart of the grove'] : null;
   if (word) say(...word, 'low'); else if (told && !burial.phase) say(null); // the burial has words of its own
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
-  const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) : '';
+  hut?.setOpen(roomOpen());
+  const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) || (hut?.near(up) && roomOpen() ? 'Take the lift down' : '') : '';
   const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the INJ headstone' : !burial.phase && !water.busy ? doings.shoots(up) : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const wing = !running || water.busy || burial.busy ? '' : moves.spread ? 'Fold the leaves' : moves.roomy(up, state) ? 'Open the leaves' : '';
@@ -1231,7 +1271,7 @@ $('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
 $('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !water.busy) doings.fire(up); });
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
 // The three under the right thumb on a phone
-const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode !== 'run' || state.paused) return; fn(); try { navigator.vibrate?.(8); } catch { /* no buzz on this one */ } });
+const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); if ((state.mode !== 'run' && state.mode !== 'arena') || state.paused) return; fn(); try { navigator.vibrate?.(8); } catch { /* no buzz on this one */ } });
 press('pad-jump', () => input.jumpNow());
 press('pad-slide', () => input.slideNow());
 press('pad-fire', () => { if (!burial.busy && !water.busy) doings.fire(up); });
@@ -1341,4 +1381,4 @@ renderer.setAnimationLoop(frame);
   setTimeout(ready, 2500);
 }
 
-if (import.meta.env.DEV) window.__dead = { flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, moonCache, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { arena, hut, toHut, enterRoom, flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, moonCache, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
