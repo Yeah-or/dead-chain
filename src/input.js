@@ -16,7 +16,7 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
   document.addEventListener('pointerlockchange', () => { if (!locked()) onUnlock(); });
   const out = { x: 0, y: 0, active: false };
   // The stick on the glass: its ring sits where the thumb came down, the knob leans the way he runs. At rest it goes back to its corner
-  const knob = stick?.firstElementChild, REACH = 46;
+  const knob = stick?.firstElementChild, REACH = 40;
   const paint = () => {
     if (!stick) return;
     if (!drag?.touch) { stick.classList.remove('held'); stick.style.left = stick.style.top = stick.style.bottom = ''; knob.style.transform = ''; return; }

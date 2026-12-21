@@ -362,28 +362,40 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
 }
 
 /* --- A phone in the hands: stick under the left thumb, three buttons under the right ---------------- */
-#stick, #pad, #rotate { display: none; }
+#stick, #pad, #rotate, #pause-btn { display: none; }
+#home-hint { margin: 8px 0 0; font-size: 15px; opacity: .78; text-align: center; }
+#home-hint[hidden] { display: none; }
 @media (pointer: coarse) {
   body.running:not(.dead):not(.finale):not(.blooming) :is(#stick, #pad) { display: block; }
-  #stick { position: fixed; z-index: 4; left: calc(max(22px, env(safe-area-inset-left)) + 62px); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 96px); width: 0; height: 0; pointer-events: none; opacity: .7; transition: opacity .2s; }
+  #stick { position: fixed; z-index: 4; left: calc(max(18px, env(safe-area-inset-left)) + 58px); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); width: 0; height: 0; pointer-events: none; opacity: .7; transition: opacity .2s; }
   #stick.held { opacity: .95; }
-  #stick::before { content: ''; position: absolute; left: -62px; top: -62px; width: 124px; height: 124px; box-sizing: border-box; border-radius: 50%; border: 2px solid #cfe6ff55; background: radial-gradient(circle, #0a14267a 0 55%, #0a142633 100%); box-shadow: inset 0 0 22px #8fd8ff22; }
-  #stick i { position: absolute; left: -27px; top: -27px; width: 54px; height: 54px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #f4f8ff, #a9c4e6 60%, #6f8fb8); box-shadow: 0 4px 14px #000a, 0 0 16px #8fd8ff55; }
-  #pad { position: fixed; z-index: 4; right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 34px); width: 176px; height: 176px; pointer-events: none; }
+  #stick::before { content: ''; position: absolute; left: -54px; top: -54px; width: 108px; height: 108px; box-sizing: border-box; border-radius: 50%; border: 2px solid #cfe6ff55; background: radial-gradient(circle, #0a14267a 0 55%, #0a142633 100%); box-shadow: inset 0 0 22px #8fd8ff22; }
+  #stick i { position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #f4f8ff, #a9c4e6 60%, #6f8fb8); box-shadow: 0 4px 14px #000a, 0 0 16px #8fd8ff55; }
+  #pad { position: fixed; z-index: 4; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); width: 170px; height: 150px; pointer-events: none; }
   #pad button { position: absolute; margin: 0; padding: 0; border-radius: 50%; display: grid; place-items: center; pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none;
     background: radial-gradient(circle at 35% 28%, #1d2c48d9, #070f1ed9); color: var(--bone); border: 2px solid #cfe6ff66; box-shadow: 0 6px 18px #0009, inset 0 0 16px #8fd8ff1f; transition: transform .08s, background .08s; }
   #pad button:hover { transform: none; }
   #pad button:active { transform: scale(.9); background: radial-gradient(circle at 35% 28%, #36518ae6, #10203ee6); }
   #pad svg { width: 52%; height: 52%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-  #pad-jump { right: 0; bottom: 0; width: 92px; height: 92px; border-color: #9df5ffb0 !important; }
-  #pad-slide { right: 106px; bottom: 0; width: 66px; height: 66px; }
-  #pad-fire { right: 84px; bottom: 82px; width: 66px; height: 66px; border-color: #ffd24ab0 !important; color: #ffe9a6 !important; }
-  #pad-fire.empty { opacity: .32; border-color: #cfe6ff44 !important; color: var(--bone) !important; }
+  #pad-jump { right: 0; bottom: 0; width: 86px; height: 86px; border-color: #9df5ffb0 !important; }
+  #pad-slide { right: 96px; bottom: 2px; width: 62px; height: 62px; }
+  #pad-fire { right: 70px; bottom: 76px; width: 62px; height: 62px; border-color: #ffd24ab0 !important; color: #ffe9a6 !important; }
+  #pad-fire.empty { opacity: .5; border-color: #cfe6ff44 !important; color: var(--bone) !important; }
   /* The words that were where the thumbs are now move out of their way */
   #arm { display: none !important; }
-  #leaf { right: max(18px, env(safe-area-inset-right)); bottom: calc(max(18px, env(safe-area-inset-bottom)) + 142px); }
+  #leaf { right: max(16px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 150px); }
   #deeds { right: auto; left: 50%; transform: translateX(-50%); bottom: max(8px, env(safe-area-inset-bottom)); }
   #view { touch-action: none; }
+  /* Only what a runner needs stays on the glass. The frame counter and the block number go; sound and music wait in the pause menu */
+  #meter, body.running #chain, #deeds i { display: none !important; }
+  body.running :is(#music, #sound) { display: none; }
+  body.running:has(#paused:not([hidden])) :is(#music, #sound) { display: block; }
+  body.running:not(.dead):not(.finale):not(.blooming) #pause-btn { display: grid; place-items: center; position: fixed; z-index: 4; top: max(12px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); width: 42px; height: 42px; margin: 0; padding: 0; border-radius: 50%; background: rgba(7, 16, 28, .5); color: var(--bone); border: 1px solid #cfe6ff44; }
+  #pause-btn:hover { transform: none; }
+  #pause-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
+  body.running:has(#paused:not([hidden])) #pause-btn { display: none !important; }
+  #deeds { font-size: 14px; opacity: .75; }
+  body.running.by-board #hud { justify-content: center; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); }
   #read-board { left: 50%; transform: translateX(-50%); bottom: calc(max(44px, env(safe-area-inset-bottom) + 34px) + 62px); max-width: none; }
   #read-board:hover { transform: translateX(-50%); }
 }
@@ -397,3 +409,9 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
 }
 @keyframes turn-phone { 0%, 22% { transform: rotate(0); } 55%, 82% { transform: rotate(-90deg); } 100% { transform: rotate(0); } }
 @media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(-90deg); } }
+/* A phone on its side is short: what is said to him goes small, up under the score, and leaves the ground to be seen */
+@media (pointer: coarse) and (max-height: 520px) {
+  #bury, #bury.low { top: max(104px, calc(env(safe-area-inset-top) + 96px)); bottom: auto; padding: 0 22vw; }
+  #word { font-size: 23px; }
+  #more { font-size: 14px; margin-top: 2px; opacity: .9; }
+}

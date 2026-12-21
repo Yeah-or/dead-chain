@@ -540,7 +540,7 @@ $('music').addEventListener('click', () => { setMusic(sound.quiet); $('music').b
 setMusic(!sound.quiet);
 
 // --- Pause menu and local scene checks --------------------------------------
-$('meter').onclick = () => { if (state.mode === 'run' && !state.paused && !finale.holdShot) setPaused(true); };
+$('meter').onclick = $('pause-btn').onclick = () => { if (state.mode === 'run' && !state.paused && !finale.holdShot) setPaused(true); };
 $('menu').onclick = () => location.reload();
 let nextPlace;
 if (tour || horde) {
@@ -1179,6 +1179,16 @@ press('pad-jump', () => input.jumpNow());
 press('pad-slide', () => input.slideNow());
 press('pad-fire', () => { if (!burial.busy && !water.busy) doings.fire(up); });
 for (const b of document.querySelectorAll('#pad button')) b.addEventListener('contextmenu', (e) => e.preventDefault());
+// In a browser a phone gives a third of its height to the browser's own bars. Android will go full screen when asked;
+// an iPhone will not, but from the home screen it opens with nothing round it, so it is told how
+{
+  const alone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone === true;
+  if (TOUCH && !alone) {
+    const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (apple) { $('home-hint').textContent = 'Full screen: open in Safari, then Share → Add to Home Screen'; $('home-hint').hidden = false; }
+    else $('start').addEventListener('click', () => { try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape'))?.catch(() => {}); } catch { /* it stays in its window */ } });
+  }
+}
 // Upright on a phone he is asked to turn it; if he would rather not, he is not asked again
 {
   const upright = matchMedia('(pointer: coarse) and (orientation: portrait)');
@@ -1228,7 +1238,8 @@ const tune = createPacer((level) => {
 // Make repeatable full-resolution runs available without a mid-run resize.
 { // the profile chosen last time, unless the address asks for full resolution
   let saved = null; try { saved = localStorage.getItem('dead-chain-quality'); } catch {}
-  const want = new URLSearchParams(location.search).get('quality') === 'ultra' ? 'max' : saved;
+  // A phone that has never chosen begins on the lightest picture: a steady frame matters more in the hand than shadows do
+  const want = new URLSearchParams(location.search).get('quality') === 'ultra' ? 'max' : saved || (TOUCH ? 'lite' : null);
   if (want && want !== 'auto') document.querySelector(`[data-quality="${CSS.escape(want)}"]`)?.onclick();
 }
 await boot('Lighting the lamps', 0.84);

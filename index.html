@@ -7,6 +7,13 @@
     <meta name="theme-color" content="#0a1524" />
     <title>Dead Chain</title>
     <link rel="icon" type="image/svg+xml" href="./src/grave-mark.svg" />
+    <!-- Put on a phone's home screen it opens with no browser round it -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Dead Chain" />
     <link rel="preload" href="./src/cover.jpg" as="image" fetchpriority="high" />
     <link rel="stylesheet" href="./src/title.css" />
   </head>
@@ -52,6 +59,7 @@
     <div id="depth" hidden><span><i id="fill"></i></span><b id="percent">0%</b></div>
     <button id="act" type="button" hidden><kbd class="desktop">E</kbd><span id="what">Plant the INJ headstone</span></button>
     <button id="leaf" type="button" hidden><kbd class="desktop">Q</kbd><span id="leaves">Open the leaves</span></button>
+    <button id="pause-btn" type="button" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 5.500v13M15.500 5.500v13"/></svg></button>
     <div id="stick" aria-hidden="true"><i></i></div>
     <div id="pad">
       <button id="pad-fire" type="button" class="empty" aria-label="Shoot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.500v4.200a5 5 0 0 0 10 0V3.500M12 12.700V21"/><path d="M7 5.500h10" stroke-dasharray="1.500 2.500"/></svg></button>
@@ -89,6 +97,7 @@
 
         <div class="play-options">
           <button id="start" type="button">Play<kbd aria-hidden="true" class="desktop">Enter</kbd></button>
+          <p id="home-hint" hidden></p>
           <div class="cams" role="group" aria-label="Camera">
             <span aria-hidden="true">Camera</span>
             <button type="button" data-cam="free" title="Turn the camera yourself">Free look</button>

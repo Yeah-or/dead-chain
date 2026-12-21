@@ -1,0 +1,15 @@
+{
+  "name": "Dead Chain",
+  "short_name": "Dead Chain",
+  "description": "If it's dead, why are you running?",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050a16",
+  "theme_color": "#0a1524",
+  "icons": [
+    { "src": "apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
