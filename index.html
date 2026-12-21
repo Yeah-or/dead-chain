@@ -170,8 +170,10 @@
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v3h14v-3"/></svg>
             </a>
             <select id="post-kind" aria-label="Choose what to share on X"></select>
+            <button id="post-copy" class="copy-image" type="button">Copy image</button>
             <a id="post-x" target="_blank" rel="noopener noreferrer">Post on X</a>
           </div>
+          <span id="post-copy-status" class="copy-status" role="status"></span>
           <button type="button" id="x-result" data-x-profile hidden>Link X</button>
           <span role="status" data-x-note hidden></span>
         </aside>
@@ -219,7 +221,16 @@
       <div id="my-best"><span>Personal best</span><b id="my-value"></b></div>
       <div id="rank-position" hidden></div>
       <div id="rank-list" tabindex="0" aria-label="Leaderboard"><ol id="rank-rows"></ol><p id="rank-empty"></p></div>
-      <div class="rank-profile"><a id="rank-post" target="_blank" rel="noopener noreferrer" hidden>Post on X</a><button type="button" id="x-ranks" data-x-profile hidden>Link X</button></div>
+      <div class="rank-profile">
+        <a id="rank-card" title="Download card" aria-label="Download card" download hidden>
+          <img id="rank-image" alt="" width="72" height="38">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v3h14v-3"/></svg>
+        </a>
+        <button id="rank-copy" class="copy-image" type="button" hidden>Copy image</button>
+        <a id="rank-post" target="_blank" rel="noopener noreferrer" hidden>Post on X</a>
+        <button type="button" id="x-ranks" data-x-profile hidden>Link X</button>
+      </div>
+      <span id="rank-copy-status" class="copy-status" role="status"></span>
       <span role="status" data-x-note hidden></span>
       <footer id="share-choices" hidden><div><b id="runner-name"></b><p id="rank-note"></p></div>
         <button type="button" id="rank-join">Stop sharing</button>

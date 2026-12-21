@@ -5,12 +5,69 @@ const names = { game: 'The game', run: 'My run', win: 'Victory', order: 'Killer 
 const medal = mine => Number.isSafeInteger(mine?.value) && mine.value > 0 && mine.value < 1e10 && (mine.rank === 1 ? 'first' : [2,3].includes(mine.rank) && 'podium');
 const avatar = /^https:\/\/pbs\.twimg\.com\/profile_images\//;
 
+// Only decode the requested artwork. The thumbnail's layout dimensions
+// and the WebGL canvas resolution must not affect the clipboard image.
+async function cardPNG(src) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  canvas.getContext('2d').drawImage(image, 0, 0);
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG unavailable')), 'image/png');
+  });
+}
+
+function shareCard(prefix, onCopy) {
+  const button = $(prefix + '-copy'), status = $(prefix + '-copy-status');
+  const download = $(prefix + '-card'), preview = $(prefix + '-image');
+  let current, version = 0;
+  button.onclick = async () => {
+    if (!current || button.disabled) return;
+    onCopy?.(current);
+    const ticket = ++version;
+    button.disabled = true;
+    status.textContent = 'Copying…';
+    try {
+      if (!navigator.clipboard?.write || !globalThis.ClipboardItem) throw Error('Clipboard unavailable');
+      // Start writing in the click handler while browser activation is live.
+      // Safari accepts a promise for the PNG even if the JPEG is still loading.
+      const png = cardPNG('./' + cardImage(current));
+      png.catch(() => {}); // A rejected write may never consume the image promise.
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+      if (version === ticket) status.textContent = 'Copied! Paste the image into your post on X.';
+    } catch {
+      if (version === ticket) status.textContent = 'Could not copy. Tap the thumbnail to download the image.';
+    } finally {
+      if (version === ticket) button.disabled = false;
+    }
+  };
+  return kind => {
+    if (kind === current) return;
+    current = kind;
+    version++;
+    status.textContent = '';
+    button.disabled = false;
+    button.hidden = download.hidden = !kind;
+    if (!kind) return;
+    download.download = 'Dead-Chain-' + kind + '.jpg';
+    preview.alt = cardAlt[kind];
+    download.ariaLabel = 'Download card. ' + preview.alt;
+    preview.src = download.href = './' + cardImage(kind);
+  };
+}
+
 // Composer links never post on behalf of the player. X can load the artwork
 // from the shared page even if the player has never linked an account.
 export function createSocial() {
-  const picker = $('post-kind'), post = $('post-x'), card = $('post-card'), preview = $('post-image');
+  const picker = $('post-kind'), post = $('post-x');
   const links = [...document.querySelectorAll('[data-x-profile]')];
   let result, place, chosen, choices;
+  // Keep the copied template selected if the live leaderboard just caught up.
+  const showResultCard = shareCard('post', kind => { chosen = kind; });
+  const showRankCard = shareCard('rank');
   function draw() {
     if (!result) return;
     const { won, order, score } = result;
@@ -31,17 +88,13 @@ export function createSocial() {
     const draft = createPost(kind, { ...result, ...place });
     post.href = draft.intent;
     post.title = draft.text;
-    if (card.download !== 'Dead-Chain-' + kind + '.jpg') {
-      card.download = 'Dead-Chain-' + kind + '.jpg';
-      preview.alt = cardAlt[kind];
-      card.ariaLabel = 'Download card. ' + preview.alt;
-      preview.src = card.href = './' + cardImage(kind);
-    }
+    showResultCard(kind);
   }
   picker.onchange = () => { chosen = picker.value; draw(); };
   function board(key, mine) {
     const link = $('rank-post'), kind = medal(mine) || 'game';
     const draft = createPost(kind, { ...mine, board: key });
+    showRankCard(kind);
     link.href = draft.intent;
     link.title = draft.text;
     link.textContent = kind === 'game' ? 'Share Dead Chain on X' : 'Share my #' + mine.rank + ' on X';
@@ -142,7 +195,7 @@ export function createSocial() {
       if (enabled && !loaded && !busy && api.hasCredential()) lookup('profile', false);
     },
     presentResult(won, score, details) { result = { ...details, won, score }; draw(); },
-    dismissResult() { result = place = chosen = choices = null; note(); },
+    dismissResult() { result = place = chosen = choices = null; showResultCard(null); note(); },
     place(board, mine) { place = mine && { board, rank: mine.rank, value: mine.value }; draw(); },
     board,
   };

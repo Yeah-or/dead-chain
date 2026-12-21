@@ -118,6 +118,100 @@ test('only earned ranks unlock medals, refresh respects manual choices and remov
   checkCard('run');
 });
 
+function copyUI(t, mode = 'ok') {
+  const writes = [];
+  const clipboard = { async write([item]) {
+    writes.push(item.png);
+    if (mode === 'denied') throw new DOMException('Permission denied', 'NotAllowedError');
+    await item.png;
+  } };
+  class ClipboardItem {
+    static supports(type) { return type === 'image/png'; }
+    constructor(data) { this.png = data['image/png']; }
+  }
+  class Image {
+    naturalWidth = 1200;
+    naturalHeight = 630;
+    async decode() {}
+  }
+  const fakes = { Image, ClipboardItem, navigator: mode === 'missing' ? {} : { clipboard }, isSecureContext: true };
+  for (const [key, value] of Object.entries(fakes)) {
+    const old = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
+  }
+  const ui = setup(t);
+  Object.assign(window, fakes);
+  // Tag the fake PNG with its source so the test follows the actual draw.
+  document.createElement = tag => tag === 'canvas' ? {
+    getContext() { return { drawImage: img => { this.drawn = img.src; } }; },
+    toBlob(done, type) {
+      assert.deepEqual([this.width, this.height], [1200, 630]);
+      done(new Blob([this.drawn], { type }));
+    },
+  } : new Element();
+  return { ...ui, writes };
+}
+
+test('both copy buttons submit a PNG promise in the click gesture for the selected artwork', async t => {
+  const { social, $, writes, choose } = copyUI(t);
+  let clicks = 0;
+  async function copy(panel, kind) {
+    assert.equal(writes.length, clicks);
+    const done = $(panel + '-copy').onclick();
+    assert.equal(writes.length, ++clicks, 'write must precede the first await');
+    assert.ok(writes.at(-1) instanceof Promise);
+    await done;
+    const png = await writes.at(-1);
+    assert.equal(png.type, 'image/png');
+    assert.equal(await png.text(), './cards/' + kind + '.jpg?art=2');
+    assert.match($(panel + '-copy-status').textContent, /copied/i);
+  }
+  social.presentResult(false, score, { order });
+  await copy('post', 'order');
+  choose('run');
+  await copy('post', 'run');
+  choose('game');
+  await copy('post', 'game');
+  social.dismissResult();
+  social.presentResult(true, score, { proofs: 12 });
+  await copy('post', 'win');
+  for (const [rank, kind] of [[1, 'first'], [3, 'podium'], [4, 'game']]) {
+    social.board('distance', { rank, value: 520 });
+    await copy('rank', kind);
+  }
+});
+
+test('changing the selection during a copy preserves the clicked image and clears stale feedback', async t => {
+  const { social, $, writes, choose } = copyUI(t);
+  social.presentResult(false, score, {});
+  const pending = $('post-copy').onclick();
+  social.place('survival', { rank: 1, value: 750 });
+  assert.equal($('post-kind').value, 'run', 'live refresh keeps the clicked template');
+  choose('game');
+  await pending;
+  assert.equal(await (await writes[0]).text(), './cards/run.jpg?art=2');
+  assert.equal($('post-copy-status').textContent, '');
+  await $('post-copy').onclick();
+  assert.equal(await (await writes[1]).text(), './cards/game.jpg?art=2');
+  assert.match($('post-copy-status').textContent, /copied/i);
+});
+
+for (const [mode, panel, kind] of [['missing', 'post', 'run'], ['denied', 'rank', 'first']]) {
+  test('clipboard ' + mode + ' leaves the matching card available to download', async t => {
+    const { social, $, writes } = copyUI(t, mode);
+    social.presentResult(false, score, {});
+    social.board('distance', { rank: 1, value: 500 });
+    await $(panel + '-copy').onclick();
+    assert.equal(writes.length, mode === 'missing' ? 0 : 1);
+    assert.match($(panel + '-copy-status').textContent, /download/i);
+    assert.equal($(panel + '-card').hidden, false);
+    assert.equal($(panel + '-copy').disabled, false);
+    assert.equal($(panel + '-card').href, './cards/' + kind + '.jpg?art=2');
+    assert.equal($(panel + '-card').download, 'Dead-Chain-' + kind + '.jpg');
+  });
+}
+
 function profileUI(t, { existing = false, url = authorize, photo = avatar } = {}) {
   const ui = setup(t), calls = [], updates = [];
   const { social, popup } = ui;
