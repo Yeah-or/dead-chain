@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { build } from 'vite';
@@ -14,6 +15,22 @@ const pages = new Map(output.filter(f => f.fileName.endsWith('.html')).map(f => 
 const home = 'https://yeah-or.github.io/dead-chain/';
 const kinds = ['game', 'run', 'win', 'order', 'podium', 'first'];
 const card = kind => pages.get('share/' + kind + '/index.html');
+const artwork = {
+  game: /snowy cemetery.*lantern.*ninja/, run: /headstone.*torii.*snow/,
+  win: /seedling.*dawn/, order: /Benny.*trading floor.*red/,
+  podium: /Kira and Ninja.*fireworks/, first: /golden trophy/,
+};
+
+test('Every post ships its own JPEG, distinct from the loading screen', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url));
+  const seen = [read('src/cover.jpg')];
+  for (const kind of kinds) {
+    const file = read('public/cards/' + kind + '.jpg');
+    assert.equal(file.readUInt16BE(0), 0xffd8, kind);
+    assert.ok(!seen.some(image => image.equals(file)), 'Duplicated scene for ' + kind);
+    seen.push(file);
+  }
+});
 
 function checkMeta(html, kind, canonical) {
   const head = html.split('</head>')[0];
@@ -22,7 +39,8 @@ function checkMeta(html, kind, canonical) {
   assert.equal(fields.length, Object.keys(meta).length);
   assert.ok(head.includes('<link rel="canonical" href="' + canonical + '"'));
   assert.equal(meta['og:url'], canonical);
-  assert.equal(meta['og:image'], home + 'cards/' + kind + '.jpg');
+  assert.equal(meta['og:image'], home + 'cards/' + kind + '.jpg?art=2');
+  assert.match(meta['og:image:alt'], artwork[kind]);
   assert.equal(meta['og:image:width'], '1200');
   assert.equal(meta['og:image:height'], '630');
   assert.equal(meta['og:image:type'], 'image/jpeg');
@@ -36,7 +54,7 @@ function checkMeta(html, kind, canonical) {
 
 test('Homepage has a static large game card and still boots directly under a relative base', () => {
   const html = pages.get('index.html');
-  checkMeta(html, 'game', home);
+  checkMeta(html, 'game', home + '?art=2');
   assert.match(html, /<script type="module" [^>]*src="\.\/assets\//);
   assert.doesNotMatch(html, /location\.replace|http-equiv="refresh"|share\/game\//i);
 });
@@ -45,9 +63,9 @@ test('Each share URL has its own canonical card and an accessible fallback witho
   const titles = new Set();
   for (const kind of kinds) {
     const html = card(kind);
-    const meta = checkMeta(html, kind, home + 'share/' + kind + '/');
+    const meta = checkMeta(html, kind, home + 'share/' + kind + '/?art=2');
     titles.add(meta['og:title']);
-    assert.ok(html.includes('<noscript><img src="../../cards/' + kind + '.jpg"'));
+    assert.ok(html.includes('<noscript><img src="../../cards/' + kind + '.jpg?art=2"'));
     assert.ok(html.includes('alt="' + meta['og:image:alt'] + '"'));
     assert.ok(html.includes('<a href="../../">Play Dead Chain</a>'));
     assert.doesNotMatch(html, /http-equiv|<script[^>]+src=|<script type="module"/i);
@@ -63,12 +81,13 @@ test('Only a single valid survival target travels to the game, and only from run
     assert.equal(paths.length, 1);
     return new URL(paths[0], home + 'share/' + kind + '/').href;
   }
-  const query = '?survive=651&tour=1&next=https://example.org/&name=private';
+  assert.equal(destination('run', '?art=2'), home);
+  const query = '?art=2&survive=651&tour=1&next=https://example.org/&name=private';
   for (const kind of kinds) {
     assert.equal(destination(kind, query), home + (kind === 'run' ? '?survive=651' : ''));
   }
   for (const n of ['1', '9999999999']) assert.equal(destination('run', '?survive=' + n), home + '?survive=' + n);
   for (const n of ['', '0', '01', '-7', '1.3', '1e4', '10000000000', '3%26tour', '3&survive=4', '//example.org/']) {
-    assert.equal(destination('run', '?survive=' + n), home);
+    assert.equal(destination('run', '?art=2&survive=' + n), home);
   }
 });

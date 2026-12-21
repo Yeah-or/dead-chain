@@ -234,7 +234,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/sound.js` | Plays them: direction, distance, loudness |
 | `src/input.js` | Keyboard and touch |
 
-The game builds its character models in code. The six share images live in `public/cards/`.
+The game builds its character models in code. The six [share images](public/cards/) use separate scenes. See the [art direction and export steps](tools/share-art.md).
 
 ## License
 

@@ -45,11 +45,15 @@ function setup(t) {
   function checkCard(kind) {
     assert.equal(picker.value, kind);
     assert.equal($('post-card').download, 'Dead-Chain-' + kind + '.jpg');
-    assert.equal($('post-card').href, './cards/' + kind + '.jpg');
+    assert.equal($('post-card').href, './cards/' + kind + '.jpg?art=2');
+    assert.match($('post-image').alt, /Pip/);
+    assert.equal($('post-card').ariaLabel, 'Download card. ' + $('post-image').alt);
     assert.equal($('post-image').src, $('post-card').href);
     const params = new URL($('post-x').href).searchParams;
     assert.equal(params.get('text'), $('post-x').title);
-    assert.equal(new URL(params.get('url')).pathname, '/dead-chain/share/' + kind + '/');
+    const page = new URL(params.get('url'));
+    assert.equal(page.pathname, '/dead-chain/share/' + kind + '/');
+    assert.equal(page.searchParams.get('art'), '2');
     return params.get('text');
   }
   return { social, $, links, note, popup, options, choose, checkCard };
@@ -106,6 +110,7 @@ test('only earned ranks unlock medals, refresh respects manual choices and remov
   assert.match(checkCard('podium'), /#3.*01:10\.1/);
   social.board('distance', { rank: 2, value: 450 });
   assert.match($('rank-post').title, /#2.*450 m/);
+  assert.match(new URL($('rank-post').href).searchParams.get('url'), /share\/podium\/\?art=2$/);
   social.place('survival', null);
   assert.deepEqual(options(), ['run', 'game']);
   assert.doesNotMatch(checkCard('run'), /#\d/);

@@ -1,3 +1,5 @@
+import { artQuery, cardAlt, cardImage } from '../src/post-copy.js';
+
 // Social crawlers read the original HTML before any game code runs.
 // Absolute URLs identify the published cards. Navigation stays relative
 // so the same build works under the GitHub Pages project path and locally.
@@ -6,40 +8,35 @@ const cards = {
   game: {
     title: 'Dead Chain · If it’s dead, why are you running?',
     description: 'Help Pip outrun the undead and collect twelve proofs of life on a tiny graveyard planet.',
-    alt: 'Pip flees a pack of zombies beneath a full moon.',
   },
   run: {
     title: 'Dead Chain · Beat my survival time',
     description: 'One life, a ticking clock and a horde on your heels. How long can you keep Pip alive?',
-    alt: 'Pip inside a glowing stopwatch. How long can you survive?',
   },
   win: {
     title: 'Dead Chain · The grove lives again',
     description: 'Pip gathered all twelve proofs of life and brought the seed home. Can you finish the journey?',
-    alt: 'A glowing green seed frames Pip. Pip planted the seed.',
   },
   order: {
     title: 'Dead Chain · Caught by a live order',
     description: 'A real order on Injective spawned the zombie that caught Pip. Can you outrun the market?',
-    alt: 'Zombies chase Pip behind a red market chart. A real Injective order killed me.',
   },
   podium: {
     title: 'Dead Chain · Top three worldwide',
     description: 'A spot on the global podium. Start a run with Pip and see how high you can climb.',
-    alt: 'Pip smiles on a violet winners’ podium for a top-three finish.',
   },
   first: {
     title: 'Dead Chain · World number one',
     description: 'Pip reached first place on a global leaderboard. Can you take the top spot?',
-    alt: 'Pip beside a golden number one and laurel branches for first place.',
   },
 };
 
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
 
-function metadata(kind, canonical) {
-  const { title, description, alt } = cards[kind];
-  const image = home + 'cards/' + kind + '.jpg';
+function metadata(kind, pageUrl) {
+  const { title, description } = cards[kind];
+  const canonical = pageUrl + artQuery;
+  const image = home + cardImage(kind), alt = cardAlt[kind];
   const fields = {
     'og:type': 'website', 'og:site_name': 'Dead Chain', 'og:url': canonical,
     'og:title': title, 'og:description': description,
@@ -65,7 +62,7 @@ const runScript = `
   `;
 
 function page(kind) {
-  const { title, description, alt } = cards[kind];
+  const { title, description } = cards[kind];
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -88,7 +85,7 @@ function page(kind) {
   </head>
   <body>
     <main>
-      <noscript><img src="../../cards/${kind}.jpg" width="1200" height="630" alt="${escape(alt)}"></noscript>
+      <noscript><img src="../../${cardImage(kind)}" width="1200" height="630" alt="${escape(cardAlt[kind])}"></noscript>
       <h1>${escape(title)}</h1>
       <p>${escape(description)}</p>
       <a href="../../">Play Dead Chain</a>

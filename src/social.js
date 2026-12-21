@@ -1,4 +1,4 @@
-import { canShareOrder, createPost } from './post-copy.js';
+import { canShareOrder, cardAlt, cardImage, createPost } from './post-copy.js';
 
 const $ = id => document.getElementById(id);
 const names = { game: 'The game', run: 'My run', win: 'Victory', order: 'Killer order', first: 'Best · #1', podium: 'Best · Top 3' };
@@ -33,7 +33,9 @@ export function createSocial() {
     post.title = draft.text;
     if (card.download !== 'Dead-Chain-' + kind + '.jpg') {
       card.download = 'Dead-Chain-' + kind + '.jpg';
-      preview.src = card.href = './cards/' + kind + '.jpg';
+      preview.alt = cardAlt[kind];
+      card.ariaLabel = 'Download card. ' + preview.alt;
+      preview.src = card.href = './' + cardImage(kind);
     }
   }
   picker.onchange = () => { chosen = picker.value; draw(); };

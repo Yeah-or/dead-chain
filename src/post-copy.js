@@ -1,6 +1,17 @@
 import { formatTime } from './survival.js';
 
 const share = 'https://yeah-or.github.io/dead-chain/share/';
+// One revision for crawler URLs, the result preview and the downloaded file.
+export const artQuery = '?art=2';
+export const cardImage = kind => 'cards/' + kind + '.jpg' + artQuery;
+export const cardAlt = {
+  game: 'Pip creeps through a snowy cemetery with a lantern as a ninja watches.',
+  run: 'Pip rides a sliding headstone through red torii gates in the snow.',
+  win: 'Pip tends a glowing seedling at dawn.',
+  order: 'Benny corners Pip on a trading floor bathed in red light.',
+  podium: 'Pip, Kira and Ninja pose with medals beneath fireworks in Times Square.',
+  first: 'Pip stands beside a golden trophy beneath a solar eclipse.',
+};
 const positive = n => Number.isSafeInteger(n) && n > 0;
 const ticks = n => positive(n) && n < 1e10; // same range as challengeOf()
 const metres = n => n.toLocaleString('en-US') + ' m';
@@ -22,7 +33,7 @@ export function canShareOrder(order) {
 }
 
 function post(kind, text, target) {
-  const url = share + kind + '/' + (target ? '?survive=' + target : '');
+  const url = share + kind + '/' + artQuery + (target ? '&survive=' + target : '');
   const intent = 'https://twitter.com/intent/tweet?' + new URLSearchParams({ text, url });
   return { text, url, intent };
 }
@@ -56,7 +67,15 @@ export function createPost(kind, ctx = {}) {
   if (kind === 'order' && canShareOrder(order)) return orderPost(order);
   if ((kind === 'first' && rank === 1) || (kind === 'podium' && (rank === 2 || rank === 3))) {
     const feat = result(board, value);
-    if (feat) return post(kind, `Pip and I took #${rank} in Dead Chain. ${feat}.\n\nInjective orders turn into zombies here. Can you take my spot?`);
+    if (feat) {
+      const hook = kind === 'first'
+        ? 'I gave Pip a headstone. He came back with a trophy.'
+        : 'Pip made the podium. Kira and Ninja made sure they were in the photo.';
+      const challenge = kind === 'first'
+        ? 'Can you outrun the Injective order book and take my spot?'
+        : 'Think you can get past me and the Injective zombies?';
+      return post(kind, `${hook}\n\n#${rank} in Dead Chain. ${feat}.\n\n${challenge}`);
+    }
   }
   if (kind === 'win' && (proofs === undefined || proofs === 12)) {
     const finish = ticks(score?.clean)
@@ -72,8 +91,8 @@ export function createPost(kind, ctx = {}) {
         time && formatTime(time), distance,
         positive(proofs) && proofs <= 12 && `${proofs}/12 proofs`,
       ].filter(Boolean).join(' / ');
-      return post('run', `I ran from the Injective order book. It chased me.\n\nMy run with Pip in Dead Chain\n${stats}\n\nCan you ${time ? 'last longer' : 'go farther'}?`, time);
+      return post('run', `Turns out a headstone makes a pretty good sled.\n\nPip vs. the Injective order book in Dead Chain\n${stats}\n\nCan you ${time ? 'last longer' : 'go farther'}?`, time);
     }
   }
-  return post('game', 'Pip came to bury Injective. The order book climbed out of the graves first.\n\nReal orders turn into zombies in Dead Chain. Can you get the seed home?');
+  return post('game', 'They said Injective was dead. So why is it chasing me?\n\nReal orders turn into zombies in Dead Chain. Help Pip get the seed home.');
 }

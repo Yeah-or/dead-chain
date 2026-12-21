@@ -24,7 +24,8 @@ function check(kind, data, expected = kind) {
   const link = new URL(url), tweet = new URL(intent);
   assert.equal(link.origin + link.pathname, 'https://yeah-or.github.io/dead-chain/share/' + expected + '/');
   assert.equal(link.hash, '');
-  if (expected !== 'run') assert.equal(link.search, '');
+  assert.equal(link.searchParams.get('art'), '2');
+  if (expected !== 'run') assert.equal(link.search, '?art=2');
   assert.equal(tweet.origin + tweet.pathname, 'https://twitter.com/intent/tweet');
   assert.deepEqual([...tweet.searchParams], [['text', text], ['url', url]]);
   return answer;
@@ -41,10 +42,11 @@ test('invitation, clean win and delivery after a retry use distinct hooks', () =
 
 test('survival challenge uses integer tenths and keeps proof counts distinct from times', () => {
   const run = check('run', ctx);
+  assert.equal(new URL(run.url).search, '?art=2&survive=675');
   assert.equal(challengeOf(new URL(run.url).search), 675);
   assert.match(run.text, /01:07\.5 \/ 1,246 m \/ 12\/12 proofs/);
   const distanceOnly = check('run', { score: { distance: 37, survival: 1.2 }, proofs: -1 });
-  assert.ok(!distanceOnly.url.includes('?'));
+  assert.equal(new URL(distanceOnly.url).search, '?art=2');
   assert.match(distanceOnly.text, /37 m/);
   check('run', { score: { distance: Number.MAX_SAFE_INTEGER, survival: 9999999999 }, proofs: 12 });
   check('run', { score: { survival: 1e10 } }, 'game');
@@ -57,6 +59,7 @@ test('the actual board best determines the podium post, never the most recent ru
       const post = check(rank === 1 ? 'first' : 'podium', { ...ctx, board, rank });
       assert.ok(post.text.includes('#' + rank));
       assert.match(post.text, pattern);
+      assert.match(post.text, rank === 1 ? /trophy/ : /podium/);
     }
   }
   for (const invalid of [{ rank: 0 }, { rank: 2 }, { board: '__proto__' }, { value: '3707' }, { value: Infinity }]) {
