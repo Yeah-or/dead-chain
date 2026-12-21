@@ -1,0 +1,185 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { setImmediate as flush } from 'node:timers/promises';
+import { createRankings } from '../src/rankings.js';
+
+class Element {
+  children = [];
+  classList = { toggle() {} };
+  addEventListener() {}
+  setAttribute() {}
+  appendChild(node) {
+    if (node.parentNode) node.parentNode.children = node.parentNode.children.filter(c => c !== node);
+    node.parentNode = this;
+    this.children.push(node);
+    return node;
+  }
+  append(...nodes) { for (const node of nodes) this.appendChild(node); }
+  replaceChildren(...nodes) { this.children = []; this.append(...nodes); }
+  set textContent(value) { this.children = []; this.text = String(value); }
+  get textContent() { return this.children.map(c => c.textContent).join(' ') || this.text || ''; }
+}
+
+function setup(t, { offline = false, filmOnly = false, joined = false, read } = {}) {
+  const nodes = new Map(), saved = new Map(), requests = [];
+  const $ = id => {
+    if (!nodes.has(id)) nodes.set(id, new Element());
+    return nodes.get(id);
+  };
+  $('result-board').hidden = true;
+  if (joined) saved.set('dead-chain:rank-share-v1', 'yes');
+  const localStorage = { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) };
+  globalThis.window = { localStorage, addEventListener() {} };
+  globalThis.document = Object.assign(new EventTarget(), {
+    getElementById: $, createElement: () => new Element(), querySelectorAll: () => [],
+  });
+  t.after(() => { delete globalThis.window; delete globalThis.document; });
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const params = new URL(url).searchParams;
+    requests.push(init.body ? JSON.parse(init.body).event : params);
+    return init.body ? Response.json({ id: 123 }) : read(params);
+  });
+  const run = createRankings({ filmOnly, offline, service: 'https://rankings.invalid/v1' });
+  const board = $('result-board');
+  const rows = () => $('result-rows').children.map(li => li.textContent);
+  t.after(() => run.dismissResult());
+  return { $, run, board, rows, requests };
+}
+
+function life(run, seconds, { checkpoint = 0, proofs = false, won = false } = {}) {
+  run.start(checkpoint, 0);
+  run.advance(seconds, false, 50);
+  if (proofs) run.allProofs();
+  if (won) run.advance(5, false, 60);
+  run.finish(won, won ? 60 : 50);
+}
+
+test('offline loss shows the local podium separately from this life, then reuses the panel for a clean win', async t => {
+  const { $, run, board, requests, rows } = setup(t, { offline: true, joined: true });
+  for (const seconds of [35, 52, 47, 15]) life(run, seconds);
+  assert.ok(board.hidden);
+  run.presentResult(false);
+  await flush();
+  assert.equal(board.hidden, false);
+  assert.equal(board.parentNode, $('loss-board-slot'));
+  assert.match($('result-category').textContent, /survival/i);
+  assert.match($('result-source').textContent, /device/i);
+  assert.match($('result-value').textContent, /00:15\.0/);
+  assert.match($('result-place').textContent, /#4\b/);
+  assert.equal(rows().length, 3);
+  assert.match(rows().join(' '), /00:52\.0.*00:47\.0.*00:35\.0/);
+
+  run.dismissResult();
+  assert.ok(board.hidden);
+  life(run, 42, { proofs: true, won: true });
+  run.presentResult(true);
+  await flush();
+  assert.equal(board.parentNode, $('win-board-slot'));
+  assert.equal($('loss-board-slot').children.length, 0);
+  assert.match($('result-category').textContent, /one life/i);
+  assert.match($('result-value').textContent, /00:47\.0/);
+  assert.equal(rows().length, 1);
+  assert.deepEqual(requests, []);
+});
+
+test('a checkpoint win features the proofs time only if this life earned the final proof', async t => {
+  const { $, run } = setup(t, { offline: true });
+  life(run, 25);
+  life(run, 37, { checkpoint: 4, proofs: true, won: true });
+  run.presentResult(true);
+  await flush();
+  assert.match($('result-category').textContent, /12 proofs/i);
+  assert.match($('result-value').textContent, /01:02\.0/);
+  run.dismissResult();
+  life(run, 30, { proofs: true });
+  life(run, 19, { checkpoint: 12, won: true });
+  run.presentResult(true);
+  await flush();
+  assert.match($('result-category').textContent, /survival/i);
+  assert.match($('result-value').textContent, /00:24\.0/);
+});
+
+test('live podium refreshes after publishing the final score and reports the runner beyond the first 25', async t => {
+  const top = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, value: 900 - i * 10 }));
+  const { $, run, requests, rows } = setup(t, {
+    joined: true,
+    read: () => Response.json({ board: 'survival', rows: top, mine: { id: 123, value: 425, rank: 41 } }),
+  });
+  life(run, 32);
+  run.presentResult(false);
+  await flush();
+  const query = requests.at(-1);
+  assert.equal(requests.at(-2), 'loss');
+  assert.equal(query.get('board'), 'survival');
+  assert.equal(query.get('id'), '123');
+  assert.match($('result-source').textContent, /live/i);
+  assert.equal(rows().length, 3);
+  assert.match(rows().join(' '), /01:30\.0.*01:29\.0.*01:28\.0/);
+  assert.match($('result-place').textContent, /\b41\b/);
+  assert.match($('result-value').textContent, /00:32\.0/);
+});
+
+test('an unavailable service falls back to device scores without uploading the life of a guest', async t => {
+  let available = false;
+  const { $, run, rows, requests } = setup(t, {
+    read: () => available
+      ? Response.json({ board: 'survival', rows: [{ id: 1, value: 591 }] })
+      : new Response(null, { status: 503 }),
+  });
+  life(run, 41);
+  run.presentResult(false);
+  await flush();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].get('board'), 'survival');
+  assert.match($('result-source').textContent, /device/i);
+  assert.equal(rows().length, 1);
+  assert.match(rows()[0], /00:41\.0/);
+
+  available = true;
+  const visibility = hidden => {
+    document.hidden = hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  visibility(true);
+  assert.equal(requests.length, 1);
+  visibility(false);
+  await flush();
+  assert.equal(requests.length, 2);
+  assert.match($('result-source').textContent, /live/i);
+  assert.match(rows()[0], /00:59\.1/);
+  assert.match($('result-value').textContent, /00:41\.0/);
+  assert.equal($('result-place').textContent, '');
+  run.dismissResult();
+  visibility(true);
+  visibility(false);
+  await flush();
+  assert.equal(requests.length, 2);
+});
+
+test('a slow response to an earlier loss cannot replace a later win', async t => {
+  let release;
+  const { $, run, rows } = setup(t, {
+    read: params => params.get('board') === 'survival'
+      ? new Promise(resolve => { release = resolve; })
+      : Response.json({ board: 'clean', rows: [{ id: 1, value: 565 }] }),
+  });
+  life(run, 41);
+  run.presentResult(false);
+  await flush();
+  run.dismissResult();
+  life(run, 56, { won: true, proofs: true });
+  run.presentResult(true);
+  await flush();
+  release(Response.json({ board: 'survival', rows: [{ id: 2, value: 845 }] }));
+  await flush();
+  assert.match($('result-category').textContent, /one life/i);
+  assert.match(rows()[0], /00:56\.5/);
+});
+
+test('a finale screening never opens or fetches a result board', async t => {
+  const { run, board, requests } = setup(t, { filmOnly: true, joined: true });
+  run.presentResult(true);
+  await flush();
+  assert.ok(board.hidden);
+  assert.deepEqual(requests, []);
+});

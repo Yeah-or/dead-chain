@@ -23,13 +23,27 @@ export default {
     if (url.pathname === '/' && request.method === 'GET') return Response.redirect(origin + '/dead-chain/?ranks=1', 302);
     if (url.pathname !== '/v1') return reply({}, 404);
     if (request.method === 'GET') {
-      const stat = url.searchParams.get('board');
-      if (!fields.includes(stat)) return reply({}, 400);
+      const stat = url.searchParams.get('board'), ids = url.searchParams.getAll('id');
+      if (!fields.includes(stat) || ids.length > 1 ||
+          (ids.length && (!/^[1-9][0-9]{0,15}$/.test(ids[0]) || !number(Number(ids[0]))))) return reply({}, 400);
       const order = slow.has(stat) ? 'ASC' : 'DESC';
-      const { results } = await env.DB.prepare(
+      const { results: rows } = await env.DB.prepare(
         'SELECT id, ' + stat + ' AS value FROM runners WHERE ' + stat + ' > 0 ORDER BY ' + stat + ' ' + order + ', id LIMIT 25'
       ).all();
-      return reply({ board: stat, rows: results });
+      if (!ids.length) return reply({ board: stat, rows });
+      const id = Number(ids[0]), index = rows.findIndex(row => row.id === id);
+      let mine = index < 0 ? null : { ...rows[index], rank: index + 1 };
+      if (!mine && rows.length === 25) {
+        // Only off-page runners need counts. Both ranges use the (stat, id) index.
+        const better = slow.has(stat) ? `${stat} > 0 AND ${stat} < me.${stat}` : `${stat} > me.${stat}`;
+        mine = await env.DB.prepare(`
+          SELECT me.id, me.${stat} AS value,
+            1 + (SELECT COUNT(*) FROM runners WHERE ${better})
+              + (SELECT COUNT(*) FROM runners WHERE ${stat} = me.${stat} AND id < me.id) AS rank
+          FROM runners AS me WHERE me.id = ? AND me.${stat} > 0
+        `).bind(id).first();
+      }
+      return reply({ board: stat, rows, mine });
     }
     if (request.method !== 'POST') return reply({}, 405);
     if (!request.headers.get('content-type')?.startsWith('application/json')) return reply({}, 415);
@@ -47,7 +61,8 @@ export default {
       ).bind(credential, journey, now, now, now - 1000).first();
       return row ? reply({ id: row.id }) : reply({}, 429);
     }
-    const prior = await env.DB.prepare('SELECT id, started, updated, lives, finished, earned FROM runners WHERE credential=? AND journey=?').bind(credential, journey).first();
+    const prior = await env.DB.prepare('SELECT id, started, updated, lives, finished, earned, ' + fields.join(',') +
+      ' FROM runners WHERE credential=? AND journey=?').bind(credential, journey).first();
     if (!prior || elapsed > Math.ceil((now - prior.started) / 100) + 35 || elapsed > 864000) return reply({}, 409);
     if (event === 'retry' && prior.finished === 1) {
       const row = await env.DB.prepare('UPDATE runners SET lives=lives+1, finished=0, updated=? WHERE id=? AND journey=? AND finished=1 RETURNING id').bind(now, prior.id, journey).first();
@@ -61,14 +76,18 @@ export default {
         (proofs && (proofs < 200 || proofs > elapsed || (prior.earned && proofs !== prior.earned))) ||
         (event === 'proof' && !proofs) ||
         (clean && (event !== 'win' || prior.lives !== 1 || !proofs || clean < proofs || clean !== elapsed))) return reply({}, 422);
-    const updates = fields.map(key => {
+    // Omit unchanged indexes from SET. Keep MIN/MAX for overlapping requests.
+    const changed = fields.filter(k => score[k] && (!prior[k] ||
+      (slow.has(k) ? score[k] < prior[k] : score[k] > prior[k])));
+    const updates = changed.map(key => {
       const fn = slow.has(key) ? 'MIN' : 'MAX';
-      return key + '=CASE WHEN ?=0 THEN ' + key + ' ELSE ' + fn + '(COALESCE(' + key + ',?),?) END';
+      return `${key}=${fn}(COALESCE(${key},?),?)`;
     });
-    const values = fields.flatMap(k => Array(3).fill(score[k] || 0));
+    const values = changed.flatMap(k => [score[k], score[k]]);
     const end = event === 'loss' ? 1 : event === 'win' ? 2 : 0;
+    updates.push('updated=?', 'finished=?', 'earned=MAX(earned,?)');
     const row = await env.DB.prepare('UPDATE runners SET ' + updates.join(',') +
-        ', updated=?, finished=?, earned=MAX(earned,?) WHERE id=? AND journey=? AND lives=? AND finished=0 RETURNING id')
+        ' WHERE id=? AND journey=? AND lives=? AND finished=0 RETURNING id')
       .bind(...values, now, end, proofs, prior.id, journey, prior.lives).first();
     return row ? reply({ id: row.id }) : reply({}, 409);
   }

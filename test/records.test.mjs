@@ -55,8 +55,58 @@ function server(t) {
     }
     return { run, flush, events, credential, journey };
   }
-  return { request, post, tick, rows, client };
+  return { request, post, tick, rows, client, db };
 }
+
+test('placement is optional and only accepts a single positive, safe decimal id', async t => {
+  const { request } = server(t);
+  const get = query => request('?board=distance' + query);
+  assert.deepEqual(await (await get('')).json(), { board: 'distance', rows: [] });
+  assert.deepEqual(await (await get('&id=1')).json(), { board: 'distance', rows: [], mine: null });
+  for (const raw of ['', '0', '-1', '01', '1.2', '1e2', '+1', '1&id=2', '9007199254740992', '1 OR 1']) {
+    assert.equal((await get('&id=' + raw)).status, 400, raw);
+  }
+  assert.equal((await request('?board=credential&id=1')).status, 400);
+});
+
+test('placement uses the same tie break on and beyond the 25th row in both directions', async t => {
+  const { db, request } = server(t);
+  const add = db.prepare('INSERT INTO runners(credential, journey, started, updated, proofs, distance) VALUES(?,?,0,0,?,?)');
+  add.run(randomUUID(), randomUUID(), null, null);
+  for (let i = 1; i <= 28; i++) {
+    const value = i <= 24 ? i : i <= 27 ? 25 : 26;
+    add.run(randomUUID(), randomUUID(), 200 + value, 100 - value);
+  }
+  for (const board of ['proofs', 'distance']) {
+    const lookup = async id => (await request('?board=' + board + '&id=' + id)).json();
+    const value = board === 'proofs' ? 225 : 75;
+    for (const id of [26, 27, 28]) {
+      const result = await lookup(id);
+      assert.equal(result.rows.length, 25);
+      assert.deepEqual(result.rows.at(-1), { id: 26, value });
+      assert.deepEqual(result.mine, { id, value, rank: id - 1 });
+    }
+    assert.equal((await lookup(1)).mine, null);
+    assert.equal((await lookup(9999)).mine, null);
+  }
+});
+
+test('progress writes only improved board columns and preserves better scores', async t => {
+  const { db, post, tick, client, rows } = server(t);
+  const { credential, journey } = client();
+  const send = (elapsed, score) => post({ credential, journey, elapsed, score, event: elapsed ? 'progress' : 'start' });
+  const { id } = await (await send(0)).json();
+  tick(10);
+  assert.equal((await send(100, { combo: 6, distance: 31 })).status, 200);
+  db.exec(`CREATE TRIGGER unchanged BEFORE UPDATE OF combo, proofs, clean, survival ON runners
+    BEGIN SELECT RAISE(ABORT, 'Unnecessary index write'); END`);
+  tick(10);
+  assert.equal((await send(200, { combo: 6, distance: 40 })).status, 200);
+  tick(10);
+  assert.equal((await send(300, { combo: 5, distance: 20 })).status, 200);
+  assert.deepEqual(await rows('combo'), [{ id, value: 6 }]);
+  assert.deepEqual(await rows('distance'), [{ id, value: 40 }]);
+});
 
 test('shelter pauses survival only, snapshots do not change, and local bests persist', () => {
   const events = [];

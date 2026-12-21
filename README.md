@@ -31,7 +31,7 @@ Link moves within 3.2 seconds. Three tricks earn a burst of speed. Slide through
 
 ## Rankings
 
-Open **Rankings** in the menu, on pause, after a loss or after delivery. The five categories are time to twelve proofs (including checkpoint retries), active survival outside shelters, metres in one life, longest parkour combo and fastest delivery without losing a life. Smaller times win both races. Pausing stops all clocks. Resting in shelter stops survival but counts toward both race times.
+A loss shows the three longest survival times. After the film, a clean delivery shows the three fastest wins. A victory with a retry shows the race to twelve proofs if the last proof was earned this life, or survival if it was already banked. Your latest run appears separately. Open **All rankings** for all five boards, also available through **Rankings** on the title and pause screens. The five categories are time to twelve proofs (including checkpoint retries), active survival outside shelters, metres in one life, longest parkour combo and fastest delivery without losing a life. Smaller times win both races. Pausing stops all clocks. Resting in shelter stops survival but counts toward both race times.
 
 Each device keeps personal bests and ten completed lives per category. When the public service is reachable the top 25 refresh every five seconds while the panel is open. Choose **Join rankings** before a fresh run to share progress under an assigned nickname. Stopping updates keeps old scores. Visits to the film, local practice and offline play send nothing. See [the leaderboard notes](leaderboard/README.md) for the server and scoring rules.
 

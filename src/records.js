@@ -12,7 +12,7 @@ const key = 'dead-chain:personal-v2';
 
 export function createRecords(storage, publish = () => {}) {
   let life = null, journey = 0, clean = false, captured = 0, sequence = 0;
-  let score = {}, personal = {}, history = {}, last = 0;
+  let score = {}, personal = {}, history = {}, last = 0, completedLife = 0;
   const tableKey = 'dead-chain:device-boards-v1';
   function reloadHistory() {
     if (!storage) return;
@@ -30,6 +30,7 @@ export function createRecords(storage, publish = () => {}) {
   function recordLife() {
     reloadHistory();
     const id = ++last;
+    completedLife = id;
     for (const [name,,, low] of categories) {
       const value = score[name];
       if (!Number.isSafeInteger(value) || value <= 0) continue;
@@ -67,10 +68,12 @@ export function createRecords(storage, publish = () => {}) {
     get personal() { return read(); },
     get score() { return score; },
     get active() { return !!life; },
+    get completedLife() { return completedLife; },
     start(proofs, distance, revived = false) {
       // A retry without a checkpoint is a new run from the original spawn.
       const fresh = !revived && !proofs && !distance;
       if (fresh) { journey = 0; captured = 0; sequence++; }
+      completedLife = 0;
       clean = fresh;
       life = { from: distance, active: 0, next: 10, elapsed: 0 };
       score = {};

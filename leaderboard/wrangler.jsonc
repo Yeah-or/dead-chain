@@ -1,0 +1,14 @@
+{
+  "name": "dead-chain-rankings",
+  "main": "worker.js",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "dead-chain-rankings",
+      "migrations_dir": "drizzle"
+    }
+  ]
+}

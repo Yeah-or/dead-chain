@@ -49,3 +49,58 @@ body.screening :is(.menu-links,[data-rankings]), body.alive :is(#deeds,#pad,#sti
 }
 
 #survival.resting::after { content:"Resting"; color:#c0efa5; font-size:.86em }
+
+/* A small inset on the results page keeps the action buttons usable. */
+.result-slot { flex:0 0 auto; width:min(355px,88vw); }
+.result-slot:empty, #result-board[hidden], #result-empty[hidden], #rank-position[hidden] {display:none}
+#result-board {
+  --mint:#c6ffa3;
+  margin:10px 0 3px; padding:13px 17px 9px;
+  border:1px solid #89c4e958; border-radius:15px;
+  background:linear-gradient(128deg,#132d46f7,#081327f7 83%);
+  color:#eef7ff; text-shadow:none; font:500 17px/1.15 'Barlow Condensed',sans-serif;
+  font-variant-numeric:tabular-nums; box-shadow:0 8px 25px #010c2460;
+}
+#result-board header,.result-caption,.result-current,#result-rows li {display:flex;align-items:center;justify-content:space-between;gap:9px}
+#result-heading {font:700 28px/1.1 'Grenze Gotisch',serif}
+#result-source {color:#b3cde0;font-size:15px}
+#result-source.live {color:var(--mint)}
+.result-caption {margin:5px 0;color:#abd9ff;font-size:15px;letter-spacing:.06em;text-transform:uppercase}
+#result-rows {list-style:none;padding:0}
+#result-rows li {padding:5px 0;border-top:1px solid #bddfff22}
+#result-rows i {color:#9bc2ed;font-style:normal;width:21px}
+#result-rows li:first-child i {color:#ffe391}
+#result-rows b {margin-left:auto}
+#result-empty {padding:5px 0;color:#c2d9ed}
+#result-rows .mine,.result-current,#rank-position {color:var(--mint,#c6ffa3)}
+.result-current {border-top:1px solid #98d5b864;margin-top:2px;padding:7px 0 1px;font-size:18px}
+#rank-position {margin:8px 0 0;font-size:17px;text-align:right;font-variant-numeric:tabular-nums}
+body.alive #win-board-slot { max-width:min(360px,33vw); }
+@media (min-width:1000px) and (min-aspect-ratio:13/10) {
+  #dead #loss-board-slot {position:absolute;right:max(4vw,24px);top:50%;transform:translateY(-50%);width:min(31vw,380px)}
+  #dead #run-options {max-width:55vw}
+}
+@media (max-aspect-ratio:6/5) {
+  body.alive #win-board-slot {max-width:90vw}
+  #result-board {max-width:380px}
+}
+@media (max-width:760px), (max-height:800px) {
+  #result-board {font-size:16px;padding:8px 13px;margin:3px 0}
+  #result-heading {font-size:23px}
+  #result-source,.result-caption {font-size:14px;letter-spacing:.015em}
+  #result-rows li {padding:3px 0}
+  .result-current {padding-top:4px;font-size:16px}
+  .result-caption {margin:3px 0}
+}
+@media (max-height:560px) and (min-aspect-ratio:6/5) {
+  body.alive #win-board-slot, #dead #loss-board-slot {
+    position:absolute;right:3vw;top:50%;transform:translateY(-50%);width:34vw;max-width:340px;
+  }
+  #dead #run-options {max-width:54vw}
+  #result-board {padding:7px 10px}
+  #result-heading {font-size:21px}
+}
+@media(max-width:580px) {
+  body.alive #win-board-slot, #dead #loss-board-slot {position:static;transform:none;width:88vw;max-width:100%}
+  #dead #run-options {max-width:100%}
+}

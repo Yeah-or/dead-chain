@@ -264,10 +264,12 @@ const finale = createFinale(scene, {
   onEnd() {
     document.body.classList.remove('finale');
     document.body.classList.add('alive');
+    if (!filmOnly) rankings.presentResult(true);
   },
   onWalk() {
     state.mode = 'run';
     document.body.classList.remove('alive');
+    if (!filmOnly) rankings.dismissResult();
     input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire();
     flatten(heading.copy(finale.heart).sub(up), up);
     view.copy(heading);
@@ -436,7 +438,12 @@ function die(order, who, from = null, how = '', by = 1) {
   const proven = !expired && !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
-  setTimeout(() => { if (state.mode === 'dead') { $('dead').hidden = false; $('again').focus(); } }, fates.long * 1000 + 150);
+  setTimeout(() => {
+    if (state.mode !== 'dead') return;
+    $('dead').hidden = false;
+    if (!tour && !horde) rankings.presentResult(false);
+    $('again').focus({ preventScroll: true });
+  }, fates.long * 1000 + 150);
 }
 function again() { restart(false); }
 function restart(revive) {
@@ -460,6 +467,7 @@ function restart(revive) {
     state.blend = 1;
   }
   camFloor = camAlt = state.floor; camHold = 0; fallen = null;
+  rankings.dismissResult();
   $('dead').hidden = true;
   document.body.classList.remove('dead');
   start(revive);

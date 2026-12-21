@@ -152,11 +152,20 @@
       <p id="order"><b id="amount"></b><span><span id="side"></span> <span id="ticker"></span></span></p>
       <p id="details"></p>
       <p id="time-out"></p><p id="score"></p><p id="retry-note"></p>
+      <div id="loss-board-slot" class="result-slot">
+        <aside id="result-board" hidden aria-labelledby="result-heading" aria-live="off">
+          <header><strong id="result-heading">Leaderboard</strong><span id="result-source"></span></header>
+          <div class="result-caption"><span id="result-category"></span><span id="result-place"></span></div>
+          <ol id="result-rows" aria-label="Top three"></ol>
+          <div id="result-empty" hidden></div>
+          <div class="result-current"><span>This run</span><b id="result-value"></b></div>
+        </aside>
+      </div>
       <div id="run-options">
         <button id="again">Run again</button>
         <button type="button" id="revive" class="quiet" disabled>Revive here</button>
         <button id="garden-dead" class="quiet">Greenhouse</button>
-        <button type="button" class="quiet" data-rankings>Rankings</button>
+        <button type="button" class="quiet" data-rankings>All rankings</button>
         <button id="share-out" class="quiet" hidden>Copy challenge link</button>
       </div>
       <input id="link-out" class="challenge-url" readonly hidden aria-label="Challenge link">
@@ -167,10 +176,11 @@
       <p>It never died. It was waiting for somebody stubborn enough to plant it again.</p>
       <p class="small">Every one of them is himself again, and the whole planet is yours to walk.</p>
       <p id="time-win"></p>
+      <div id="win-board-slot" class="result-slot"></div>
       <button id="share-win" class="quiet" hidden>Copy challenge link</button>
       <input id="link-win" class="challenge-url" readonly hidden aria-label="Challenge link">
       <button id="walk">Walk the living planet</button>
-      <button type="button" class="quiet" data-rankings>Rankings</button>
+      <button type="button" class="quiet" data-rankings>All rankings</button>
       <button id="anew" class="quiet">Start again from the night</button>
     </section>
     <div id="paused" hidden><p>Paused</p>
@@ -192,6 +202,7 @@
       <nav id="rank-choices" aria-label="Record category"></nav>
       <p id="rank-rules"></p>
       <div id="my-best"><span>Personal best</span><b id="my-value"></b></div>
+      <div id="rank-position" hidden></div>
       <div id="rank-list" tabindex="0" aria-label="Leaderboard"><ol id="rank-rows"></ol><p id="rank-empty"></p></div>
       <footer id="share-choices" hidden><div><b id="runner-name"></b><p id="rank-note"></p></div>
         <button type="button" id="rank-join">Join rankings</button>
