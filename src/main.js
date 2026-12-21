@@ -235,8 +235,11 @@ function showDeeds(n, of, id) {
 }
 // Only local development builds accept test scenes. Old bookmarks always
 // start a regular run on the published game.
-const debugScene = import.meta.env.DEV && new URLSearchParams(location.search);
-const tour = !!debugScene && debugScene.has('tour');
+// The one exception is ?scout: the peaceful world tour, with no zombies, no
+// proofs and no ranking, also opens on the published game.
+const query = new URLSearchParams(location.search), scout = query.has('scout');
+const debugScene = (import.meta.env.DEV || scout) && query;
+const tour = scout || !!debugScene && debugScene.has('tour');
 const horde = !!debugScene && !tour && debugScene.has('horde');
 await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
@@ -316,7 +319,7 @@ const spring = { on: false, r: 0 };
 const NIGHT = { sky: new THREE.Color('#7fa6d8'), ground: new THREE.Color('#1d2333'), rim: new THREE.Color('#7a6bff') }, MORNING = { fog: new THREE.Color('#6fa9d6'), sun: new THREE.Color('#fff0d2'), sky: new THREE.Color('#cfe8ff'), ground: new THREE.Color('#5f8a3c'), rim: new THREE.Color('#ffd7a0') };
 function bloom(from) { spring.on = true; spring.r = 0.01; uniforms.uLifeO.value.copy(from).normalize(); }
 // ?parade: made-up orders of every size in turn, to see who comes for how much. The chain is left out of it
-const parade = standalone || debugScene && debugScene.has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
+const parade = standalone || import.meta.env.DEV && debugScene.has('parade') ? { in: 1, n: 0, usd: [20, 75, 180, 600, 2500, 9000] } : null;
 const label = (text) => { $('block').textContent = parade ? 'Sample orders, not from the chain' : text; };
 label('Looking for the chain');
 if (filmOnly) {
@@ -598,7 +601,7 @@ if (tour || horde) {
   const tourSites = [...all.filter(s => s.name), null,
     ...Object.keys(trailNames).map(tourTrail).filter(Boolean), BOARD];
   const next = $('next'), choose = $('tour-go');
-  const first = debugScene.get('tour');
+  const first = debugScene.get('tour') || debugScene.get('scout');
   let showBlooms = first === 'greenhouse' && debugScene.get('bloom') === '1';
   const beginAt = first && tourSites.findIndex(s => s?.id === first || s?.trail === first);
   if (beginAt > 0) at = beginAt - 1;
