@@ -123,7 +123,7 @@ export function createFarewell(pip) {
     if (pip.palm) {
       pip.palm(0,paw);
       root.worldToLocal(paw);
-    } else paw.set(.55,.86,.54).multiplyScalar(scale);
+    } else paw.set(.68,.98,.74).multiplyScalar(scale);
     paw.y += .089;
     approach.set(
       lerp(-1.12,.74,glide) + .115*Math.sin(t*3.3),

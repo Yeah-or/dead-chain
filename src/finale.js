@@ -381,7 +381,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       const push = calm ? .54 : ss(u, 0, .94);
       const down = ss(u, .01, .23);
       P(.89 + .16 * push, .82 - .16 * push, -.45 + 1.07 * push, cam);
-      P(3.14, .91 - .13 * down - .47 * small * ss(u, .62, 1), (.68 - .14 * push) * (1 - small) - .08 * small * push, look);
+      const offer = ss(T - REST, 2.74, 4.18); // his hand goes out to the side for the butterfly: keep it in the picture
+      P(3.14, .91 - .13 * down - .47 * small * ss(u, .62, 1), (.68 - .14 * push - .13 * offer) * (1 - small) - .08 * small * push, look);
       fov = 58 - 4 * push + 7 * small;
     }],
   ];

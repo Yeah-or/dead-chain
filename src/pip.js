@@ -754,8 +754,9 @@ export function createPip() {
     sprout.rotation.x += w * (.05 * breath - .15 * peace);
     reach(-.49, .55 + .028 * breath, 1, w);
     if (offer > 0) {
+      // Held out ahead of his shoulder and wide of his cheek: across his face, the arm went into his eye
       body.updateMatrix();
-      hand(arms[0], grip.set(.55, .88 + .012 * breath, .54).applyMatrix4(inv.copy(body.matrix).invert()), w * offer, PALM);
+      hand(arms[0], grip.set(.68, 1 + .012 * breath, .74).applyMatrix4(inv.copy(body.matrix).invert()), w * offer, PALM);
     }
   }
 
