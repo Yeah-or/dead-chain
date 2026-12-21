@@ -1,6 +1,10 @@
 # Dead Chain rankings
 
-The game works without a server. With no VITE_RANKINGS_API set, only local scores are recorded. An offline copy, a practice session or a finale screening never uploads a score. Scores are independent of SEED and saved plants.
+The GitHub Pages build uses the public URL in .env.production. Without VITE_RANKINGS_API the game records local scores only. Add ?offline to the game URL to skip networking for that visit. An offline copy, a practice session or a finale screening never uploads a score. Scores are independent of SEED and saved plants.
+
+## Production
+
+The dead-chain-rankings Worker uses the D1 binding DB on Workers Free. Its initial schema was applied once from the D1 console. For the current database, keep this binding and do not replay 0000_records.sql. The Worker and the GitHub Pages client deploy independently. Check the [survival board](https://deadchain.fun/v1?board=survival) and the [in-game rankings](https://yeah-or.github.io/dead-chain/?ranks=1) after a change. An empty rows array is normal before anyone has shared a run.
 
 ## Server
 
