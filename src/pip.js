@@ -756,7 +756,7 @@ export function createPip() {
     if (offer > 0) {
       // Held out ahead of his shoulder and wide of his cheek: across his face, the arm went into his eye
       body.updateMatrix();
-      hand(arms[0], grip.set(.68, 1 + .012 * breath, .74).applyMatrix4(inv.copy(body.matrix).invert()), w * offer, PALM);
+      hand(arms[0], grip.set(.8, .96 + .012 * breath, .3).applyMatrix4(inv.copy(body.matrix).invert()), w * offer, PALM);
     }
   }
 
