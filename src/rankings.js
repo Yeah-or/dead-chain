@@ -1,11 +1,10 @@
 import { categories, createRecords } from './records.js';
 import { formatTime } from './survival.js';
 
-// The same engine works without a connection. Contact the shared service
-// only to read the board or after the player explicitly joins.
+// Shared by default under a random nickname. Always respect an existing opt-out.
 const SERVICE = import.meta.env?.VITE_RANKINGS_API || '';
 const OPT = 'dead-chain:rank-share-v1', TOKEN = 'dead-chain:runner-v1', ID = 'dead-chain:number-v1';
-const display = (k, v) => !v ? '—' : k === 'combo' ? '×' + v : k === 'distance' ? v.toLocaleString('en-US') + ' m' : formatTime(v);
+const display = (k, v) => !v ? '—' : k === 'distance' ? v.toLocaleString('en-US') + ' m' : formatTime(v);
 const runner = id => {
   const names = ['Clover', 'Ginkgo', 'Sage', 'Lotus', 'Juniper', 'Sprout', 'Willow', 'Iris', 'Moss', 'Maple', 'Dahlia', 'Fern'];
   return names[(id * 7) % names.length] + ' #' + String(id).padStart(4, '0');
@@ -13,14 +12,19 @@ const runner = id => {
 const valid = n => Number.isSafeInteger(n) && n > 0;
 const $ = id => document.getElementById(id);
 
-export function createRankings({filmOnly, offline, service = SERVICE}) {
+export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   const dialog = $('ranks');
   let storage;
   try { storage = window.localStorage; } catch { /* memory only */ }
   const get = k => { try { return storage?.getItem(k); } catch { return null; } };
   const put = (k,v) => { try { storage?.setItem(k,v); } catch { /* memory only */ } };
-  const url = offline ? '' : service;
-  let joined = !!url && get(OPT) === 'yes', secret = get(TOKEN), id = Number(get(ID));
+  const url = offline || filmOnly ? '' : service;
+  let joined = !!url && !!globalThis.crypto?.randomUUID && get(OPT) !== 'no';
+  let secret = get(TOKEN), id = secret ? Number(get(ID)) : 0;
+  function credential() {
+    if (!secret) { secret = crypto.randomUUID(); put(TOKEN, secret); }
+    return secret;
+  }
   let journey, selected = categories[0], queue = Promise.resolve(), timer, pending, issue = false;
   const run = createRecords(storage, publish);
   if (filmOnly) return Object.assign(run, { open: false, presentResult() {}, dismissResult() {} });
@@ -43,14 +47,15 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     if (!joined || !url || !globalThis.crypto?.randomUUID) return;
     if (event === 'start') {
       journey = crypto.randomUUID();
-      if (!secret) { secret = crypto.randomUUID(); put(TOKEN, secret); }
+      credential();
       issue = false;
     }
     if (!journey) return;
     const payload = { event, elapsed, score, credential: secret, journey };
     queue = queue.then(async () => {
-      if (!joined || payload.journey !== journey) return;
+      if (!joined) return;
       const saved = await request('', payload);
+      if (!joined || payload.journey !== journey) return;
       if (valid(saved.id)) {
         id = saved.id;
         put(ID, String(id));
@@ -62,16 +67,21 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
   }
 
   function describe() {
-    $('share-choices').hidden = !url || (!joined && (!connected || !globalThis.crypto?.randomUUID));
-    $('runner-name').textContent = joined ? (valid(id) ? runner(id) : 'Ready for a fresh run') : 'Play under a game nickname';
+    const name = social?.profile?.username ? '@' + social.profile.username : valid(id) ? runner(id) : 'Random nickname';
+    $('rank-disclosure').hidden = !url;
+    $('rank-disclosure').textContent = joined ? (social?.profile?.username ? 'Public scores as ' + name : 'Scores shared under a game nickname') : 'Private runs · scores stay on this device';
+    social?.sharing(joined);
+    $('share-choices').hidden = !url || !globalThis.crypto?.randomUUID;
+    $('runner-name').textContent = joined ? name : 'Only on this device';
     $('rank-note').textContent = joined
-      ? (issue ? 'Sync unavailable. Personal bests stay on this device.' : 'New runs share scores automatically. Leaving stops updates and keeps past records.')
-      : 'Join before a fresh run to share your nickname and scores publicly.';
-    $('rank-join').textContent = joined ? 'Stop sharing' : 'Join rankings';
+      ? (issue ? 'Sync unavailable. Personal bests stay on this device.' : 'Public scores are automatic. Turning them off keeps past records.')
+      : 'Enable public results before a new run. No X account required.';
+    $('rank-join').textContent = joined ? 'Stop sharing' : 'Share scores';
   }
   async function fetchBoard(key) {
     const data = await request('?board=' + key + (valid(id) ? '&id=' + id : ''));
     if (data.board !== key || !Array.isArray(data.rows)) throw Error('Invalid board');
+    social?.features(data.xEnabled === true);
     const rows = data.rows.filter(r => valid(r?.id) && valid(r?.value)).slice(0, 25);
     const at = rows.findIndex(r => r.id === id);
     const mine = at !== -1 ? { ...rows[at], rank: at + 1 } :
@@ -84,9 +94,19 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     const mine = row.id === (local ? run.completedLife : id);
     if (mine) li.className = 'mine';
     number.textContent = String(i + 1).padStart(2, '0');
-    label.textContent = local ? (mine ? 'This run' : 'Life #' + row.id) : runner(row.id) + (mine ? '  ·  You' : '');
+    const linked = !local && /^[A-Za-z0-9_]{1,15}$/.test(row.username || '');
+    label.textContent = local ? (mine ? 'This run' : 'Life #' + row.id) :
+      (linked ? '@' + row.username : runner(row.id)) + (mine ? '  ·  You' : '');
     value.textContent = display(key, row.value);
-    li.append(number, label, value);
+    li.append(number);
+    if (linked && /^https:\/\/pbs\.twimg\.com\/profile_images\//.test(row.avatar || '')) {
+      const photo = document.createElement('img');
+      photo.alt = ''; photo.width = photo.height = 24; photo.referrerPolicy = 'no-referrer';
+      photo.loading = 'lazy'; photo.onerror = () => { photo.hidden = true; };
+      photo.src = row.avatar;
+      li.append(photo);
+    }
+    li.append(label, value);
     return li;
   }
   function show(rows, local = false, mine = null) {
@@ -94,6 +114,7 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     list.replaceChildren(...rows.map((row, i) => entry(key, row, i, local)));
     blank.hidden = !!rows.length;
     blank.textContent = local ? 'Complete a life to set a record on this device.' : 'No shared records yet. Set the first one.';
+    social?.board(key, local ? null : mine);
     $('rank-position').hidden = !mine;
     $('rank-position').textContent = mine ? 'Your place  #' + mine.rank + '   ·   ' + display(key, mine.value) : '';
   }
@@ -102,13 +123,14 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
   // the film, and using the full dialog suspends its requests.
   function paintResult(rows, local, mine = null) {
     const key = result[0];
+    social?.place(key, local ? null : mine);
     $('result-source').textContent = local ? 'On this device' : 'Live · Global';
     $('result-source').classList.toggle('live', !local);
     const place = local ? rows.findIndex(r => r.id === run.completedLife) + 1 : mine?.rank;
     $('result-place').textContent = place ? (local ? 'This run #' : 'Your best #') + place : '';
     $('result-rows').replaceChildren(...rows.slice(0, 3).map((row, i) => entry(key, row, i, local)));
     $('result-empty').hidden = !!rows.length;
-    $('result-empty').textContent = local ? 'No scores on this device yet.' : 'No shared scores yet. Join in All rankings.';
+    $('result-empty').textContent = local ? 'No scores on this device yet.' : 'No shared scores yet. Set the first one.';
   }
   async function refreshResult() {
     if (!result || isOpen() || document.hidden) return;
@@ -129,12 +151,14 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     resultVersion++;
     result = null;
     clearInterval(resultTimer);
+    social?.dismissResult();
     panel.hidden = true;
   }
-  function presentResult(won) {
+  function presentResult(won, details = {}) {
     dismissResult();
     const key = won && run.score.clean ? 'clean' : won && run.score.proofs ? 'proofs' : 'survival';
     selected = result = categories.find(c => c[0] === key);
+    social?.presentResult(won, run.score, details);
     $('result-category').textContent = result[1];
     $('result-value').textContent = display(key, run.score[key]);
     $(won ? 'win-board-slot' : 'loss-board-slot').appendChild(panel);
@@ -182,6 +206,7 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     for (let i = 0; i < buttons.length; i++) buttons[i].setAttribute('aria-pressed', String(categories[i] === category));
     $('rank-rules').textContent = category[2];
     $('rank-position').hidden = true;
+    social?.board(category[0], null);
     list.replaceChildren();
     $('rank-list').scrollTop = 0;
     badge('Connecting');
@@ -215,6 +240,12 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
   };
   $('ranks-close').onclick = () => dialog.close();
   window.addEventListener('storage', e => {
+    if (e.key === OPT && url && globalThis.crypto?.randomUUID) {
+      joined = e.newValue !== 'no';
+      journey = null;
+      describe();
+      return;
+    }
     if (connected || e.key !== 'dead-chain:device-boards-v1') return;
     if (isOpen()) refresh();
     else if (result) refreshResult();
@@ -224,6 +255,21 @@ export function createRankings({filmOnly, offline, service = SERVICE}) {
     if (!document.hidden) isOpen() ? refresh() : refreshResult();
   });
   dialog.addEventListener('keydown', e => e.stopPropagation());
+  if (social && url) {
+    social.bind({
+      url, request, credential, hasCredential: () => !!secret,
+      updated(profile) {
+        if (valid(profile?.id)) { id = profile.id; put(ID, String(id)); }
+        describe();
+        if (isOpen()) { pending = null; refresh(); }
+        else refreshResult();
+      }
+    });
+    run.prepareProfile = () => {
+      request('?board=survival').then(d => social.features(d.xEnabled === true)).catch(() => {});
+    };
+  }
+  describe();
   run.show = open;
   run.presentResult = presentResult;
   run.dismissResult = dismissResult;

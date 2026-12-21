@@ -31,9 +31,26 @@ Link moves within 3.2 seconds. Three tricks earn a burst of speed. Slide through
 
 ## Rankings
 
-A loss shows the three longest survival times. After the film, a clean delivery shows the three fastest wins. A victory with a retry shows the race to twelve proofs if the last proof was earned this life, or survival if it was already banked. Your latest run appears separately. Open **All rankings** for all five boards, also available through **Rankings** on the title and pause screens. The five categories are time to twelve proofs (including checkpoint retries), active survival outside shelters, metres in one life, longest parkour combo and fastest delivery without losing a life. Smaller times win both races. Pausing stops all clocks. Resting in shelter stops survival but counts toward both race times.
+**Online runs share scores automatically under a game nickname.** To keep a run private, open [Rankings](https://yeah-or.github.io/dead-chain/?ranks=1) on the title screen and choose **Stop sharing** before pressing **Play**. The browser remembers your choice. Past public results stay on the boards. Choose **Share scores** before a fresh run to resume.
 
-Each device keeps personal bests and ten completed lives per category. The [global rankings](https://yeah-or.github.io/dead-chain/?ranks=1) use Cloudflare Workers and D1. While viewing the results screen or full leaderboard, scores refresh every five seconds. If the service is unavailable, the game labels saved scores as **On this device**. Choose **Join rankings** before a fresh run to share progress under an assigned nickname. Stopping updates keeps old scores. Visits to the film, local practice and offline play send nothing. See [the leaderboard notes](leaderboard/README.md) for the server and scoring rules.
+| Board | What counts |
+|---|---|
+| 12 proofs | Fastest time to all twelve, including time spent on earlier lives in the same journey |
+| Survival | Longest time alive outside shelter in one life |
+| Distance | Most metres on foot in one life |
+| One life | Fastest seed delivery from the start without a death or revive |
+
+Pausing stops all clocks. Shelter stops the survival clock while both races continue. Parkour combos still earn speed and SEED. After a loss, the results screen shows the top three survival times. After a win it shows **One life**, **12 proofs** if you retried and finished the proofs this life, or **Survival** if you already had all twelve. Your latest run and best place appear separately.
+
+Open **All rankings** for the top 25 and your place, even outside the top 25. Results and rankings refresh every five seconds while visible. If the service is unavailable, **On this device** shows up to ten best completed lives per category. Practice, offline play and the ending preview never submit scores.
+
+## X profiles and sharing
+
+An X account is optional. When the server offers linking and you have score sharing on, select **Link X** on the title screen, in **Rankings** or after a run. Confirm and complete the popup to show your handle and photo on existing and future public scores. Select your **@handle** and confirm removal to restore your nickname and keep your records. **Stop sharing** leaves your profile on past results.
+
+After a run, choose a result and select **Post on X** to open an editable draft. You decide whether to publish. You can do this without linking a profile to the game. Six link previews cover a game invitation, a run challenge, a win, a catch by an Injective order, a second or third place, and first place. A run link can carry your survival target. Podium drafts use the best score on the selected global board. X controls whether a preview appears. Select the thumbnail to download the card yourself.
+
+See the [leaderboard notes](leaderboard/README.md) for deployment, optional X setup and scoring limits.
 
 ## Reading the starting sign
 
@@ -178,6 +195,9 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | File | What it does |
 |---|---|
 | `src/main.js` | Game loop, movement, collisions, camera, lights |
+| `src/records.js`, `src/rankings.js` | Run clocks, saved scores and live boards |
+| `leaderboard/worker.js` | Public rankings and optional X profile linking |
+| `src/social.js`, `src/post-copy.js`, `tools/link-cards.mjs` | X profile controls, share drafts and static link previews |
 | `src/sphere.js` | Terrain height and walking on a sphere |
 | `src/world.js` | Places everything on the planet, sky, mist |
 | `src/locations.js` | Map plan: sites, sizes, positions |
@@ -214,7 +234,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/sound.js` | Plays them: direction, distance, loudness |
 | `src/input.js` | Keyboard and touch |
 
-All art is generated in code; there are no model, image or sound files.
+The game builds its character models in code. The six share images live in `public/cards/`.
 
 ## License
 

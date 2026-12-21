@@ -1,0 +1,50 @@
+/* Shared controls follow the results panel from defeat to the end of the film. */
+#result-board { container-type:inline-size; }
+#rank-rows img, #result-rows img, [data-x-profile] img {border-radius:50%; object-fit:cover; flex:none}
+:is(#rank-rows,#result-rows) li span {min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+:is(#rank-rows,#result-rows) li b {flex:none}
+#result-board .post-tools {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:stretch; gap:7px;
+  border-top:1px solid #b6dcea36; padding-top:10px; margin:8px 0 2px;
+}
+#result-board :is(#post-x,#post-kind,#post-card), #ranks #rank-post {
+  pointer-events:auto; cursor:pointer; text-decoration:none; text-align:center;
+  border-radius:7px; font:600 17px/1.15 'Barlow Condensed',sans-serif;
+  min-height:38px; padding:5px 10px; letter-spacing:normal; text-transform:none;
+}
+#result-board #post-card {position:relative; display:flex; align-items:center; padding:0; overflow:hidden; color:white; background:#122345}
+#post-card img {width:72px;height:100%;object-fit:cover}
+#post-card svg {position:absolute;right:0;bottom:0;background:#061128dc;border-radius:5px 0 0;width:20px;padding:2px}
+#result-board #post-kind {min-width:0;width:100%;color:#dbf0ff;background:#0d2443;border:1px solid #6190bd69;color-scheme:dark;padding-inline:5px}
+#result-board #post-x, #ranks #rank-post {
+  display:inline-flex; align-items:center; justify-content:center; background:#eef8ff; color:#06152a; font-weight:700;
+}
+#result-board :is(#post-x,#post-kind,#post-card):is(:hover,:focus-visible), #ranks #rank-post:is(:focus-visible,:hover) {
+  outline:2px solid #a9fca7;outline-offset:2px;
+}
+#title .rank-profile, #ranks .rank-profile {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px 10px}
+#title .landing:has(#brief[open]) :is(.rank-profile,[data-x-note]), body.screening .rank-profile {display:none}
+#ranks .rank-profile {justify-content:space-between;margin-top:12px}
+#title #rank-disclosure, #title #x-title, #ranks #x-ranks, body :is(#alive,#dead) #result-board #x-result {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#c4e7ff; background:transparent;
+  font:500 16px/1.15 'Barlow Condensed',sans-serif; border:0; border-radius:5px; min-height:30px;
+  text-transform:none; letter-spacing:normal; text-shadow:0 1px 5px #05152b; padding:3px 5px; margin:0;
+}
+#title #rank-disclosure {color:#c5d6ec;font-size:15px}
+#title #rank-disclosure:hover, [data-x-profile]:hover {text-decoration:underline;text-underline-offset:3px}
+#ranks #rank-post[hidden], #title #rank-disclosure[hidden], [data-x-profile][hidden], [data-x-note][hidden] {display:none!important}
+[data-x-note] {display:block; font:500 15px/1.2 'Barlow Condensed',sans-serif; color:#c9edff; margin-top:3px}
+@container (max-width:260px) {
+  #result-board .post-tools {gap:4px}
+  #result-board :is(#post-x,#post-kind) {font-size:15px;padding-inline:4px}
+  #post-card img {width:39px}
+  #result-rows li {gap:4px}
+}
+@container (max-width:205px) {
+  #result-board .post-tools {grid-template-columns:auto minmax(0,1fr)}
+  #result-board #post-x {grid-column:1/-1;min-height:31px}
+  #result-board header, #result-board .result-caption {flex-wrap:wrap;gap:3px}
+}
+@media(max-height:480px) and (min-width:581px) {
+  #dead #loss-board-slot,body.alive #win-board-slot {max-height:96dvh;overflow-y:auto;touch-action:pan-y}
+}

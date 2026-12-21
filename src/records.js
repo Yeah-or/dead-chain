@@ -4,7 +4,6 @@ export const categories = [
   ['proofs', '12 proofs', 'Fastest time to earn all twelve proofs. Retries count.', true],
   ['survival', 'Survival', 'Longest life outside shelter. Resting stops this clock.', false],
   ['distance', 'Distance', 'Farthest distance on foot in one life.', false],
-  ['combo', 'Parkour', 'Most tricks linked in a single escape.', false],
   ['clean', 'One life', 'Fastest delivery from the start with no deaths or revives.', true],
 ];
 const tenths = n => Math.floor(n * 10 + 1e-7);
@@ -91,9 +90,6 @@ export function createRecords(storage, publish = () => {}) {
         send('progress');
       }
       return safe ? 0 : dt;
-    },
-    trick(n) {
-      if (life && Number.isInteger(n) && n > (score.combo || 0)) score.combo = n;
     },
     allProofs() {
       if (!life || captured || !journey) return;

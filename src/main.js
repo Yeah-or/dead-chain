@@ -5,6 +5,8 @@ import '@fontsource/barlow-condensed/700.css';
 import './style.css';
 import './garden.css';
 import './rankings.css';
+import './social.css';
+import { createSocial } from './social.js';
 import { createRankings } from './rankings.js';
 import { createBloomTour } from './bloom-tour.js';
 import { createGarden } from './garden.js';
@@ -187,11 +189,10 @@ const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
 const survival = createSurvival();
 let resting = false;
-const rankings = createRankings({ filmOnly, offline: standalone || (import.meta.env.DEV && !import.meta.env.VITE_RANKINGS_API) });
+const rankings = createRankings({ filmOnly, social: filmOnly ? null : createSocial(), offline: standalone || (import.meta.env.DEV && !import.meta.env.VITE_RANKINGS_API) });
 let comboLeft = 0;
 function onCombo(count, name) {
   if (state.mode !== 'run' || finale.after || horde || tour) return;
-  rankings.trick(count);
   const reward = count >= 3 && garden.rewardCombo();
   if (count < 2 && name !== 'Rebound' && name !== 'Perfect jump') return;
   const el = $('combo');
@@ -264,7 +265,7 @@ const finale = createFinale(scene, {
   onEnd() {
     document.body.classList.remove('finale');
     document.body.classList.add('alive');
-    if (!filmOnly) rankings.presentResult(true);
+    if (!filmOnly) rankings.presentResult(true, { proofs });
   },
   onWalk() {
     state.mode = 'run';
@@ -441,7 +442,7 @@ function die(order, who, from = null, how = '', by = 1) {
   setTimeout(() => {
     if (state.mode !== 'dead') return;
     $('dead').hidden = false;
-    if (!tour && !horde) rankings.presentResult(false);
+    if (!tour && !horde) rankings.presentResult(false, { proofs, order });
     $('again').focus({ preventScroll: true });
   }, fates.long * 1000 + 150);
 }
@@ -1330,6 +1331,7 @@ renderer.setAnimationLoop(frame);
     boot('Ready', 1);
     cover.classList.add('done');
     setTimeout(() => cover.remove(), 900);
+    rankings.prepareProfile?.();
     if (!filmOnly && new URLSearchParams(location.search).get('ranks') === '1') rankings.show();
   };
   requestAnimationFrame(() => requestAnimationFrame(ready));

@@ -1,21 +1,64 @@
 # Dead Chain rankings
 
-The GitHub Pages build uses the public URL in .env.production. Without VITE_RANKINGS_API the game records local scores only. Add ?offline to the game URL to skip networking for that visit. An offline copy, a practice session or a finale screening never uploads a score. Scores are independent of SEED and saved plants.
+The GitHub Pages game reads `VITE_RANKINGS_API` from `.env.production`. The public endpoint is [the rankings Worker](https://deadchain.fun/v1?board=survival). Without an endpoint, the game uses local results. Open the game with `?offline` to skip the service for one visit. Practice and the standalone film never submit scores.
 
-## Production
+## What players share
 
-The dead-chain-rankings Worker uses the D1 binding DB on Workers Free. Its initial schema was applied once from the D1 console. For the current database, keep this binding and do not replay 0000_records.sql. The Worker and the GitHub Pages client deploy independently. Check the [survival board](https://deadchain.fun/v1?board=survival) and the [in-game rankings](https://yeah-or.github.io/dead-chain/?ranks=1) after a change. An empty rows array is normal before anyone has shared a run.
+Online play submits scores automatically under a generated nickname. Open [Rankings](https://yeah-or.github.io/dead-chain/?ranks=1) and choose **Stop sharing** before **Play** for a private run. The client respects an existing opt-out. **Share scores** resumes uploads from a fresh journey. Switching off sharing keeps published records and still allows viewing public boards.
 
-## Server
+The browser stores a random runner credential, a public number and local scores. Each journey gets a separate random ID. Clearing site data can lose access to the old runner. SEED and plants remain local. The service checks timing and score bounds, but the game reports its own results. Treat these as casual rankings.
 
-worker.js handles the /v1 endpoint. Bind a D1 database as DB, apply drizzle/0000_records.sql once, then serve the module over HTTPS. Set VITE_RANKINGS_API to the full HTTPS endpoint ending in /v1 at game build time. The permitted browser origin is https://yeah-or.github.io. No server secrets belong in the game build.
+## Scoring and API
 
-From the leaderboard directory, Wrangler can use wrangler.jsonc to provision the Worker and its D1 binding on the intended Free account. For a fresh deployment run `wrangler deploy`, then `wrangler d1 migrations apply DB --remote` before connecting the game. If the database already exists, bind its ID in the config and use the migration history of that database. Verify that `/v1?board=survival` returns HTTP 200 and valid JSON. The public URL belongs in VITE_RANKINGS_API, never a Cloudflare token.
+| `board` | In game | Best value |
+|---|---|---|
+| `proofs` | 12 proofs | Lowest elapsed time through the twelfth proof, including checkpoint retries |
+| `survival` | Survival | Most active time outside shelters in one life |
+| `distance` | Distance | Most metres on foot in one life |
+| `clean` | One life | Lowest time to deliver the seed without a death or revive |
 
-GET /v1?board=survival returns up to 25 public rows with numeric id and value. Other boards are proofs, distance, combo and clean. Times are in tenths of a second. The browser formats ids as nicknames. Add the numeric public id as &id=123 to include the runner's best score and rank even outside the top 25. The results screen shows the first three names and the current attempt separately. On a failed fetch it falls back to ten local records per category. The panel polls every five seconds while open.
+Times use tenths of a second. Ties favor the lower public runner ID. `GET /v1?board=survival` returns `board`, up to 25 `rows` and `xEnabled`. Each row has `id` and `value`. When X is enabled it also has `username` and `avatar`, both null for anonymous runners. Add `&id=123` for `mine` with a one-based rank even below the top 25, or null if the runner has no score. The results screen shows the top three and the current attempt separately. Visible boards refresh every five seconds. On a failed fetch the browser falls back to its ten best completed lives per category.
 
-Sharing is opt-in. Clients generate a random credential kept in local storage and a different id per journey. Writes are serialized. A start opens a run, progress updates every ten seconds, proof records the twelfth proof, loss permits a retry, and win closes the journey. Turning sharing off stops new updates. Past records remain on the server. Treat this as a casual competition. Timing and payload checks catch inconsistent reports, but scores are client-reported and game physics are not verified on the server.
+The client serializes `POST /v1` events. A fresh journey sends `start`, then `progress` every ten seconds of play and `proof` on the twelfth proof. A `loss` permits a `retry` and a `win` closes the journey. A paid revive resets survival and distance for the new life and rules out a clean win, even at zero metres.
 
-## Checks
+## Deploy or upgrade
 
-Use Node 22.13+ and run `node --test test/records.test.mjs` from the game root. These tests run the Worker requests against the actual schema in an isolated SQLite database, with two simulated clients and a controlled clock. They never write to a public board.
+The Pages client and Worker deploy independently. Apply the database changes first.
+
+1. Keep the existing `dead-chain-rankings` Worker and D1 binding `DB`. The production database already has [0000_records.sql](drizzle/0000_records.sql), applied from the D1 console. Run **only [0001_x.sql](drizzle/0001_x.sql)** there to add profiles and pending authorizations. This migration can run again safely. For a new empty database, run both scripts in numeric order. If using Wrangler migrations, check the migration history before applying anything to a database initialized manually.
+2. Deploy [worker.js](worker.js) as a module with the same binding. Anonymous boards work without X secrets. The old `combo` column stays in D1. The Worker ignores that field in older submissions and returns 400 for `?board=combo`. The client retains scores for the four active categories when reading older local saves.
+3. Build the game with `VITE_RANKINGS_API` set to the public HTTPS Worker URL ending in `/v1`. The allowed game origin is `https://yeah-or.github.io`. Keep Cloudflare credentials and X secrets out of the client, repository and public build.
+4. Check the survival endpoint for HTTP 200 and a JSON array in `rows`. An empty array is valid. Check the in-game boards and the local fallback separately.
+
+## Optional X profile
+
+1. Configure a confidential OAuth 2.0 web app with read access to the signed-in user's X profile. Register the exact production callback `https://deadchain.fun/v1/x/callback`. For a different Worker, use its origin followed by `/v1/x/callback`.
+2. Set Worker secrets `X_CLIENT_ID` and `X_CLIENT_SECRET` and deploy. The flag `xEnabled` reports whether both values are present. It cannot confirm that X API access, credentials or the callback are valid.
+3. With score sharing on, select **Link X** in **Rankings** and allow the sign-in popup. Check the public handle and avatar. Select the **@handle** and confirm removal to return to a generated nickname. Linking the same X account from a second browser moves the profile to that runner. Published scores stay with their original runner, and each browser keeps its own SEED and plants.
+
+The client posts `{credential}` to `/v1/x/start`, `/v1/x/profile` or `/v1/x/unlink`. Start returns an authorization URL. Profile and unlink return only `id`, `username` and `avatar`. The callback uses a single-use state and PKCE verifier valid for ten minutes, requests `tweet.read users.read` and reads the signed-in profile from X. The Worker stores the X ID, handle and optional image URL. It discards the access token and requests no posting or refresh permissions. The popup sends only success or failure to the game origin. The board displays a snapshot taken at link time. Avatars load from `pbs.twimg.com`.
+
+## X composer and cards
+
+Posting is a separate, player-initiated action. The [draft builder](../src/post-copy.js) opens an editable X composer. No Worker credentials or linked profile are required. The [Vite plugin](../tools/link-cards.mjs) emits six static pages at build time, each with a 1200 × 630 image from [public/cards](../public/cards/).
+
+| Page under `/dead-chain/share/` | Draft |
+|---|---|
+| `game/` | Invite someone to play |
+| `run/` | Challenge with a run result and optional `?survive=` target in tenths |
+| `win/` | Delivery, with a time for a clean win |
+| `order/` | Catch by a qualifying Injective order, with block and transaction reference |
+| `podium/` | Second or third place on a global board |
+| `first/` | First place on a global board |
+
+The links open the game. Only the run page forwards a valid survival target. The images are static and X may cache or omit previews. Podium drafts use the best public result at the time of sharing. A shared URL by itself proves no rank. Sample orders and scripted hazards fall back to a regular draft. For another host, update the absolute game and image URLs in both modules.
+
+## Local checks
+
+Use Node 22.13+ from the game root.
+
+```sh
+node --test test/records.test.mjs test/x-worker.test.mjs test/post-copy.test.mjs test/link-cards.test.mjs
+```
+
+The tests use in-memory SQLite and mock X responses. They check the production SQL, account linking, scoring, draft text and generated metadata without posting to a live leaderboard or X.

@@ -20,14 +20,14 @@ class Element {
   get textContent() { return this.children.map(c => c.textContent).join(' ') || this.text || ''; }
 }
 
-function setup(t, { offline = false, filmOnly = false, joined = false, read } = {}) {
-  const nodes = new Map(), saved = new Map(), requests = [];
+function setup(t, { offline = false, filmOnly = false, sharing, read } = {}) {
+  const nodes = new Map(), saved = new Map(), requests = [], posts = [];
   const $ = id => {
     if (!nodes.has(id)) nodes.set(id, new Element());
     return nodes.get(id);
   };
   $('result-board').hidden = true;
-  if (joined) saved.set('dead-chain:rank-share-v1', 'yes');
+  if (sharing) saved.set('dead-chain:rank-share-v1', sharing);
   const localStorage = { getItem: k => saved.get(k), setItem: (k, v) => saved.set(k, v) };
   globalThis.window = { localStorage, addEventListener() {} };
   globalThis.document = Object.assign(new EventTarget(), {
@@ -36,14 +36,20 @@ function setup(t, { offline = false, filmOnly = false, joined = false, read } = 
   t.after(() => { delete globalThis.window; delete globalThis.document; });
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const params = new URL(url).searchParams;
-    requests.push(init.body ? JSON.parse(init.body).event : params);
-    return init.body ? Response.json({ id: 123 }) : read(params);
+    if (!init.body) {
+      requests.push(params);
+      return read(params);
+    }
+    const body = JSON.parse(init.body);
+    posts.push(body);
+    requests.push(body.event);
+    return Response.json({ id: 123 });
   });
   const run = createRankings({ filmOnly, offline, service: 'https://rankings.invalid/v1' });
   const board = $('result-board');
   const rows = () => $('result-rows').children.map(li => li.textContent);
   t.after(() => run.dismissResult());
-  return { $, run, board, rows, requests };
+  return { $, run, board, rows, requests, posts, saved };
 }
 
 function life(run, seconds, { checkpoint = 0, proofs = false, won = false } = {}) {
@@ -54,8 +60,35 @@ function life(run, seconds, { checkpoint = 0, proofs = false, won = false } = {}
   run.finish(won, won ? 60 : 50);
 }
 
+test('a new runner shares anonymous scores without linking a profile and can opt out', async t => {
+  const { $, run, posts, saved, requests } = setup(t);
+  assert.equal($('rank-choices').children.length, 4);
+  assert.match($('rank-disclosure').textContent, /nickname/i);
+  assert.deepEqual(requests, []);
+  life(run, 21);
+  await flush();
+  assert.deepEqual(requests, ['start', 'progress', 'loss']);
+  assert.deepEqual(posts.at(-1).score, { survival: 210, distance: 50 });
+  const { credential, journey } = posts[0];
+  assert.ok(credential && journey && credential !== journey);
+  assert.equal(saved.get('dead-chain:runner-v1'), credential);
+  assert.equal(saved.get('dead-chain:number-v1'), '123');
+  for (const p of posts) {
+    assert.equal(p.credential, credential);
+    assert.equal(p.journey, journey);
+    assert.deepEqual(Object.keys(p).sort(), ['credential', 'elapsed', 'event', 'journey', 'score']);
+  }
+  $('rank-join').onclick();
+  assert.equal(saved.get('dead-chain:rank-share-v1'), 'no');
+  assert.match($('rank-disclosure').textContent, /private/i);
+  life(run, 25);
+  await flush();
+  assert.equal(posts.length, 3);
+  assert.equal(run.personal.survival, 250);
+});
+
 test('offline loss shows the local podium separately from this life, then reuses the panel for a clean win', async t => {
-  const { $, run, board, requests, rows } = setup(t, { offline: true, joined: true });
+  const { $, run, board, requests, rows } = setup(t, { offline: true, sharing: 'yes' });
   for (const seconds of [35, 52, 47, 15]) life(run, seconds);
   assert.ok(board.hidden);
   run.presentResult(false);
@@ -101,9 +134,13 @@ test('a checkpoint win features the proofs time only if this life earned the fin
 
 test('live podium refreshes after publishing the final score and reports the runner beyond the first 25', async t => {
   const top = Array.from({ length: 25 }, (_, i) => ({ id: i + 1, value: 900 - i * 10 }));
+  top[0].username = 'Green_Pip';
+  top[0].avatar = 'https://pbs.twimg.com/profile_images/123/pip.jpg';
+  top[1].username = 'Second';
+  top[1].avatar = 'https://example.invalid/untrusted.jpg';
   const { $, run, requests, rows } = setup(t, {
-    joined: true,
-    read: () => Response.json({ board: 'survival', rows: top, mine: { id: 123, value: 425, rank: 41 } }),
+    sharing: 'yes',
+    read: () => Response.json({ board: 'survival', xEnabled: true, rows: top, mine: { id: 123, value: 425, rank: 41 } }),
   });
   life(run, 32);
   run.presentResult(false);
@@ -115,13 +152,19 @@ test('live podium refreshes after publishing the final score and reports the run
   assert.match($('result-source').textContent, /live/i);
   assert.equal(rows().length, 3);
   assert.match(rows().join(' '), /01:30\.0.*01:29\.0.*01:28\.0/);
+  assert.match(rows()[0], /@Green_Pip/);
+  assert.match(rows()[2], /#0003/);
+  const photos = $('result-rows').children.flatMap(row => row.children.filter(el => el.src));
+  assert.deepEqual(photos.map(el => el.src), [top[0].avatar]);
+  assert.equal(photos[0].referrerPolicy, 'no-referrer');
   assert.match($('result-place').textContent, /\b41\b/);
   assert.match($('result-value').textContent, /00:32\.0/);
 });
 
-test('an unavailable service falls back to device scores without uploading the life of a guest', async t => {
+test('a saved opt-out survives a service outage and recovery without uploading scores', async t => {
   let available = false;
-  const { $, run, rows, requests } = setup(t, {
+  const { $, run, rows, requests, posts, saved } = setup(t, {
+    sharing: 'no',
     read: () => available
       ? Response.json({ board: 'survival', rows: [{ id: 1, value: 591 }] })
       : new Response(null, { status: 503 }),
@@ -154,11 +197,14 @@ test('an unavailable service falls back to device scores without uploading the l
   visibility(false);
   await flush();
   assert.equal(requests.length, 2);
+  assert.equal(saved.get('dead-chain:rank-share-v1'), 'no');
+  assert.deepEqual(posts, []);
 });
 
 test('a slow response to an earlier loss cannot replace a later win', async t => {
   let release;
   const { $, run, rows } = setup(t, {
+    sharing: 'no',
     read: params => params.get('board') === 'survival'
       ? new Promise(resolve => { release = resolve; })
       : Response.json({ board: 'clean', rows: [{ id: 1, value: 565 }] }),
@@ -177,7 +223,8 @@ test('a slow response to an earlier loss cannot replace a later win', async t =>
 });
 
 test('a finale screening never opens or fetches a result board', async t => {
-  const { run, board, requests } = setup(t, { filmOnly: true, joined: true });
+  const { run, board, requests } = setup(t, { filmOnly: true, sharing: 'yes' });
+  life(run, 33, { won: true, proofs: true });
   run.presentResult(true);
   await flush();
   assert.ok(board.hidden);
