@@ -112,8 +112,13 @@ let renderProbe;
 const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
 const softest = () => Math.min(sharpest(), 1);
 let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below one pixel to the pixel, when nothing else is enough
+// The picture is as large as the canvas is on the page, measured, not assumed. A phone that has just been turned, or a browser
+// inside another app whose bars come and go, reports the window's old size for a while, and the picture was drawn squashed
+const frameSize = { w: 0, h: 0 }; let frameCount = 0;
+const measure = () => { const v = $('view'); return [v.clientWidth || innerWidth, v.clientHeight || innerHeight]; };
 function resize(viewport = true) {
   const ratio = lerp(softest(), sharpest(), quality) * under;
+  const [innerWidth, innerHeight] = measure(); frameSize.w = innerWidth; frameSize.h = innerHeight;
   if (viewport) {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 72 : 58;
@@ -123,6 +128,7 @@ function resize(viewport = true) {
   pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
 }
 addEventListener('resize', resize);
+window.visualViewport?.addEventListener('resize', () => resize());
 addEventListener('resize', () => { redraw = true; });
 resize();
 
@@ -905,7 +911,7 @@ function visit() {
   const s = world.places.find(up);
   if (s === visited) return;
   visited = s;
-  if (!s || !s.name) return;
+  if (!s || !s.name || TOUCH) return; // on a phone the name would cover a third of the little there is to see; the chip in the corner says where he is going
   announce(s.name);
 }
 function announce(text, tone = '') {
@@ -1064,6 +1070,7 @@ const shadowEye = new THREE.Vector3();
 let lastShadow = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
+  if (!(frameCount++ & 15)) { const [w, h] = measure(); if (w !== frameSize.w || h !== frameSize.h) { resize(); redraw = true; } } // nobody told us, and it changed all the same
   const began = horde ? performance.now() : 0;
   let updateMs = 0;
   const raw = (now - last) / 1000;
@@ -1209,7 +1216,7 @@ const tune = createPacer((level) => {
   crowded = level >= 4;
   const lite = level === LITE;
   shadowless = lite; moonLight.shadow.intensity = lite ? 0 : crowded ? .8 : 1;
-  world.meadow.setBudget(lite ? 0.55 : 1); enemies.most = lite ? 12 : MAX_ACTIVE; enemies.sparse = lite;
+  world.meadow.setBudget(lite ? (TOUCH ? 0.38 : 0.55) : 1); enemies.most = lite ? (TOUCH ? 10 : 12) : MAX_ACTIVE; enemies.sparse = lite;
   enemies.emergency = crowded;
   world.lean = Number(lean); enemies.lean = lean;
   pipeline.setBudget(level);
@@ -1239,6 +1246,8 @@ const tune = createPacer((level) => {
 { // the profile chosen last time, unless the address asks for full resolution
   let saved = null; try { saved = localStorage.getItem('dead-chain-quality'); } catch {}
   // A phone that has never chosen begins on the lightest picture: a steady frame matters more in the hand than shadows do
+  // A choice made on a phone before it had its own lightest picture is not held against it: it begins again on Fastest, once
+  if (TOUCH) { let known = null; try { known = localStorage.getItem('dead-chain:phone'); localStorage.setItem('dead-chain:phone', '2'); } catch {} if (known !== '2') saved = null; }
   const want = new URLSearchParams(location.search).get('quality') === 'ultra' ? 'max' : saved || (TOUCH ? 'lite' : null);
   if (want && want !== 'auto') document.querySelector(`[data-quality="${CSS.escape(want)}"]`)?.onclick();
 }
