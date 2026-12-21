@@ -11,6 +11,7 @@ const avatar = 'https://pbs.twimg.com/profile_images/123/pip.jpg';
 
 class Element {
   hidden = true;
+  dataset = {};
   children = [];
   set textContent(s) { this.text = s; this.children = []; }
   get textContent() { return this.text; }
@@ -212,11 +213,11 @@ for (const [mode, panel, kind] of [['missing', 'post', 'run'], ['denied', 'rank'
   });
 }
 
-function profileUI(t, { existing = false, url = authorize, photo = avatar } = {}) {
+function profileUI(t, { existing = false, url = authorize, photo = avatar, persistent = true } = {}) {
   const ui = setup(t), calls = [], updates = [];
   const { social, popup } = ui;
   social.bind({
-    url: origin + '/v1', hasCredential: () => existing, credential: () => 'local-runner',
+    url: origin + '/v1', canPersist: () => persistent, hasCredential: () => existing, credential: () => 'local-runner',
     updated: value => updates.push(value),
     async request(path, data) {
       calls.push([path, data]);
@@ -233,9 +234,56 @@ function profileUI(t, { existing = false, url = authorize, photo = avatar } = {}
   return { ...ui, calls, updates, notify };
 }
 
+test('Connect X stays beside Play during startup and retries without opening an unavailable provider', async t => {
+  const { social, links: [menu, ranks, result], note, popup } = setup(t);
+  let state = false;
+  social.bind({
+    hasCredential: () => false,
+    prepareProfile: async () => social.features(state),
+  });
+  social.sharing(true);
+  assert.equal(menu.hidden, false);
+  assert.equal(menu.disabled, true);
+  social.features(null);
+  assert.equal(menu.disabled, false);
+  assert.equal(menu.dataset.hint, 'Retry');
+  await menu.onclick();
+  assert.equal(menu.dataset.hint, 'Unavailable');
+  assert.match(note.textContent, /game nickname/);
+  assert.ok(!menu.hidden && ranks.hidden && result.hidden);
+  state = true;
+  await menu.onclick();
+  assert.equal(menu.dataset.hint, 'For rankings');
+  assert.equal(popup.href, undefined);
+  assert.ok(!ranks.hidden && !result.hidden);
+  social.sharing(false);
+  await menu.onclick();
+  assert.ok(!menu.hidden && ranks.hidden && result.hidden);
+  assert.match(note.textContent, /Share scores/);
+  social.sharing(true);
+  assert.ok(note.hidden);
+});
+
+test('a runner without persistent storage cannot start a link they could lose', async t => {
+  const { links, note, calls } = profileUI(t, { persistent: false });
+  await links[0].onclick();
+  assert.match(note.textContent, /storage/);
+  assert.deepEqual(calls, []);
+});
+
+test('a returning runner sees their X handle and avatar before playing', async t => {
+  const { links: [menu], calls } = profileUI(t, { existing: true });
+  await flush();
+  assert.equal(menu.hidden, false);
+  assert.equal(menu.textContent, '@Green_Pip');
+  assert.equal(menu.dataset.hint, 'Linked');
+  assert.equal(menu.children[0].src, avatar);
+  assert.deepEqual(calls, [['/x/profile', { credential: 'local-runner' }]]);
+});
+
 test('only the matching popup and service origin refresh the profile, unlink requires consent', async t => {
   const { social, links, popup, notify, calls, updates } = profileUI(t);
-  assert.ok(links.every(el => !el.hidden && el.textContent === 'Link X'));
+  assert.ok(links.every(el => !el.hidden && el.textContent === 'Connect X'));
   await links[0].onclick();
   assert.equal(popup.href, authorize);
   notify({}, origin);
@@ -264,7 +312,7 @@ test('only the matching popup and service origin refresh the profile, unlink req
   await links[2].onclick();
   assert.deepEqual(calls[2], ['/x/unlink', { credential: 'local-runner' }]);
   assert.equal(social.profile, null);
-  assert.ok(links.every(el => !el.children.length && el.textContent === 'Link X'));
+  assert.ok(links.every(el => !el.children.length && el.textContent === 'Connect X'));
   notify();
   await flush();
   assert.equal(calls.length, 3);

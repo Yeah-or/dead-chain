@@ -46,7 +46,7 @@ Open **All rankings** for the top 25 and your place, even outside the top 25. Re
 
 ## X profiles and sharing
 
-An X account is optional. When the server offers linking and you have score sharing on, select **Link X** on the title screen, in **Rankings** or after a run. Confirm and complete the popup to show your handle and photo on existing and future public scores. Select your **@handle** and confirm removal to restore your nickname and keep your records. **Stop sharing** leaves your profile on past results.
+An X account is optional. **Connect X** beside **Play** shows sign-in availability before a run. Select it to retry if the service is unavailable. When sign-in and score sharing are enabled, you can also connect in **Rankings** or after a run. Confirm and complete the popup to show your handle and photo on existing and future public scores. Select your **@handle** and confirm removal to restore your nickname and keep your records. **Stop sharing** leaves your profile on past results.
 
 After a run, choose a result and select **Post on X** to open an editable draft. You decide whether to publish. You can do this without linking a profile to the game. Six link previews cover a game invitation, a run challenge, a win, a catch by an Injective order, a second or third place, and first place. A run link can carry your survival target. Podium drafts use the best score on the selected global board. To paste the picture as an attachment, choose **Copy image**, wait for **Copied!**, then select **Post on X** and paste in the composer. The results screen and Rankings both copy the full 1200 × 630 image as PNG. If copying is unavailable, select the thumbnail to download the JPEG. X controls whether a link preview appears.
 

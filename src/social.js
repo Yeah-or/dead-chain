@@ -101,7 +101,9 @@ export function createSocial() {
     link.hidden = false;
   }
 
-  let api, profile = null, enabled = false, sharing = false, busy = false, loaded = false;
+  const title = $('x-title');
+  // While the leaderboard is loading, keep Play and the optional account control in place.
+  let api, profile = null, enabled, sharing = false, busy = false, loaded = false;
   function note(text = '') {
     for (const item of document.querySelectorAll('[data-x-note]')) {
       item.hidden = !text;
@@ -110,9 +112,15 @@ export function createSocial() {
   }
   function render() {
     for (const el of links) {
-      el.hidden = !enabled || (!sharing && !profile);
-      el.disabled = busy;
-      el.textContent = profile ? '@' + profile.username : 'Link X';
+      el.hidden = el === title ? !api : !profile && (!enabled || !sharing);
+      el.disabled = busy || enabled === undefined;
+      el.textContent = profile ? '@' + profile.username : 'Connect X';
+      if (el === title) {
+        el.dataset.hint = busy || enabled === undefined ? 'Please wait…' : profile ? 'Linked' :
+          !sharing ? 'Private runs' : enabled ? 'For rankings' : enabled === false ? 'Unavailable' : 'Retry';
+        if (profile) el.dataset.linked = '';
+        else delete el.dataset.linked;
+      }
       el.title = profile ? 'Unlink X from your scores' : 'Show your X handle and photo on the leaderboard';
       if (profile && avatar.test(profile.avatar)) {
         const img = document.createElement('img');
@@ -143,12 +151,30 @@ export function createSocial() {
     }
   }
   async function connect() {
-    if (!api || !enabled || busy) return;
+    if (!api || busy || enabled === undefined) return;
     if (profile) {
       if (window.confirm('Remove @' + profile.username + ' and your photo from all leaderboard entries on this runner?')) await lookup('unlink', true);
       return;
     }
-    if (!sharing || !window.confirm('Show your X handle and avatar on your existing and future public scores? You can unlink later. Dead Chain cannot post for you.')) return;
+    if (!sharing) return note('Choose Share scores in Rankings to connect X.');
+    if (!enabled) {
+      // A later retry can discover a newly configured service. Keep window.open
+      // inside a fresh user gesture rather than trying it after a network wait.
+      busy = true;
+      render();
+      note('Checking X sign-in…');
+      await api.prepareProfile();
+      busy = false;
+      render();
+      if (enabled && !loaded && api.hasCredential()) await lookup('profile', false);
+      if (!profile) note(enabled ? 'X is ready. Select Connect X to sign in.' :
+        enabled === false ? 'X sign-in is unavailable. You can play with a game nickname.' :
+        'Could not reach the rankings. Try again later or play now.');
+      else note();
+      return;
+    }
+    if (!window.confirm('Show your X handle and avatar on your existing and future public scores? You can unlink later. Dead Chain cannot post for you.')) return;
+    if (!api.canPersist()) return note('Allow browser storage to keep your X profile linked.');
     const popup = window.open('about:blank', '_blank', 'popup,width=560,height=720');
     if (!popup) { note('Allow pop-ups to link X.'); return; }
     busy = true;
@@ -187,11 +213,11 @@ export function createSocial() {
     }
   }
   return {
-    bind(service) { api = service; for (const link of links) link.onclick = connect; },
+    bind(service) { api = service; for (const link of links) link.onclick = connect; render(); },
     get profile() { return profile; },
-    sharing(value) { if (sharing !== value) { sharing = value; render(); } },
+    sharing(value) { if (sharing !== value) { sharing = value; note(); render(); } },
     features(on) {
-      if (enabled !== on) { enabled = on; render(); }
+      if (enabled !== on) { enabled = on; if (!busy) note(); render(); }
       if (enabled && !loaded && !busy && api.hasCredential()) lookup('profile', false);
     },
     presentResult(won, score, details) { result = { ...details, won, score }; draw(); },

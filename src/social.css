@@ -38,10 +38,48 @@
 #title .rank-profile, #ranks .rank-profile {display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:3px 10px}
 #title .landing:has(#brief[open]) :is(.rank-profile,[data-x-note]), body.screening .rank-profile {display:none}
 #ranks .rank-profile {justify-content:flex-start;gap:7px;margin-top:12px}
-#title #rank-disclosure, #title #x-title, #ranks #x-ranks, body :is(#alive,#dead) #result-board #x-result {
+#title #rank-disclosure, #ranks #x-ranks, body :is(#alive,#dead) #result-board #x-result {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; color:#c4e7ff; background:transparent;
   font:500 16px/1.15 'Barlow Condensed',sans-serif; border:0; border-radius:5px; min-height:30px;
   text-transform:none; letter-spacing:normal; text-shadow:0 1px 5px #05152b; padding:3px 5px; margin:0;
+}
+/* The optional profile sits beside Play without pushing the menu down. */
+#title .start-row:has(#x-title:not([hidden])) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(112px,38%); gap:clamp(7px,1vw,12px);
+  container-type:inline-size;
+}
+#title #x-title {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-content:center; align-items:center;
+  gap:2px 9px; padding:6px 12px; margin:0; text-align:left; text-transform:none;
+  border:1px solid #96d4f585; border-radius:4px 15px 4px 15px;
+  background:linear-gradient(118deg,#142943f5,#040d1bee);
+  box-shadow:0 3px 0 #142946, inset 0 1px #fff1; color:#f6fbff;
+  font:700 clamp(16px,4.3cqi,23px)/1.05 'Barlow Condensed',sans-serif;
+  letter-spacing:.01em; overflow-wrap:anywhere;
+}
+#title #x-title::before {
+  content:""; grid-row:1 / span 2; width:1.1em; aspect-ratio:1; background:currentColor;
+  clip-path:polygon(0 4%,29% 4%,53% 37%,82% 4%,94% 4%,59% 44%,97% 96%,68% 96%,42% 60%,11% 96%,0 96%,37% 53%,0 4%,15% 12%,73% 88%,82% 88%,24% 12%,15% 12%);
+}
+#title #x-title:has(img:not([hidden]))::before {display:none}
+#title #x-title img {grid-row:1 / span 2;width:1.35em;height:1.35em;border:1px solid #a9fbd6}
+#title #x-title::after {
+  content:attr(data-hint); grid-column:2; color:#a9cce7;
+  font:500 clamp(13px,3.1cqi,17px)/1.1 'Barlow Condensed',sans-serif;
+}
+#title #x-title[data-linked] {font-size:clamp(15px,3.6cqi,19px)}
+#title #x-title[data-linked]::after {color:#b8ffb3}
+#title #x-title:not(:disabled):hover {border-color:#c1f2ff;background:#112e48;text-decoration:none}
+#title #x-title:disabled {cursor:progress;transform:none}
+#title #x-menu-status {margin-top:10px}
+@container (max-width:405px) {
+  #title .start-row #start kbd {display:none}
+  #title #x-title {gap:2px 6px;padding:5px 7px}
+  #title #x-title[data-linked] {font-size:14px}
+}
+@media(max-height:480px) {
+  #title #x-title {font-size:16px;padding-block:4px}
+  #title #x-title::after {font-size:13px}
 }
 #title #rank-disclosure {color:#c5d6ec;font-size:15px}
 #title #rank-disclosure:hover, [data-x-profile]:hover {text-decoration:underline;text-underline-offset:3px}

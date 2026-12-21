@@ -97,7 +97,11 @@
         </div>
 
         <div class="play-options">
-          <button id="start" type="button">Play<kbd aria-hidden="true" class="desktop">Enter</kbd></button>
+          <div class="start-row">
+            <button id="start" type="button">Play<kbd aria-hidden="true" class="desktop">Enter</kbd></button>
+            <button type="button" id="x-title" data-x-profile hidden aria-describedby="x-menu-status">Connect X</button>
+          </div>
+          <span id="x-menu-status" role="status" data-x-note hidden></span>
           <p id="home-hint" hidden></p>
           <div class="cams" role="group" aria-label="Camera">
             <span aria-hidden="true">Camera</span>
@@ -147,9 +151,7 @@
         </div>
         <div class="rank-profile">
           <button type="button" id="rank-disclosure" data-rankings hidden></button>
-          <button type="button" id="x-title" data-x-profile hidden>Link X</button>
         </div>
-        <span role="status" data-x-note hidden></span>
       </div>
     </main>
     <section id="dead" hidden aria-live="polite">
@@ -174,7 +176,7 @@
             <a id="post-x" target="_blank" rel="noopener noreferrer">Post on X</a>
           </div>
           <span id="post-copy-status" class="copy-status" role="status"></span>
-          <button type="button" id="x-result" data-x-profile hidden>Link X</button>
+          <button type="button" id="x-result" data-x-profile hidden>Connect X</button>
           <span role="status" data-x-note hidden></span>
         </aside>
       </div>
@@ -228,7 +230,7 @@
         </a>
         <button id="rank-copy" class="copy-image" type="button" hidden>Copy image</button>
         <a id="rank-post" target="_blank" rel="noopener noreferrer" hidden>Post on X</a>
-        <button type="button" id="x-ranks" data-x-profile hidden>Link X</button>
+        <button type="button" id="x-ranks" data-x-profile hidden>Connect X</button>
       </div>
       <span id="rank-copy-status" class="copy-status" role="status"></span>
       <span role="status" data-x-note hidden></span>

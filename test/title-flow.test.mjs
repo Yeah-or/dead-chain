@@ -13,6 +13,9 @@ test('one play action and the INJ objective are available before the run', () =>
   assert.match(menu, /INJ headstone beside it to win/);
   assert.match(menu, /blue and violet/);
   assert.match(menu, /How to play/);
+  const actions = menu.match(/<div class="start-row">([\s\S]+?)<\/div>/)[1];
+  assert.match(actions, /id="start"[\s\S]+id="x-title"[^>]*>Connect X<\/button>/);
+  assert.equal(menu.match(/id="x-title"/g).length, 1);
 });
 
 test('Pip can place the stone at the glowing slot and leave on foot or by jumping', () => {

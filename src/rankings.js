@@ -256,8 +256,15 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   });
   dialog.addEventListener('keydown', e => e.stopPropagation());
   if (social && url) {
+    run.prepareProfile = async () => {
+      let available;
+      try { available = (await request('?board=survival')).xEnabled === true; }
+      catch { available = null; }
+      social.features(available);
+    };
     social.bind({
-      url, request, credential, hasCredential: () => !!secret,
+      url, request, credential, hasCredential: () => !!secret, prepareProfile: run.prepareProfile,
+      canPersist() { const token = credential(); return get(TOKEN) === token; },
       updated(profile) {
         if (valid(profile?.id)) { id = profile.id; put(ID, String(id)); }
         describe();
@@ -265,9 +272,6 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
         else refreshResult();
       }
     });
-    run.prepareProfile = () => {
-      request('?board=survival').then(d => social.features(d.xEnabled === true)).catch(() => {});
-    };
   }
   describe();
   run.show = open;
