@@ -65,15 +65,18 @@ export function material(name, finish) {
 }
 
 // --- Pictures: one sheet per place ------------------------------------------
+// A phone has a small screen and little memory, and the sheets are most of what the world weighs: there they are drawn at half
+// the size each way, a quarter of the bytes. Nobody who draws on one knows; they draw in the measure they asked for
+const SMALL = typeof matchMedia === 'function' && (matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4) ? 0.5 : 1;
 class Sheet {
-  constructor(w, h) { this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.x = this.c.getContext('2d'); this.px = this.py = this.row = 0; this.names = {}; }
+  constructor(w, h) { w = Math.round(w * SMALL); h = Math.round(h * SMALL); this.c = document.createElement('canvas'); this.c.width = w; this.c.height = h; this.x = this.c.getContext('2d'); this.px = this.py = this.row = 0; this.names = {}; }
   // A small notice is drawn at twice its asked size and a middling one at one and a half, so that its lettering is sharp from close up;
   // the great hoardings are big enough as they are. Whoever draws it never knows: it draws in the measure it asked for
   draw(name, w0, h0, fn) {
-    const k = Math.min(w0 * h0 <= 1.1e5 ? 2 : w0 * h0 <= 2e5 ? 1.5 : 1, this.c.width / w0), w = Math.floor(w0 * k), h = Math.floor(h0 * k);
+    const k = Math.min((w0 * h0 <= 1.1e5 ? 2 : w0 * h0 <= 2e5 ? 1.5 : 1) * SMALL, this.c.width / w0), w = Math.floor(w0 * k), h = Math.floor(h0 * k);
     if (this.px + w > this.c.width) { this.px = 0; this.py += this.row + 4; this.row = 0; }
     if (this.py + h > this.c.height) { // a longer sheet, with what is on it already
-      const old = this.c; this.c = document.createElement('canvas'); this.c.width = old.width; this.c.height = Math.max(this.py + h, old.height + 256); this.x = this.c.getContext('2d'); this.x.drawImage(old, 0, 0);
+      const old = this.c; this.c = document.createElement('canvas'); this.c.width = old.width; this.c.height = Math.max(this.py + h, old.height + 256); this.x = this.c.getContext('2d'); this.x.drawImage(old, 0, 0); old.width = old.height = 0; // give the old one back at once: a phone counts every canvas alive against a small allowance
     }
     const x = this.x, X = this.px, Y = this.py;
     x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip(); x.translate(X, Y);
@@ -82,7 +85,7 @@ class Sheet {
     const W = this.c.width; // up and down in pixels until the sheet is done
     return (this.names[name] = { u0: (X + 1) / W, u1: (X + w - 1) / W, v0: -(Y + h - 1), v1: -(Y + 1) });
   }
-  texture() { const t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t; }
+  texture() { const t = new THREE.CanvasTexture(this.c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = SMALL < 1 ? 4 : 16; return t; }
 }
 
 // --- Geometry helpers ------------------------------------------------------
