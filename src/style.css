@@ -179,7 +179,7 @@ body.trial #next {top:max(68px,calc(env(safe-area-inset-top) + 52px));bottom:aut
 @media(max-height:780px){.brief ol{display:none}dl.keys{margin:0;padding:0;border:0}.pulse{height:26px;margin:8px 0}}
 @media(max-height:670px){.brief{display:none}#title .go{margin:10px 0} .tag{font-size:21px}}
 @media(max-aspect-ratio:13/10){#title{justify-content:safe flex-end;padding-bottom:max(6vh,58px)} .brief:not([open]) summary{margin:0} }
-@media(max-width:640px){#meter{right:70px;max-width:74px;top:16px;font-size:13px;padding:4px 7px;text-align:right} #title .go{gap:10px} }
+@media(max-width:640px){#meter{right:122px;max-width:74px;top:16px;font-size:13px;padding:4px 7px;text-align:right} #title .go{gap:10px} }
 @media(max-height:420px){#title .pulse, #title .tag, #title .eyebrow{display:none} #paused p{font-size:34px} #paused .profiles{margin:6px} #paused #resume{margin:6px} }
 
 #meter {margin:0; border:0; transform:none; cursor:default;}
