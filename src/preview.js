@@ -45,7 +45,7 @@ export function createPacer(apply, actors) {
     previous = fps;
     const node = $('meter');
     const count = active ? actors() : 0;
-    const label = Math.round(fps) + ' FPS' + (active ? '   ·   ' + count + ' active  Ⅱ' : '');
+    const label = Math.round(fps) + ' FPS' + (active ? '   Ⅱ' : ''); // the frame rate and the pause mark, nothing about how many are after him
     if (node.textContent !== label) node.textContent = label;
     if (count < MAX_ACTIVE) clearProbes();
     else {

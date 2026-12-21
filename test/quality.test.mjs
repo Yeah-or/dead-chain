@@ -22,7 +22,8 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   assert.deepEqual(levels, [2]);
   frames(90, 18);
   assert.deepEqual(levels, [2,4,5]);
-  assert.match(meter.textContent, /20 active/);
+  assert.match(meter.textContent, /FPS/);
+  assert.doesNotMatch(meter.textContent, /active/);
   frames(120, 60);
   assert.equal(levels.at(-1), 5);
   frames(750, 60);
