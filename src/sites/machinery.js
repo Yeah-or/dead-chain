@@ -60,13 +60,17 @@ function buildStairs(scene, site) {
     b.put('logo', pipe(pts, 0.16, 110, 10), (x, y, z, c) => c.set(color).lerp(end, y / 11));
     for (let i = 0; i < STEPS; i++) {
       const a = spin(i, k), x = Math.sin(a) * RAD, z = Math.cos(a) * RAD, y = (i + 1) * RISE;
-      b.box(x, z, 1.78, 2.2, 0.18, { y: y - 0.18, ry: a, mat: 'plain', color: '#2a3850' });
+      // A tread with its riser under it, and wide enough to meet the next at the outer edge: a closed stair, nothing to slip between
+      b.box(x, z, 2.06, 2.2, RISE + 0.04, { y: y - RISE - 0.04, ry: a, mat: 'plain', color: '#2a3850' });
       b.at('glow', new THREE.BoxGeometry(1.68, 0.05, 0.06).translate(0, y - 0.03, 1.1), color, { x, z, ry: a }, 1.5);
       if (i % 2) b.put('plain', pipe([[x * 0.9, y - 0.1, z * 0.9], [x * 0.1, y - 0.1, z * 0.1]], 0.06, 2, 6, false), '#6f8fc0');
     }
   }
   const glow = signal(null), { group } = b.finish(scene, { glow });
   const steps = b.site.solids, rest = steps.map(({ s, c }) => ({ s, c }));
+  // Underneath, each is solid for two steps down. He was getting in under a tread from the side in the middle of a jump,
+  // and from there the way is straight to the ground
+  for (const step of steps) step.y0 = Math.max(-0.5, step.y1 - RISE * 2.2);
   // The enemies' long-range navigation grid is static. Only the live
   // collision pass should see the treads, never an old angle baked in.
   if (!site.map) site.chart();

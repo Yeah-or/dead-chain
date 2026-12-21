@@ -43,6 +43,7 @@ export function createMoves(world, { sound, dust }) {
     if (places.ceiling(walk(up, heading, (near + end) / 2, p), high) < high + 1.15) return false;
     for (const d of [L - 0.15, L + 0.25]) if (top(walk(up, heading, d, p), base, 0.3) > base + 0.35) return false;
     const to = places.floor(walk(up, heading, L, p), base, 0.36, 0.3);
+    if (to < base - 0.6) return false; // nothing to land on behind it: that is not a wall to go over but the edge of where he stands. On the turning stair at Helix he was vaulting the next step and going off the side
     now = { kind: 'vault', t: 0, T: clamp(L / Math.max(state.speed, 6.6), 0.4, 0.74), L, near, end, high, base, to, up: up.clone(), dir: heading.clone(), way: way(), side: Math.random() < 0.5 ? 1 : -1, hand: near + Math.min(0.26, (end - near) / 2), touched: false };
     state.grounded = false; state.vy = 0; state.speed = Math.max(state.speed, 8.4);
     sound.play('jump', { rate: 1.15 }); dust(3);
