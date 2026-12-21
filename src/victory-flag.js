@@ -68,7 +68,7 @@ function mast() {
 // Four pulls. Each loads the reel on the downstroke. The last releases
 // the counterweight, carrying the folded colours through the canopy.
 const STROKE = 1.02;
-const EYE = .66, LEAD = 1.05;
+const EYE = .66, LEAD = 1.05, REACH = .66;
 export function hoist(t) {
   let turns = 0;
   for (let i = 0; i < 4; i++) turns += ease(t - i * STROKE, .34, .96);
@@ -83,7 +83,9 @@ export function pull(t) {
   return down;
 }
 function drop(t) {
-  return Math.min(hoist(t) - .28, lerp(1.13, HEIGHT, ease(t, .58, 6.42)));
+  // The roll stays a roll while he hauls: both collars go up together, a step for every pull.
+  // It lets its length down only on the way to the top
+  return Math.min(hoist(t) - .28, lerp(1.13, HEIGHT, ease(t, 4.7, 7.7)));
 }
 
 function banner() {
@@ -198,8 +200,9 @@ export function createVictoryFlag(pip, plant) {
       junction.lerpVectors(grips[0], grips[1], .5);
       junction.y += .45 * (1 - stop);
       junction.z -= .12;
-      line(0, head, 0, 0, head, 1.18, .065, brass);
-      line(0, head, 1.18, junction.x, junction.y, junction.z, .024, rope);
+      // The pull line comes down in front of him, clear of his crown
+      line(0, head, 0, 0, head, REACH, .065, brass);
+      line(0, head, REACH, junction.x, junction.y, junction.z, .024, rope);
       for (const g of grips) {
         span(junction, g, .019, rope);
         line(g.x, g.y - .115, g.z, g.x, g.y + .113, g.z, .033, blue);
@@ -218,7 +221,8 @@ export function createVictoryFlag(pip, plant) {
       gear.flag = grip;
       if (!grip) { gear.flagLoad = 0; return; }
       const down = pull(t);
-      gear.flagTo?.set(.55, 1.31 - .61 * down, .43 - .095 * down);
+      // A handle out ahead of each shoulder, wide of his cheeks: the arms go past his face, not into it or across his eyes
+      gear.flagTo?.set(.74, 1.22 - .5 * down, .66 - .03 * down);
       gear.flagLoad = down;
     },
     release() {
