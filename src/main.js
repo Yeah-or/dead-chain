@@ -165,7 +165,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
 function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
 let flowers;
-const input = createInput($('view'), { onMusic: () => setMusic(sound.quiet), free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
     if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
@@ -231,7 +231,7 @@ const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onD
   }
   die(e.order, e.who, e.up, e.how, e.size);
   return state.floor; }, onPaid: () => { if (state.stuck < 0.6) dust(3, 0.7); state.stuck = 1.3; } });
-const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; $('arm').hidden = !text; }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, get peace() { return tour || horde; }, get practice() { return horde; } });
+const doings = createDoings(scene, world, { enemies, sound, state, announce, jumpTo, dust, heading, view, shake: (p) => { tremor = Math.max(tremor, p); }, onDeed: showDeeds, onArm: (text) => { $('armed').textContent = text; $('arm').hidden = !text; $('pad-fire').classList.toggle('empty', !text); }, onMap: () => { $('map').hidden = false; }, feet: pip.root.position, pip, get peace() { return tour || horde; }, get practice() { return horde; } });
 showDeeds(...doings.deeds);
 const fates = createFates(scene, { pip, size: PIP, sound, dust, camera, shake: (p) => { tremor = Math.max(tremor, p); } });
 // The ending: see finale.js
@@ -1155,10 +1155,10 @@ function hud(dt) {
   bathing -= dt;
   if (running && !burial.phase && !water.busy) {
     if (moves.gliding) teach(2, 'Hanging by the leaves', TOUCH ? 'Steer as you like. The button folds them again' : 'Steer as you like. Q folds them again');
-    else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Tap twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
+    else if (!blessed && visited && hint <= 0 && moves.near(up, heading, state)) teach(1, 'Too high to jump?', TOUCH ? 'Press Jump twice to grab the edge and climb up' : 'Press Space twice to grab the edge and climb up');
     if (lesson && (lesson.t -= dt) <= 0) lesson = null;
   }
-  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', TOUCH ? 'Tap to jump out. Tap a ring to climb in and float' : 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
+  const word = !running || burial.phase ? null : bathing > 0 ? ['Nobody can follow you in here', TOUCH ? 'Jump to get out. Tap a ring to climb in and float' : 'Space to jump out. Click a ring to climb in and float'] : blessed > 0 ? ['Wind at your back', '30% faster'] : lesson ? lesson.words : null;
   if (word) say(...word, 'low'); else if (told && !burial.phase) say(null); // the burial has words of its own
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
@@ -1173,6 +1173,19 @@ function hud(dt) {
 $('act').addEventListener('pointerdown', (e) => { e.preventDefault(); act(); });
 $('arm').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !water.busy) doings.fire(up); });
 $('act').addEventListener('click', (e) => { if (e.detail === 0) act(); }); // from the keyboard
+// The three under the right thumb on a phone
+const press = (id, fn) => $(id).addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode !== 'run' || state.paused) return; fn(); try { navigator.vibrate?.(8); } catch { /* no buzz on this one */ } });
+press('pad-jump', () => input.jumpNow());
+press('pad-slide', () => input.slideNow());
+press('pad-fire', () => { if (!burial.busy && !water.busy) doings.fire(up); });
+for (const b of document.querySelectorAll('#pad button')) b.addEventListener('contextmenu', (e) => e.preventDefault());
+// Upright on a phone he is asked to turn it; if he would rather not, he is not asked again
+{
+  const upright = matchMedia('(pointer: coarse) and (orientation: portrait)');
+  try { if (sessionStorage.getItem('dead-chain:upright')) document.body.classList.add('upright'); } catch { /* private mode */ }
+  $('rotate-skip').addEventListener('click', () => { document.body.classList.add('upright'); try { sessionStorage.setItem('dead-chain:upright', '1'); } catch { /* private mode */ } });
+  upright.addEventListener('change', () => { if (upright.matches && !document.body.classList.contains('upright') && state.mode === 'run' && !state.paused) setPaused(true); });
+}
 $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state.mode === 'run' && !state.paused && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state); });
 
 // Keep antialiasing, near textures and moving shadows on every profile.

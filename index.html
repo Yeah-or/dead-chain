@@ -52,6 +52,13 @@
     <div id="depth" hidden><span><i id="fill"></i></span><b id="percent">0%</b></div>
     <button id="act" type="button" hidden><kbd class="desktop">E</kbd><span id="what">Plant the INJ headstone</span></button>
     <button id="leaf" type="button" hidden><kbd class="desktop">Q</kbd><span id="leaves">Open the leaves</span></button>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <div id="pad">
+      <button id="pad-fire" type="button" class="empty" aria-label="Shoot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.500v4.200a5 5 0 0 0 10 0V3.500M12 12.700V21"/><path d="M7 5.500h10" stroke-dasharray="1.500 2.500"/></svg></button>
+      <button id="pad-slide" type="button" aria-label="Slide"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l6.500 6.500 4-2 5.500 6M3.500 19.500h17"/><circle cx="6" cy="4.500" r="1.600" fill="currentColor" stroke="none"/></svg></button>
+      <button id="pad-jump" type="button" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5.500M5.500 11.500 12 5l6.500 6.500"/></svg></button>
+    </div>
+    <section id="rotate" aria-live="polite"><svg viewBox="0 0 64 64" aria-hidden="true"><rect class="phone" x="22" y="8" width="20" height="38" rx="4"/><path d="M12 50a26 26 0 0 0 40 2M52 52l1-7M52 52l-7-1"/></svg><h2>Turn your phone sideways</h2><p>Dead Chain plays best in landscape: stick on the left, camera on the right.</p><button id="rotate-skip" type="button">Play upright anyway</button></section>
     <button id="arm" type="button" hidden><kbd class="desktop">E</kbd><span id="armed"></span></button>
     <canvas id="map" hidden aria-label="Map of the planet"></canvas>
     <button id="read-board" type="button" hidden><kbd class="desktop">B · </kbd>Read world map</button>
@@ -119,10 +126,10 @@
             <div><dt><kbd>Esc</kbd></dt><dd>Pause and adjust graphics</dd></div>
           </dl>
           <dl class="keys touch">
-            <div><dt><kbd>Drag</kbd></dt><dd>Run. Let go to stop</dd></div>
-            <div><dt><kbd>Tap</kbd></dt><dd>Jump or vault. Twice to climb</dd></div>
-            <div><dt><kbd>Right side</kbd></dt><dd>Look around with Free look</dd></div>
-            <div><dt><kbd>Buttons</kbd></dt><dd>Use leaves, weapons and nearby objects</dd></div>
+            <div><dt><kbd>Left thumb</kbd></dt><dd>The stick: run. Let go to stop</dd></div>
+            <div><dt><kbd>Right thumb</kbd></dt><dd>Drag to turn the camera</dd></div>
+            <div><dt><kbd>Jump</kbd></dt><dd>Jump or vault. Twice to climb</dd></div>
+            <div><dt><kbd>Slide · Shoot</kbd></dt><dd>Drop and slide. Shoot, then throw the slingshot</dd></div>
           </dl>
         </details>
       </div>

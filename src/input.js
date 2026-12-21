@@ -1,11 +1,12 @@
 // Keyboard, mouse and touch, reduced to where to run, where to look and a jump.
-// Pip runs only while a key is held or a finger is dragged.
+// Pip runs only while a key is held or a finger is on the stick.
+// On a touch screen the left half is the stick, which comes up under the thumb wherever it lands, and the right half turns the camera.
 const KEYS = {
   KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
   KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0],
 };
 
-export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTap = () => false, free = () => false, onUnlock = () => {} }) {
+export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTap = () => false, free = () => false, onUnlock = () => {}, stick = null }) {
   const down = new Set();
   let drag = null, look = null, jump = false, act = false, fire = false, leaf = false, slide = false, turn = 0, tilt = 0;
   const locked = () => document.pointerLockElement === surface;
@@ -14,6 +15,15 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
   document.addEventListener('mousemove', (e) => { if (locked()) { turn += e.movementX * 0.0026; tilt += e.movementY * 0.002; } });
   document.addEventListener('pointerlockchange', () => { if (!locked()) onUnlock(); });
   const out = { x: 0, y: 0, active: false };
+  // The stick on the glass: its ring sits where the thumb came down, the knob leans the way he runs. At rest it goes back to its corner
+  const knob = stick?.firstElementChild, REACH = 46;
+  const paint = () => {
+    if (!stick) return;
+    if (!drag?.touch) { stick.classList.remove('held'); stick.style.left = stick.style.top = stick.style.bottom = ''; knob.style.transform = ''; return; }
+    const l = Math.hypot(drag.dx, drag.dy), k = l > REACH ? REACH / l : 1;
+    stick.classList.add('held'); stick.style.left = `${drag.x}px`; stick.style.top = `${drag.y}px`; stick.style.bottom = 'auto';
+    knob.style.transform = `translate(${drag.dx * k}px, ${drag.dy * k}px)`;
+  };
 
   addEventListener('keydown', (e) => {
     if (KEYS[e.code]) { down.add(e.code); e.preventDefault(); }
@@ -27,11 +37,15 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
     if (e.code === 'KeyP' || e.code === 'Escape') onPause();
   });
   addEventListener('keyup', (e) => down.delete(e.code));
-  addEventListener('blur', () => { down.clear(); drag = look = null; });
+  addEventListener('blur', () => { down.clear(); drag = look = null; paint(); });
 
   surface.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'mouse' && free()) { if (locked()) onTap(innerWidth / 2, innerHeight / 2, true); else lock(); return; }
     surface.setPointerCapture(e.pointerId);
+    if (e.pointerType !== 'mouse') { // a finger: the stick on the left, the camera on the right, and a second finger anywhere is the camera too
+      if (drag || e.clientX > innerWidth * 0.5) { if (!look) look = { id: e.pointerId, x: e.clientX, from: e.clientX, y: e.clientY }; return; }
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false, touch: true }; paint(); return;
+    }
     // The mouse looks around, and so does a second finger, or any finger on the right of the screen when the camera is his own
     if (e.pointerType === 'mouse' || drag || (free() && e.clientX > innerWidth * 0.55)) { look = { id: e.pointerId, x: e.clientX, from: e.clientX, y: e.clientY }; return; }
     drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0, t: performance.now(), moved: false };
@@ -42,19 +56,21 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
     if (!drag || drag.id !== e.pointerId) return;
     drag.dx = e.clientX - drag.x; drag.dy = e.clientY - drag.y;
     const l = Math.hypot(drag.dx, drag.dy);
-    if (l > 14) drag.moved = true;
+    if (l > (drag.touch ? 7 : 14)) drag.moved = true;
     // Let the anchor trail the finger so reversing direction is instant.
-    if (l > 60) { const k = (l - 60) / l; drag.x += drag.dx * k; drag.y += drag.dy * k; }
+    if (l > 60) { const k = (l - 60) / l; drag.x += drag.dx * k; drag.y += drag.dy * k; drag.dx -= drag.dx * k; drag.dy -= drag.dy * k; }
+    paint();
   });
   const end = (e) => {
     if (look?.id === e.pointerId) { if (Math.abs(e.clientX - look.from) < 6 && Math.abs(e.clientY - look.y) < 6) onTap(e.clientX, e.clientY, true); look = null; return; }
     if (!drag || drag.id !== e.pointerId) return;
+    if (drag.touch) { if (!drag.moved && performance.now() - drag.t < 260) onTap(e.clientX, e.clientY, true); drag = null; paint(); return; } // jumping and sliding have buttons of their own
     if (!drag.moved && performance.now() - drag.t < 260 && !onTap(e.clientX, e.clientY, true)) jump = true;
     else if (performance.now() - drag.t < 240 && drag.dy > 50 && Math.abs(drag.dx) < drag.dy * 0.6) slide = true; // a quick flick downwards: he drops and slides
     drag = null;
   };
   surface.addEventListener('pointerup', end);
-  surface.addEventListener('pointercancel', () => { drag = look = null; });
+  surface.addEventListener('pointercancel', () => { drag = look = null; paint(); });
 
   return {
     steer() {
@@ -76,6 +92,6 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
     takeFire() { const f = fire; fire = false; return f; },
     takeLeaf() { const l = leaf; leaf = false; return l; },
     takeSlide() { const l = slide; slide = false; return l; }, slideNow() { slide = true; },
-    takeJump() { const j = jump; jump = false; return j; },
+    takeJump() { const j = jump; jump = false; return j; }, jumpNow() { jump = true; },
   };
 }
