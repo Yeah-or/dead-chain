@@ -229,8 +229,10 @@ body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
   background: #051327d6;
 }
 /* Graphics: the same frame as the camera, four choices in a row */
-#title .cams[aria-label="Graphics"] { grid-template-columns: auto repeat(4, 1fr); margin-top: 6px; }
-#title .cams[aria-label="Graphics"] button { padding-left: 4px; padding-right: 4px; }
+#title .cams[aria-label="Graphics"] { grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 3px; margin-top: 6px; }
+#title .cams[aria-label="Graphics"] button { padding-left: 2px; padding-right: 2px; gap: .3em; font-size: clamp(15px, 1.25vw, 20px); white-space: nowrap; }
+#title .cams[aria-label="Graphics"] button[aria-pressed="true"]::before { width: .44em; height: .22em; flex: none; }
+#title .cams[aria-label="Graphics"] span { padding-right: clamp(6px, 1.2vw, 20px); }
 #title .cams span {
   padding: 0 clamp(9px, 2.1vw, 32px);
   font-weight: 700;

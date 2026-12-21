@@ -169,7 +169,7 @@ const heart = createHeartbeat(() => {
 // Whose camera it is: his own to turn, or one that swings in behind him by itself (and is in the way more often)
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
-function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
+function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button[data-cam]')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
 let flowers;
 const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => freeCam && state.mode === 'run' && !state.paused && !flowers?.open, onUnlock: () => { if (freeCam && state.mode === 'run' && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => state.mode === 'run' && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
@@ -524,7 +524,7 @@ function setPaused(p) {
 }
 $('start').addEventListener('click', start);
 addEventListener('keydown', (e) => { if (e.code === 'Enter' && state.mode === 'title' && !['BUTTON', 'SUMMARY'].includes(e.target.tagName) && !$('boot') && !e.repeat) { e.preventDefault(); start(); } });
-for (const b of document.querySelectorAll('.cams button')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); });
+for (const b of document.querySelectorAll('.cams button[data-cam]')) b.addEventListener('click', () => { setCam(b.dataset.cam === 'free'); b.blur(); }); // the camera's own two, not the graphics beside them
 if (!filmOnly) setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
