@@ -13,11 +13,98 @@ const SINK = 2.25; // metres a second under the leaves: down all the way, never 
 const CLEAR = 1.7; // how far above the floor there is room to open them
 const OVER = [0.02, 0.06, 0.3]; // how far over the top each way takes him: through the arms, on one hand, head over heels
 
-export function createMoves(world, { sound, dust }) {
+const LINK = 3.2;
+export function createMoves(world, { sound, dust, onCombo }) {
   const { places, solids } = world;
   const p = new THREE.Vector3(), q = new THREE.Vector3(), dir = new THREE.Vector3();
   let now = null, last = -1, used = false, want = 0, queue = 0, flip = 0, open = false, aloft = 0, leaves = 0;
-  const pose = { vault: null, climb: null, flip: 0, trick: 0, breath: 0, leaves: 0 };
+  const pose = { vault: null, climb: null, flip: 0, trick: 0, breath: 0, leaves: 0, roll: 0, spark: 0, rebound: 0 };
+  let chain = 0, left = 0, previous = '', mark = 0, downhill = 0, carry = 0;
+  let flying = false, takeoff = 0, drop = 0, launch = 0, cooldown = 0, protectedJump = false;
+  let sliding = false, skidded = false, glided = false;
+
+  function clearChain() {
+    chain = left = carry = downhill = launch = 0;
+    previous = '';
+    sliding = protectedJump = flying = glided = false;
+    pose.roll = pose.rebound = 0;
+  }
+
+  // Count actual completions. Replaying the same gesture in open snow or
+  // shuffling on one edge cannot feed a chain. Tricks use travelled metres,
+  // never a frame counter, so the timing window is identical on every device.
+  function trick(state, name, precision = false) {
+    const distance = state.distance ?? 0;
+    if (chain && !precision) {
+      const repeated = name === previous;
+      if (repeated && (name === 'Slide' || name === 'Glide' || name === 'Flip')) return;
+      if (distance - mark < (repeated ? 3.1 : 1.25) || left > LINK - .2) return;
+    }
+    mark = distance;
+    previous = name;
+    left = LINK;
+    chain++;
+    carry = Math.max(carry, precision ? .2 : .11);
+    if (chain >= 3 || precision) {
+      // A short wind at his back. A reward from a gate always wins if longer.
+      state.boost = Math.max(state.boost || 0, precision ? 1.4 : Math.min(3.5, .85 + chain * .28));
+      pose.spark = 1;
+      sound.play('notes', { gain: .34, rate: Math.min(1.7, .91 + .082 * chain) });
+      dust(6, 1.1, '#98ffbd');
+    }
+    onCombo?.(chain, name);
+  }
+
+  function motion(dt, up, state, free) {
+    cooldown = Math.max(0, cooldown - dt);
+    pose.spark = Math.max(0, pose.spark - dt * .85);
+    if (!free || state.stuck > 0 || state.slip > 0) { clearChain(); return; }
+    left = Math.max(0, left - dt);
+    if (!left) { chain = 0; previous = ''; }
+    carry = Math.max(0, carry - .22 * dt);
+    launch = Math.max(0, launch - dt);
+    pose.rebound = Math.max(0, pose.rebound - 2.9 * dt);
+    if (now) { flying = sliding = false; pose.roll = launch = 0; return; }
+    if (pose.roll) {
+      pose.roll += dt / .44;
+      if (pose.roll >= 1 || state.slide > 0 || flip || open || state.duck > .15) pose.roll = 0;
+    }
+    if (state.slide > 0) {
+      if (!sliding) { sliding = true; skidded = false; }
+      if (!skidded && state.slide < .32 && state.speed >= 6) {
+        skidded = true;
+        trick(state, 'Slide');
+      }
+    } else {
+      if (sliding) carry = Math.max(carry, .085 + downhill * .55);
+      sliding = false;
+      downhill = 0;
+    }
+    if (!state.grounded) {
+      if (!flying) {
+        flying = true; glided = protectedJump = false;
+        takeoff = state.floor; drop = 0;
+        // Only the opening frames of an actual launch qualify, never a
+        // midair second press, bounce from a mattress or ordinary fall.
+        launch = state.vy >= 8 && state.vy <= 10.7 ? .115 : 0;
+      }
+      drop = state.vy;
+      if (open && aloft >= .46 && !glided && state.speed > 5) {
+        glided = true;
+        trick(state, 'Glide');
+      }
+    } else if (flying) {
+      flying = false;
+      if (state.speed < 5 || state.floor < -.2) return;
+      if (drop < -12.2 && state.duck < .12 && places.ceiling(up, state.alt) > state.alt + 1.9) {
+        pose.roll = .001;
+        sound.play('scrape', { gain: .23, rate: 1.46 });
+        dust(5, .88, '#edfbff');
+        trick(state, 'Landing roll');
+      } else if (state.floor > takeoff + .54) trick(state, 'Step up');
+      else if (used && !glided && !protectedJump && state.speed >= 6) trick(state, 'Flip');
+    }
+  }
 
   // The top of everything in the way at a point, seen from a height
   function top(at, alt, pad) {
@@ -43,8 +130,8 @@ export function createMoves(world, { sound, dust }) {
     if (places.ceiling(walk(up, heading, (near + end) / 2, p), high) < high + 1.15) return false;
     for (const d of [L - 0.15, L + 0.25]) if (top(walk(up, heading, d, p), base, 0.3) > base + 0.35) return false;
     const to = places.floor(walk(up, heading, L, p), base, 0.36, 0.3);
-    if (to < base - 0.6) return false; // nothing to land on behind it: that is not a wall to go over but the edge of where he stands. On the turning stair at Helix he was vaulting the next step and going off the side
-    now = { kind: 'vault', t: 0, T: clamp(L / Math.max(state.speed, 6.6), 0.4, 0.74), L, near, end, high, base, to, up: up.clone(), dir: heading.clone(), way: way(), side: Math.random() < 0.5 ? 1 : -1, hand: near + Math.min(0.26, (end - near) / 2), touched: false };
+    if (to < base - 0.6) return false; // A drop behind a Helix step is not a safe vault landing.
+    now = { kind: 'vault', t: 0, T: clamp(L / Math.max(state.speed, 6.6), .325, .68), L, near, end, high, base, to, up: up.clone(), dir: heading.clone(), way: way(), side: Math.random() < 0.5 ? 1 : -1, hand: near + Math.min(0.26, (end - near) / 2), touched: false };
     state.grounded = false; state.vy = 0; state.speed = Math.max(state.speed, 8.4);
     sound.play('jump', { rate: 1.15 }); dust(3);
     return true;
@@ -60,7 +147,7 @@ export function createMoves(world, { sound, dust }) {
         if (y === false) break; // a wall with no edge to get hold of
         let stand = 0; for (const s of [0.45, 0.28, 0.12]) if (Math.abs(places.floor(walk(up, dir, d + s, q), y + 0.05, 0.1, 0.05) - y) < 0.12) { stand = d + s; break; }
         if (!stand) break;
-        now = { kind: 'climb', t: 0, T: 0.46 + 0.14 * (y - alt), edge: d, stand, top: y, base: alt, up: up.clone(), dir: dir.clone(), face: heading.clone(), touched: false };
+        now = { kind: 'climb', t: 0, T: .395 + .122 * (y - alt), exit: clamp(state.speed * .76, 4, 8.6), edge: d, stand, top: y, base: alt, up: up.clone(), dir: dir.clone(), face: heading.clone(), touched: false };
         state.grounded = false; state.vy = 0; state.speed = 0; used = false; want = flip = 0; shut();
         return true;
       }
@@ -76,9 +163,49 @@ export function createMoves(world, { sound, dust }) {
   return {
     pose,
     get busy() { return !!now; },
+    get combo() { return chain; },
+    get window() { return left / LINK; },
+    slope(rise, moved, state) {
+      if (state.slide <= 0 || moved < .001) return;
+      const grade = clamp(-rise / moved, 0, .36);
+      downhill = lerp(downhill, grade * .5, 1 - Math.exp(-moved * .95));
+    },
+    momentum(state) { return state.slide > 0 ? 1.2 + downhill : 1 + carry; },
+    // A second press just before a mantle ends should still launch him.
+    buffer() { if (now && now.T - now.t < .16) queue = .2; },
+    dodge(state) {
+      if (state.slide <= 0 || cooldown > 0 || state.stuck > 0) return false;
+      skidded = true;
+      cooldown = 1.4;
+      trick(state, 'Thread the gap', true);
+      return true;
+    },
+    evade(e, state) {
+      if (!flying || !e.ground || now || open || cooldown > 0 || state.grounded || protectedJump ||
+          state.speed < 4 || state.stuck > 0 || e.how === 'slash' || e.size > 2.05) return false;
+      const above = (state.alt - e.alt) / (e.size * e.zombie.height);
+      const spring = state.vy < -1 && above >= .62 && above <= 1.06;
+      if (!spring && !(launch > 0 && state.vy > 6 && above > 0)) return false;
+      if (spring) {
+        state.vy = 8.9;
+        flip = want = 0;
+        pose.flip = 0; pose.rebound = 1;
+        sound.play('jump', { rate: 1.4 });
+      }
+      protectedJump = true;
+      cooldown = 2.5;
+      trick(state, spring ? 'Rebound' : 'Perfect jump', true);
+      return true;
+    },
     get gliding() { return open && leaves > 0.4; },
     get spread() { return open; },
-    reset() { now = null; used = open = false; want = queue = flip = leaves = aloft = 0; },
+    reset() {
+      now = pose.vault = pose.climb = null;
+      used = open = false;
+      want = queue = flip = leaves = aloft = cooldown = 0;
+      pose.spark = pose.flip = pose.breath = pose.leaves = 0;
+      clearChain();
+    },
     // Room to open the leaves right now?
     roomy(up, state) { return !now && !state.grounded && state.alt - state.floor > CLEAR && places.ceiling(up, state.alt) - state.alt > 2.8; },
     // The leaves, asked for by name: open if there is room, shut if they are open
@@ -117,17 +244,20 @@ export function createMoves(world, { sound, dust }) {
         pose.vault = { k, way: m.way, side: m.side, ahead: m.hand - d, high: m.high - state.alt };
         if (k < 1) return;
         now = pose.vault = null; state.vy = 0;
+        trick(state, 'Vault');
         if (m.to > m.base - 0.6) { state.alt = m.to; state.grounded = true; dust(5, 1.2); sound.play('land', { gain: 0.8 }); } else state.vy = -2;
       } else {
         const hang = Math.max(Math.min(m.edge - 0.44, 0.9), -0.3), hold = Math.max(m.base, m.top - 1.32);
         const d = k < 0.2 ? lerp(0, hang, smoothstep(k, 0, 0.2)) : lerp(hang, m.stand, smoothstep(k, 0.58, 0.98));
         travel(Math.max(d, -0.3), up, heading);
-        heading.copy(flatten(m.face.lerp(m.dir, 1 - Math.exp(-dt * 16)).clone(), up));
+        flatten(heading.copy(m.face.lerp(m.dir, 1 - Math.exp(-dt * 16))), up);
         state.alt = k < 0.2 ? lerp(m.base, hold, smoothstep(k, 0, 0.2)) : k < 0.74 ? lerp(hold, m.top + 0.1, smoothstep(k, 0.24, 0.74)) : lerp(m.top + 0.1, m.top, smoothstep(k, 0.8, 1));
         if (!m.touched && k > 0.14) { m.touched = true; sound.play('slap', { gain: 0.7 }); sound.play('scrape', { gain: 0.7, rate: 1.3 }); dust(3, 0.6); }
         pose.climb = { k, ahead: m.edge - d, high: m.top - state.alt };
         if (k < 1) return;
-        now = pose.climb = null; state.alt = m.top; state.vy = 0; state.grounded = true; state.speed = 4; dust(3, 0.7); sound.play('land', { gain: 0.45, rate: 1.2 });
+        now = pose.climb = null; state.alt = m.top; state.vy = 0; state.grounded = true; state.speed = m.exit;
+        trick(state, 'Climb');
+        dust(3, 0.7); sound.play('land', { gain: 0.45, rate: 1.2 });
       }
     },
     // How fast he is falling a moment later
@@ -138,6 +268,7 @@ export function createMoves(world, { sound, dust }) {
     },
     // Every step that nothing else has hold of him
     update(dt, up, heading, state, free) {
+      motion(dt, up, state, free);
       queue = Math.max(0, queue - dt);
       if (!free) { open = used = false; want = 0; }
       else if (!now) {

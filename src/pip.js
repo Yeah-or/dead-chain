@@ -209,6 +209,10 @@ export function createPip() {
   // Face
   const onFace = (cx, cy) => joint(body, cx, cy, frontAt(cx, cy));
   const eyes = []; let slid = 0;
+  const quietEyes = new THREE.Group();
+  quietEyes.name = 'Closed eyelids';
+  quietEyes.visible = false;
+  body.add(quietEyes);
   let flight = 0, recovery = 0;
   for (const s of [-1, 1]) {
     const x = s * 0.275, y = 0.13;
@@ -223,6 +227,12 @@ export function createPip() {
     spot(0.005, 0.066, 0.043, 0.05);
     spot(0.005, -0.04, 0.026, 0.029);
     eyes.push(eye);
+    const arc = [];
+    for (let i = 0; i <= 12; i++) {
+      const t = i / 6 - 1, px = x + .108 * t, py = y + .026 - .05 * t*t;
+      arc.push([px, py, frontAt(px, py) + .006]);
+    }
+    add(quietEyes, tube(arc, .015), black).castShadow = false;
     const cx = s * 0.44, cy = -0.07;
     const cheek = decal(cx, cy, oval(0.105, 0.062), 0.006, .003);
     const at = cheek.attributes.position, pink = new Float32Array(at.count * 3);
@@ -474,17 +484,24 @@ export function createPip() {
   }
   // The same for a point next to his feet
   function touch(a, x, y, z, w) { body.updateMatrix(); hand(a, grip.set(x, y, z).applyMatrix4(inv.copy(body.matrix).invert()), w); }
-  function stunt({ vault, climb, flip, trick, breath = 0, leaves: full = 0 }, time, dt) {
+  function stunt({ vault, climb, flip, trick, breath = 0, leaves: full = 0, rebound = 0 }, time, dt) {
     const b = body.rotation, S = root.scale.x || 1;
     gasp = 1 + 0.14 * breath;
     if (spread) { spread = false; legs.forEach((hip) => { hip.rotation.z = 0; }); for (const l of leaves) { l.blade.scale.setScalar(1); l.blade.rotation.x = 0; l.tilt.rotation.z = l.s * l.lift; } }
+    if (rebound > 0) {
+      const spring = Math.sin(Math.PI * rebound);
+      body.rotation.x -= .27 * spring;
+      for (const hip of legs) hip.rotation.x = lerp(hip.rotation.x, -.55, spring);
+      reach(-.33, 1.95, 1, spring);
+      sprout.rotation.x -= .3 * spring;
+    }
     if (!vault && !climb && !flip && full < 0.003 && breath < 0.01) return;
     spread = true;
     const tuck = (x, w, z = 0) => legs.forEach((hip, i) => { hip.rotation.x = lerp(hip.rotation.x, x, w); hip.rotation.z = lerp(0, (i ? -1 : 1) * z, w); });
     if (flip) { // the second jump: head over heels, backwards, a corkscrew or a cartwheel in the air
       const w = Math.sin(Math.PI * flip) ** 0.6, turn = Math.PI * 2 * ss(flip, 0, 1);
       if (trick === 1) { b.x -= turn; tuck(-1.5, w, 0.05); }
-      else if (trick === 2) { b.y += turn * 1.5; b.x += 0.35 * w; tuck(-0.5, w, 0.02); }
+      else if (trick === 2) { b.y += turn; b.x += 0.35 * w; tuck(-0.5, w, 0.02); }
       else if (trick === 3) { b.z += turn; tuck(0.1, w, 0.75); }
       else { b.x += turn; tuck(-1.35, w, 0.1); }
       arms.forEach(({ shoulder, swing: g, k }) => { shoulder.rotation.z = lerp(shoulder.rotation.z, k * (trick === 3 ? 1.9 : trick === 2 ? 0.15 : 0.5), w); g.rotation.x = lerp(g.rotation.x, trick === 3 ? 0 : -1.2, w); });
@@ -684,6 +701,64 @@ export function createPip() {
     }
   }
 
+  // A high drop flows into a forward roll. Tuck the crown away from the
+  // ground and transfer the contact from toes to palms, stone and back to
+  // toes. Leave the root upright so the camera and steering are unaffected.
+  function landingRoll(k) {
+    const tuck = ss(k, 0, .19) * (1 - ss(k, .76, 1));
+    const spin = (Math.PI * 2) * (k - .058 * Math.sin(2 * Math.PI * k));
+    body.rotation.x = body.rotation.x * (1 - tuck) + spin;
+    body.rotation.y *= 1 - tuck;
+    body.rotation.z = lerp(body.rotation.z, -.14 * Math.sin(spin), tuck);
+    body.scale.lerp(rest.set(1.02, .97, 1), tuck);
+    body.position.z += .08 * Math.sin(spin);
+    sprout.rotation.x = lerp(sprout.rotation.x, -1.32, tuck);
+    sprout.rotation.z *= 1 - tuck;
+    for (const l of leaves) {
+      l.pivot.rotation.x *= 1 - tuck;
+      l.pivot.rotation.z *= 1 - tuck;
+      l.tilt.rotation.z = lerp(l.tilt.rotation.z, .035 * l.s, tuck);
+      l.blade.rotation.x = -1.26 * tuck;
+    }
+    spread = true;
+    for (const hip of legs) {
+      hip.rotation.x = lerp(hip.rotation.x, -1.12, tuck);
+      hip.rotation.z *= 1 - tuck;
+      hip.position.y = lerp(hip.position.y, -.53, tuck);
+      hip.position.z *= 1 - tuck;
+    }
+    reach(-1.6, .25, 1, tuck);
+    soleUp.set(0, 1, 0).applyQuaternion(inverse.copy(body.quaternion).invert()).multiply(body.scale);
+    const { x, y, z } = soleUp;
+    const pack = freed ? 0 : .38 * Math.abs(x) + .53 * Math.abs(y) + .884 * z;
+    const blades = ss(-y, .65, .99);
+    const high = Math.max(footSupport(), .674 + .29 * blades + .11 * Math.max(y, 0), pack);
+    body.position.y = lerp(body.position.y, high + .02, Math.min(1, tuck * 2));
+  }
+
+  // Let his weight come to rest on the base of the egg. The feet pivot
+  // forward together and the front palm stays available for the butterfly.
+  function settle(w, offer, peace, time) {
+    const breath = Math.sin(time * 2.42);
+    body.scale.lerp(rest.set(1,1,1), w);
+    body.rotation.x = lerp(body.rotation.x, -.09 + .078 * offer - .055 * peace + .012 * breath, w);
+    body.rotation.y = lerp(body.rotation.y, .24 * offer * (1 - peace), w);
+    body.rotation.z *= 1 - w;
+    body.position.z = lerp(body.position.z, -.14, w);
+    for (const hip of legs) {
+      hip.rotation.x = lerp(hip.rotation.x, -1.403 - body.rotation.x, w);
+      hip.rotation.z *= 1 - w;
+    }
+    plantFeet(.004);
+    body.position.y = Math.max(.78, body.position.y);
+    sprout.rotation.x += w * (.05 * breath - .15 * peace);
+    reach(-.49, .55 + .028 * breath, 1, w);
+    if (offer > 0) {
+      body.updateMatrix();
+      hand(arms[0], grip.set(.55, .88 + .012 * breath, .54).applyMatrix4(inv.copy(body.matrix).invert()), w * offer, PALM);
+    }
+  }
+
   // A menu-only performance on the existing rig. Each gesture fades to the
   // ordinary idle pose before the next. Never feed it back into motion springs.
   const greeting = { fear: 0, joy: 0, ouch: 0, blink: 0, chuckle: 0 };
@@ -842,6 +917,13 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves,time,dt);
+      const spark = moves?.spark ?? 0;
+      leafMat.emissiveIntensity = .1 + spark * 1.48;
+      if (moves && !moves.leaves && !moves.roll) {
+        const wind = ss(speed, 8, 14);
+        sprout.rotation.x -= wind * .17;
+        for (const l of leaves) l.pivot.rotation.x += wind * .085 * Math.sin(time * 18 + l.s);
+      }
       if (title) greet(titleTime);
       if (!airborne && !stone && !moves?.vault && !moves?.climb && swim + sit < .01 && duck < .01) {
         plantFeet(.015 + sprint*.075*hop);
@@ -853,6 +935,7 @@ export function createPip() {
       grass.position.z = .03*glide;
       if (!stone && !moves?.vault && !moves?.climb && swim + sit < .3) hands(dt,time);
       if (landing) brace(landing, support);
+      if (moves?.roll && !stone && !slide && glide < .01) landingRoll(moves.roll);
       // The crouch state decays after a slide. Never apply both poses in full.
       duck *= 1 - glide;
       if (duck > 0.01) { // head down, leaves laid back, scuttling
@@ -888,6 +971,8 @@ export function createPip() {
         sprout.rotation.z *= 1-w*.54;
       }
 
+      const seated = mood?.rest || 0, peace = mood?.peace || 0;
+      if (seated) settle(seated, mood.offer || 0, peace, time);
       // Keep the menu's blinks and expressions separate. Even starting a run
       // mid-laugh must leave the gameplay eyes and blink timer untouched.
       if (title) {
@@ -901,21 +986,28 @@ export function createPip() {
         if (blink < -0.12) blink = 1.8 + Math.random() * 3;
         for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
       }
-      const { fear, joy, ouch } = title ? greeting : feel;
+      const face = title ? greeting : feel;
+      const { fear, ouch } = face, joy = face.joy * (1 - seated);
+      quietEyes.visible = peace > .79;
       const scared = Math.max(0, fear - joy), wide = 1 + 0.2 * scared;
       const shake = !title && scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
       const lid = gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch);
       for (const e of eyes) {
         e.scale.y = title ? lerp(lid, .08, greeting.blink) : damp(e.scale.y, !mood?.watch && blink < 0 ? .08 : lid, 45, dt);
         e.scale.x = 1 + 0.1 * scared + 0.08 * joy;
+        e.visible = !quietEyes.visible;
+        if (peace > 0) e.scale.y = Math.min(e.scale.y, Math.max(.08, 1 - 1.1 * peace));
       }
       const open = Math.max(scared, ouch * 0.8);
       gape.visible = open > 0.12 && joy < 0.3; if (gape.visible) gape.scale.set((0.55 + 0.6 * open) * (1 + shake * 4), 0.35 + 0.8 * open + (title ? 0 : 0.12 * Math.sin(time * 9) * scared), 1);
       grin.visible = joy > 0.12; if (grin.visible) grin.scale.set(0.5 + 0.6 * joy, (0.3 + 0.8 * joy) * (1 + 0.1 * (title ? greeting.chuckle : Math.sin(time * 16))), 1);
       for (const m of calm) m.visible = !gape.visible && !grin.visible;
+      calm[0].scale.x = 1 + .2 * peace;
+      calm[1].position.x = -.078 * calm[0].scale.x;
+      calm[2].position.x = -calm[1].position.x;
       const show = Math.max(scared, joy * 0.8, ouch);
       for (const { j, sd, y } of brows) { j.visible = show > 0.1; if (!j.visible) continue; j.scale.setScalar(0.4 + 0.6 * Math.min(1, show)); j.rotation.z = sd * (0.45 * ouch - 0.5 * scared); j.position.y = y + 0.035 * scared + 0.03 * joy - 0.03 * ouch; }
-      return stepped ? (Math.floor(phase / Math.PI) % 2 ? 'L' : 'R') : null;
+      return stepped && !moves?.roll ? (Math.floor(phase / Math.PI) % 2 ? 'L' : 'R') : null;
     },
   };
 }

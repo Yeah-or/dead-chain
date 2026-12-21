@@ -1,0 +1,51 @@
+body.screening :is(.menu-links,[data-rankings]), body.alive :is(#deeds,#pad,#stick,#combo), body.finale #combo, body.dead #combo, body:has(#paused:not([hidden])) #combo {display:none!important}
+#title .menu-links { display:flex; align-items:center; justify-content:center; gap: clamp(12px,2vw,28px); margin-top:var(--space) }
+#title .menu-links:has(#brief[open]) {display:block;margin:0}
+#title .menu-links:has(#brief[open]) .ranks-link {display:none}
+#title .menu-links #brief {margin:0}
+#title .ranks-link, #paused .ranks-link { display:flex;align-items:center;justify-content:center;gap:8px; color:#bfedff; background:none; border:0; font:500 clamp(17px,1.4vw,22px)/1.24 "Barlow Condensed",sans-serif; padding:6px;min-height:42px;letter-spacing:.03em; text-transform:none; margin:0;cursor:pointer; text-shadow:0 1px 9px #030921 }
+#title .ranks-link svg {width:20px; height:20px;color:#cdff88}
+#title .ranks-link:hover,#paused .ranks-link:hover {color:white;text-decoration:underline}
+#ranks {box-sizing:border-box; width:min(610px,94vw); max-width:none; max-height:90dvh; color:#f1f7ff; background:radial-gradient(ellipse at 90% 0%,#23437655,transparent 62%),#07132b; border:1px solid #719fc28c; border-radius:19px; padding:clamp(16px,3vw,28px); margin:auto; font:500 18px/1.25 "Barlow Condensed",sans-serif; box-shadow:0 28px 90px #000a; text-align:left; overflow:auto; touch-action:pan-y; }
+#ranks::backdrop {background:rgba(2,7,23,.74);backdrop-filter:blur(5px)}
+#ranks header,#ranks footer,#my-best,#rank-rows li {display:flex; align-items:center;gap:14px}
+#ranks h2 {color:#f4fbff; font:700 clamp(33px,5vh,54px)/1 'Grenze Gotisch',serif; margin:0}
+#ranks small {color:#99dcf7;font-size:13px;letter-spacing:.22em;font-weight:700}
+#ranks button {font:600 17px/1.2 'Barlow Condensed',sans-serif; background:none; border:1px solid #91bdd243; color:#e0ecff; border-radius:8px; min-height:42px; cursor:pointer; padding:7px 11px; margin:0}
+#ranks button:hover { background:#243b60 }
+#ranks button:focus-visible {outline:2px solid #a8edf3;outline-offset:2px}
+#ranks #ranks-close {font:400 26px/1 sans-serif;min-width:42px;}
+#board-status {margin-left:auto; color:#b7cde1;font-size:16px}
+#board-status.live {color:#afffce}
+#board-status.live::before {content:'';display:inline-block;vertical-align:middle;width:7px;height:7px;background:#84efaf;border-radius:50%;box-shadow:0 0 10px #6fffc3;margin:0 8px 4px 0}
+#rank-choices { display:flex; gap:5px; flex-wrap:wrap; margin:20px 0 10px }
+#rank-choices button { flex:1 0 auto; }
+#rank-choices button[aria-pressed=true],#ranks #rank-join {background:linear-gradient(100deg,#9deddc,#cff99b);color:#051837; font-weight:700 }
+#ranks p {font:500 17px/1.25 'Barlow Condensed',sans-serif;color:#bfd3ea; margin:0}
+#my-best {justify-content:space-between; margin-top:16px; color:#bbfac9;padding:12px 16px; border:1px solid #3f847e80;background:#112f39;border-radius:8px; font-variant-numeric:tabular-nums;}
+#my-value{font-size:23px}
+#rank-list {max-height:36vh; overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y; margin-top:8px}
+#rank-rows {padding:0;margin:0;list-style:none}
+#rank-rows li {padding:9px 16px; font-size:19px; border-bottom:1px solid #7898c42e;font-variant-numeric:tabular-nums}
+#rank-rows i {width:26px;font-style:normal;color:#93b4cd}
+#rank-rows li:nth-child(-n+3) i {color:#ffd493}
+#rank-rows .mine {color:#cafb9d}
+#rank-rows b {margin-left:auto}
+#ranks #rank-empty {padding:22px 10px;text-align:center}
+#ranks footer {justify-content:space-between; margin-top:12px;padding-top:14px;border-top:1px solid #7898c445}
+#ranks #rank-note {font-size:16px}
+#ranks footer[hidden] {display:none}
+#ranks #rank-join { flex:none }
+#combo {position:fixed;pointer-events:none;z-index:2;top:27%;left:50%;transform:translateX(-50%); color:#d6ff9c;font:700 clamp(19px,2vw,32px)/1.12 "Barlow Condensed",sans-serif; text-shadow:0 2px 3px #081633,0 0 9px #061a34,0 1px 18px #081021; white-space:nowrap}
+@media (max-height:530px) {
+  #ranks {max-height:96dvh;padding:12px 18px}
+  #rank-choices {margin:8px 0} #ranks small {display:none}
+  #my-best {margin-top:6px;padding:6px 12px} #rank-list {max-height:31vh}
+  #combo {top:38%}
+}
+@media(max-width:490px) {
+  #rank-choices button {padding:7px;font-size:16px}
+  #ranks footer {flex-wrap:wrap}
+}
+
+#survival.resting::after { content:"Resting"; color:#c0efa5; font-size:.86em }

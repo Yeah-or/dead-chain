@@ -182,7 +182,7 @@ export function createSites(scene, locations, api) {
           b.skyline ? Math.cos(rim + b.rim) : 1 - (92 * 92 - high * high) / (2 * R * (R + high));
         b.group.visible = dir.dot(b.center) > cut;
       }
-      const altitudeFade = 1 - THREE.MathUtils.smoothstep(high, 32, 90);
+      const altitudeFade = this.filming ? 0 : 1 - THREE.MathUtils.smoothstep(high, 32, 90);
       for (const b of beams) {
         const d = dir.angleTo(b.dir) * R;
         const far = altitudeFade * (1 - THREE.MathUtils.smoothstep(d, 170, 250));

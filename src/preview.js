@@ -13,8 +13,13 @@ export function createPacer(apply, actors) {
   // targets during the same chase. Other levels remain free to recover.
   const retry = new Float32Array(6);
   let probing = 0;
+  // Require two measured windows before asking Auto for a faster cadence.
+  // A steady 60 Hz cap (including a move to another screen) must not cause
+  // repeated resolution cuts. Manual quality choices never use this policy.
+  let goal = 60, previous = 0, steady60 = 0;
   function clearProbes() { probing = 0; retry.fill(0); }
-  function reset() { seconds = n = slow = good = bad = 0; lock = 1.25; }
+  function reset() { seconds = n = slow = good = bad = steady60 = previous = 0; lock = 1.25; }
+  function recalibrate() { goal = 60; reset(); }
   function set(i) { level = i; apply(i); reset(); }
   for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
     clearProbes();
@@ -23,23 +28,32 @@ export function createPacer(apply, actors) {
     try { localStorage.setItem('dead-chain-quality', policy); } catch {}
     set(policy === 'fast' ? 4 : policy === 'lite' ? LITE : 0); b.blur();
   };
-  addEventListener('resize', () => { clearProbes(); reset(); });
-  document.addEventListener('visibilitychange', reset);
+  addEventListener('resize', () => { clearProbes(); recalibrate(); });
+  document.addEventListener('visibilitychange', recalibrate);
   return (raw, active, paused, title = false) => {
-    if (paused || document.hidden || raw <= 0 || raw >= 1) { reset(); return; }
-    n++; seconds += raw; if (raw > .021) slow++;
+    if (paused || document.hidden || raw <= 0 || raw >= 1) { recalibrate(); return; }
+    n++; seconds += raw; if (raw > 1.26 / goal) slow++;
+    if (raw >= 1/63 && raw <= 1/57) steady60++;
     if (seconds < .6) return;
     const fps = n/seconds, heavy = slow/n;
+    const sustained = Math.min(previous, fps);
+    if (sustained >= 72) goal = Math.min(90, Math.max(75, Math.round(sustained)));
+    else if (goal > 60 && steady60 >= .94*n && fps >= 58 && fps <= 62) {
+      goal = 60;
+      bad = good = 0;
+    }
+    previous = fps;
     const node = $('meter');
     const count = active ? actors() : 0;
-    node.textContent = Math.round(fps) + ' FPS' + (active ? '   ·   ' + count + ' active  Ⅱ' : '');
+    const label = Math.round(fps) + ' FPS' + (active ? '   ·   ' + count + ' active  Ⅱ' : '');
+    if (node.textContent !== label) node.textContent = label;
     if (count < MAX_ACTIVE) clearProbes();
     else {
       probing -= seconds;
       for (let i = 0; i < retry.length; i++) retry[i] -= seconds;
     }
     lock -= seconds;
-    n = slow = seconds = 0;
+    n = slow = steady60 = seconds = 0;
     if (policy !== 'auto' || lock > 0) return;
     if (!active) {
       // Start a slow device at a sustainable quality before the first chase.
@@ -47,8 +61,8 @@ export function createPacer(apply, actors) {
       if (title && level < 2 && fps < 45) set(2);
       return;
     }
-    bad = fps < 54 || heavy > .18 ? bad + 1 : 0;
-    good = fps > 58 && heavy < .04 ? good + 1 : 0;
+    bad = fps < Math.min(75, goal * .9) || heavy > .18 ? bad + 1 : 0;
+    good = fps > goal * (58/60) && heavy < .04 ? good + 1 : 0;
     // Reserve the lowest resolution for sustained slow frames at the edge of the budget.
     const overloaded = level === 4 ? bad >= 2 && fps < 42 : bad >= 2 || fps < 31;
     if (probing > 0 && overloaded) {
@@ -96,11 +110,13 @@ export function createHordeStats() {
       if (!n) return '';
       // Read backwards up to 15 seconds. Sort a copy once, on pause only.
       const ms = [], cpu = [];
-      let farthest = 0;
+      let farthest = 0, within75 = 0, within90 = 0;
       let total = 0, lo = (at + samples.length - 1) % samples.length, hi = lo;
       for (let i = 1; i <= n && total < 15000; i++) {
         const k = (at + samples.length - i) % samples.length;
         const sample = samples[k];
+        if (sample <= 1000/75) within75++;
+        if (sample <= 1000/90) within90++;
         if (widths[k]*heights[k] < widths[lo]*heights[lo]) lo = k;
         if (widths[k]*heights[k] > widths[hi]*heights[hi]) hi = k;
         total += sample;
@@ -109,13 +125,16 @@ export function createHordeStats() {
       }
       ms.sort((a, b) => a - b);
       const p95 = ms[Math.ceil(ms.length * .95) - 1];
+      const p99 = ms[Math.ceil(ms.length * .99) - 1];
+      const percent = count => (count * 100 / ms.length).toFixed(1) + '%';
       cpu.sort((a, b) => a - b);
       const update95 = cpu[Math.ceil(cpu.length * .95) - 1];
       const logic = update95 ? '\nGame update ' + update95.toFixed(1) + ' ms p95  ·  ' : '\n';
       const size = i => widths[i] + '×' + heights[i];
       const resolution = widths[lo] ? logic + size(lo) + (lo === hi ? '' : ' – ' + size(hi)) : '';
       return 'All ' + MAX_ACTIVE + ' within ' + (Math.ceil(farthest*10)/10).toFixed(1) + ' m  ·  ' + (total / 1000).toFixed(1) + ' s  ·  ' + ms.length + ' frames\n' +
-        (ms.length * 1000 / total).toFixed(1) + ' FPS avg  ·  ' + p95.toFixed(1) + ' ms p95' + resolution;
+        (ms.length * 1000 / total).toFixed(1) + ' FPS avg  ·  ' + p95.toFixed(1) + ' ms p95  ·  ' + p99.toFixed(1) + ' ms p99\n' +
+        'Within budget  ·  75 FPS ' + percent(within75) + '  ·  90 FPS ' + percent(within90) + resolution;
     },
   };
 }

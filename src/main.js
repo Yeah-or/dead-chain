@@ -4,6 +4,8 @@ import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/700.css';
 import './style.css';
 import './garden.css';
+import './rankings.css';
+import { createRankings } from './rankings.js';
 import { createBloomTour } from './bloom-tour.js';
 import { createGarden } from './garden.js';
 import { BOARD, createAtlasReader } from './sites/atlas.js';
@@ -145,7 +147,7 @@ const burial = createBurial(scene, world, {
   dig: (...a) => enemies.dig(...a), mark: (dir) => enemies.mark(dir),
 });
 const water = createPool(scene, world, { sound, splash: (n) => dust(n, 1.2, '#bfeaf2') });
-const moves = createMoves(world, { sound, dust: (...a) => dust(...a) });
+const moves = createMoves(world, { sound, dust: (...a) => dust(...a), onCombo });
 // One line about what the stone is up to, and a smaller one below it
 let said = '';
 function say(text, more = '', tone = '') {
@@ -184,6 +186,19 @@ const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
 const mood = { fear: 0, joy: 0, ouch: 0 }; let glad = 0, proofs = 0;
 const leaf = createLeaf();
 const survival = createSurvival();
+let resting = false;
+const rankings = createRankings({ filmOnly, offline: standalone || (import.meta.env.DEV && !import.meta.env.VITE_RANKINGS_API) });
+let comboLeft = 0;
+function onCombo(count, name) {
+  if (state.mode !== 'run' || finale.after || horde || tour) return;
+  rankings.trick(count);
+  const reward = count >= 3 && garden.rewardCombo();
+  if (count < 2 && name !== 'Rebound' && name !== 'Perfect jump') return;
+  const el = $('combo');
+  comboLeft = 1.65;
+  el.hidden = false;
+  el.textContent = name + (count > 1 ? '  ×' + count : '') + (reward ? '  ·  +1 SEED' : '');
+}
 const delivery = createSeedClock(sound, $);
 const garden = createGarden({ state, setPaused, sound, proofs: () => proofs });
 flowers = createBloomTour(world.sites.sites.find(s => s.id === 'greenhouse'), camera, pip, input, state, garden.has);
@@ -195,6 +210,7 @@ function showDeeds(n, of, id) {
   enemies.level = n;
   if (id && !tour && !horde) {
     leaf.record(n);
+    if (n === 12) rankings.allProofs();
     const earned = garden.reward(id);
     if (earned) $('place').textContent += ' · +' + earned + ' SEED';
     if (n === 3 || n === 4 || n === 8) {
@@ -222,7 +238,8 @@ const debugScene = import.meta.env.DEV && new URLSearchParams(location.search);
 const tour = !!debugScene && debugScene.has('tour');
 const horde = !!debugScene && !tour && debugScene.has('horde');
 await boot('Burying the dead', 0.72);
-const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
+const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
+  if (moves.evade(e, state)) return false;
   // A fox charm is spent first. A leaf never cancels the same hit twice.
   const savedByCharm = doings.spare();
   if (savedByCharm || leaf.use()) {
@@ -301,7 +318,7 @@ const label = (text) => { $('block').textContent = parade ? 'Sample orders, not 
 label('Looking for the chain');
 if (filmOnly) {
   document.body.classList.add('screening');
-  $('intro').textContent = 'The final seed · 00:48';
+  $('intro').textContent = 'The final seed · 00:55';
   $('title').querySelector('.mission').textContent = 'Twelve proofs of life. One last leap.';
   $('start').textContent = 'Watch finale';
   $('walk').hidden = true;
@@ -371,7 +388,8 @@ function die(order, who, from = null, how = '', by = 1) {
   state.orbit = burial.focus > 0.3 ? a + usual : Math.abs(off(usual - a)) > 1.5 ? usual : [a + 1.6, a - 1.6].sort((x, y) => Math.abs(off(x - usual)) - Math.abs(off(y - usual)))[0];
   // The burial camera may relocate Pip from a roof to open ground.
   fallen = { up: up.clone(), heading: heading.clone(), view: view.clone(), alt: state.alt, distance: state.distance, expired };
-  const payout = !tour && !horde ? garden.settle() : 0;
+  if (!tour && !horde) garden.settle();
+  rankings.finish(false, state.distance);
   survival.finish(false);
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
   // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
@@ -414,7 +432,7 @@ function die(order, who, from = null, how = '', by = 1) {
   $('retry-note').textContent = banked === 12 ? 'All 12 proofs saved. Try again with a fresh countdown.' :
     banked ? 'Checkpoint saved. Finish ' + (12 - banked) + ' more proofs.' :
     'Reach 3 proofs for a rescue leaf and 4 for a checkpoint.';
-  if (payout) $('retry-note').textContent += '  +' + payout + ' SEED';
+  if (garden.earned) $('retry-note').textContent += '  ·  ' + garden.earned + ' SEED this run';
   const proven = !expired && !order.sample && !order.note && !!order.hash;
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
@@ -422,7 +440,7 @@ function die(order, who, from = null, how = '', by = 1) {
 }
 function again() { restart(false); }
 function restart(revive) {
-  if (state.mode !== 'dead' || garden.open) return;
+  if (state.mode !== 'dead' || garden.open || rankings.open) return;
   if (revive && (!fallen || !garden.payRevive(proofs))) return;
   up.copy(revive ? fallen.up : SPAWN);
   heading.copy(revive ? fallen.heading : anyTangent(up));
@@ -444,15 +462,15 @@ function restart(revive) {
   camFloor = camAlt = state.floor; camHold = 0; fallen = null;
   $('dead').hidden = true;
   document.body.classList.remove('dead');
-  start();
+  start(revive);
   if (revive) { hint = 0; announce('Back on your feet · 4s protection', 'deed'); }
 }
 $('again').addEventListener('click', again);
 $('revive').onclick = () => restart(true);
 
 let hint = 0; // seconds the first directions stay up
-function start() {
-  if (state.mode !== 'title') return;
+function start(revived = false) {
+  if (state.mode !== 'title' || rankings.open) return;
   titleLayout?.disconnect();
   // Only the camera was visiting a landmark. The player has never left
   // the spawn point (or the saved revive position).
@@ -483,6 +501,8 @@ function start() {
   state.mode = 'run';
   renderProbe?.reset();
   survival.start(!tour && !horde);
+  if (!tour && !horde) rankings.start(proofs, state.distance, revived === true);
+  comboLeft = 0; $('combo').hidden = true;
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   hint = (tour || horde || proofs) ? 0 : 4;
   if (horde) { practiceStats = createHordeStats(); announce('Horde practice · invincible'); state.blend = 1; enemies.previewHorde(up, view); }
@@ -496,6 +516,7 @@ function start() {
 }
 let practiceStats;
 function setPaused(p) {
+  if (rankings.open) return;
   if (horde && practiceStats) {
     const info = $('horde-stats');
     if (p) {
@@ -692,7 +713,7 @@ function step(dt, intermediate = false) {
   if (finale.holdShot) return;
   if (state.mode === 'finale') { stage(dt, intermediate); return; }
   const running = state.mode === 'run';
-  if (running) survival.advance(dt);
+
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
   if (input.takeFire() && running && !burial.busy && !water.busy) doings.fire(up);
@@ -700,7 +721,7 @@ function step(dt, intermediate = false) {
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
   burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running && !finale.after });
-  doings.update(dt, running, up);
+  doings.update(dt, running, up, leap);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
     const old = was.copy(heading), s = input.steer();
@@ -711,7 +732,7 @@ function step(dt, intermediate = false) {
     view.applyAxisAngle(up, -input.takeLook());
     if (!freeCam && s.active && s.y >= -0.5 && !input.looking) view.applyAxisAngle(up, signedAngle(view, heading, up) * (1 - Math.exp(-1.2 * dt)));
   } else if (running && moves.busy) { // over a wall or up on to one
-    const old = was.copy(heading), s = input.steer(); next.copy(up); input.takeJump();
+    const old = was.copy(heading), s = input.steer(); next.copy(up); if (input.takeJump()) moves.buffer();
     moves.move(dt, { up, heading, state });
     state.distance += up.angleTo(next) * R; gates(next, up);
     flatten(view, up); flatten(moonDir, up); flatten(old, up);
@@ -743,7 +764,7 @@ function step(dt, intermediate = false) {
     if (moves.busy) { for (const v of [view, moonDir]) flatten(v, up); } else {
     // He runs while told to, and stops to look around when not
     state.stuck = Math.max(0, state.stuck - dt); state.boost = Math.max(0, state.boost - dt); state.slip = Math.max(0, (state.slip || 0) - dt);
-    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * Math.max(state.boost > 0 ? SWIFT : 1, state.slide > 0 ? 1.2 : 0) * (under ? 0.72 : 1), state.stuck > 0 || under || state.slide <= 0 && state.speed > RUN_SPEED * SWIFT ? 9 : 4, dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
+    state.speed = s.active ? damp(state.speed, RUN_SPEED * (moves.gliding ? GLIDE : 1) * (state.stuck > 0 ? 0.62 : 1) * Math.max(state.boost > 0 ? SWIFT : 1, moves.momentum(state)) * (under ? 0.72 : 1), state.stuck > 0 || under || state.slide <= 0 && state.speed > RUN_SPEED * SWIFT ? 9 : (state.grounded ? 5.4 : 3.2), dt) : state.speed < 0.15 ? 0 : damp(state.speed, 0, 9, dt);
     walk(up, heading, state.speed * dt, next);
 
     // Slide around anything solid that is taller than his feet.
@@ -776,6 +797,7 @@ function step(dt, intermediate = false) {
 
     // Keep feet continuous over terrain while airborne.
     const rise = height(next) - height(up);
+    moves.slope(rise, moved, state);
     gates(up, next);
     up.copy(next);
     // An open grave is as deep as it looks. Down in it there are four walls, and the only way out is up
@@ -822,10 +844,23 @@ function step(dt, intermediate = false) {
     ? { up: doings.safe.up, at: up, safe: true, ring: doings.safe.ring, heading, view, speed: 0, alt: state.floor, floor: state.floor, grounded: true }
     : safe
     ? { up: water.shore(up), at: up, safe, heading, view, speed: 0, alt: water.rim, floor: water.rim, grounded: true }
-    : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded, low: state.duck > 0.55, slide: state.slide > 0 };
+    : { up, heading, view: burial.busy ? back.copy(view).negate() : view, speed: state.speed, alt: state.alt, floor: state.floor, grounded: state.grounded, vy: state.vy, low: state.duck > 0.55, slide: state.slide > 0 };
+  if (running && !finale.after && !tour && !horde) {
+    const active = rankings.advance(dt, !!prey.safe, state.distance);
+    survival.advance(active);
+    if (resting !== !!prey.safe) {
+      resting = !!prey.safe;
+      $('survival').classList.toggle('resting', resting);
+    }
+    if (comboLeft > 0 && (comboLeft -= dt) <= 0) $('combo').hidden = true;
+  }
   enemies.update(dt, uniforms.uTime.value, prey, { playing: running && !finale.after, alt: state.alt, distance: state.distance, intermediate,
     heart: finale.armed && !tour && !horde ? finale.heart : null, seedOrders: chain.last });
 
+  if (state.mode === 'run' && !tour && !horde && !finale.after) {
+    const bonus = garden.track(dt, !!prey.safe, state.speed, enemies.pool);
+    if (bonus) announce(bonus, 'deed');
+  }
   water.update(dt, up, state);
   heart.update(dt);
   glad = Math.max(0, glad - dt);
@@ -970,6 +1005,7 @@ function place(dt) {
   pip.root.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, heading));
   if (state.mode === 'finale' && finale.pip.pitch) pip.root.quaternion.multiply(tipQ.setFromAxisAngle(tipX, finale.pip.pitch)); // thrown forward on to his face
 
+  snow.follow(dt, up, heading, state, pip);
   state.blend = damp(state.blend, state.mode === 'title' ? 0 : 1, 3.4, dt);
   const k = smoothstep(state.blend, 0, 1);
   const wide = camera.aspect > 1.3;
@@ -1092,6 +1128,7 @@ function frame(now) {
       if (finale.carry(dt, up, busy, uniforms.uTime.value)) {
         delivery.stop();
         if (!tour && !horde) garden.settle();
+        rankings.finish(true, state.distance);
         survival.finish(true);
         state.mode = 'finale'; moves.reset(); input.unlock(); say(null);
         document.body.classList.add('finale');
@@ -1100,6 +1137,7 @@ function frame(now) {
     }
     if (finale.armed && state.mode === 'run' && (seedTick = (seedTick + 1) % 12) === 0) { const s = $('deeds').lastElementChild, m = Math.round(up.angleTo(finale.heart) * R); if (s) s.textContent = m > 8 ? `The seed · ${m} m to the heart of the grove` : 'The seed · plant it!'; }
     const filming = state.mode === 'finale' || finale.holdShot;
+    world.sites.filming = filming;
     world.update(uniforms.uTime.value, filming ? finale.target : pos, camera.position);
     if (!filming && finale.after) finale.breeze(dt);
     if (state.mode === 'title') world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate());
@@ -1284,6 +1322,7 @@ renderer.setAnimationLoop(frame);
     boot('Ready', 1);
     cover.classList.add('done');
     setTimeout(() => cover.remove(), 900);
+    if (!filmOnly && new URLSearchParams(location.search).get('ranks') === '1') rankings.show();
   };
   requestAnimationFrame(() => requestAnimationFrame(ready));
   setTimeout(ready, 2500);

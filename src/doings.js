@@ -235,7 +235,8 @@ export function createDoings(scene, world, options) {
     const s = booth.screen, screen = fixed(new THREE.Mesh(new THREE.PlaneGeometry(s.w, s.h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })), frame(choice, s.x, s.y, s.z, s.ry));
     screen.material.color.setScalar(1.25); scene.add(screen);
     const middle = choice.at((booth.x0 + booth.x1) / 2, (booth.z0 + booth.z1) / 2);
-    const T = 6.2, N = 96;
+    const T = 6.2, N = 96, open = 2.4, close = 3.6;
+    const inWindow = time => time >= open && time < close;
     let secondTry = false, mustExit = false;
     const gate = { x: 0, z: 0 };
     waypoints.set('choice', l => {
@@ -244,7 +245,9 @@ export function createDoings(scene, world, options) {
       gate.z = booth.z0 + (mustExit ? -2 : 1.6);
       return gate;
     });
-    hints.set('choice', () => mustExit ? (phase === 'idle' ? 'Leave the booth to try again' : 'Watch the chart') :
+    const prompt = () => t < open ? 'Jump when the strip lights up' : inWindow(t) ? 'Jump now to lock in profit' : 'Watch the chart';
+    hints.set('choice', () => phase === 'bet' ? prompt() : phase === 'result' ? (won ? 'Profit locked' : 'Ready to run?') :
+      mustExit ? 'Leave the booth to try again' :
       cool > 0 ? `Gates reopen in ${Math.ceil(cool)} s` : 'Enter a Long or Short gate');
     let phase = 'idle', t = 0, cool = 0, pick = '', won = false, path = [], drawn = -1, idle = 0, seat = null, ahead = null;
     const text = (str, px, py, size, color, align = 'left', weight = 700) => { x.font = `${weight} ${size}px ${SANS}`; x.textAlign = align; x.fillStyle = color; x.fillText(str, px, py); };
@@ -254,7 +257,7 @@ export function createDoings(scene, world, options) {
       if (phase === 'idle') {
         text('PIP / LIFE', 24, 44, 30, '#fbbf12'); text('perpetual', 162, 44, 22, '#8a7a4c', 'left', 500);
         text('SHORT', W * 0.27, 168, 84, '#ff4757', 'center'); text('LONG', W * 0.73, 168, 84, '#19d68b', 'center'); text('or', W / 2, 160, 34, '#b9a877', 'center', 500);
-        text('Walk through a gate to open the position', W / 2, 232, 28, '#f4ecd6', 'center', 500); text('Margin: one life. No stop loss.', W / 2, 274, 24, '#8a7a4c', 'center', 500);
+        text('Walk through a gate to open the position', W / 2, 232, 28, '#f4ecd6', 'center', 500); text('Jump when the strip lights up', W / 2, 274, 24, '#ffdc92', 'center', 500);
         return;
       }
       const long = pick === 'long', n = Math.max(2, Math.round(k * N)), y = (v) => H / 2 - v * 105, up = path[n - 1] > 0, good = up === long;
@@ -267,14 +270,22 @@ export function createDoings(scene, world, options) {
       text(long ? 'LONG' : 'SHORT', 22, 46, 40, long ? '#19d68b' : '#ff4757'); text('PIP / LIFE   100x', 22, 76, 22, '#b9a877', 'left', 500);
       const pnl = (long ? 1 : -1) * path[n - 1] * 100 * 9;
       text((pnl >= 0 ? '+' : '') + pnl.toFixed(0) + '%', W - 22, 48, 44, good ? '#19d68b' : '#ff4757', 'right');
-      if (phase === 'bet') text(Math.max(0, T * (1 - k)).toFixed(1) + ' s', W - 22, 80, 24, '#f4ecd6', 'right', 500);
+      if (phase === 'bet') {
+        text(Math.max(0, T * (1 - k)).toFixed(1) + ' s', W - 22, 80, 24, '#f4ecd6', 'right', 500);
+        const lit = inWindow(t);
+        x.fillStyle = lit ? '#99ffc8' : '#14120af5'; x.fillRect(0, H - 60, W, 60);
+        text(prompt(), W / 2, H - 25, 29, lit ? '#072b1c' : '#fff3ca', 'center');
+        x.fillStyle = '#564c37'; x.fillRect(16, H - 14, W - 32, 5);
+        x.fillStyle = '#1bcc86'; x.fillRect(16 + open / T * (W - 32), H - 14, (close - open) / T * (W - 32), 5);
+        x.fillStyle = lit ? '#063d28' : '#fff'; x.fillRect(13 + k * (W - 32), H - 20, 6, 16);
+      }
       else { x.fillStyle = won ? 'rgba(10,60,40,.82)' : 'rgba(80,10,16,.82)'; x.fillRect(0, H - 96, W, 96); text(won ? 'TAKE PROFIT' : 'LIQUIDATED', W / 2, H - 46, 58, '#fff', 'center'); text(won ? 'Withdrawing Pip to somewhere new' : 'They heard that. Run.', W / 2, H - 14, 24, won ? '#9af0c8' : '#ffb3b8', 'center', 500); }
     }
     paint(0); tex.needsUpdate = true;
     things.push({
       site: choice,
       reset() { mustExit = false; phase = 'idle'; cool = t = 0; drawn = -1; paint(0); tex.needsUpdate = true; if (hold === this) hold = null; if (calm?.by === this) calm = null; },
-      update(dt, l, inside, up) {
+      update(dt, l, inside, up, here, jump) {
         cool = Math.max(0, cool - dt);
         if (phase === 'idle') {
           if ((idle += dt) > 0.5 && drawn !== -1) { drawn = -1; paint(0); tex.needsUpdate = true; }
@@ -286,8 +297,22 @@ export function createDoings(scene, world, options) {
           const end = (won === (pick === 'long') ? 1 : -1) * (0.5 + Math.random() * 0.4); let v = 0, wob = 0; path = [];
           for (let i = 0; i < N; i++) { const k = i / (N - 1); wob = wob * 0.86 + (Math.random() - 0.5) * 0.3; v = end * k ** 2.2 * (k > 0.72 ? 1 : 0.35) + wob * (1 - k * 0.75) + 0.34 * Math.sin(k * 9 + end * 3) * (1 - k); path.push(clamp(v, -1.3, 1.3)); }
           seat = choice.at(booth.mid, booth.z0 + 3.3); ahead = choice.facing(booth.mid, booth.z0 + 3.3, 0); // the middle of the room, square on to the screen
-          path[0] = 0; sound.play('notes', { gain: 0.8 }); announce(pick === 'long' ? 'Long' : 'Short');
+          // Both directions get an early profitable exit. Missing it
+          // leaves the ordinary result and guaranteed second attempt.
+          const side = pick === 'long' ? 1 : -1;
+          for (let i = 0; i < N; i++) {
+            const time = T * i / (N - 1);
+            const blend = THREE.MathUtils.smoothstep(time, open - .7, open - .15) *
+              (1 - THREE.MathUtils.smoothstep(time, close + .15, close + .85));
+            path[i] += (side * (.42 + .11 * Math.cos(i * .44)) - path[i]) * blend;
+          }
+          path[0] = 0; sound.play('notes', { gain: 0.8 }); announce(prompt());
           return;
+        }
+        const locked = phase === 'bet' && jump && inWindow(t);
+        if (phase === 'bet' && t < open && t + dt >= open) {
+          sound.play('bell', { gain: .56, rate: 1.7 });
+          announce('Jump now to lock in profit', 'deed');
         }
         t += dt;
         // Drawn in to where he can see it, and held there
@@ -296,7 +321,15 @@ export function createDoings(scene, world, options) {
         if (phase === 'bet') {
           const n = Math.round(clamp(t / T, 0, 1) * N);
           if (n !== drawn) { drawn = n; paint(t / T); tex.needsUpdate = true; if (n % 12 === 0) sound.play('step', { gain: 0.5, rate: 1.6 }); }
-          if (t >= T) { phase = 'result'; t = 0; paint(1); tex.needsUpdate = true; sound.play(won ? 'gate' : 'slab'); }
+          if (locked || t >= T) {
+            if (locked) {
+              won = true; secondTry = false;
+              dust(10, .9, '#99ffc8');
+            }
+            phase = 'result';
+            paint(locked ? Math.min(t, close) / T : 1);
+            t = 0; tex.needsUpdate = true; sound.play(won ? 'gate' : 'slab');
+          }
         } else if (t > 1.5) {
           phase = 'idle'; idle = 0; cool = won ? 14 : 6; hold = null; calm = null;
           if (won) {
@@ -871,10 +904,14 @@ export function createDoings(scene, world, options) {
     fire(up) { fire(up); },
     // E shoots too, when there is something in his hand and something to shoot at: the canary while that is being settled, or one of them within reach
     shoots(up) { if (hold || !arm.sling) return ''; if (arm.ammo === Infinity) return 'Shoot'; return enemies.aim(up, view, arm.ammo ? 34 : 22) ? (arm.ammo ? 'Shoot' : 'Throw the slingshot') : ''; },
-    update(dt, running, up) {
+    update(dt, running, up, jump = false) {
       if (running) arms(dt, up);
       const at = world.places.find(up); if (at && running) been.add(at.id);
-      for (const t of things) { const inside = running && t.site === at; if (inside) t.site.local(up, here); t.update(dt, here, inside, up, t.site === at); } // the last: Pip is here, running or lying dead
+      for (const t of things) {
+        const inside = running && t.site === at;
+        if (inside) t.site.local(up, here);
+        t.update(dt, here, inside, up, t.site === at, running && jump);
+      }
     },
   };
 }

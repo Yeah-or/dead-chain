@@ -397,10 +397,16 @@ function material(voxel = false) {
           float stain = .5, grain = .5;
           if (detail > 0.) {
             stain = fbm2(vRest * 20.);
-            grain = vnoise(vRest * 84.);
-            float vessel = abs(vnoise(vRest * 16. + stain * 1.4) - .5);
-            vein = (1. - smoothstep(.014, .047, vessel)) * smoothstep(.45, .68, vnoise(vRest * 8. + 9.));
-            vein *= (.28 + .72 * rot) * sick * detail;
+            if (micro > 0.) grain = vnoise(vRest * 84.);
+            // Explicit-LOD reads only where a mask can affect the pixel.
+            // Leave the relief derivatives below outside these branches.
+            if (sick > 0.) {
+              float vessel = abs(vnoise(vRest * 16. + stain * 1.4) - .5);
+              if (vessel < .047) {
+                vein = (1. - smoothstep(.014, .047, vessel)) * smoothstep(.45, .68, vnoise(vRest * 8. + 9.));
+                vein *= (.28 + .72 * rot) * sick * detail;
+              }
+            }
           }
           float bruise = (1. - smoothstep(.21, .43, stain)) * rot * detail;
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.22,.28,.088), smoothstep(.56,.78,stain) * .51 * rot * detail);
@@ -419,8 +425,10 @@ function material(voxel = false) {
           float folds = .5, twill = 0., grit = 0.;
           if (detail > 0.) {
             folds = fbm2(vRest * vec3(15., 5., 15.));
-            float dirt = vnoise(vRest * 26. + folds);
-            grit = smoothstep(.54,.76,dirt) * mix(.15,.71,low) * mix(.6,1.,coarse) * sick * detail;
+            if (sick > 0.) {
+              float dirt = vnoise(vRest * 26. + folds);
+              grit = smoothstep(.54,.76,dirt) * mix(.15,.71,low) * mix(.6,1.,coarse) * sick * detail;
+            }
             // Offset diagonal ridges between the threads like a heavy twill.
             vec2 uv = vec2(vRest.x + .67*vRest.z, vRest.y - .33*vRest.z) * 480.;
             if (micro > 0.) twill = sin(uv.x + uv.y + folds * 5.) * cos(uv.y - uv.x * .45) * micro;
@@ -912,6 +920,30 @@ export function createZombie(clothes, mended = null) {
         B.upper.rotation.y = lerp(B.upper.rotation.y, 0.25, gun); B.neck.rotation.y = lerp(B.neck.rotation.y, -0.2, gun); B.skull.rotation.z = lerp(B.skull.rotation.z, 0.2, gun);
         reachFor(a.up, a.low, UPPER, FORE, 0.2, 1.3 + kick, 0.62 - kick, 0.6, -0.8, 0, gun, false); grip(a, 0, 1, 0.08 - kick * 3, gun);
         reachFor(arms[0].up, arms[0].low, UPPER, FORE, -0.26, 0.93, 0.02, -1, 0, -0.5, gun, false);
+      }
+      // Silhouettes signal the next move even if the sound is muted.
+      if (running && this.windup > 0) {
+        const w = smoothstep(this.windup, 0, .78);
+        B.chest.rotation.x += .3*w; B.upper.rotation.y -= .28*w;
+        B.neck.rotation.x -= .24*w;
+        for (const l of legs) {
+          l.up.rotation.x -= .56*w; l.low.rotation.x += 1.08*w; l.foot.rotation.x -= .52*w;
+        }
+        arms[1].up.rotation.x -= 1.15*w; arms[0].up.rotation.z -= .36*w;
+      }
+      if (running && this.stumble > 0) {
+        const t = 1 - this.stumble / .84, w = Math.sin(Math.PI * Math.sqrt(t));
+        B.upper.rotation.x += .6*w; B.chest.rotation.z += .23*w;
+        B.neck.rotation.x -= .39*w;
+        for (const a of arms) {
+          a.up.rotation.z += a.s*.88*w;
+          a.up.rotation.x += .55*w*Math.sin(9*t + a.s);
+        }
+      }
+      if (running && this.shoulder > 0) {
+        B.upper.rotation.y += .53*this.shoulder;
+        B.neck.rotation.y -= .32*this.shoulder;
+        arms[0].up.rotation.z -= .61*this.shoulder;
       }
       // Whatever is in a hand, the fingers are shut round it: they fold at the knuckles, across the palm
       const both = mode === 'gloat' && who === 'xiii' && this.grip ? 1 : 0;

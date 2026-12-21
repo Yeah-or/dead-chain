@@ -5,7 +5,7 @@ import { DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Sphere } from 'three
 // Each family has exactly one material and set of flags. Never combine
 // transparent materials, whose cell centres determine their blending order.
 export function createPropBatches(land, visibleGround, occlusion) {
-  const frustum = new Frustum(), matrix = new Matrix4(), sphere = new Sphere();
+  const frustum = new Frustum(), matrix = new Matrix4();
   const draws = [];
   function register(batch, far, rigid) {
     if (batch.cells.size < 2 || batch.material.transparent) return null;
@@ -34,6 +34,26 @@ export function createPropBatches(land, visibleGround, occlusion) {
     return tiers;
   }
 
+  // A rigid cell is stationary as the eye moves. Only transform its bounds
+  // again after a tier switch or instance compaction, not every camera tick.
+  function rigidBounds(prop, source, input) {
+    const local = source.geometry.boundingSphere;
+    const cache = prop.rigidBounds ??= { local: new Sphere(), spheres: [], count: 0 };
+    if (cache.input !== input || cache.version !== input.version || !cache.local.equals(local)) {
+      cache.input = input;
+      cache.version = input.version;
+      cache.local.copy(local);
+      cache.count = 0;
+    }
+    for (let i = cache.count; i < source.count; i++) {
+      const sphere = cache.spheres[i] ??= new Sphere();
+      sphere.copy(local).applyMatrix4(matrix.fromArray(input.array, 16 * i));
+      sphere.radius += .01;
+    }
+    cache.count = source.count;
+    return cache.spheres;
+  }
+
   function prepare(camera, life) {
     frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const draw of draws) draw.mesh.count = 0;
@@ -54,12 +74,11 @@ export function createPropBatches(land, visibleGround, occlusion) {
         const out = draw.mesh, input = source.instanceMatrix, target = out.instanceMatrix.array;
         if (out.count === 0) out.boundingSphere.copy(source.boundingSphere);
         else out.boundingSphere.union(source.boundingSphere);
+        // Wind and spring growth can move vertices outside their rest bounds.
+        const bounds = draw.rigid && life <= 0 ? rigidBounds(prop, source, input) : null;
         for (let i = 0; i < source.count; i++) {
-          // Wind and the spring transformation can move vertices outside
-          // their rest bounds. Keep the original visibility for those.
-          if (draw.rigid && life <= 0) {
-            sphere.copy(source.geometry.boundingSphere).applyMatrix4(matrix.fromArray(input.array, 16 * i));
-            sphere.radius += .01;
+          if (bounds) {
+            const sphere = bounds[i];
             if (!frustum.intersectsSphere(sphere) || (occlusion?.active && occlusion.hidden(sphere))) continue;
           }
           const j = out.count++;

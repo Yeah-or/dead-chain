@@ -85,3 +85,38 @@ test('practice measures the preceding update and rounds the farthest pursuer out
   assert.match(stats.report(), /All 20 within 3.8 m/);
   assert.match(stats.report(), /Game update 1.8 ms p95/);
 });
+
+test('Auto learns high refresh in sustained windows but respects a 60 Hz lock and Ultra', t => {
+  const levels = [], meter = {}, noop = () => {};
+  const ultra = { dataset: { quality: 'max' }, blur: noop, setAttribute: noop };
+  const doc = globalThis.document, listen = globalThis.addEventListener;
+  t.after(() => { globalThis.document = doc; globalThis.addEventListener = listen; });
+  globalThis.addEventListener = noop;
+  globalThis.document = {
+    addEventListener: noop, querySelectorAll: () => [ultra], getElementById: () => meter,
+  };
+  const pace = createPacer(level => levels.push(level), () => 20);
+  function run(fps, seconds) {
+    for (let i = 0; i < fps * seconds; i++) pace(1/fps, true, false);
+  }
+  run(60, 4);
+  run(120, 4);
+  run(60, 6); // screen or browser caps cadence
+  run(75, 6);
+  run(90, 6);
+  assert.deepEqual(levels, []);
+  run(65, 2);
+  assert.deepEqual(levels, [1]);
+  ultra.onclick();
+  run(120, 4);
+  run(48, 4);
+  assert.deepEqual(levels, [1, 0]);
+});
+
+test('pack report includes tail latency and real 75 and 90 FPS budget hit rates', () => {
+  const stats = createHordeStats(), pack = Array.from({length:20}, () => ({mode:'run', away:2}));
+  stats.frame(.5, pack);
+  for (const ms of [10,12,15,35]) stats.frame(ms/1000, pack);
+  assert.match(stats.report(), /35.0 ms p99/);
+  assert.match(stats.report(), /75 FPS 50.0%.*90 FPS 25.0%/);
+});

@@ -25,6 +25,16 @@ Every four proofs become a checkpoint. A free retry after seven brings Pip back 
 
 The title visits a different landmark each time you open it. **Play** always starts at the same signpost. Press **Esc** during a run to choose Auto, Ultra or Smooth.
 
+## Escaping a pack
+
+Link moves within 3.2 seconds. Three tricks earn a burst of speed. Slide through a gap, flip off a ledge, carry momentum down a slope and roll on landing. A jump just before contact can dodge a grab. Land on a pursuer to spring away. Kira tries to cut across your route, Nonja commits to his dash after a warning, Benny can trip over a headstone and the kings shove smaller pursuers aside.
+
+## Rankings
+
+Open **Rankings** in the menu, on pause, after a loss or after delivery. The five categories are time to twelve proofs (including checkpoint retries), active survival outside shelters, metres in one life, longest parkour combo and fastest delivery without losing a life. Smaller times win both races. Pausing stops all clocks. Resting in shelter stops survival but counts toward both race times.
+
+Each device keeps personal bests and ten completed lives per category. When the public service is reachable the top 25 refresh every five seconds while the panel is open. Choose **Join rankings** before a fresh run to share progress under an assigned nickname. Stopping updates keeps old scores. Visits to the film, local practice and offline play send nothing. See [the leaderboard notes](leaderboard/README.md) for the server and scoring rules.
+
 ## Reading the starting sign
 
 Walk up to the front of the board and press **B** or tap **Read world map**. The same printed map opens at reading size and pauses the run. On a phone you can swipe across the index. Press **B**, **Esc** or **Back to Pip** to resume. The top of the compass points along Pip's initial heading. The distances are from the spawn point.
@@ -33,9 +43,9 @@ Walk up to the front of the board and press **B** or tap **Read world map**. The
 
 Visit the glasshouse in Sprout Grove. Press **G** at the door or tap **Greenhouse** to plant. You can also visit from the game-over screen. Unpurchased plants show only a name, silhouette and price.
 
-A fresh collection costs 80 SEED. Pip Seedling, INJ Helix, Oracle Bells, RWA Rose, Validator Fern and Genesis Lotus cost 5, 8, 11, 14, 18 and 24 respectively. Each run pays 10 SEED in total. A proof advances up to three and a new stunt advances one. Victory or the first death pays the rest. Eight runs fund all six plants if you save that income. The browser keeps your balance and your plants.
+A fresh collection costs 80 SEED. Pip Seedling, INJ Helix, Oracle Bells, RWA Rose, Validator Fern and Genesis Lotus cost 5, 8, 11, 14, 18 and 24 respectively. A run earns up to 10 SEED. Earn two for each proof and one for each new course stunt. The first three-trick combo, first active minute on foot and first successful escape from a pack each pay one. Escape six pursuers within 12 m by opening a gap of more than 10 m for 1.5 seconds within 12 seconds. Death and victory award no automatic top-up. Saving eight full payouts funds all six plants. The browser keeps your balance and your plants.
 
-On the death screen, **Revive here** keeps the current position, distance and proofs, clears the pack and gives four seconds of protection. The survival clock starts a new life. A revive continues the same run and cannot earn another payout. A free retry starts a new run from the last checkpoint.
+On the death screen, **Revive here** keeps the current position, distance and proofs, clears the pack and gives four seconds of protection. The survival clock starts a new life. A revive continues the same run with its remaining allowance. A free retry starts a new run from the last checkpoint.
 
 | Proofs | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -43,9 +53,9 @@ On the death screen, **Revive here** keeps the current position, distance and pr
 
 ## Checking a close chase
 
-For local testing only, run `npm run dev`, append `?horde&quality=ultra` to the Vite address, and press **Play**. Stand still for about 25 seconds. Pause to see the average FPS and the 95th percentile frame time for up to 15 seconds of gameplay with all 20 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
+For local testing only, run `npm run dev`, append `?horde&quality=ultra` to the Vite address, and press **Play**. Stand still for about 25 seconds. Pause to see the average FPS and the 95th and 99th percentile frame times, plus the shares of frames within the 75 and 90 FPS budgets, for up to 15 seconds of gameplay with all 20 enemies within six metres. The report uses real frame intervals, including stalls. A higher frame time means a slower frame. **H** regroups the pack and resets the sample, as does resuming after a pause.
 
-For a 1440p comparison, check that the pause report shows **2560×1440** without a size range. The reported distance covers the farthest pursuer in the entire sample. **Game update** times the simulation and scene preparation up to the rendering call. The frame interval includes rendering and scheduling. A 60 FPS run has about 16.7 ms per frame. Check the slow frames as well as the average.
+For a 1440p comparison, check that the pause report shows **2560×1440** without a size range. The reported distance covers the farthest pursuer in the entire sample. **Game update** times the simulation and scene preparation up to the rendering call. The frame interval includes rendering and scheduling. Auto follows sustained refresh rates, targeting 75–90 FPS on faster displays and keeping a 60 Hz cadence on standard panels. Ultra holds its requested quality. A 75 FPS frame has 13.33 ms and a 90 FPS frame has 11.11 ms. Check the slow frames as well as the average.
 
 ### GPU breakdown
 
@@ -68,7 +78,7 @@ Use `?horde&quality=ultra&profile=1` in the local build to profile a close chase
 - **Helix.** Ride the moving spiral up to the crown. The 100× lever stops the stairs for 15 seconds and stuns nearby pursuers for seven.
 - **Greenhouse.** Plant in Sprout Grove or on the game-over screen. The story seed is separate. Practice does not award currency.
 - **The last run.** The countdown gives Pip nine seconds plus his direct travel time at 10.5 m/s with a 40% allowance for detours, rounded up to a whole second, with a minimum of 18 seconds. Pausing freezes it. During the final 132 metres, runners cut in from both sides and the rear pack closes in. Get within 4.6 metres of the light to stop the clock and start the film. Arriving in the last frame counts.
-- **The landing.** The three-second jump, catch, landing and seed bounce share one timeline in `src/last-chase.js`, `src/finale.js` and `src/finale-effects.js`. The pursuers follow the seed with their eyes. Once it takes root, the headstone breaks apart and the world comes back to life. Pip can explore without the stone afterwards.
+- **The landing.** The three-second jump, catch, landing and seed bounce share one timeline in `src/last-chase.js`, `src/finale.js` and `src/finale-effects.js`. The pursuers follow the seed with their eyes. Once it takes root, the headstone breaks apart and the world comes back to life. After the flag rises, Pip sits in the grass and a butterfly lands on his hand as the music fades. Pip can explore without the stone afterwards.
 
 ## Controls
 

@@ -78,6 +78,7 @@
       </div>
     </dialog>
     <p id="deeds" aria-label="Proofs of life"></p>
+    <p id="combo" hidden></p>
     <p id="place" aria-live="polite"></p>
     <button id="next" type="button" hidden>Next place (N)</button>
     <nav id="bloom-view" aria-label="Greenhouse preview" hidden>
@@ -108,10 +109,12 @@
             <button type="button" data-quality="auto" aria-pressed="true" title="Adjusts itself to keep the run smooth">Auto</button>
             <button type="button" data-quality="max" aria-pressed="false" title="Everything on, full resolution">Ultra</button>
             <button type="button" data-quality="fast" aria-pressed="false" title="Lighter picture, steadier frame rate">Smooth</button>
-            <button type="button" data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, smaller crowd">Fastest</button>
+            <button type="button" data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, same chase">Fastest</button>
           </div>
         </div>
 
+        <div class="menu-links">
+          <button type="button" class="ranks-link" data-rankings><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v5a6 6 0 1 1-12 0zM6 5H2c0 5 1 7 6 8m10-8h4c0 5-1 7-6 8m-4 1v6m-5 1h10"/></svg>Rankings</button>
         <details id="brief">
           <summary>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6c-2-2-6-3-10-2v15c4-1 8 0 10 2 2-2 6-3 10-2V4c-4-1-8 0-10 2Zm0 0v15M5 9l4 1m6 0 4-1M5 13l4 1m6 0 4-1"/></svg>
@@ -121,7 +124,7 @@
             <li><span><b>Bury Injective to win.</b> Find a grave glowing blue and violet. Stand by the slot at its head and plant the INJ headstone.</span></li>
             <li><span><b>Stay alive.</b> <span id="run-info">Live Injective orders wake zombies. The bigger the order, the bigger the zombie.</span></span></li>
             <li><span><b>Find 12 proofs of life.</b> Every four proofs save a checkpoint. Race to the heart of Sprout Grove before the seed fades.</span></li>
-            <li><span><b>Earn up to 10 SEED per run.</b> Visit the greenhouse to plant or save for a revive.</span></li>
+            <li><span><b>Earn up to 10 SEED per run.</b> Earn 2 per proof and 1 for stunts, a three-trick combo, an active minute or a pack escape. Save for plants or a revive.</span></li>
           </ol>
           <dl class="keys desktop">
             <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Run</dd></div>
@@ -141,6 +144,7 @@
             <div><dt><kbd>Slide · Shoot</kbd></dt><dd>Drop and slide. Shoot, then throw the slingshot</dd></div>
           </dl>
         </details>
+        </div>
       </div>
     </main>
     <section id="dead" hidden aria-live="polite">
@@ -152,6 +156,7 @@
         <button id="again">Run again</button>
         <button type="button" id="revive" class="quiet" disabled>Revive here</button>
         <button id="garden-dead" class="quiet">Greenhouse</button>
+        <button type="button" class="quiet" data-rankings>Rankings</button>
         <button id="share-out" class="quiet" hidden>Copy challenge link</button>
       </div>
       <input id="link-out" class="challenge-url" readonly hidden aria-label="Challenge link">
@@ -165,6 +170,7 @@
       <button id="share-win" class="quiet" hidden>Copy challenge link</button>
       <input id="link-win" class="challenge-url" readonly hidden aria-label="Challenge link">
       <button id="walk">Walk the living planet</button>
+      <button type="button" class="quiet" data-rankings>Rankings</button>
       <button id="anew" class="quiet">Start again from the night</button>
     </section>
     <div id="paused" hidden><p>Paused</p>
@@ -174,9 +180,23 @@
         <button data-quality="auto" aria-pressed="true">Auto</button>
         <button data-quality="max" aria-pressed="false">Ultra</button>
         <button data-quality="fast" aria-pressed="false">Smooth</button>
-        <button data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, smaller crowd">Fastest</button>
+        <button data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, same chase">Fastest</button>
       </div>
+      <button type="button" class="ranks-link" data-rankings>Rankings</button>
       <button id="menu">Main menu</button><button id="resume">Keep running</button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
+    <dialog id="ranks" aria-labelledby="ranks-title">
+      <header><div><small>DEAD CHAIN</small><h2 id="ranks-title">Rankings</h2></div>
+        <span id="board-status" role="status"></span>
+        <button type="button" id="ranks-close" aria-label="Close rankings" autofocus>×</button>
+      </header>
+      <nav id="rank-choices" aria-label="Record category"></nav>
+      <p id="rank-rules"></p>
+      <div id="my-best"><span>Personal best</span><b id="my-value"></b></div>
+      <div id="rank-list" tabindex="0" aria-label="Leaderboard"><ol id="rank-rows"></ol><p id="rank-empty"></p></div>
+      <footer id="share-choices" hidden><div><b id="runner-name"></b><p id="rank-note"></p></div>
+        <button type="button" id="rank-join">Join rankings</button>
+      </footer>
+    </dialog>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

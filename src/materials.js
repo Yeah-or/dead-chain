@@ -354,10 +354,12 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
             vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
             diffuseColor.rgb = mix(diffuseColor.rgb, clean * 1.12 + .02, life);
             float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
-            vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
-            float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
-            leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
-            diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
+            if (ivy > 0.) {
+              vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
+              float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
+              if (bloom > 0.) leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
+              diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
+            }
             ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${coat.r.toFixed(3)}, ${coat.g.toFixed(3)}, ${coat.b.toFixed(3)}) * (.82 + .3 * grime), life * .94);` : ''}
           }`;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, roughnessMap: detailMap, ...opts });
@@ -386,7 +388,11 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           vec3 own = diffuseColor.rgb;
           float bare = smoothstep(.6, .66, fbm(vWP * 1.7 + 9.)) * ${worn.toFixed(2)};
           float nick = abs(vnoise(vec3(vWP.x * .8 + vWP.y * 5., vWP.y * 1.3 - vWP.z * 4., vWP.z * .7)) - .5), nick2 = abs(vnoise(vec3(vWP.z * 6. - vWP.y * 3., vWP.x * .6, vWP.y * .9) + 31.) - .5);
-          bare = max(bare, (smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.)) + smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.))) * ${worn.toFixed(2)});
+          // Each scratch has its own breakup mask, sampled only on the line.
+          float scratches = 0.;
+          if (nick < .016) scratches = smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.));
+          if (nick2 < .013) scratches += smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.));
+          bare = max(bare, scratches * ${worn.toFixed(2)});
           bare = clamp(bare, 0., 1.);
           diffuseColor.rgb = mix(own, vec3(.055, .05, .052), bare);` : ''}
           ${detailMap ? 'diffuseColor.rgb += finishSample.rgb * .15;' : ''}`)
@@ -499,13 +505,19 @@ export function groundMaterial(textures, solid = false) {
             float ragged = (fine - .5) * 1.1;
             float front = 0., wake = 0., ripples = 0.;
             if (uWaveR < 46.) {
-              float wd = length(gd - uWaveOrigin) * ${R.toFixed(1)};
-              float gap = uWaveR - wd + ragged;
-              float reach = smoothstep(46., 6., uWaveR);
-              front = exp(-gap * gap * 5.) * reach;
-              if (gap >= 0.) {
-                wake = exp(-gap * .34) * reach;
-                ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+              // Texture displacement is at most .55 m. At 4.7 m from
+              // the displaced crest the Gaussian rounds to zero in float32.
+              vec3 waveDelta = gd - uWaveOrigin;
+              float waveLimit = (uWaveR + 5.3) / ${R.toFixed(1)};
+              if (dot(waveDelta, waveDelta) <= waveLimit * waveLimit) {
+                float wd = length(waveDelta) * ${R.toFixed(1)};
+                float gap = uWaveR - wd + ragged;
+                float reach = smoothstep(46., 6., uWaveR);
+                if (gap < 4.7) front = exp(-gap * gap * 5.) * reach;
+                if (gap >= 0.) {
+                  wake = exp(-gap * .34) * reach;
+                  ripples = wake * smoothstep(.55, 1., sin(gap * 4.2)) * .5;
+                }
               }
             }
             // Where an order landed: two quick rings and cracks racing outwards
@@ -566,12 +578,13 @@ export function cutsGround(box, pits, count) {
 // Grass sways in gusts, bends away from Pip, and lights up from below as the
 // pulse runs through it. Works on the tufts made in turf.js. fade: distance
 // from the camera over which it sinks into the ground.
+export const grassWake = { value: new THREE.Vector4(0, 0, 0, 0) };
 export function grassMaterial({ fade = null, tall = 1 } = {}) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); // many thin blades: keep the light simple
   mat.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, uniforms, { uPulse: { value: PULSE } });
+    Object.assign(s.uniforms, uniforms, { uPulse: { value: PULSE }, uGrassWake: grassWake });
     s.vertexShader =
-      'uniform float uTime, uWaveR; uniform vec3 uPip, uWaveOrigin; varying vec3 vBlade, vTip;\n' + PIT_TEST + NOISE +
+      'uniform float uTime, uWaveR, uCut; uniform vec3 uPip, uWaveOrigin; uniform vec4 uGrassWake; varying vec3 vBlade, vTip;\n' + PIT_TEST + NOISE +
       s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
         #include <begin_vertex>
         {
@@ -592,12 +605,19 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
             transformed.xz += push.xz * bend;
           }
           vec3 away = root - uPip;
-          float near = smoothstep(1.15, .25, length(away));
-          if (near > 0.) {
-            vec3 localAway = normalize(away + 1e-4) * mat3(instanceMatrix);
-            transformed.xz += localAway.xz * near * color.x * .3;
+          // Bend a short path behind both feet and spring back gradually.
+          // Distant grass needs none of the path projection or normalisation.
+          if (dot(away, away) < 9.) {
+            float trail = clamp(dot(away, uGrassWake.xyz) * uGrassWake.w, 0., 1.);
+            vec3 side = away - trail * uGrassWake.xyz;
+            float press = (1. - smoothstep(.25, 1.15, length(side))) * (1. - .55 * trail);
+            vec3 localAway = normalize(side + 1e-4) * mat3(instanceMatrix);
+            transformed.xz += localAway.xz * press * color.x * .3;
+            transformed.y *= 1. - press * .6;
           }
-          transformed.y *= (1. - near * .6) * .74; // up to its knees in snow
+          transformed.y *= .74; // up to its knees in snow
+          // A ground-level lens must see Pip's face and the rolling seed.
+          if (uCut < 0.) transformed *= smoothstep(1.85, 2.85, length(root - cameraPosition));
           ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
           // Torn out where a Benny has dug, back again once the hole has closed
           if (inPit(root, 1.)) transformed *= 0.;

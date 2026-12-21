@@ -75,47 +75,70 @@ export function createWeapons(scene) {
     g.setIndex(idx);
     const o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec2 a; varying vec2 vA; void main(){ vA = a; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: FRAG }));
     o.frustumCulled = false; o.visible = false; o.renderOrder = 12; scene.add(o);
-    return { o, g, by: null, past: [], cold: 0 };
+    return { o, g, by: null, past: [], cold: 0, slot: 0,
+      samples: Array.from({ length: LONG }, () => [V(0, 0, 0), V(0, 0, 0)]) };
   });
   // --- Notes
   const MANY = 150, notes = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.34, 0.17, 4, 1), new THREE.MeshStandardMaterial({ map: note(), side: THREE.DoubleSide, roughness: 0.8, emissive: '#3f7a48', emissiveIntensity: 0.35 }), MANY);
   notes.frustumCulled = false; notes.castShadow = true; notes.visible = false; scene.add(notes);
   const bits = Array.from({ length: MANY }, () => ({ life: 0, hot: false, p: V(0, 0, 0), v: V(0, 0, 0), s: 0, floor: 0 }));
-  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), up = V(0, 0, 0), one = V(1, 1, 1);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), tilt = new THREE.Quaternion(), e = new THREE.Euler(), up = V(0, 0, 0), one = V(1, 1, 1);
   for (let i = 0; i < MANY; i++) notes.setMatrixAt(i, m.makeScale(0, 0, 0));
+  const litter = [];
   let at = 0, busy = false;
 
   return {
     streak(who, sword) { // call while the blade is cutting
       const s = streaks.find((k) => k.by === who) || streaks.find((k) => !k.by);
       if (!s) return;
-      s.by = who; s.cold = 0;
+      s.by = who; s.cold = 0; s.fresh = true;
       sword.updateWorldMatrix(true, false);
-      s.past.unshift([V(0, 0.02, 0.2).applyMatrix4(sword.matrixWorld), V(0, 0.07, BLADE).applyMatrix4(sword.matrixWorld)]);
+      const sample = s.samples[s.slot];
+      s.slot = (s.slot + 1) % LONG;
+      sample[0].set(0, .02, .2).applyMatrix4(sword.matrixWorld);
+      sample[1].set(0, .07, BLADE).applyMatrix4(sword.matrixWorld);
+      s.past.unshift(sample);
       if (s.past.length > LONG) s.past.pop();
     },
     // from: where; v: metres a second; floor: how high the ground is there
     shoot(from, v, floor) { const b = bits[at++ % MANY]; b.p.copy(from); b.v.copy(v); b.life = 9; b.hot = true; b.still = false; b.s = Math.random() * 9; b.floor = floor; busy = true; },
-    reset() { bits.forEach((b, i) => { b.life = 0; notes.setMatrixAt(i, m.makeScale(0, 0, 0)); }); notes.instanceMatrix.needsUpdate = true; notes.visible = busy = false; for (const s of streaks) { s.by = null; s.past = []; s.o.visible = false; } },
-    get littered() { return busy; },
+    reset() { litter.length = 0; bits.forEach((b, i) => { b.life = 0; notes.setMatrixAt(i, m.makeScale(0, 0, 0)); }); notes.instanceMatrix.needsUpdate = true; notes.visible = busy = false; for (const s of streaks) { s.by = null; s.past.length = 0; s.o.visible = false; } },
+    get littered() { return litter.length > 0; },
     // Is a note lying within r of this point? Whoever asks has just trodden on it, and it is kicked away
-    under(at, r) { for (const b of bits) if (b.life > 0.4 && b.still && b.p.distanceToSquared(at) < r * r) { b.life = 0.4; b.still = false; return true; } return false; },
+    under(at, r) { for (const b of litter) if (b.life > 0.4 && b.still && b.p.distanceToSquared(at) < r * r) { b.life = 0.4; b.still = false; return true; } return false; },
     warm(on) { notes.visible = on; for (const s of streaks) s.o.visible = on; },
     // target: the middle of Pip. hit() when a note slaps into him
     update(dt, time, target, hit) {
       for (const s of streaks) {
         if (!s.by) continue;
-        if ((s.cold += dt) > 0.02) s.past.pop();
-        if (s.past.length < 2) { s.by = null; s.past = []; s.o.visible = false; continue; }
+        // Keep the first sample until the blade has moved. Discarding it
+        // here leaves the sword with no trail at any frame rate.
+        if (s.fresh) s.fresh = false;
+        else if ((s.cold += dt) > .02) s.past.pop();
+        if (s.past.length < 2) {
+          if (!s.past.length) s.by = null;
+          s.o.visible = false;
+          continue;
+        }
         const p = s.g.attributes.position, a = s.g.attributes.a;
         for (let i = 0; i < LONG; i++) { const k = Math.min(i, s.past.length - 1), [lo, hi] = s.past[k], f = 1 - k / (s.past.length - 1); p.setXYZ(i * 2, lo.x, lo.y, lo.z); p.setXYZ(i * 2 + 1, hi.x, hi.y, hi.z); a.setXY(i * 2, f, 0); a.setXY(i * 2 + 1, f, 1); }
         p.needsUpdate = a.needsUpdate = true; s.o.visible = true;
       }
       if (!busy) return;
+      litter.length = 0;
+      let dirty = false;
       busy = false;
-      bits.forEach((b, i) => {
-        if (b.life <= 0) return;
-        busy = true; b.life -= dt; up.copy(b.p).normalize();
+      for (let i = 0; i < MANY; i++) {
+        const b = bits[i];
+        if (b.life <= 0) continue;
+        busy = true; b.life -= dt;
+        // A settled note keeps its transform until its final fade.
+        if (b.still && b.life > 1 / 3) {
+          if (b.life > .4) litter.push(b);
+          continue;
+        }
+        dirty = true;
+        up.copy(b.p).normalize();
         const low = b.p.length() - R - height(up) - b.floor;
         if (b.hot) {
           b.v.addScaledVector(up, -3 * dt);
@@ -127,10 +150,12 @@ export function createWeapons(scene) {
         } else b.v.set(0, 0, 0);
         b.p.addScaledVector(b.v, dt);
         const still = b.still = !b.hot && low <= 0.04, spin = still ? 0 : 1;
-        q.setFromUnitVectors(one.set(0, 0, 1), up).multiply(new THREE.Quaternion().setFromEuler(e.set(Math.sin(time * 9 + b.s) * 0.9 * spin + 0.06, Math.sin(time * 7 + b.s * 2) * 0.9 * spin, b.s)));
+        if (still && b.life > .4) litter.push(b);
+        q.setFromUnitVectors(one.set(0, 0, 1), up).multiply(tilt.setFromEuler(e.set(Math.sin(time * 9 + b.s) * 0.9 * spin + 0.06, Math.sin(time * 7 + b.s * 2) * 0.9 * spin, b.s)));
         notes.setMatrixAt(i, b.life > 0 ? m.compose(b.p, q, one.setScalar(Math.min(1, b.life * 3))) : m.makeScale(0, 0, 0));
-      });
-      notes.instanceMatrix.needsUpdate = true; notes.visible = busy;
+      }
+      if (dirty) notes.instanceMatrix.needsUpdate = true;
+      notes.visible = busy;
     },
   };
 }

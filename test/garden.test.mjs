@@ -11,24 +11,37 @@ function memory(value) {
   return { getItem: () => value, setItem: (_, data) => { value = data; } };
 }
 
-test('The six secrets cost eight completed attempts, with or without proof and stunt credits', () => {
+test('The six secrets cost exactly eight full rewards, empty losses earn nothing', () => {
   assert.equal(PLANTS.reduce((total, p) => total + p.price, 0), 80);
   assert.equal(new Set(PLANTS.map(p => silhouette(p.id))).size, 6);
   for (const p of PLANTS) assert.doesNotMatch(silhouette(p.id), /undefined|Gradient|#[0-9a-f]/i);
-  for (const active of [true, false]) {
+  for (const skilled of [true, false]) {
     const storage = memory(), book = createCollection(storage);
+    for (let i = 0; i < 8; i++) {
+      assert.equal(book.settle(), 0);
+      assert.equal(book.reward('zen'), 0);
+      book.retry();
+    }
+    assert.equal(book.balance, 0);
     for (let n = 1; n <= 8; n++) {
       book.retry();
-      if (active) {
+      if (skilled) {
         assert.equal(book.reward('unknown'), 0);
-        assert.equal(book.reward('zen'), 3);
+        assert.equal(book.reward('zen'), 2);
         assert.equal(book.reward('zen'), 0);
+        assert.equal(book.rewardActivity('unknown'), false);
         assert.equal(book.rewardActivity('zen'), true);
         assert.equal(book.rewardActivity('zen'), false);
-        for (const id of Object.keys(clues)) book.reward(id);
-        assert.equal(book.earned, RUN_SEED);
+        assert.equal(book.rewardCombo(), true);
+        assert.equal(book.rewardCombo(), false);
+        for (const id of ['room', 'lounge', 'talis']) book.reward(id);
+      } else {
+        for (const id of Object.keys(clues).slice(0, 5)) book.reward(id);
       }
-      assert.equal(book.settle(), active ? 0 : RUN_SEED);
+      assert.equal(book.earned, RUN_SEED);
+      assert.equal(book.reward('canary'), 0);
+      assert.equal(book.rewardActivity('room'), false);
+      assert.equal(book.settle(), 0);
       assert.equal(book.settle(), 0);
       assert.equal(book.balance, n * 10);
     }
@@ -44,12 +57,65 @@ test('The six secrets cost eight completed attempts, with or without proof and s
   }
 });
 
+test('An active minute and a clean pack escape pay only once per run', () => {
+  const book = createCollection(memory());
+  const pack = Array.from({ length: 6 }, () => ({ mode: 'run', away: 8 }));
+  const advance = (seconds, speed, pool = [], safe = false) => {
+    const messages = [];
+    for (let i = 0; i < seconds * 10; i++) {
+      const result = book.track(.1, safe, speed, pool);
+      if (result) messages.push(result);
+    }
+    return messages;
+  };
+  advance(70, 0);
+  advance(70, 10, pack, true);
+  advance(45, 10);
+  assert.equal(book.balance, 0);
+  advance(1, 10, pack);
+  advance(2, 10, [], true);
+  advance(2, 10);
+  assert.equal(book.balance, 0);
+  advance(1, 10, pack);
+  advance(2, 10, pack.slice(0, 1));
+  advance(2, 0);
+  assert.equal(book.balance, 0);
+  assert.match(advance(2, 10)[0], /Escaped the pack/);
+  advance(1, 10, pack);
+  assert.deepEqual(advance(5, 10), []);
+  assert.match(advance(1, 10)[0], /minute/);
+  advance(65, 10);
+  assert.equal(book.balance, 2);
+  book.retry();
+  advance(60, 10);
+  assert.equal(book.balance, 3);
+});
+
+test('Paid revives keep both the cap and the list of already rewarded activities', () => {
+  const book = createCollection(memory('{"balance":50}'));
+  book.reward('zen');
+  book.rewardActivity('room');
+  book.rewardCombo();
+  book.settle();
+  assert.equal(book.earned, 4);
+  assert.equal(book.payRevive(11), true);
+  assert.equal(book.payRevive(0), false);
+  assert.equal(book.reward('zen'), 0);
+  assert.equal(book.rewardActivity('room'), false);
+  assert.equal(book.rewardCombo(), false);
+  assert.equal(book.reward('room'), 2);
+  for (const id of Object.keys(clues)) book.reward(id);
+  assert.equal(book.earned, 10);
+  assert.equal(book.balance, 10);
+});
+
 test('Revives scale with progress and cannot pay out twice in the same run', () => {
   const storage = memory(), book = createCollection(storage);
   for (let i = 1; i <= 12; i++) assert.ok(revivePrice(i) > revivePrice(i - 1));
   assert.equal(revivePrice(11), 50);
   assert.equal(revivePrice(12), 60);
   for (let n = 0; n < 4; n++) {
+    for (const id of Object.keys(clues)) book.reward(id);
     book.settle();
     assert.equal(book.payRevive(11), false);
     book.retry();
@@ -76,7 +142,7 @@ test('Damaged or unavailable storage cannot create invalid balances or lose a li
   const blocked = () => { throw new Error('Storage blocked'); };
   for (const storage of [null, { getItem: blocked }, { getItem: () => null, setItem: blocked }]) {
     const book = createCollection(storage);
-    book.reward('lounge'); book.reward('zen');
+    book.reward('lounge'); book.reward('zen'); book.reward('room');
     assert.ok(book.plant(PLANTS[0].id));
     book.retry(); book.refresh();
     assert.ok(book.has(PLANTS[0].id));

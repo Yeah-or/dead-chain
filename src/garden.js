@@ -33,8 +33,10 @@ function browserStorage() {
   try { return globalThis.localStorage; } catch { return null; }
 }
 export function createCollection(storage = browserStorage()) {
-  const proofs = new Set(), courses = new Set(), observers = new Set();
+  const proofs = new Set(), courses = new Set(), bonuses = new Set(), observers = new Set();
   let balance = 0, planted = new Set(), earned = 0, settled = false;
+  let active = 0, chase = 0, clear = 0, sample = 0;
+  function endChase() { chase = clear = sample = 0; }
   function load() {
     let record;
     try { record = storage?.getItem(KEY); } catch { storage = null; return; }
@@ -59,6 +61,36 @@ export function createCollection(storage = browserStorage()) {
     save();
     return credited;
   }
+  // Use the distances already computed by pursuit. A genuine escape needs
+  // a tight pack, then a sustained gap on foot, all within twelve seconds.
+  function escaped(dt, moving, pool) {
+    if (bonuses.has('escape')) return false;
+    sample += dt;
+    if (sample < .1) return false;
+    const elapsed = sample;
+    sample = 0;
+    let close = 0, nearest = Infinity;
+    for (const enemy of pool) {
+      if (enemy.mode !== 'run' || enemy.daze > 0) continue;
+      nearest = Math.min(nearest, enemy.away);
+      if (enemy.away <= 12) close++;
+    }
+    if (close >= 6) { chase = 12; clear = 0; return false; }
+    if (chase <= 0 || (chase -= elapsed) < 0) return false;
+    clear = moving && nearest > 10 ? clear + elapsed : 0;
+    return clear >= 1.5;
+  }
+  function track(dt, safe, speed, pool) {
+    if (settled || earned >= RUN_SEED || !Number.isFinite(dt) || dt <= 0) return '';
+    if (safe) { endChase(); return ''; }
+    const moving = speed > 1;
+    if (moving) active += dt;
+    const minute = active >= 60 - 1e-7 && earn(bonuses, 'minute', 1);
+    const escape = escaped(dt, moving, pool) && earn(bonuses, 'escape', 1);
+    if (minute && escape) return 'A minute on the run and a clean escape · +2 SEED';
+    if (minute) return 'A minute on the run · +1 SEED';
+    return escape ? 'Escaped the pack · +1 SEED' : '';
+  }
   load();
   return {
     get balance() { return balance; },
@@ -66,24 +98,23 @@ export function createCollection(storage = browserStorage()) {
     get persistent() { return !!storage; },
     has(id) { return planted.has(id); },
     get earned() { return earned; },
-    reward(id) { return Object.hasOwn(clues, id) ? earn(proofs, id, 3) : 0; },
-    rewardActivity(id) { return !!earn(courses, id, 1); },
-    // Pay out the remainder once on a loss or a win. A paid continuation
-    // stays in the same attempt and cannot generate a second payout.
-    settle() {
-      if (settled) return 0;
-      load();
-      const rest = Math.min(RUN_SEED - earned, limit - balance);
-      balance += rest; earned += rest; settled = true;
-      save();
-      return rest;
+    track,
+    reward(id) { return Object.hasOwn(clues, id) ? earn(proofs, id, 2) : 0; },
+    rewardActivity(id) { return !!(id !== 'sprout' && location(id)?.built && earn(courses, id, 1)); },
+    rewardCombo() { return !!earn(bonuses, 'combo', 1); },
+    // Every credit was banked at the moment of achievement. A loss or
+    // victory never tops up a short run. Only a fresh run resets the cap.
+    settle() { settled = true; endChase(); return 0; },
+    retry() {
+      courses.clear(); proofs.clear(); bonuses.clear(); endChase();
+      earned = active = 0; settled = false;
     },
-    retry() { courses.clear(); proofs.clear(); earned = 0; settled = false; },
     payRevive(n) {
       const price = revivePrice(n);
       load();
       if (!settled || balance < price) return false;
       balance -= price;
+      settled = false;
       save();
       return true;
     },
@@ -295,7 +326,8 @@ export function createGarden({ state, setPaused, sound, proofs }) {
         </svg>
         <strong></strong><span></span>
       </div>
-      <p>10 SEED per run. Proofs and stunts pay early. Finish the run to collect the rest.</p>
+      <p>Up to 10 SEED per run. Earn 2 per new proof and 1 per new stunt.
+        Get 1 each for a ×3 combo, a minute on the run and escaping six zombies.</p>
       <div class="garden-beds"></div><p role="status"></p>
       <footer>Saving is unavailable. Your plants will last for this session.</footer>`;
     status = dialog.querySelector('[role="status"]');
@@ -341,8 +373,10 @@ export function createGarden({ state, setPaused, sound, proofs }) {
   return {
     get open() { return open; },
     get balance() { return book.balance; },
+    get earned() { return book.earned; },
     get count() { return book.count; },
-    reward: book.reward, rewardActivity: book.rewardActivity, retry: book.retry,
+    reward: book.reward, rewardActivity: book.rewardActivity, rewardCombo: book.rewardCombo,
+    track: book.track, retry: book.retry,
     settle() { const credit = book.settle(); draw(); return credit; },
     payRevive: book.payRevive, has: book.has,
     update(up, available) {

@@ -228,6 +228,15 @@ export function createBeast(clothes, mended = null) {
           B.neck.rotation.x += 0.12 * t; B.skull.rotation.set(0.28 * t + lick * 0.5, 0.18 * t, 0.12 * t);
         } else { B.skull.rotation.z = 0.28 * Math.sign(Math.sin(time * 0.9)) * smoothstep(Math.abs(Math.sin(time * 0.9)), 0, 0.3) * t; tail(0.1, wag * 0.6, 0); }
       }
+      if (mode === 'run' && this.windup > 0) {
+        const w = smoothstep(this.windup, 0, .78);
+        for (const l of all) {
+          l.up.rotation.x -= .53*w; l.low.rotation.x += 1.06*w; l.end.rotation.x -= .53*w;
+        }
+        B.chest.rotation.x += .19*w; B.neck.rotation.x -= .16*w;
+        tail(.34*w, Math.sin(time*22)*.24*w, 0);
+        puff += .6*w; ears = w;
+      }
       // Arms-length from Pip: claws out
       if (mode === 'run' && this.lunge > 0) front.forEach((l) => { l.up.rotation.x = lerp(l.up.rotation.x, -1.25, this.lunge); l.low.rotation.x *= 1 - this.lunge; });
       B.earL.rotation.set(.07*boundWave - 0.5 * ears - 0.15 * run * fast, 0, 0.45 * ears + Math.max(0, Math.sin(time * 1.7 + gait) - 0.93) * 4); B.earR.rotation.set(.048*boundWave - .5*ears - .15*run*fast, 0, -.45*ears - .10*Math.max(0,wag)*run);

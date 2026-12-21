@@ -33,17 +33,18 @@ test('each shot has a single bounded audio buffer with room for the next impact'
 test('the closing score leaves room for Pip, swells at the flag and fades by the title', () => {
   const { rate, channels } = anthem();
   assert.equal(channels.length, 2);
-  assert.ok(channels[0].byteLength + channels[1].byteLength < 6.3e6);
+  assert.ok(channels[0].byteLength + channels[1].byteLength < 7.7e6);
   assert.notDeepEqual(channels[0], channels[1]);
   for (const ch of channels) {
-    assert.equal(ch.length / rate, 32.75);
+    assert.equal(ch.length / rate, 40);
     assert.ok(ch.every(x => Math.abs(x) < .91));
     assert.equal(Math.abs(ch[0]), 0);
     const at = (start, end) => rms(ch, start, end, rate);
     assert.ok(at(0, 1) > .08);
     assert.ok(at(27.2, 30.4) > 1.25 * at(13, 16));
     assert.ok(at(27.2, 30.4) > 1.15 * at(2, 6));
-    assert.ok(at(32.7, 32.75) < .001);
+    assert.ok(at(33.5, 36.3) > .045 && at(33.5, 36.3) < at(27.2,30.4) * .62);
+    assert.ok(at(39.95, 40) < .001);
   }
 });
 

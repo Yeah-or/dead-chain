@@ -1,9 +1,9 @@
-// The First Morning. Ten bars in D, 75 bpm. The two notes from the flying
+// The First Morning. Twelve bars and a two-beat tail in D, 75 bpm. The two notes from the flying
 // seed (D, E) find their major third when the crown has opened. Beats 16,
 // 24 and 34 are the cut home, the first pull and the flag reaching the sun.
 // Render once, off the game thread. No sequencer runs on the animation clock.
 const RATE = 24000;
-const beat = .8, length = Math.round(32.75 * RATE);
+const beat = .8, length = 40 * RATE;
 const tau = Math.PI * 2, period = 4096, mask = period - 1;
 const smooth = x => x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x);
 
@@ -140,6 +140,19 @@ export function anthem() {
       }
     }
   }
+  // Pull the orchestra away as Pip sits down. Answer the opening D-E
+  // figure with a third, then let one high tonic ring as his eyes close.
+  bow(40, 43, 3.9, .155, -.26);
+  bow(40, 59, 4, .127, .34);
+  bow(40.08, 66, 3.9, .09, -.2);
+  bow(44, 50, 5.2, .125, .21);
+  bow(44, 57, 5.1, .12, -.23);
+  bow(44, 62, 5.3, .105, .32);
+  for (const [b, p, gain] of [[40, 67, .21], [41, 71, .23], [42, 74, .31],
+    [43.5, 76, .23], [44, 78, .32], [45, 81, .24], [46.8, 74, .31], [47.7, 86, .16]]) {
+    key(b, p, gain, 2.95, -.07);
+  }
+
   // A short crossfeed and soft limiting leave headroom for the live room
   // reverb. Nothing loops. Last droplets of sound fall away under the title.
   const wait = Math.round(.3 * RATE);

@@ -94,3 +94,32 @@ test('a single prop change sends just its own matrix to the GPU', () => {
   frame();
   assert.deepEqual(out.instanceMatrix.updateRanges, [{ start:16, count:16 }]);
 });
+
+test('rigid bounds are reused but follow new LOD geometry, counts and compacted transforms', () => {
+  const seen = [], occlusion = { active: true, hidden(sphere) {
+    seen.push([sphere.center.x, sphere.radius]);
+    return sphere.center.x > 1;
+  } };
+  const { frame, sources, far } = setup([[[0,-4],[2,-4]], [[-1,-3]]], { occlusion });
+  const source = sources[0];
+  source.count = 1;
+  const full = positions(frame()[0]);
+  assert.deepEqual(full, [[0,-4],[-1,-3]]);
+  const initialRadius = seen[0][1];
+  source.count = 2;
+  seen.length = 0;
+  assert.deepEqual(positions(frame()[0]), full);
+  assert.equal(seen[1][0], 2);
+  source.geometry = far;
+  seen.length = 0;
+  frame();
+  assert.ok(seen[0][1] < initialRadius);
+  source.setMatrixAt(1, new Matrix4().makeTranslation(.5, 0, -4));
+  source.instanceMatrix.needsUpdate = true;
+  const active = frame().find(mesh => mesh.geometry === far);
+  assert.deepEqual(positions(active), [[0,-4],[.5,-4]]);
+  far.boundingSphere.center.x = 1;
+  const changed = frame().find(mesh => mesh.geometry === far);
+  assert.deepEqual(positions(changed), [[0,-4]]);
+  assert.equal(frame(.1).find(mesh => mesh.geometry === far).count, 2);
+});

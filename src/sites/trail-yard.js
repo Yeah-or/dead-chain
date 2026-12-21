@@ -48,7 +48,9 @@ function ramp(b,x,z,w,length,rise,tint,side=1) {
   const p=wedge.attributes.position;
   for(let i=0;i<p.count;i++) p.setY(i,p.getY(i)>0 ? centre+slope*p.getZ(i) : -.13);
   wedge.computeVertexNormals();
-  b.at('stone',wedge,'#596572',{x,z});
+  // Frost on the exposed crest, grit darkening towards the underside.
+  b.at('stone',wedge, (px,py,pz,c) => c.set('#596572').multiplyScalar(
+    py < 0 ? .4 : .98 + .26 * (py / rise) - .09 * Math.sin(px + pz * 2)), {x,z});
   b.site.solid(x,z,w,length,centre,{slope});
   const strip = (dx,dz,width,depth,color,mat='stone') => {
     const g = new THREE.BoxGeometry(width,.022,depth,1,1,3), a=g.attributes.position;
@@ -60,8 +62,35 @@ function ramp(b,x,z,w,length,rise,tint,side=1) {
   for (let i=-2;i<=2;i++) strip(0,i*length/5,w*.67,.084,i===-2*side ? tint : DARK);
   return centre+rise/2;
 }
+// Corner plates, fasteners and casting joints share the pad's stone batch.
+// All accents are flat and remain inside the original collision footprint.
+function casting(b,x,z,w,d,h) {
+  const p = [];
+  for (const end of [-1,1]) {
+    // Two poured sections separated by a dark recessed joint on each face.
+    const wallZ = z + end * (d/2 + .009), lip = x + end * w * .14;
+    const a = lip - end * .018, e = lip + end * .018, top = h - .22;
+    p.push(a,0,wallZ, e,0,wallZ, a,top,wallZ, e,0,wallZ, e,top,wallZ, a,top,wallZ);
+    for (const edge of [-1,1]) {
+      const u = x + edge*(w/2-.23), v = z + end*(d/2-.19), y = h+.012;
+      const l = u-.08, r = u+.08, f = v-.08, back = v+.08;
+      p.push(l,y,f, l,y,back, r,y,back, r,y,back, r,y,f, l,y,f);
+      // The slightly raised head has sloping facets to catch the moonlight.
+      for (let j=0; j<6; j++) {
+        const a = j*Math.PI/3, b = (j+1)*Math.PI/3;
+        p.push(u,y+.021,v, u+.05*Math.cos(b),y+.003,v+.05*Math.sin(b), u+.05*Math.cos(a),y+.003,v+.05*Math.sin(a));
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+  g.computeVertexNormals();
+  b.put('stone', g, (px,py,pz,c) => c.set(py > h+.013 ? '#a8b3af' : DARK));
+}
 function pad(b,x,z,w,d,h,tint) {
-  solid(b,x,z,w,d,h,STEEL);
+  solid(b,x,z,w,d,h,(px,py,pz,c) => c.set(STEEL).multiplyScalar(
+    (.46 + .68 * Math.max(0,py/h)) * (1 + .11 * Math.sin(3*px + pz))));
+  casting(b,x,z,w,d,h);
   trim(b,x,h-.14,z,w+.045,.18,d+.045,DARK);
   trim(b,x,h-.115,z,w+.064,.049,d+.065,tint,'glow');
   for(const side of [-1,1]) trim(b,x+side*(w/2-.12),h+.005,z,.095,.012,d-.16,LIGHT);

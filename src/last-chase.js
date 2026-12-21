@@ -6,7 +6,7 @@ import { MAX_ACTIVE } from './pacing.js';
 const { lerp, smoothstep: ease, clamp } = MathUtils;
 export const LEAP = .46, GRAB = LEAP + 3, RELEASE = GRAB + .18, LAND = 4.78;
 export const PLANT = 8.96, BEAM = 11.09, WIDE = 14.75, AWAY = 19.6, HOME = 27.6;
-export const HEAL = 29.5, HERO = 34, END = 47.5;
+export const HEAL = 29.5, HERO = 34, REST = 46.75, END = REST + 8;
 const FRIENDS = ['benny', 'nonja', 'ninjacat', 'xiii', 'kira', 'ninja', 'king', 'santa',
   'anonDenim', 'blockPale', 'blockKing', 'anonRed', 'blockSkull', 'anonBeanie', 'blockCross'];
 
@@ -108,6 +108,12 @@ export function finalPack(enemies, heart, axis, at, place, point) {
       c.pose = t < stop ? 'run' : t < hit && e.n % 3 ? 'wonder' : t < hit + 1.5 ? 'shock' :
         t < HERO + delay * .85 ? 'wonder' : 'cheer';
       c.k = ease(t, HEAL + delay, HERO);
+    }
+    // The friends have stopped jumping by the time the camera returns.
+    if (t >= REST - .7) for (const { cast: c } of cast) {
+      c.pose = 'wonder';
+      c.k = 1;
+      c.rate = .32;
     }
   }
   return { cast, chase };

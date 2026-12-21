@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { ShaderChunk, ShaderLib, Texture } from 'three';
 import { cutsGround, groundMaterial, grassMaterial, weathered, leafy, lettering, uniforms } from '../src/materials.js';
 import { R } from '../src/sphere.js';
+import { cloak, wardrobe } from '../src/zombie.js';
 
 function compile(material) {
   const shader = { ...(material.isMeshLambertMaterial ? ShaderLib.lambert : ShaderLib.standard), uniforms: {} };
@@ -87,6 +88,37 @@ test('Snow saturation preserves the original two-octave coverage including warm 
       const drift = a + (a + lift - erosion < .401 ? b : 0);
       const fast = melt > 0 ? smooth(.24, .4, drift + lift - erosion) * melt : 0;
       assert.equal(fast, base);
+    }
+  }
+});
+
+test('wave, wake and scratch skips leave no visible terms outside their masks', () => {
+  const { fragmentShader: ground } = compile(groundMaterial({}));
+  assert.match(ground, /waveLimit = \(uWaveR \+ 5\.3\)/);
+  assert.match(ground, /if \(gap < 4\.7\) front/);
+  for (const gap of [-5.3 + .55, 4.7]) assert.equal(Math.fround(Math.exp(-5 * gap * gap)), 0);
+  assert.ok(-5.3 + .55 < 0); // no wake in front of the displaced wave
+  const { fragmentShader: paint } = compile(weathered({ worn: .7 }));
+  assert.match(paint, /if \(nick < \.016\) scratches/);
+  assert.match(paint, /if \(nick2 < \.013\) scratches/);
+  for (const [edge,inner] of [[.016,.004],[.013,.003]]) {
+    for (const nick of [0, inner, edge - .0001, edge, edge + .0001, .5]) {
+      const mask = smooth(edge, inner, nick);
+      assert.equal(nick < edge ? mask : 0, mask);
+    }
+  }
+});
+
+test('only zero-weight skin and clothing samples can be skipped in a close pack', () => {
+  wardrobe({});
+  const { fragmentShader: f } = compile(cloak);
+  assert.match(f, /if \(micro > 0\.\) grain = vnoise/);
+  assert.match(f, /if \(vessel < \.047\) \{\s+vein =/);
+  assert.match(f, /if \(sick > 0\.\) \{\s+float dirt/);
+  for (const vessel of [0, .014, .03, .046999, .047, .047001, .5]) {
+    for (const sick of [0, .1, .5, 1]) {
+      const mask = (1 - smooth(.014, .047, vessel)) * sick;
+      assert.equal(sick > 0 && vessel < .047 ? mask : 0, mask);
     }
   }
 });
