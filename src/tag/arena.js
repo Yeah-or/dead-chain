@@ -306,7 +306,7 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     pip = createBody(PIP, START.pip); ben = createBody(BENNY, START.benny);
     const lead = tag.score.benny - tag.score.pip;
     // He gives a little when he is ahead and digs in when he is behind
-    ben.pace = tag.hunter === 'benny' ? clamp(1.04 - 0.035 * lead, 0.95, 1.1) : clamp(0.96 - 0.025 * lead, 0.9, 1);
+    ben.pace = tag.hunter === 'benny' ? clamp(1.12 - 0.02 * lead, 1.07, 1.16) : clamp(1.02 - 0.02 * lead, 0.98, 1.06);
     brain.reset();
     yaw = -Math.PI / 2; pitch = 0; face = -Math.PI / 2; crawl = 0; camY = eye = EYE; bob = dip = roll = kick = 0;
     mood = 'run'; flash = 0;
