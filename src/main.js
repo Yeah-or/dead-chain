@@ -327,15 +327,17 @@ party = filmOnly ? null : createParty({ touch: TOUCH, renderer, sound, input, pi
   last = performance.now(); redraw = true; offerParty();
 } });
 function enterParty() {
-  if (!party || room()?.active || state.paused || rankings.open || (state.mode !== 'title' && !finale.holdShot)) return;
+  if (!party || !roomOpen() || room()?.active || state.paused || rankings.open || (state.mode !== 'title' && !finale.holdShot)) return;
   partyFrom = state.mode; state.mode = 'arena'; document.activeElement?.blur?.();
   document.body.classList.add('running', 'arena', 'party'); sound.wake();
   party.resize(camera.aspect); party.enter();
 }
 function offerParty() {
   const { time } = readBest();
-  $('party-start').hidden = !roomOpen();
-  $('party-best').textContent = time ? `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}` : 'New';
+  // Shut until the story has been played to its end, and it says so
+  const open = roomOpen(); $('party-start').disabled = !open;
+  $('party-line').textContent = open ? 'Live transactions, live zombies' : 'Turn the planet green first';
+  $('party-best').textContent = !open ? 'Locked' : time ? `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}` : 'New';
 }
 $('party-start').onclick = $('party-after').onclick = enterParty;
 offerParty();

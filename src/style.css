@@ -511,6 +511,7 @@ body:has(#party-over:not([hidden])) #party-play { display: none; }
 #party-say small:empty { display: none; }
 #party-start b { font-size: 24px; white-space: nowrap; } #party-start small { font-size: 18px; color: #d6ffe0; } #party-start i { margin-left: auto; font-style: normal; font-weight: 700; padding: 3px 9px 4px; border-radius: 4px; background: #c9ff8a; color: #06240f; font-variant-numeric: tabular-nums; }
 #title #party-start:not(:disabled):hover { background: #2a9a59; }
+#title #party-start:disabled { background: #14223ad9; box-shadow: inset 0 0 0 1px #ffffff2e; cursor: default; color: #c4cedf; } #party-start:disabled small { color: #a9b6cb; } #party-start:disabled i { background: #ffffff24; color: #e4ebf7; }
 #alive #party-after { background: #c9b8ff; } #party-after small { display: block; font-size: 17px; text-transform: none; letter-spacing: 0; }
 @media (orientation: portrait) { #party-say { top: 34vh; } }
 @media (max-height: 345px) { #title .menu-links { margin-top: -8px !important; } }
