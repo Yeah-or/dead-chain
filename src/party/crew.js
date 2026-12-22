@@ -8,7 +8,7 @@ const SAMPLES = [14, 22, 480, 35, 1200, 90, 260, 18, 7400, 640, 52, 130, 11, 290
 
 export function createCrew(reply) {
   const herd = createHerd(); let out = { near: new Float32Array(0), far: new Float32Array(0) };
-  let queue = [], pace = 0, silent = 0, live = false, sample = 0, owed = 0, seen = 0, clock = 0, latest = 0, recent = [];
+  let queue = [], pace = 0, silent = 0, live = false, sample = 0, owed = 0, seen = 0, clock = 0, latest = 0, recent = [], big = 0;
   const ledger = createLedger((found, total) => { queue.push(...found); pace = Math.max(3, queue.length / 0.65); seen += total; silent = 0; live = true; });
   return (m) => {
     if (m.markets) ledger.setMarkets(m.markets);
@@ -24,14 +24,14 @@ export function createCrew(reply) {
       if (!live && silent > 7) { owed += m.dt * 3.5; while (owed >= 1) { owed--; queue.push(SAMPLES[sample++ % SAMPLES.length]); } pace = 20; }
       // A block brings them all at once: they come up over the time until the next one
       else owed = Math.min(owed + pace * m.dt, queue.length);
-      for (let n = live || silent <= 7 ? Math.floor(owed) : queue.length; n > 0 && queue.length; n--) { latest = queue.shift(); herd.add(latest, m.target); recent.push(clock); if (live || silent <= 7) owed--; }
+      for (let n = live || silent <= 7 ? Math.floor(owed) : queue.length; n > 0 && queue.length; n--) { latest = queue.shift(); big = Math.max(big, latest); herd.add(latest, m.target); recent.push(clock); if (live || silent <= 7) owed--; }
       while (recent.length && clock - recent[0] > 15) recent.shift();
       for (const usd of m.extra || []) herd.add(usd, m.target);
-      caught = herd.step(m.dt, m.target, m.pace);
+      caught = herd.step(m.dt, m.target, m.pace, m.blast);
     }
     herd.show(m.cam, m.look, m.cone, m.close, out);
-    const { near, far, nearCount, farCount } = out;
-    reply({ run: m.run, near, far, nearCount, farCount, count: herd.count, caught, stomp: herd.stomp, live, waiting: !live && silent <= 7, latest, rate: recent.length / Math.max(3, Math.min(15, clock)), seen }, [near.buffer, far.buffer]);
+    const { near, far, nearCount, farCount, nearKinds, farKinds } = out, whale = big; big = 0;
+    reply({ run: m.run, near, far, nearCount, farCount, nearKinds, farKinds, whale, count: herd.count, caught, stomp: herd.stomp, tossed: m.dt > 0 ? herd.tossed : 0, live, waiting: !live && silent <= 7, latest, rate: recent.length / Math.max(3, Math.min(15, clock)), seen }, [near.buffer, far.buffer]);
     out.near = new Float32Array(0); out.far = new Float32Array(0); // those are on the other side now
   };
 }

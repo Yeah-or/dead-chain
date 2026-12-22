@@ -28,6 +28,9 @@ const GLYPHS = {
   },
 };
 
+// Just the drawing, as big as asked, round (cx, cy)
+export function glyph(x, id, cx, cy, size) { x.save(); x.translate(cx, cy); x.scale(size / 2, size / 2); (GLYPHS[id] || GLYPHS['times-square'])(x); x.restore(); }
+
 export function emblem(id, color) {
   const S = 384, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'), col = new THREE.Color(color), css = (k, a) => `rgba(${Math.round(col.r * 255 * k)},${Math.round(col.g * 255 * k)},${Math.round(col.b * 255 * k)},${a})`;
   // Nothing but the logo: a soft light of the place's colour behind it, and a shade so it reads against the sky

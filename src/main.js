@@ -321,7 +321,7 @@ $('leave-room').onclick = () => { setPaused(false); room()?.leave(); };
 // --- The block party ------------------------------------------------------------
 // Open to whoever has seen the planet turn green, from the last page of the story and from the menu. It gives back what it was called from
 let partyFrom = 'title';
-party = filmOnly ? null : createParty({ renderer, sound, input, pip, pipSize: PIP, free: () => freeCam || TOUCH, $, onLeave() {
+party = filmOnly ? null : createParty({ touch: TOUCH, renderer, sound, input, pip, pipSize: PIP, free: () => freeCam || TOUCH, $, onLeave() {
   state.mode = partyFrom; document.body.classList.remove('arena', 'party'); if (partyFrom === 'title') document.body.classList.remove('running');
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   last = performance.now(); redraw = true; offerParty();

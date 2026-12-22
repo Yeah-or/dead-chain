@@ -480,6 +480,21 @@ body.party #title, body.party #alive { display: none !important; }
 #party-hud time { margin-left: 12px; font-weight: 700; font-size: 30px; font-variant-numeric: tabular-nums; }
 #party-source { padding: 2px 10px 3px; border-radius: 5px; background: #0c2a3ac9; color: #ffe08a; font-size: 17px; font-variant-numeric: tabular-nums; }
 #party-source.live { color: #a8ffcf; }
+#party-play { position: absolute; left: max(16px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); display: grid; justify-items: start; gap: 6px; }
+#party-play p { display: flex; align-items: baseline; gap: 10px; padding: 3px 14px 6px; border-radius: 8px; background: #0c2a3ad9; color: #fff; line-height: 1; }
+#party-score { font-size: 38px; font-variant-numeric: tabular-nums; }
+#party-times { --left: 0; position: relative; padding-bottom: 3px; font: 700 30px/1 'Barlow Condensed', sans-serif; color: #ffd21f; }
+#party-times::after { content: ''; position: absolute; left: 0; right: 0; bottom: -3px; height: 4px; border-radius: 2px; background: #ffd21f; transform: scaleX(var(--left)); transform-origin: left; }
+#party-burn { --full: 0; min-width: 128px; padding: 3px 12px 5px; border-radius: 6px; background: linear-gradient(90deg, #7a3cff calc(var(--full) * 100%), #0c2a3ab3 0); color: #fff; font-weight: 600; font-size: 18px; line-height: 1.1; }
+#party-burn.ready { background: #ff4f8b; animation: burnready .7s ease-in-out infinite alternate; }
+@keyframes burnready { to { background: #7a3cff; } }
+#party-goal { max-width: 15em; padding: 3px 12px 5px; border-radius: 6px; background: #ffffffe6; font-size: 18px; line-height: 1.15; }
+#party-toast { position: absolute; left: 0; right: 0; bottom: 26vh; text-align: center; font: 700 clamp(26px, 3.4vw, 42px)/1 'Barlow Condensed', sans-serif; color: #fff; text-shadow: 0 2px 0 #5b2bff, 0 3px 14px #0c2a3acc; }
+#party-toast.up { animation: toastup 1.1s ease-out both; }
+@keyframes toastup { 0% { transform: translateY(14px) scale(.8); opacity: 0; } 15% { transform: none; opacity: 1; } 70% { opacity: 1; } 100% { transform: translateY(-22px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #party-toast.up, #party-burn.ready { animation: none; } }
+#party-next { padding: 5px 14px 7px; border-radius: 6px; background: #fff; color: #0c2a3a; font-size: 20px; font-weight: 600; margin-bottom: 8px; }
+body:has(#party-over:not([hidden])) #party-play { display: none; }
 #party-say { position: absolute; left: 0; right: 0; top: 20vh; display: grid; justify-items: center; gap: 8px; padding: 0 16px; text-align: center; }
 #party-say b { font: 700 clamp(46px, 8vw, 104px)/.95 'Grenze Gotisch', serif; color: #fff; text-shadow: 0 3px 0 #5b2bff, 0 6px 26px #0c2a3a80; }
 #party-say small { max-width: 31em; padding: 5px 14px 7px; border-radius: 6px; background: #0c2a3ad9; color: #fff; font-size: clamp(18px, 2vw, 24px); line-height: 1.2; }
@@ -493,9 +508,15 @@ body.party #title, body.party #alive { display: none !important; }
 #party-over button:focus-visible, #party-start:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #title #party-start { display: flex; align-items: center; gap: 12px; width: 100%; margin: 12px 0 0; padding: 9px 14px 11px 28px; border: 0; border-radius: 6px; background: #1f7a45e6; box-shadow: inset 0 0 0 1px #8df0a366; color: #fff; font: 500 19px/1 'Barlow Condensed', sans-serif; text-align: left; cursor: pointer; }
 #title #party-start[hidden] { display: none; }
-#party-start b { font-size: 24px; } #party-start small { font-size: 18px; color: #d6ffe0; } #party-start i { margin-left: auto; font-style: normal; font-weight: 700; padding: 3px 9px 4px; border-radius: 4px; background: #c9ff8a; color: #06240f; font-variant-numeric: tabular-nums; }
-#title #party-start:hover { background: #2a9a59; }
+#party-say small:empty { display: none; }
+#party-start b { font-size: 24px; white-space: nowrap; } #party-start small { font-size: 18px; color: #d6ffe0; } #party-start i { margin-left: auto; font-style: normal; font-weight: 700; padding: 3px 9px 4px; border-radius: 4px; background: #c9ff8a; color: #06240f; font-variant-numeric: tabular-nums; }
+#title #party-start:not(:disabled):hover { background: #2a9a59; }
 #alive #party-after { background: #c9b8ff; } #party-after small { display: block; font-size: 17px; text-transform: none; letter-spacing: 0; }
+@media (orientation: portrait) { #party-say { top: 34vh; } }
+@media (max-height: 345px) { #title .menu-links { margin-top: -8px !important; } }
+@media (max-height: 520px) { #party-say { top: 25vh; } #party-say b { font-size: 46px; } #party-start small { font-size: 15px; white-space: nowrap; } }
+@media (max-width: 720px) { #party-play { top: calc(max(12px, env(safe-area-inset-top)) + 96px); left: 10px; gap: 4px; } #party-score { font-size: 26px; } #party-times { font-size: 22px; } #party-goal, #party-burn { font-size: 15px; } }
+@media (max-height: 520px) { #party-play { gap: 3px; } #party-play p { padding: 2px 10px 4px; } #party-score { font-size: 24px; } #party-times { font-size: 20px; } #party-goal, #party-burn { font-size: 14px; padding: 2px 9px 3px; } }
 @media (max-height: 520px) { #party-hud b { font-size: 30px; } #party-hud time { font-size: 22px; } #party-hud p { font-size: 16px; padding: 3px 12px 5px; } #party-source { font-size: 14px; } #party-over { gap: 4px; } }
 body:has(#party-over:not([hidden])) :is(#stick, #pad, #pause-btn) { display: none !important; }
 @media (max-height: 520px) and (orientation: landscape) {
