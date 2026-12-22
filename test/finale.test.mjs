@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { R, anyTangent, walk, surfacePoint } from '../src/sphere.js';
-import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, HERO, REST, END } from '../src/last-chase.js';
+import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, HEAL, HERO, REST, END } from '../src/last-chase.js';
+import { uniforms } from '../src/materials.js';
 import { createFinale } from '../src/finale.js';
 import { impacts, pulseRing, seedFlight, setWave } from '../src/finale-effects.js';
 
@@ -35,6 +36,8 @@ test('The spring front hugs the globe and disappears at the antipode', () => {
 });
 
 test('Ending holds the flag above the sprout, restores controls and reloads on a fresh run', t => {
+  const oldRadius = uniforms.uLifeR.value;
+  t.after(() => { uniforms.uLifeR.value = oldRadius; });
   const before = { document: globalThis.document, Path2D: globalThis.Path2D, location: globalThis.location };
   t.after(() => Object.assign(globalThis, before));
   const noop = () => {}, ctx = new Proxy({}, { get: () => () => ({ addColorStop: noop }) });
@@ -54,11 +57,20 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
     const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, aspect, .1, 900);
     const pip = { fracture: t => breaks.push(t), root: new THREE.Group(), gear: { to: new THREE.Vector3() } };
     pip.root.scale.setScalar(.74);
-    let n = 0;
+    let n = 0, healed = 0, dismissed = 0;
     const enemies = {
-      sparse: compact, stage: () => [],
+      sparse: compact,
+      // Exercise a full chase without Benny, a pack that already has him,
+      // and the empty preview where he can catch Pip himself.
+      stage() {
+        if (aspect > 1) return [];
+        return Array.from({ length: compact ? 12 : 20 }, (_, i) =>
+          this.cast(compact && i === 1 ? 'benny' : 'nonja', film.heart));
+      },
+      dismiss() { dismissed++; },
       cast(who, up) {
-        const man = { rig: new THREE.Group(), bones: { handL: new THREE.Group(), handR: new THREE.Group() } };
+        const man = { rig: new THREE.Group(), bones: { handL: new THREE.Group(), handR: new THREE.Group() },
+          mend(on) { if (who === 'benny' && on) healed++; } };
         return { who, n: n++, zombie: man, man, cast: {}, size: 1, up: up.clone(), exit: up.clone(), heading: up.clone() };
       },
     };
@@ -82,20 +94,31 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
     film.reset();
     assert.ok(seed.visible);
     film.begin(up);
+    assert.equal(film.cast.filter(e => e.who === 'benny').length, 1);
+    assert.equal(dismissed, aspect < 1 && !compact ? 1 : 0);
     const right = new THREE.Vector3(), basis = new THREE.Matrix4(), screen = new THREE.Vector3();
     const tilt = new THREE.Vector3(1,0,0), q = new THREE.Quaternion();
     let previousRadius = Infinity, contact = false, contactReleased = false, falling = false;
     const dt = compact ? 1/24 : aspect > 1 ? 1/60 : 1/30;
+    const greenAt = compact ? HEAL + .35 : HEAL - .5;
     let high = 0;
     for (let i = 0; i < Math.ceil(END / dt) + 1 && film.on; i++) {
+      uniforms.uLifeR.value = (film.time + dt < greenAt ? 21 : 23) + Math.PI * R;
       film.update(dt, i * dt);
       const time = film.time;
+      assert.equal(healed, Number(time >= HEAL && time >= greenAt));
       const at = film.where(up, heading);
       surfacePoint(up, at.alt, pip.root.position);
       pip.root.quaternion.setFromRotationMatrix(basis.makeBasis(right.crossVectors(up, heading), up, heading));
       pip.root.quaternion.multiply(q.setFromAxisAngle(tilt, at.pitch));
       film.shoot(camera.up);
       camera.updateMatrixWorld();
+      if (time >= 30.5 && time < 30.5 + dt) {
+        const benny = film.cast.find(e => e.who === 'benny');
+        surfacePoint(benny.up, benny.alt + 1.68 * benny.size, screen).project(camera);
+        assert.ok(Math.abs(screen.x) < .94 && Math.abs(screen.y) < .94 && Math.abs(screen.z) < 1,
+          'Benny framed at ' + aspect + ' ' + screen.toArray());
+      }
       if (time > LEAP && time < LAND) assert.ok(at.air);
       if (time > GRAB && time < RELEASE) {
         const held = film.cast.filter(e => e.cast.grip);

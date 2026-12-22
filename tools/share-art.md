@@ -1,12 +1,12 @@
 # Dead Chain share art
 
-These six stills were created with ChatGPT image generation using [the original cast](../src/cover.jpg) for character reference. The order card also uses the artist’s [electric INJ drawing of Benny](../src/sites/benny-electric.jpg). The game ships the [finished JPEGs](../public/cards). No generation, compositing or profile data is needed at play time.
+These six stills were created with ChatGPT image generation using [the original cast](../src/cover.jpg) for character reference. The game ships the [finished JPEGs](../public/cards). No generation, compositing or profile data is needed at play time.
 
 ## Preparing an update
 
-For each new scene, supply the cast image and combine the common direction below with one shot description. For the order scene, add the drawing as the primary reference for Benny. Export the individual PNGs to a separate directory. Each filename should match the corresponding card name. Leave the PNG masters outside the game build.
+For each new scene, supply the cast image and combine the common direction below with one shot description. Export the individual PNGs to a separate directory. Each filename should match the corresponding card name. Leave the PNG masters outside the game build.
 
-Run `swift tools/render-share-cards.swift /path/to/art` on macOS from the repository root. The script positions the existing game wordmark and exports 1200 × 630 sRGB images. Check all six files at thumbnail size, update the alternative text and bump only the revised card’s version in `artQuery(kind)` in `src/post-copy.js`. The order card uses `?art=3` and the other five use `?art=2`. Keep the image URLs and the links sent to X on the same revision. Run `npm test` before publishing.
+Run `swift tools/render-share-cards.swift /path/to/art` on macOS from the repository root. The script positions the existing game wordmark and exports 1200 × 630 sRGB images. Check all six files at thumbnail size, update the alternative text and bump only the revised card’s version in `artQuery(kind)` in `src/post-copy.js`. The order card uses `?art=4` and the other five use `?art=2`. Keep the image URLs and the links sent to X on the same revision. Run `npm test` before publishing.
 
 ## Common direction
 
@@ -16,7 +16,7 @@ Lock the hero to the reference. Pip is the cute green seed. Exactly one plump sm
 
 ## order.png
 
-THE KILLER ORDER. Inside the in-game midnight trading room bathed in deep ruby red and petroleum blue light, two-character faceoff. Intimate low wide angle, playful suspense, tilted ultrawide perspective like a heist movie. On the RIGHT, living Benny leans over the trading desk with his long scarlet tie swinging. Match the artist’s drawing in cinematic 3D. Give him smooth mint-green skin, an angular jaw, no nose, sculpted charcoal spikes, thick rectangular brows, half-lidded emerald eyes and closed coral lips. Keep his emerald suit and white shirt pristine. His face and hands are healthy, without scars or stitches. His big outstretched hand near lens about to catch Pip. On the LEFT of center foreground, small but dramatically prominent Pip on the desk freezes with a tiny shocked o mouth looking up to camera-right at Benny, a thin twisted brown rope low around his body. Cold cyan terminal light on Pip and red rim light on Benny. A wall-sized giant crimson stock-market candlestick graph plunges diagonally behind them on the glass, reflecting in Pip's eyes and the polished desk. A few flying keyboard keys frozen in motion and thin glowing atmospheric dust. No gore. Make it funny but tense. Leave the extreme upper left corner dark and clean for a small logo later. No other characters.
+THE KILLER ORDER. Inside the in-game midnight trading room bathed in deep ruby red and petroleum blue light, two-character faceoff. Intimate low wide angle, playful suspense, tilted ultrawide perspective like a heist movie. On the RIGHT half the enormous BENNY from reference (the male zombie with messy sculpted dark hair, teal green skin, thick brows, half-lidded eyes, ragged emerald business suit, clean white shirt, and very long scarlet red tie) leans ominously over the trading desk, the red tie swinging. His big outstretched hand near lens about to catch Pip. On the LEFT of center foreground, small but dramatically prominent Pip on the desk freezes with a tiny shocked o mouth looking up to camera-right at Benny, a thin twisted brown rope low around his body. Cold cyan terminal light on Pip and red rim light on Benny. A wall-sized giant crimson stock-market candlestick graph plunges diagonally behind them on the glass, reflecting in Pip's eyes and the polished desk. A few flying keyboard keys frozen in motion and thin glowing atmospheric dust. No gore. Make it funny but tense. Leave the extreme upper left corner dark and clean for a small logo later. No other characters.
 
 ## win.png
 

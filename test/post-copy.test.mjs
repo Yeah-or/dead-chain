@@ -24,7 +24,7 @@ function check(kind, data, expected = kind) {
   const link = new URL(url), tweet = new URL(intent);
   assert.equal(link.origin + link.pathname, 'https://yeah-or.github.io/dead-chain/share/' + expected + '/');
   assert.equal(link.hash, '');
-  const revision = expected === 'order' ? '3' : '2';
+  const revision = expected === 'order' ? '4' : '2';
   assert.equal(link.searchParams.get('art'), revision);
   if (expected !== 'run') assert.equal(link.search, '?art=' + revision);
   assert.equal(tweet.origin + tweet.pathname, 'https://twitter.com/intent/tweet');

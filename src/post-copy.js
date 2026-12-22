@@ -2,13 +2,13 @@ import { formatTime } from './survival.js';
 
 const share = 'https://yeah-or.github.io/dead-chain/share/';
 // Each card shares its revision across crawler URLs, previews and downloads.
-export const artQuery = kind => kind === 'order' ? '?art=3' : '?art=2';
+export const artQuery = kind => kind === 'order' ? '?art=4' : '?art=2';
 export const cardImage = kind => 'cards/' + kind + '.jpg' + artQuery(kind);
 export const cardAlt = {
   game: 'Pip creeps through a snowy cemetery with a lantern as a ninja watches.',
   run: 'Pip rides a sliding headstone through red torii gates in the snow.',
   win: 'Pip tends a glowing seedling at dawn.',
-  order: 'Benny in a green suit reaches for Pip on a trading floor lit by red candlestick charts.',
+  order: 'Zombie Benny in a torn green suit reaches for Pip on a trading floor lit by red candlestick charts.',
   podium: 'Pip, Kira and Ninja pose with medals beneath fireworks in Times Square.',
   first: 'Pip stands beside a golden trophy beneath a solar eclipse.',
 };

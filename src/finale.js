@@ -216,8 +216,14 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     }
     uniforms.uHeal.value = ss(T, HEAL, HEAL + 1.6);
     world.dim = keys(T, [[0, 1], [0.4, 0.14], [BEAM, 0.14], [BEAM + 0.5, 0.5], [WIDE, .3], [HOME, .105], [HERO, .052], [REST, .084]]); // the lamps in the heart would wash the whole thing out
-    // Swap to the healed meshes while the camera is above the cloud layer.
-    once('mend', AWAY + 3, () => { for (const e of pack.cast) e.zombie.mend?.(true); });
+    // The crowd changes while the camera is high. Benny waits until the
+    // trailing edge of lifeAt (16 m fade and up to 6 m noise) clears the far pole.
+    once('mend', AWAY + 3, () => {
+      for (const e of pack.cast) if (e.who !== 'benny') e.zombie.mend?.(true);
+    });
+    if (uniforms.uLifeR.value >= Math.PI * R + 22) once('benny', HEAL, () => {
+      for (const e of pack.cast) if (e.who === 'benny') e.zombie.mend(true);
+    });
     once('heal', HEAL, () => { sound.play('notes', { gain: 0.9, rate: 1.5 }); sound.play('chirp'); });
     once('raise', HERO + 7.25, () => sound.play('unfurl', { gain: .58, rate: .94 }));
   }

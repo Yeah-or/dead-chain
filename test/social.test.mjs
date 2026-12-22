@@ -8,7 +8,7 @@ const score = { survival: 641, distance: 337 };
 const origin = 'https://rankings.invalid';
 const authorize = 'https://x.com/i/oauth2/authorize?state=test';
 const avatar = 'https://pbs.twimg.com/profile_images/123/pip.jpg';
-const revision = kind => kind === 'order' ? '3' : '2';
+const revision = kind => kind === 'order' ? '4' : '2';
 const expectedCard = kind => './cards/' + kind + '.jpg?art=' + revision(kind);
 
 class Element {
