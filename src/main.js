@@ -611,6 +611,8 @@ setMuted(sound.muted);
 function setMusic(on) { sound.hush(!on); $('music').setAttribute('aria-pressed', String(on)); $('music').title = on ? 'Turn music off (B)' : 'Turn music on (B)'; }
 $('music').addEventListener('click', () => { setMusic(sound.quiet); $('music').blur(); });
 setMusic(!sound.quiet);
+// After a call an iPhone gives the sound back only to a finger
+addEventListener('pointerdown', () => { if (!sound.asleep) sound.revive(); }, true);
 // A phone short of memory takes the picture away while another app is open, and nothing would be left but a black screen
 $('view').addEventListener('webglcontextlost', () => {
   if (state.mode === 'run' && !state.paused) setPaused(true);

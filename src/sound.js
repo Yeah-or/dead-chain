@@ -116,6 +116,7 @@ export function createSound({ persist = true } = {}) {
       } catch { /* no sound today; the game goes on */ }
     },
     asleep: false,
+    revive() { if (ctx && ctx.state !== 'running') ctx.resume?.()?.catch(() => {}); },
     sleep() { api.asleep = true; if (ctx?.state === 'running') ctx.suspend().catch(() => {}); },
     get muted() { return muted; },
     mute(on) {
