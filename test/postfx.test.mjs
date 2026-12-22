@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AdditiveBlending, HalfFloatType } from 'three';
+import { AdditiveBlending, HalfFloatType, UnsignedInt101111Type } from 'three';
 import { createPipeline } from '../src/render.js';
 
 test('Ultra keeps full HDR, MSAA, six glow levels and every intermediate needed for blending', () => {
@@ -23,7 +23,7 @@ test('Ultra keeps full HDR, MSAA, six glow levels and every intermediate needed 
   assert.equal(renderer.autoClear, true);
   const [scene, ...post] = passes;
   assert.equal(scene.target.samples, 4);
-  assert.equal(scene.target.texture.type, HalfFloatType);
+  assert.equal(scene.target.texture.type, UnsignedInt101111Type);
   assert.deepEqual(scene.invalidate, [gl.DEPTH_ATTACHMENT]);
   assert.deepEqual(post.slice(0, 6).map(({ target: t }) => [t.width, t.height]),
     [[640,360], [320,180], [160,90], [80,45], [40,22], [20,11]]);

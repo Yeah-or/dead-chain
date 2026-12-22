@@ -29,12 +29,16 @@ const LEVELS = 6;
 // WebGL2 can expose different sample counts for depth, RGBA8 and HDR.
 // Use a compatible pair rather than allocating an incomplete framebuffer.
 export function sceneFormat(gl) {
-  const hdr = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  const float = !!gl.getExtension('EXT_color_buffer_float'), hdr = float || !!gl.getExtension('EXT_color_buffer_half_float');
   const counts = format => Array.from(gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES) || []);
   const depth = counts(gl.DEPTH_COMPONENT24);
   const supported = counts(hdr ? gl.RGBA16F : gl.RGBA8).filter(n => n <= 4 && depth.includes(n));
   const samples = Math.max(0, ...supported);
-  return { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, samples, reduced: supported.includes(2) ? 2 : samples };
+  // Nothing reads the scene's alpha. Three floats packed in 32 bits carry the
+  // same picture as four in 64, and every sample of every pixel is written,
+  // blended and resolved at half the price: a third off the whole frame.
+  const packed = float && counts(gl.R11F_G11F_B10F), compact = !!packed && (!samples || packed.includes(samples)) && (!supported.includes(2) || packed.includes(2));
+  return { type: hdr ? THREE.HalfFloatType : THREE.UnsignedByteType, compact, samples, reduced: supported.includes(2) ? 2 : samples };
 }
 
 // Default sorting groups all of one material first. In a dense pack,
@@ -49,12 +53,12 @@ export function opaqueOrder(a, b) {
 export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = {}) {
   renderer.setOpaqueSort?.(opaqueOrder);
   const gl = renderer.getContext();
-  const { type, samples, reduced } = sceneFormat(gl);
+  const { type, compact, samples, reduced } = sceneFormat(gl);
   if (type === THREE.UnsignedByteType) threshold *= .8;
   const half = { type, depthBuffer: false };
   // Depth is needed while drawing the scene, but no subsequent pass reads
   // it. Resolve every colour sample and discard only the spent MSAA depth.
-  const buffers = { type, samples, resolveDepthBuffer: false, storeMultisampledDepthBuffer: false };
+  const buffers = { ...(compact ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } : { type }), samples, resolveDepthBuffer: false, storeMultisampledDepthBuffer: false };
   const scene = new THREE.WebGLRenderTarget(1, 1, buffers);
   const display = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, half));
@@ -81,16 +85,18 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
     }`,
   {}, { blending: THREE.AdditiveBlending, transparent: true });
   const grade = pass(`#define saturate(a) clamp(a, 0., 1.)
-    ${HEAD}uniform sampler2D glow; uniform float strength;
+    ${HEAD}uniform sampler2D glow; uniform float strength; uniform vec3 regain;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     void main(){
       // Resolved scene and display are the same size. Only glow is scaled.
-      vec3 c = texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb + texture(glow, vUv).rgb * strength;
+      vec3 c = texelFetch(tex, ivec2(gl_FragCoord.xy), 0).rgb * regain + texture(glow, vUv).rgb * strength;
       color = sRGBTransferOETF(vec4(ACESFilmicToneMapping(c), 1.));
       // Half a step of noise hides banding in the night sky
       color.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
-    }`, { glow: { value: null }, strength: { value: strength }, toneMappingExposure: { value: 1 } });
+    }`, { glow: { value: null }, strength: { value: strength },
+    // Packing drops what is past the sixth bit, the fifth in blue: on average half of the last one, which is given back here
+    regain: { value: compact ? new THREE.Vector3(1.0056, 1.0056, 1.0113) : new THREE.Vector3(1, 1, 1) }, toneMappingExposure: { value: 1 } });
 
   // MSAA smooths geometry but not very bright edges. This finds what is left by
   // contrast and blends along the edge; everything else passes through untouched.

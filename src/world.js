@@ -815,6 +815,8 @@ function addSky(scene, rand, randomDir) {
         float puff=smoothstep(.5,.7,cl)*smoothstep(-.2,.05,h)*smoothstep(.75,.2,h); day=mix(day,mix(vec3(.6,.7,.84),vec3(.9,.9,.88),smoothstep(.55,.85,cl)),puff*.85);
         c=mix(c,day,uDay);
       }
+      // Grain of one step of the packed scene buffer, so the long slow gradients of the night never show as bands
+      c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*vec3(.0113,.0113,.0225);
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
