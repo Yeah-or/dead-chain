@@ -1304,7 +1304,7 @@ moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
 let crowded = false;
 const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.81], [0,.72], [0,1]];
 let shadowless = false; // the fastest profile draws no shadows: the pass is left out, and what is on the map is not shown
-const tune = createPacer((level) => {
+const tune = createPacer((level, coarse) => {
   const lean = level >= 2;
   crowded = level >= 4;
   const lite = level === LITE;
@@ -1325,7 +1325,7 @@ const tune = createPacer((level) => {
     moonLight.shadow.intensity = lite ? 0 : crowded ? .8 : 1;
     moonLight.shadow.needsUpdate = true;
   }
-  const [q, scale] = budgets[level];
+  const [least, scale] = budgets[level], q = lite && TOUCH && !coarse ? .5 : least; // a phone's screen is so fine that one pixel to nine of its own is a blur
   const old = renderer.getPixelRatio();
   quality = q; under = scale;
   if (Math.abs(old - lerp(softest(), sharpest(), q) * scale) > .001) resize(false);

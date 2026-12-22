@@ -121,3 +121,21 @@ test('pack report includes tail latency and real 75 and 90 FPS budget hit rates'
   assert.match(stats.report(), /35.0 ms p99/);
   assert.match(stats.report(), /75 FPS 50.0%.*90 FPS 25.0%/);
 });
+
+test('Fastest gives up the finer picture of a phone once, when the rate cannot be held, and nothing else', (t) => {
+  const { document: doc, addEventListener: listen } = globalThis, noop = () => {}, calls = [];
+  t.after(() => { globalThis.document = doc; globalThis.addEventListener = listen; });
+  const lite = { dataset: { quality: 'lite' }, setAttribute: noop, blur: noop };
+  globalThis.addEventListener = noop;
+  globalThis.document = { addEventListener: noop, querySelectorAll: () => [lite], getElementById: () => ({ textContent: '' }) };
+  const pace = createPacer((level, coarse) => calls.push([level, coarse]), () => 5);
+  lite.onclick();
+  for (let i = 0; i < 600; i++) pace(1 / 60, true, false);
+  assert.deepEqual(calls, [[6, false]]);
+  for (let i = 0; i < 1500; i++) pace(1 / (calls.at(-1)[1] ? 56 : 35), true, false); // fewer pixels do help this one
+  assert.deepEqual(calls, [[6, false], [6, true]]);
+  // A phone saving its battery stays at 30 whatever is drawn: it gets the finer picture back, and is left alone
+  calls.length = 0; lite.onclick();
+  for (let i = 0; i < 1200; i++) pace(1 / 30, true, false);
+  assert.deepEqual(calls, [[6, false], [6, true], [6, false]]);
+});

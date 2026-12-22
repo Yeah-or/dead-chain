@@ -20,10 +20,15 @@ export function createPacer(apply, actors) {
   function clearProbes() { probing = 0; retry.fill(0); }
   function reset() { seconds = n = slow = good = bad = steady60 = previous = 0; lock = 1.25; }
   function recalibrate() { goal = 60; reset(); }
-  function set(i) { level = i; apply(i); reset(); }
+  // Fastest keeps its level whatever happens. The one thing it gives up, once,
+  // on a device that cannot hold its rate, is the finer picture of a phone.
+  // To save its battery a phone holds every page at 30 frames. Fewer pixels
+  // do not help that, so if nothing came of it the finer picture returns.
+  let coarse = false, late = 0, trial = 0, settled = false, had = 0, got = 0;
+  function set(i) { level = i; apply(i, coarse); reset(); }
   for (const b of document.querySelectorAll('[data-quality]')) b.onclick = () => {
     clearProbes();
-    policy = b.dataset.quality;
+    policy = b.dataset.quality; coarse = settled = false; late = trial = 0;
     for (const el of document.querySelectorAll('[data-quality]')) el.setAttribute('aria-pressed', String(el.dataset.quality === policy)); // the same choice in the main menu and in the pause menu
     try { localStorage.setItem('dead-chain-quality', policy); } catch {}
     set(policy === 'fast' ? 4 : policy === 'lite' ? LITE : 0); b.blur();
@@ -54,6 +59,15 @@ export function createPacer(apply, actors) {
     }
     lock -= seconds;
     n = slow = steady60 = seconds = 0;
+    if (policy === 'lite' && !settled && lock <= 0 && active) {
+      if (coarse) {
+        got += fps;
+        if (++trial === 4) { settled = true; if (got / 4 < had * 1.1) { coarse = false; set(LITE); } }
+      } else {
+        late = fps < 50 ? late + 1 : 0; had = late > 1 ? Math.min(had, fps) : fps;
+        if (late >= 3) { coarse = true; got = 0; set(LITE); }
+      }
+    }
     if (policy !== 'auto' || lock > 0) return;
     if (!active) {
       // Start a slow device at a sustainable quality before the first chase.
