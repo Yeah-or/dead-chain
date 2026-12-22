@@ -47,8 +47,10 @@ async function finishLink(env, url) {
   try {
     if (params.has('error') || !code || code.length > 2048 || params.getAll('code').length !== 1) return failed('cancelled');
     const auth = btoa(env.X_CLIENT_ID.trim() + ':' + env.X_CLIENT_SECRET.trim());
+    // Workers predating 2026-12-22 reject redirect: 'error' before sending.
+    // Never follow redirects with credentials. Both calls reject non-2xx below.
     const token = await fetch('https://api.x.com/2/oauth2/token', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
       headers: { ...apiHeaders, Authorization: 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pending.verifier, redirect_uri: callback(url) }),
     });
@@ -57,7 +59,7 @@ async function finishLink(env, url) {
     if (!bearer || typeof bearer !== 'string') return failed('token', token.status);
     stage = 'profile';
     const user = await fetch('https://api.x.com/2/users/me?user.fields=profile_image_url', {
-      redirect: 'error', signal: AbortSignal.timeout(10000), headers: { ...apiHeaders, Authorization: 'Bearer ' + bearer },
+      redirect: 'manual', signal: AbortSignal.timeout(10000), headers: { ...apiHeaders, Authorization: 'Bearer ' + bearer },
     });
     if (!user.ok) return rejected(user.status);
     const profile = (await user.json()).data;

@@ -67,6 +67,8 @@ test('PKCE links before a first run, exposes only the public profile and unlinks
   const html = await finish(state);
   assert.match(html, /postMessage\(\{type:"dead-chain-x",ok:true\},"https:\/\/yeah-or\.github\.io"\)/);
   const [[tokenURL, token], [profileURL, me]] = calls.calls.map(c => c.arguments);
+  assert.equal(token.redirect, 'manual');
+  assert.equal(me.redirect, 'manual');
   assert.equal(tokenURL, 'https://api.x.com/2/oauth2/token');
   assert.equal(token.headers.Authorization, 'Basic ' + btoa('public-client:test-secret'));
   assert.equal(token.body.get('redirect_uri'), api + '/x/callback');
@@ -194,4 +196,16 @@ test('an X profile refusal after token exchange is distinguished from authorizat
   await finish(state);
   assert.equal((await profile()).link, 'profile');
   assert.equal(calls.callCount(), 2);
+});
+
+test('X redirects are rejected in the Worker without passing credentials to another host', async t => {
+  const { begin, finish, calls, profile } = setup(t);
+  const state = (await begin()).get('state');
+  calls.mockImplementationOnce(async (url, init) => {
+    assert.equal(init.redirect, 'manual');
+    return Response.redirect('https://different.example/destination', 307);
+  });
+  assert.match(await finish(state), /ok:false/);
+  assert.equal(calls.callCount(), 1);
+  assert.equal((await profile()).link, 'token');
 });
