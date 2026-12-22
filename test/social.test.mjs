@@ -17,6 +17,7 @@ class Element {
   get textContent() { return this.text; }
   replaceChildren(...children) { this.children = children; }
   prepend(child) { this.children.unshift(child); }
+  append(child) { this.children.push(child); }
 }
 
 function setup(t) {
@@ -32,12 +33,10 @@ function setup(t) {
     close() { this.closed = true; },
   };
   globalThis.window = Object.assign(new EventTarget(), { open: () => popup, confirm: () => true });
-  globalThis.document = {
+  globalThis.document = Object.assign(new EventTarget(), {
     getElementById: $, createElement: () => new Element(), hasFocus: () => true,
     querySelectorAll: key => key === '[data-x-profile]' ? links : [note],
-  };
-  // Do not poll wall time. Tests drive the popup via message and focus events.
-  t.mock.method(globalThis, 'setInterval', () => 0);
+  });
   t.after(() => { delete globalThis.document; delete globalThis.window; });
 
   const social = createSocial(), picker = $('post-kind');
@@ -213,7 +212,8 @@ for (const [mode, panel, kind] of [['missing', 'post', 'run'], ['denied', 'rank'
   });
 }
 
-function profileUI(t, { existing = false, url = authorize, photo = avatar, persistent = true } = {}) {
+function profileUI(t, { existing = false, url = authorize, photo = avatar, persistent = true, readProfile } = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
   const ui = setup(t), calls = [], updates = [];
   const { social, popup } = ui;
   social.bind({
@@ -222,7 +222,7 @@ function profileUI(t, { existing = false, url = authorize, photo = avatar, persi
     async request(path, data) {
       calls.push([path, data]);
       if (path === '/x/start') return { url };
-      if (path === '/x/profile') return { id: 42, username: 'Green_Pip', avatar: photo };
+      if (path === '/x/profile') return readProfile ? readProfile() : { id: 42, username: 'Green_Pip', avatar: photo };
       return { id: 42, username: null, avatar: null };
     },
   });
@@ -335,4 +335,140 @@ test('a cancelled link sends nothing and an unexpected authorization origin neve
   await links[0].onclick();
   assert.equal(popup.href, undefined);
   assert.ok(popup.closed && !note.hidden && !links[0].disabled);
+});
+
+const linked = { id: 42, username: 'Green_Pip', avatar };
+const pending = { username: null, link: 'pending' };
+const focus = () => window.dispatchEvent(new Event('focus'));
+const show = () => document.dispatchEvent(new Event('visibilitychange'));
+
+test('an isolated X window can report closed before the account is linked', async t => {
+  let status = { username: null };
+  const { links, popup, calls, social, updates } = profileUI(t, { readProfile: () => status });
+  await links[0].onclick();
+  popup.closed = true;
+  focus();
+  await flush();
+  assert.equal(links[0].textContent, 'Retry X');
+  assert.equal(links[0].disabled, false);
+  assert.equal(updates.length, 0);
+  status = pending;
+  t.mock.timers.tick(5000);
+  await flush();
+  assert.equal(social.profile, null);
+  status = linked;
+  show();
+  await flush();
+  assert.equal(social.profile, linked);
+  assert.equal(updates.length, 1);
+  assert.equal(calls.length, 4);
+  t.mock.timers.tick(610000);
+  focus();
+  show();
+  assert.equal(calls.length, 4);
+  assert.equal(links[0].textContent, '@Green_Pip');
+});
+
+test('popup blocker leaves a safe new-tab link on the results screen and preserves the run', async t => {
+  const { social, links, note, checkCard } = profileUI(t);
+  window.open = () => null;
+  social.presentResult(false, score, { order });
+  const draft = checkCard('order');
+  await links[2].onclick();
+  const [link] = note.children;
+  assert.equal(link.href, authorize);
+  assert.equal(link.target, '_blank');
+  assert.equal(link.rel, 'noopener noreferrer');
+  focus();
+  await flush();
+  assert.equal(links[2].textContent, '@Green_Pip');
+  assert.equal(note.children.length, 0);
+  assert.equal(checkCard('order'), draft);
+});
+
+test('fallback never offers a link to an unexpected X endpoint', async t => {
+  const { links, note } = profileUI(t, { url: 'https://x.com/unrelated' });
+  window.open = () => { throw Error('Blocked'); };
+  await links[0].onclick();
+  assert.equal(note.children.length, 0);
+  assert.match(note.textContent, /could not start/i);
+  assert.equal(links[0].disabled, false);
+});
+
+test('focus and callback events during a pending read cause one follow-up, never parallel reads', async t => {
+  const first = Promise.withResolvers();
+  let reads = 0;
+  const { links, notify, social } = profileUI(t, { readProfile: () => ++reads === 1 ? first.promise : linked });
+  await links[1].onclick();
+  focus();
+  notify();
+  show();
+  assert.equal(reads, 1);
+  first.resolve(pending);
+  await flush();
+  assert.equal(reads, 2);
+  assert.equal(social.profile, linked);
+});
+
+test('retry supersedes the old request and expiry removes timers, listeners and fallback links', async t => {
+  const first = Promise.withResolvers();
+  const { links, calls, note, social } = profileUI(t, { readProfile: () => first.promise });
+  window.open = () => null;
+  await links[0].onclick();
+  focus();
+  await links[0].onclick();
+  first.resolve(linked);
+  await flush();
+  assert.deepEqual(calls.map(([path]) => path), ['/x/start', '/x/profile', '/x/start']);
+  assert.equal(social.profile, null);
+  t.mock.timers.tick(600000);
+  assert.match(note.textContent, /expired/);
+  assert.equal(note.children.length, 0);
+  assert.equal(links[0].textContent, 'Connect X');
+  focus();
+  show();
+  await flush();
+  assert.equal(calls.length, 3);
+});
+
+test('transient failures recover, checks pause in a run and resume on the result screen', async t => {
+  let reads = 0;
+  const { links, social } = profileUI(t, { readProfile() {
+    if (++reads === 1) throw Error('offline');
+    return linked;
+  } });
+  await links[0].onclick();
+  t.mock.timers.tick(2000);
+  await flush();
+  assert.equal(reads, 1);
+  document.body = { classList: { contains: key => key === 'running' } };
+  t.mock.timers.tick(10000);
+  focus();
+  show();
+  await flush();
+  assert.equal(reads, 1);
+  social.presentResult(false, score, {});
+  await flush();
+  assert.equal(social.profile, linked);
+  assert.equal(reads, 2);
+});
+
+test('previous errors stay quiet at startup, new errors offer a retry and privacy stops the watch', async t => {
+  const { links, calls, note, social, notify } = profileUI(t, {
+    existing: true, readProfile: () => ({ username: null, link: 'limited' }),
+  });
+  await flush();
+  assert.ok(note.hidden);
+  await links[0].onclick();
+  notify();
+  await flush();
+  assert.match(note.textContent, /minutes/);
+  assert.equal(links[0].textContent, 'Connect X');
+  await links[0].onclick();
+  social.sharing(false);
+  focus();
+  notify();
+  t.mock.timers.tick(620000);
+  assert.ok(note.hidden);
+  assert.equal(calls.length, 4);
 });

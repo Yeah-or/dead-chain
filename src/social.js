@@ -4,6 +4,16 @@ const $ = id => document.getElementById(id);
 const names = { game: 'The game', run: 'My run', win: 'Victory', order: 'Killer order', first: 'Best · #1', podium: 'Best · Top 3' };
 const medal = mine => Number.isSafeInteger(mine?.value) && mine.value > 0 && mine.value < 1e10 && (mine.rank === 1 ? 'first' : [2,3].includes(mine.rank) && 'podium');
 const avatar = /^https:\/\/pbs\.twimg\.com\/profile_images\//;
+const signInErrors = {
+  cancelled: 'X sign-in cancelled. Your scores are unchanged.',
+  token: 'X could not verify this sign-in. Start a new one.',
+  limited: 'X is busy. Try again in a few minutes.',
+  credits: 'X profile access is unavailable. You can keep playing.',
+  profile: 'Could not read your X profile. Please try again.',
+  network: 'Could not reach X. Check your connection and try again.',
+  storage: 'Could not save your X profile. Please try again.',
+  expired: 'X sign-in expired. Select Connect X to start again.',
+};
 
 // Only decode the requested artwork. The thumbnail's layout dimensions
 // and the WebGL canvas resolution must not affect the clipboard image.
@@ -103,25 +113,35 @@ export function createSocial() {
 
   const title = $('x-title');
   // While the leaderboard is loading, keep Play and the optional account control in place.
-  let api, profile = null, enabled, sharing = false, busy = false, loaded = false;
-  function note(text = '') {
+  let api, profile = null, enabled, sharing = false, busy = false, loaded = false, pending;
+  function note(text = '', href) {
     for (const item of document.querySelectorAll('[data-x-note]')) {
       item.hidden = !text;
       item.textContent = text;
+      if (href) {
+        const link = document.createElement('a');
+        link.href = href;
+        link.rel = 'noopener noreferrer';
+        link.target = '_blank';
+        link.textContent = 'Open X in a new tab';
+        // The title screen also uses Enter to start a run.
+        link.onkeydown = event => event.stopPropagation();
+        item.append(link);
+      }
     }
   }
   function render() {
     for (const el of links) {
       el.hidden = el === title ? !api : !profile && (!enabled || !sharing);
       el.disabled = busy || enabled === undefined;
-      el.textContent = profile ? '@' + profile.username : 'Connect X';
+      el.textContent = profile ? '@' + profile.username : pending ? 'Retry X' : 'Connect X';
       if (el === title) {
         el.dataset.hint = busy || enabled === undefined ? 'Please wait…' : profile ? 'Linked' :
-          !sharing ? 'Private runs' : enabled ? 'For rankings' : enabled === false ? 'Unavailable' : 'Retry';
+          pending ? 'Awaiting X' : !sharing ? 'Private runs' : enabled ? 'For rankings' : enabled === false ? 'Unavailable' : 'Retry';
         if (profile) el.dataset.linked = '';
         else delete el.dataset.linked;
       }
-      el.title = profile ? 'Unlink X from your scores' : 'Show your X handle and photo on the leaderboard';
+      el.title = profile ? 'Unlink X from your scores' : pending ? 'Restart X sign-in' : 'Show your X handle and photo on the leaderboard';
       if (profile && avatar.test(profile.avatar)) {
         const img = document.createElement('img');
         img.alt = ''; img.width = img.height = 21; img.referrerPolicy = 'no-referrer';
@@ -132,14 +152,77 @@ export function createSocial() {
     }
   }
   const call = path => api.request('/x/' + path, { credential: api.credential() });
+  const hasHandle = response => /^[A-Za-z0-9_]{1,15}$/.test(response.username || '');
+  function applyProfile(response) {
+    profile = hasHandle(response) ? response : null;
+    loaded = true;
+    api.updated(response);
+  }
+  // Opening X can sever window.opener and make popup.closed true immediately.
+  // Use the runner's server-side profile as the source of truth in every case.
+  function watchSignIn(popup, fallback, until) {
+    let timer, checking = false, checkAgain = false, tries = 0;
+    const expiry = setTimeout(expire, Math.max(0, until - Date.now()));
+    const attempt = pending = { stop, check };
+    function stop() {
+      pending = null;
+      clearTimeout(timer);
+      clearTimeout(expiry);
+      window.removeEventListener('message', receive);
+      window.removeEventListener('focus', check);
+      document.removeEventListener('visibilitychange', check);
+    }
+    function expire() {
+      stop();
+      note(signInErrors.expired);
+      render();
+    }
+    function receive(e) {
+      if (popup && e.source === popup && e.origin === new URL(api.url).origin && e.data?.type === 'dead-chain-x') check();
+    }
+    function schedule() {
+      // Visits back to the game also wake the check after these bounded retries.
+      if (tries < 8) timer = setTimeout(check, Math.min(2000 * 2 ** tries++, 30000));
+    }
+    async function check() {
+      if (pending !== attempt) return;
+      if (Date.now() >= until) return expire();
+      if (document.hidden || (document.body?.classList.contains('running') && !result && !$('ranks').open)) return;
+      if (checking) { checkAgain = true; return; }
+      clearTimeout(timer);
+      checking = true;
+      let response;
+      try { response = await call('profile'); }
+      catch { /* A transient outage must not invalidate the authorization. */ }
+      checking = false;
+      if (pending !== attempt) return;
+      if (response && hasHandle(response)) {
+        stop();
+        applyProfile(response);
+        note('X linked to your public scores.');
+        render();
+      } else if (response && Object.hasOwn(signInErrors, response.link)) {
+        stop();
+        note(signInErrors[response.link]);
+        render();
+      } else if (checkAgain) {
+        checkAgain = false;
+        check();
+      } else schedule();
+    }
+    window.addEventListener('message', receive);
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    note(fallback ? 'Popup blocked. ' : 'Finish connecting in X.', fallback);
+    schedule();
+  }
   async function lookup(path, userAction) {
     busy = true;
     render();
     try {
       const response = await call(path);
-      profile = /^[A-Za-z0-9_]{1,15}$/.test(response.username || '') ? response : null;
-      loaded = true;
-      api.updated(response);
+      applyProfile(response);
+      if (!profile && sharing && response.link === 'pending') watchSignIn(null, null, Date.now() + 600000);
       if (userAction) note(profile ? 'X linked to your public scores.' :
         path === 'unlink' ? 'X removed. Your scores are unchanged.' : 'X was not linked.');
     } catch {
@@ -173,55 +256,54 @@ export function createSocial() {
       else note();
       return;
     }
-    if (!window.confirm('Show your X handle and avatar on your existing and future public scores? You can unlink later. Dead Chain cannot post for you.')) return;
+    const retry = pending ? 'Restart X sign-in? Your previous link will expire. ' : '';
+    if (!window.confirm(retry + 'Show your X handle and avatar on your existing and future public scores? You can unlink later. Dead Chain cannot post for you.')) return;
     if (!api.canPersist()) return note('Allow browser storage to keep your X profile linked.');
-    const popup = window.open('about:blank', '_blank', 'popup,width=560,height=720');
-    if (!popup) { note('Allow pop-ups to link X.'); return; }
+    pending?.stop();
+    const until = Date.now() + 600000;
+    let popup;
+    try { popup = window.open('about:blank', '_blank', 'popup,width=560,height=720'); }
+    catch { /* Some webviews forbid popups. Offer a normal link below. */ }
     busy = true;
     render();
-    note('Finish connecting in X.');
-    let interval, stopped = false;
-    function finish() {
-      if (stopped) return;
-      stopped = true;
-      clearInterval(interval);
-      window.removeEventListener('message', receive);
-      window.removeEventListener('focus', focus);
-      lookup('profile', true);
-    }
-    function receive(e) {
-      if (e.source === popup && e.origin === new URL(api.url).origin && e.data?.type === 'dead-chain-x') finish();
-    }
-    function focus() {
-      if (popup.closed) finish();
-    }
+    note('Opening X…');
     try {
       const target = new URL((await call('start')).url);
-      if (target.origin !== 'https://x.com' || target.pathname !== '/i/oauth2/authorize' || popup.closed) throw Error();
-      const until = Date.now() + 600000;
-      popup.location.replace(target.href);
-      window.addEventListener('message', receive);
-      window.addEventListener('focus', focus);
-      interval = setInterval(() => {
-        if (Date.now() >= until || (popup.closed && document.hasFocus())) finish();
-      }, 1000);
+      if (!sharing || !enabled || target.origin !== 'https://x.com' || target.username || target.password ||
+          target.pathname !== '/i/oauth2/authorize') throw Error();
+      let fallback = target.href;
+      try {
+        if (popup && !popup.closed) {
+          popup.location.replace(target.href);
+          fallback = null;
+        }
+      } catch { /* The user can still continue from the menu or result panel. */ }
+      watchSignIn(popup, fallback, until);
     } catch {
-      popup.close();
+      popup?.close();
+      if (sharing) note('Could not start X sign-in. Try again later.');
+    } finally {
       busy = false;
-      note('Could not start X sign-in. Try again later.');
       render();
     }
   }
   return {
     bind(service) { api = service; for (const link of links) link.onclick = connect; render(); },
     get profile() { return profile; },
-    sharing(value) { if (sharing !== value) { sharing = value; note(); render(); } },
-    features(on) {
-      if (enabled !== on) { enabled = on; if (!busy) note(); render(); }
-      if (enabled && !loaded && !busy && api.hasCredential()) lookup('profile', false);
+    sharing(value) {
+      if (sharing === value) return;
+      sharing = value;
+      if (!sharing) pending?.stop();
+      note();
+      render();
     },
-    presentResult(won, score, details) { result = { ...details, won, score }; draw(); },
-    dismissResult() { result = place = chosen = choices = null; showResultCard(null); note(); },
+    features(on) {
+      if (on === false) pending?.stop();
+      if (enabled !== on) { enabled = on; if (!busy) note(); render(); }
+      if (enabled && !pending && !loaded && !busy && api.hasCredential()) lookup('profile', false);
+    },
+    presentResult(won, score, details) { result = { ...details, won, score }; draw(); pending?.check(); },
+    dismissResult() { result = place = chosen = choices = null; showResultCard(null); if (!pending) note(); },
     place(board, mine) { place = mine && { board, rank: mine.rank, value: mine.value }; draw(); },
     board,
   };

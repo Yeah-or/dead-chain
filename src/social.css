@@ -85,6 +85,11 @@
 #title #rank-disclosure:hover, [data-x-profile]:hover {text-decoration:underline;text-underline-offset:3px}
 #title #rank-disclosure[hidden], [data-x-profile][hidden], [data-x-note][hidden] {display:none!important}
 [data-x-note] {display:block; font:500 15px/1.2 'Barlow Condensed',sans-serif; color:#c9edff; margin-top:3px}
+[data-x-note] a {
+  display:inline-block; pointer-events:auto; padding:6px 9px; margin-left:4px;
+  color:#cbffa9; background:#153434; border-radius:6px; text-underline-offset:3px;
+}
+[data-x-note] a:focus-visible {outline:2px solid #cbffa9;outline-offset:2px}
 @container (max-width:285px) {
   #result-board .post-tools {grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
   #result-board #post-card {grid-row:auto}
