@@ -450,6 +450,6 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
 #tag-over button:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
 #leave-room { display: none; margin-bottom: 10px; }
 body.arena #leave-room { display: inline-block; }
-body.arena #hud, body.arena #chain, body.arena #act, body.arena #leaf, body.arena #arm, body.arena #map, body.arena #deeds, body.arena #depth, body.arena #bury, body.arena #next, body.arena #place, body.arena #combo, body.arena #pad-fire, body.arena #read-board, body.arena #vignette, body.arena #say, body.arena #menu, body.arena #paused .ranks-link, body.arena #paused .cams, body.arena #tour-go { display: none !important; }
+body.arena #hud, body.arena #route, body.arena #chain, body.arena #act, body.arena #leaf, body.arena #arm, body.arena #map, body.arena #deeds, body.arena #depth, body.arena #bury, body.arena #next, body.arena #place, body.arena #combo, body.arena #pad-fire, body.arena #read-board, body.arena #vignette, body.arena #say, body.arena #menu, body.arena #paused .ranks-link, body.arena #paused .cams, body.arena #tour-go { display: none !important; }
 @media (max-height: 520px) { #tag-score { font-size: 16px; gap: 10px; padding: 3px 12px 5px; } #tag-score b { font-size: 26px; } #tag-clock { font-size: 32px; } #tag-role { font-size: 15px; } #tag-say { top: 26vh; } }
 @media (prefers-reduced-motion: reduce) { #tag-clock.late, #tag-over { animation: none; } }
