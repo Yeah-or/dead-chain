@@ -10,14 +10,16 @@ export const GRAVITY = 27, STEP = 0.55;
 // Pip: small, springy, quick over a ledge and able to slide under a rail.
 // Benny: two metres of him. A longer reach up a wall, a slower climb, no sliding,
 // and in the low passages he has to go on hands and knees, at a crawl.
-export const PIP = { r: 0.38, h: 0.95, low: 0.5, crawl: 0.5, ducks: false, speed: 9.4, jump: 10.6, reach: 1.25, climb: [0.2, 0.1], slides: true, grip: 62, air: 20 };
-export const BENNY = { r: 0.45, h: 2, low: 1.2, crawl: 0.36, ducks: true, speed: 9.4, jump: 8.6, reach: 2.3, climb: [0.3, 0.17], slides: false, grip: 55, air: 16 };
+export const PIP = { r: 0.38, h: 0.95, low: 0.5, crawl: 0.5, ducks: false, speed: 9.4, jump: 10.6, reach: 1.25, climb: [0.2, 0.1], slides: true, grip: 62, air: 20, leaps: 1, rush: 0.24 };
+export const BENNY = { r: 0.45, h: 2, low: 1.2, crawl: 0.36, ducks: true, speed: 9.4, jump: 8.6, reach: 2.3, climb: [0.3, 0.17], slides: false, grip: 55, air: 16, leaps: 0, rush: 0 };
+// Pip's flow, from 0 to 1: every obstacle taken without stopping adds to it and it runs out by itself, so he is only faster than Benny while he keeps at it
+export const FLOW = { jump: 0.24, climb: 0.16, under: 0.34, pad: 0.22, flip: 0.1, drain: 0.17 };
 
 export const apex = (kind) => kind.jump * kind.jump / (2 * GRAVITY);
 export const climbTime = (kind, rise) => kind.climb[0] + kind.climb[1] * rise;
 
 export function createBody(kind, at) {
-  return { kind, x: at.x, y: at.y || 0, z: at.z, vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, want: 0, slide: 0, cool: 0, low: false, climb: null, pace: 1, fell: 0 };
+  return { kind, x: at.x, y: at.y || 0, z: at.z, vx: 0, vy: 0, vz: 0, grounded: true, coyote: 0, want: 0, slide: 0, cool: 0, low: false, climb: null, pace: 1, fell: 0, flow: 0, leaps: 0, from: 0, over: 0, under: false };
 }
 
 // Is a body of this size, feet at y, inside anything?
@@ -65,21 +67,23 @@ export function stepBody(b, cmd, solids, dt) {
     if (t >= 1) { b.climb = null; b.grounded = true; b.vy = 0; b.vx = c.dx * k.speed * 0.45; b.vz = c.dz * k.speed * 0.45; }
     return said;
   }
+  b.flow = Math.max(0, b.flow - FLOW.drain * dt * (b.grounded ? 1 : 0.4));
   b.cool = Math.max(0, b.cool - dt); b.want = Math.max(0, b.want - dt);
   if (cmd.jump) b.want = 0.13;
   let mx = cmd.x, mz = cmd.z; const ml = Math.hypot(mx, mz); if (ml > 1) { mx /= ml; mz /= ml; }
   const speed = Math.hypot(b.vx, b.vz);
 
   // Sliding: a burst along the way he is going, low enough for the rails
-  if (cmd.slide && k.slides && b.grounded && b.slide <= 0 && b.cool <= 0 && speed > 3) { b.slide = 0.62; b.cool = 1.25; said.push('slide'); const s = k.speed * 1.28 / speed; b.vx *= s; b.vz *= s; }
+  if (cmd.slide && k.slides && b.grounded && b.slide <= 0 && b.cool <= 0 && speed > 3) { b.slide = 0.62; b.cool = 0.85; b.under = false; said.push('slide'); const s = k.speed * (1.28 + k.rush * b.flow) / speed; b.vx *= s; b.vz *= s; }
   const h = b.low ? k.low : k.h;
   if (b.slide > 0) {
+    if (b.low && !b.under && k.rush && blocked(solids, b.x, b.y, b.z, k.r * 0.5, k.h)) { b.under = true; b.flow = Math.min(1, b.flow + FLOW.under); said.push('under'); } // through a gap at full tilt
     b.slide -= dt; b.low = true;
     const drag = Math.exp(-dt * 0.9); b.vx *= drag; b.vz *= drag; b.vx += mx * 6 * dt; b.vz += mz * 6 * dt;
   } else {
     // Under something too low to stand up in, he stays down and shuffles
     if (b.low && !blocked(solids, b.x, b.y, b.z, k.r, k.h)) b.low = false;
-    const top = k.speed * b.pace * (b.low ? k.crawl : 1), a = (b.grounded ? k.grip : k.air) * dt;
+    const top = k.speed * b.pace * (1 + k.rush * b.flow) * (b.low ? k.crawl : 1), a = (b.grounded ? k.grip : k.air) * dt;
     const dx = mx * top - b.vx, dz = mz * top - b.vz, d = Math.hypot(dx, dz);
     if (d <= a) { b.vx = mx * top; b.vz = mz * top; } else { b.vx += dx / d * a; b.vz += dz / d * a; }
   }
@@ -104,14 +108,16 @@ export function stepBody(b, cmd, solids, dt) {
       const s = Math.sign(v), tx = axis ? b.x : b.x + s * (k.r + 0.42), tz = axis ? b.z + s * (k.r + 0.42) : b.z;
       if (!blocked(solids, tx, top, tz, k.r, k.h)) {
         b.climb = { t: 0, time: climbTime(k, rise), x0: b.x, y0: b.y, z0: b.z, x1: tx, y1: top, z1: tz, dx: axis ? 0 : s, dz: axis ? s : 0 };
-        b.vx = b.vy = b.vz = 0; b.grounded = false; b.want = 0; b.slide = 0; said.push('climb');
+        b.vx = b.vy = b.vz = 0; b.grounded = false; b.want = 0; b.slide = 0; b.leaps = k.leaps; b.flow = Math.min(1, b.flow + (k.rush && FLOW.climb)); said.push('climb');
         return said;
       }
     }
     if (axis) b.vz = 0; else b.vx = 0;
   }
 
-  if (spring) { b.vy = k.jump; b.grounded = false; b.coyote = 0; b.want = 0; b.slide = 0; said.push('jump'); }
+  // Once more in the air: a somersault
+  if (cmd.jump && !spring && !b.grounded && b.coyote <= 0 && b.leaps > 0 && !b.low) { b.leaps--; b.vy = Math.max(b.vy, k.jump * 0.9); b.want = 0; b.flow = Math.min(1, b.flow + FLOW.flip); said.push('flip'); }
+  if (spring) { b.leaps = k.leaps; b.from = b.over = b.y; b.vy = k.jump; b.grounded = false; b.coyote = 0; b.want = 0; b.slide = 0; said.push('jump'); }
   b.coyote = Math.max(0, b.coyote - dt);
 
   // Up and down
@@ -119,17 +125,19 @@ export function stepBody(b, cmd, solids, dt) {
   if (b.grounded) {
     const under = support(solids, b.x, b.y, b.z, k.r);
     if (under.top < b.y - 1e-3) { b.grounded = false; b.coyote = 0.11; b.vy = 0; }
-    else if (under.on?.kind === 'pad') { b.vy = under.on.power; b.grounded = false; b.slide = 0; said.push('pad'); }
+    else if (under.on?.kind === 'pad') { b.leaps = k.leaps; b.flow = Math.min(1, b.flow + (k.rush && FLOW.pad)); b.vy = under.on.power; b.grounded = false; b.slide = 0; said.push('pad'); }
   }
   if (!b.grounded) {
     b.vy = Math.max(-38, b.vy - GRAVITY * dt);
     const ny = b.y + b.vy * dt;
-    if (b.vy > 0) { if (blocked(solids, b.x, ny, b.z, k.r, bh)) b.vy = 0; else b.y = ny; }
+    if (b.vy > 0) { if (k.rush) b.over = Math.max(b.over, support(solids, b.x, b.y, b.z, k.r).top); if (blocked(solids, b.x, ny, b.z, k.r, bh)) b.vy = 0; else b.y = ny; }
     else {
-      const under = support(solids, b.x, b.y, b.z, k.r);
+      const under = support(solids, b.x, b.y, b.z, k.r); b.over = Math.max(b.over, under.top);
       if (ny <= under.top) {
-        b.y = under.top; b.fell = -b.vy; b.vy = 0; b.grounded = true; said.push('land');
-        if (under.on?.kind === 'pad') { b.vy = under.on.power; b.grounded = false; said.length = 0; said.push('pad'); }
+        // A jump counts if there was something in it: another height, or something under him on the way
+        if (k.rush && (Math.abs(under.top - b.from) > 0.3 || b.over > Math.max(b.from, under.top) + 0.3)) b.flow = Math.min(1, b.flow + FLOW.jump);
+        b.from = b.over = under.top; b.y = under.top; b.fell = -b.vy; b.vy = 0; b.grounded = true; said.push('land');
+        if (under.on?.kind === 'pad') { b.leaps = k.leaps; b.flow = Math.min(1, b.flow + (k.rush && FLOW.pad)); b.vy = under.on.power; b.grounded = false; said.length = 0; said.push('pad'); }
       } else b.y = ny;
     }
   }

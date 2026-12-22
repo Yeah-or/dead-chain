@@ -1,11 +1,11 @@
 // The playroom under the hut: the hall, how bodies move in it, who is winning, and what Benny makes of it
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, START, CRAWL, buildLevel } from '../src/tag/level.js';
+import { HALL, START, CRAWL, SLOT, buildLevel } from '../src/tag/level.js';
 import { PIP, BENNY, apex, blocked, createBody, stepBody, touching } from '../src/tag/body.js';
 import { buildNav, nodeAt, travel } from '../src/tag/nav.js';
 import { createBrain } from '../src/tag/brain.js';
-import { createTag, ROUND, READY, PAUSE } from '../src/tag/rules.js';
+import { createTag, paceAt, TOP_LEVEL, ROUND, READY, PAUSE } from '../src/tag/rules.js';
 
 const solids = buildLevel(), DT = 1 / 60, STILL = { x: 0, z: 0, jump: false, slide: false };
 const maps = { pip: buildNav(solids, PIP), benny: buildNav(solids, BENNY) };
@@ -102,4 +102,20 @@ test('Benny runs down a Pip who stands still, wherever he stands', () => {
 test('Benny is not run down by a Pip who only runs straight at him', () => {
   const straight = (pip, ben) => { const dx = ben.x - pip.x, dz = ben.z - pip.z, d = Math.hypot(dx, dz) || 1; return { x: dx / d, z: dz / d, jump: false, slide: false }; };
   assert.equal(chase('flee', START.pip, straight, 30), Infinity);
+});
+
+test('a vent lets a sliding Pip through without slowing and nobody else', () => {
+  assert.ok(PIP.low < SLOT && PIP.h > SLOT && BENNY.low > SLOT);
+  const run = (kind, slide) => { const b = createBody(kind, { x: -25, z: 0 }), said = []; for (let t = 0; t < 1.6; t += DT) said.push(...stepBody(b, { x: 1, z: 0, jump: false, slide: slide && b.x > -21.6 }, solids, DT)); return { b, said }; };
+  const slid = run(PIP, true); assert.ok(slid.b.x > -18.5 && slid.said.includes('under') && slid.b.flow > 0, `got to ${slid.b.x.toFixed(1)}`);
+  assert.ok(run(PIP, false).b.x < -20); assert.ok(run(BENNY, true).b.x < -20);
+});
+test('flow comes from obstacles and not from hopping on the spot, makes him quicker, and runs out', () => {
+  const hop = createBody(PIP, { x: -22, z: 12 }); for (let t = 0; t < 4; t += DT) stepBody(hop, { x: 0, z: 0, jump: hop.grounded, slide: false }, solids, DT); assert.ok(hop.flow < 0.05, `${hop.flow}`);
+  const top = (flow) => { const b = createBody(PIP, { x: -10, z: -20.5 }); b.flow = flow; let v = 0; for (let t = 0; t < 1; t += DT) { stepBody(b, { x: 1, z: 0, jump: false, slide: false }, solids, DT); v = Math.max(v, b.vx); } return { v, left: b.flow }; };
+  assert.ok(top(1).v > top(0).v * 1.15); assert.ok(top(1).left < 0.9); assert.ok(top(1).v > BENNY.speed * paceAt(1, true), 'at full flow he gets away');
+  assert.ok(top(0).v < BENNY.speed * paceAt(1, true), 'and without it he does not');
+});
+test('Benny is quicker at every level, and stops getting quicker', () => {
+  for (const hunting of [true, false]) { for (let l = 2; l <= TOP_LEVEL; l++) assert.ok(paceAt(l, hunting) > paceAt(l - 1, hunting)); assert.equal(paceAt(99, hunting), paceAt(TOP_LEVEL, hunting)); assert.ok(paceAt(TOP_LEVEL, hunting, -2) <= 1 + PIP.rush + 0.03); }
 });

@@ -10,12 +10,16 @@
 //   post    what holds a deck up
 //   bar     a rail low enough to slide under
 //   pad     a pump pad: whoever lands on it goes up
+//   vent    a wall with a gap along the floor: Pip slides through at full tilt, Benny has to go over
+//   beam    a catwalk a metre wide with a jump at each end of it
 // Low passages (the mempool) are just the room left under other boxes: Pip
 // runs through them upright, Benny has to go down on hands and knees.
 export const HALL = { x0: -32, x1: 32, z0: -22, z1: 22, top: 13 };
 export const START = { pip: { x: -30, z: 0.5, yaw: Math.PI / 2 }, benny: { x: 30, z: 0.5, yaw: -Math.PI / 2 } };
 // Head room in the mempool: more than Pip, and just enough for Benny on all fours
 export const CRAWL = 1.3;
+// And under a vent: less than either of them, unless he is sliding
+export const SLOT = 0.62;
 
 export function buildLevel() {
   const solids = [];
@@ -91,6 +95,26 @@ export function buildLevel() {
   }
   // Two more pads by the hub: up on to the second tier in one bound
   box('pad', -1, 1, 8, 10, 0, 0.2, { power: 13.5 }); box('pad', -1, 1, -9, -7, 0, 0.2, { power: 13.5 });
+
+  // --- Shortcuts for somebody small: every lane has a wall across it with a gap at the bottom ---
+  const vent = (x0, x1, z0, z1) => box('vent', x0, x1, z0, z1, SLOT, 2.4);
+  for (const s of [-1, 1]) {
+    const side = (a, b) => (s < 0 ? [-b, -a] : [a, b]);
+    vent(...side(19, 20), -7, 7);
+    vent(...side(3, 9), 11, 12);
+    vent(...side(4, 7), -11, -10);
+    vent(...side(25, 30), -4, -3);
+    // Rails, one after another down the outer lanes and along the bridge
+    for (const z of [5.3, 9.3, 13.3]) box('bar', ...side(25, 29), z, z + 0.4, 0.7, 1);
+    box('bar', ...side(27, 32), -11.7, -11.3, 0.7, 1); box('bar', ...side(27, 32), -7.7, -7.3, 0.7, 1);
+    for (const x of [8.3, 16.3]) box('bar', ...side(x, x + 0.4), -19, -17, 4.7, 5);
+    // Low walls to go over between the candles and the hub
+    box('block', ...side(9, 14), -6, -5, 0, 1, { tint: 1 }); box('block', ...side(9, 14), 5, 6, 0, 1, { tint: -1 });
+    // Catwalks out from the middle tier: to the candles, the order book and the bridge
+    roof('deck', ...side(7, 13), 0, 1, 3, 0.25, { beam: true });
+    roof('deck', ...side(4, 5), 6, 10, 3, 0.25, { beam: true });
+    roof('deck', ...side(2, 3), -14, -7, 3.5, 0.25, { beam: true });
+  }
 
   // --- Loose crates in the open, so nobody gets a clear run ---
   for (const [x, z, h] of [[-23, 3, 1], [-22, -5, 1.5], [22, 3, 1.5], [23, -5, 1], [-11, 9, 1], [11, 9, 1], [-12, -3, 2], [12, -3, 2], [-12, 2, 1], [12, 2, 1]])

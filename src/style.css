@@ -471,6 +471,9 @@ body.arena #hud, body.arena #route, body.arena #chain, body.arena #act, body.are
 @media (max-height: 520px) { #tag-score { font-size: 16px; gap: 10px; padding: 3px 12px 5px; } #tag-score b { font-size: 26px; } #tag-clock { font-size: 32px; } #tag-role { font-size: 15px; } #tag-say { top: 26vh; } }
 @media (prefers-reduced-motion: reduce) { #tag-clock.late, #tag-over { animation: none; } }
 /* Block Party */
+#tag-flow { --full: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 210px; margin: 6px auto 0; padding: 2px 12px 4px; border-radius: 6px; background: linear-gradient(90deg, #25e08a calc(var(--full) * 100%), #060a1ccc 0); color: #fff; font: 600 19px/1.1 'Barlow Condensed', sans-serif; text-shadow: 0 1px 3px #060a1c; }
+#tag-flow.fast { background: linear-gradient(90deg, #ffb52e calc(var(--full) * 100%), #060a1ccc 0); } #tag-sparks { color: #ffe05c; letter-spacing: 3px; }
+@media (max-height: 520px) { #tag-flow { width: 160px; margin-top: 3px; font-size: 15px; } }
 #party { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #0c2a3a; font-family: 'Barlow Condensed', sans-serif; }
 #party[hidden], #party [hidden] { display: none !important; }
 body.party #title, body.party #alive { display: none !important; }
