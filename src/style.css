@@ -364,6 +364,10 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
 /* --- A phone in the hands: stick under the left thumb, three buttons under the right ---------------- */
 #stick, #pad, #rotate, #pause-btn { display: none; }
 @media (pointer: coarse) {
+  /* An iPhone zooms on two quick taps and lifts words out under a resting thumb, whatever the page says about its size */
+  html, body { touch-action: pan-x pan-y; overscroll-behavior: none; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
   body.running.by-board #deeds { display: none; } /* the clock is in its place there */
   body.running:has(#paused:not([hidden])) :is(#hud, #stick, #pad, #deeds, #bury) { visibility: hidden; } /* nothing shows through the pause menu */
   #deeds.tick { animation: none; } /* the bounce would throw it off its middle */
