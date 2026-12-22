@@ -150,6 +150,55 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
       renderer.setRenderTarget(null);
     },
     finishWarm() { warmTarget.dispose(); },
+    // Safari and phones build a shader only when somebody asks how it went, and
+    // then everything stands still for it: over a hundred, one after another, is
+    // a minute on a first visit. So hand over every one there will ever be
+    // before asking about any, and they are built side by side on all the cores.
+    // `gather` is told of each picture of the warm-up instead of drawing it.
+    // What throws a shadow has a second shader, for the shadow map.
+    order() {
+      const met = new Set(), done = new Set(), fresh = [], dark = [];
+      const plain = new THREE.MeshDepthMaterial(), SIDE = [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide];
+      const lit = { traverse(fn) { fresh.forEach(fn); }, traverseVisible() {} };
+      const shade = { traverse(fn) { for (const o of dark) { Object.assign(o.material, o.as); fn(o); } }, traverseVisible() {} };
+      const kind = (o) => `${[].concat(o.material).map((m) => m.id)}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${o.isSkinnedMesh ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${Object.keys(o.geometry.attributes)}`;
+      return {
+        gather(world, camera) {
+          fresh.length = dark.length = 0;
+          world.traverse((o) => {
+            if (!o.geometry || !o.material) return;
+            const k = kind(o); if (!met.has(k)) { met.add(k); fresh.push(o); }
+            if (!o.castShadow) return;
+            for (const m of [].concat(o.material)) { // the same way as the shadow map does it
+              const as = { side: m.shadowSide ?? SIDE[m.side], map: m.map, alphaMap: m.alphaMap || null, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest };
+              const cast = Object.create(o, { material: { value: o.customDepthMaterial || plain }, as: { value: as } }), d = `${kind(cast)}|${as.side}|${m.map?.channel}|${!!m.alphaMap}|${as.alphaTest > 0}`;
+              if (!met.has(d)) { met.add(d); dark.push(cast); }
+            }
+          });
+          if (!fresh.length && !dark.length) return;
+          renderer.setRenderTarget(warmTarget);
+          renderer.compile(lit, camera, world);
+          const fog = world.fog; world.fog = null; // there is none on the shadow map
+          renderer.compile(shade, camera, world);
+          world.fog = fog;
+          renderer.setRenderTarget(null);
+        },
+        passes(camera) {
+          for (const quad of [bright, down, up, grade, clean]) if (quad._mesh) {
+            renderer.setRenderTarget(quad === clean ? null : display);
+            renderer.compile(quad._mesh, camera);
+          }
+          renderer.setRenderTarget(null);
+        },
+        // The share of them that is built. The last touch to each is on this
+        // thread, so it is given while the others are still being made.
+        ready() {
+          const all = renderer.info.programs, since = performance.now();
+          for (const p of all) if (!done.has(p) && performance.now() - since < 40 && p.isReady()) { p.getUniforms(); p.getAttributes(); done.add(p); }
+          return done.size / Math.max(1, all.length);
+        },
+      };
+    },
     setBudget(level) {
       // Some drivers offer 4x but no 2x. Keep the final edge filter in
       // every mode, even when dropping the multisampled HDR attachment.

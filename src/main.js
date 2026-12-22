@@ -78,6 +78,7 @@ if (!$('view').getContext('webgl2', presentation)) {
   await new Promise(() => {});
 }
 const renderer = new THREE.WebGLRenderer({ canvas: $('view'), ...presentation });
+renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking makes Safari stop and wait for each one
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -245,6 +246,8 @@ const query = new URLSearchParams(location.search), scout = query.has('scout');
 const debugScene = (import.meta.env.DEV || scout) && query;
 const tour = scout || !!debugScene && debugScene.has('tour');
 const horde = !!debugScene && !tour && debugScene.has('horde');
+const order = pipeline.order();
+order.passes(camera); world.warm(() => order.gather(scene, camera)); // the planet's shaders are built while the dead are being dug in
 await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
   if (moves.evade(e, state)) return false;
@@ -1347,12 +1350,19 @@ place(0);
 const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.warm(scene, camera); };
 const shadowSize = moonLight.shadow.mapSize.clone();
 moonLight.shadow.mapSize.set(16, 16);
-world.warm(preview);
-world.update(uniforms.uTime.value, pos, camera.position);
-world.meadow.warm(preview);
-world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
-enemies.warm(preview);
-finale.warm(preview);
+const rehearse = (draw) => {
+  world.warm(draw);
+  world.update(uniforms.uTime.value, pos, camera.position);
+  world.meadow.warm(draw);
+  world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
+  enemies.warm(draw);
+  finale.warm(draw);
+};
+{ // once through without drawing, so that all the shaders are being built at the same time; then for real
+  rehearse(() => order.gather(scene, camera));
+  for (let k = order.ready(), since = performance.now(); k < 1 && performance.now() - since < 90000; k = order.ready()) await boot('Lighting the lamps', 0.84 + 0.12 * k);
+}
+rehearse(preview);
 moonLight.shadow.mapSize.copy(shadowSize);
 moonLight.shadow.needsUpdate = true;
 pipeline.finishWarm();
