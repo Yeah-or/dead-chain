@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { createEnemies } from '../src/enemies.js';
+import { NEAR } from '../src/zombie.js';
 import { uniforms } from '../src/materials.js';
 import { SPAWN, anyTangent, surfacePoint, walk, rng } from '../src/sphere.js';
 
@@ -112,4 +113,17 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   frames(118);
   assert.equal(active().length, 20);
   assert.equal(new Set(active().map(e => e.who)).size, 15);
+
+  // A crowd closer to the lens must not force Benny's face to the coarsest
+  // mesh in the recovery shot. Lean mode still has only one close-up slot.
+  enemies.reset();
+  const benny = enemies.cast('benny', up, heading, 1);
+  benny.cast.featured = true;
+  for (let i = 0; i < 12; i++) enemies.cast('nonja', walk(up, heading, -3), heading, 1);
+  frames(1, false);
+  assert.notEqual(benny.level, NEAR);
+  benny.zombie.mend(true);
+  enemies.prepareView();
+  assert.equal(benny.level, NEAR);
+  assert.equal(active().filter(e => e.level === NEAR).length, 1);
 });

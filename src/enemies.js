@@ -1082,6 +1082,9 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
         // A small preference for existing detail keeps neighbours that are
         // nearly tied from swapping models every other frame.
         e.priority = (e.inView ? 0 : 500) + e.seen * (e.level === NEAR ? 0.91 : e.level === MIDDLE ? 0.96 : 1);
+        // Reserve one existing close-up slot for the actor behind Pip. The
+        // distant mesh merges his eyes and lips when the crowd fills the shot.
+        if (e.mode === 'stage' && e.cast.featured && e.zombie.well && e.inView && e.seen < 10) e.priority = -1;
         crowd.push(e);
       }
       uniforms.uPitN.value = open;
@@ -1091,7 +1094,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
         const e = crowd[i], body = e.zombie.mesh;
         const near = (e.mode === 'stage' ? 6 : pressure ? 4.8 : 10) + (e.level === NEAR ? 0.55 : 0);
         const mid = (pressure ? 11 : 26) + (e.level === MIDDLE ? 1 : 0);
-        const level = e.inView && i < full && e.seen < near ? NEAR :
+        const level = e.inView && i < full && (e.priority < 0 || e.seen < near) ? NEAR :
           e.inView && i < some && e.seen < mid ? MIDDLE : FAR;
         const switchAt = pressure ? 11 : this.lean ? 25 : 38;
         const small = level === FAR && crowd.length >= 9 && e.seen > switchAt - (e.distant ? 2 : 0) && !e.zombie.well && e.mode !== 'stage';

@@ -44,6 +44,8 @@ export function finalPack(enemies, heart, axis, at, place, point) {
   const pursuers = cast.filter(e => e !== catcher);
   // The second lane faces the camera as Pip rises, including the portrait cut.
   const benny = catcher?.who === 'benny' ? null : pursuers.find(e => e.who === 'benny');
+  const featured = catcher?.who === 'benny' ? catcher : benny;
+  if (featured) featured.cast.featured = true;
   const tracks = [];
   for (const e of cast) {
     e.size = e === catcher ? 1.09 : clamp(e.size, .82, 1.16);
@@ -83,7 +85,7 @@ export function finalPack(enemies, heart, axis, at, place, point) {
       const slip = ease(t, LAND + .04, LAND + .86);
       const x = lerp(lerp(7.75, handX + 1.74 * e.size, Math.min(t / GRAB, 1)) + .74 * slip, 5.47, rise);
       // If Benny made the catch, he gets to his feet behind Pip in the same shot.
-      const z = .12 + .22 * dive - 1.2 * slip + (e.who === 'benny' ? 1.07 : -.78) * rise;
+      const z = .12 + .22 * dive - 1.2 * slip + (e.who === 'benny' ? .60 : -.78) * rise;
       place(e, x, z, lerp(handX, 0, slip), 0, Math.max(0, handY - lerp(.18, .06, fall) * e.size) * dive * (1 - rise));
       const c = e.cast;
       c.pitch = dive * (1.16 + .13 * fall) * (1 - rise);

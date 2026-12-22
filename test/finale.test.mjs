@@ -95,6 +95,7 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
     assert.ok(seed.visible);
     film.begin(up);
     assert.equal(film.cast.filter(e => e.who === 'benny').length, 1);
+    assert.deepEqual(film.cast.filter(e => e.cast.featured).map(e => e.who), ['benny']);
     assert.equal(dismissed, aspect < 1 && !compact ? 1 : 0);
     const right = new THREE.Vector3(), basis = new THREE.Matrix4(), screen = new THREE.Vector3();
     const tilt = new THREE.Vector3(1,0,0), q = new THREE.Quaternion();
