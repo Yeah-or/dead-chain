@@ -13,7 +13,7 @@ const store = {
 
 // --- Protobuf ---------------------------------------------------------------
 const text = new TextDecoder();
-function fields(b) {
+export function fields(b) {
   const out = [];
   let i = 0;
   const varint = () => {
@@ -30,9 +30,9 @@ function fields(b) {
   }
   return out;
 }
-const first = (f, no) => f.find((x) => x[0] === no)?.[1];
-const all = (f, no) => f.filter((x) => x[0] === no).map((x) => x[1]);
-const str = (x) => (x instanceof Uint8Array ? text.decode(x) : '');
+export const first = (f, no) => f.find((x) => x[0] === no)?.[1];
+export const all = (f, no) => f.filter((x) => x[0] === no).map((x) => x[1]);
+export const str = (x) => (x instanceof Uint8Array ? text.decode(x) : '');
 
 // Orders inside a raw transaction, including ones wrapped in an authz MsgExec.
 export function readOrders(tx, markets) {
@@ -60,7 +60,7 @@ export function readOrders(tx, markets) {
   return found;
 }
 
-async function loadMarkets() {
+export async function loadMarkets() {
   const saved = store.get('dead-chain:markets');
   if (saved && Date.now() - saved.at < 864e5) return saved.map;
   for (const base of REST) {
