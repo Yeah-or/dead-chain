@@ -301,6 +301,17 @@ body:not(.running) #sound:hover { border-color: #c9f6ff; color: #abf6fb; }
   #boot .tip { display: none; }
   #boot .boot-panel { gap: 5vh; }
 }
+/* A phone on its side, with the browser's own bars taking their share: everything on one screen, down to the last row */
+@media (max-height: 400px) and (min-aspect-ratio: 13/10) {
+  body #title { padding-top: max(10px, env(safe-area-inset-top)); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+  #title .landing { width: min(51vw, 370px); --space: 5px; }
+  #title .identity { margin-bottom: 8px; }
+  #title .identity h1 { width: min(100%, 72vh); margin-inline: auto; }
+  #title .mission { margin-top: 4px; line-height: 1.2; }
+  #title #start { min-height: 42px; }
+  #title #home-hint { margin: 4px 0 0; font-size: 12.5px; white-space: nowrap; }
+  #title .cams[aria-label="Graphics"] button { padding-inline: 2px; }
+}
 @media (max-aspect-ratio: 13/10) {
   /* Keep the centre of the frame free for Pip when the camera turns upright. */
   body #title {

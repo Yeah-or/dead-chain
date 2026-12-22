@@ -363,6 +363,11 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
 
 /* --- A phone in the hands: stick under the left thumb, three buttons under the right ---------------- */
 #stick, #pad, #rotate, #pause-btn { display: none; }
+@media (pointer: coarse) {
+  body.running.by-board #deeds { display: none; } /* the clock is in its place there */
+  body.running:has(#paused:not([hidden])) :is(#hud, #stick, #pad, #deeds, #bury) { visibility: hidden; } /* nothing shows through the pause menu */
+  #deeds.tick { animation: none; } /* the bounce would throw it off its middle */
+}
 #home-hint { margin: 8px 0 0; font-size: 15px; opacity: .78; text-align: center; }
 #home-hint[hidden] { display: none; }
 @media (pointer: coarse) {
@@ -414,6 +419,7 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
   #bury, #bury.low { top: max(104px, calc(env(safe-area-inset-top) + 96px)); bottom: auto; padding: 0 22vw; }
   #word { font-size: 23px; }
   #more { font-size: 14px; margin-top: 2px; opacity: .9; }
+  body.by-board #bury, body.by-board #bury.low { top: auto; bottom: 50px; } /* clear of the map he is reading */
 }
 
 /* The playroom under the hut: tag with Benny, seen through Pip's eyes */
