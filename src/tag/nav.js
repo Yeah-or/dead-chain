@@ -68,7 +68,10 @@ export function buildNav(solids, kind) {
       }
     });
   }
-  return { nodes, cells, W, D, kind };
+  // The same ways again as flat arrays, square after square, for `travel`
+  const first = new Int32Array(nodes.length + 1), all = nodes.flatMap((n) => { first[n.id + 1] = first[n.id] + n.out.length; return n.out; });
+  all.forEach((e, k) => { e.k = k; });
+  return { nodes, cells, first, to: Int32Array.from(all, (e) => e.to), cost: Float64Array.from(all, (e) => e.cost), W, D, kind };
 }
 
 // Where a body is on the map: the square under it, on the level at or just below its feet
@@ -90,24 +93,40 @@ export function nodeAt(nav, x, y, z) {
 }
 
 // Seconds from one square to every other. `toll(node)` adds to the price of stepping on a square.
-// `bar(node, t)` says no to arriving on a square at time t.
-export function travel(nav, from, toll = null, time = null, prev = null, bar = null) {
-  const n = nav.nodes.length;
+// `bar(node, t)` says no to arriving on a square at time t. With `until`, it stops once the way there is settled.
+// This runs several times a second in the middle of a chase, so it works on flat arrays and leaves nothing behind to collect.
+let heap = new Int32Array(0), pos = new Int32Array(0);
+export function travel(nav, from, toll = null, time = null, prev = null, bar = null, until = -1) {
+  const { nodes, first, to, cost } = nav, n = nodes.length;
   time = time || new Float32Array(n); prev = prev || new Int32Array(n);
   time.fill(Infinity); prev.fill(-1);
-  const heap = [from], pos = new Int32Array(n).fill(-1);
-  time[from] = 0; pos[from] = 0;
-  const swap = (a, b) => { const t = heap[a]; heap[a] = heap[b]; heap[b] = t; pos[heap[a]] = a; pos[heap[b]] = b; };
-  const up = (i) => { while (i > 0) { const p = (i - 1) >> 1; if (time[heap[p]] <= time[heap[i]]) break; swap(i, p); i = p; } };
-  const down = (i) => { for (;;) { let m = i; const l = 2 * i + 1, r = l + 1; if (l < heap.length && time[heap[l]] < time[heap[m]]) m = l; if (r < heap.length && time[heap[r]] < time[heap[m]]) m = r; if (m === i) break; swap(i, m); i = m; } };
-  while (heap.length) {
-    const u = heap[0], last = heap.pop(); pos[u] = -2;
-    if (heap.length) { heap[0] = last; pos[last] = 0; down(0); }
-    for (const e of nav.nodes[u].out) {
-      if (pos[e.to] === -2) continue;
-      const t = time[u] + e.cost + (toll ? toll(nav.nodes[e.to]) : 0);
-      if (bar && bar(nav.nodes[e.to], t)) continue;
-      if (t < time[e.to]) { time[e.to] = t; prev[e.to] = u; if (pos[e.to] < 0) { pos[e.to] = heap.length; heap.push(e.to); } up(pos[e.to]); }
+  if (heap.length < n) { heap = new Int32Array(n); pos = new Int32Array(n); }
+  pos.fill(-1);
+  let size = 1;
+  heap[0] = from; time[from] = 0; pos[from] = 0;
+  while (size) {
+    const u = heap[0]; pos[u] = -2;
+    if (u === until) break;
+    if (--size) { // the last one goes to the top and sinks to its place
+      const v = heap[size], t = time[v];
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i, best = t;
+        if (l < size && time[heap[l]] < best) { m = l; best = time[heap[l]]; }
+        if (r < size && time[heap[r]] < best) m = r;
+        if (m === i) break;
+        heap[i] = heap[m]; pos[heap[i]] = i; i = m;
+      }
+      heap[i] = v; pos[v] = i;
+    }
+    for (let k = first[u], end = first[u + 1]; k < end; k++) {
+      const w = to[k]; if (pos[w] === -2) continue;
+      const t = time[u] + cost[k] + (toll ? toll(nodes[w]) : 0);
+      if (!(t < time[w]) || (bar && bar(nodes[w], t))) continue;
+      time[w] = t; prev[w] = u;
+      let i = pos[w]; if (i < 0) i = size++;
+      while (i > 0) { const p = (i - 1) >> 1; if (time[heap[p]] <= time[w]) break; heap[i] = heap[p]; pos[heap[i]] = i; i = p; }
+      heap[i] = w; pos[w] = i;
     }
   }
   return { time, prev };
@@ -119,6 +138,7 @@ export function route(prev, from, to) {
   for (let n = to; n !== -1 && path.length < 400; n = prev[n]) { path.push(n); if (n === from) break; }
   return path[path.length - 1] === from ? path.reverse() : null;
 }
+export const price = (nav, e, cost) => { e.cost = nav.cost[e.k] = cost; };
 export const edge = (nav, a, b) => nav.nodes[a].out.find((e) => e.to === b);
 
 // How out of the way each square is, 0 for the middle of things and 1 for the

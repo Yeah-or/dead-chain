@@ -5,7 +5,7 @@
 // and if Pip is nowhere near he stops and waits for him.
 // The same brain drives a stand-in Pip in the tests, on Pip's own map.
 import { STEP, blocked } from './body.js';
-import { WALK, CLIMB, HOP, LEAP, edge, nodeAt, remoteness, route, travel } from './nav.js';
+import { WALK, CLIMB, HOP, LEAP, edge, nodeAt, price, remoteness, route, travel } from './nav.js';
 
 // How much being in the middle of things, with ways to go, is worth to the hunted, in seconds of start
 const ROOM = 3;
@@ -30,8 +30,8 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
     return true;
   };
   const key = (a, b) => a * 65536 + b;
-  const forbid = (a, b) => { banned.set(key(a, b), clock + 5); const e = edge(mine, a, b); if (e && !e.was) { e.was = e.cost; e.cost += 30; } };
-  const forgive = () => { for (const [k, until] of banned) if (until < clock) { banned.delete(k); const e = edge(mine, k >> 16, k & 65535); if (e?.was) { e.cost = e.was; e.was = 0; } } };
+  const forbid = (a, b) => { banned.set(key(a, b), clock + 5); const e = edge(mine, a, b); if (e && !e.was) { e.was = e.cost; price(mine, e, e.cost + 30); } };
+  const forgive = () => { for (const [k, until] of banned) if (until < clock) { banned.delete(k); const e = edge(mine, k >> 16, k & 65535); if (e?.was) { price(mine, e, e.was); e.was = 0; } } };
 
   function hunt(me, foe, here) {
     const d = Math.hypot(foe.x - me.x, foe.z - me.z), lead = Math.min(0.55, d / (2 * kind.speed)) * sharp;
@@ -39,7 +39,7 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
     if (blocked(solids, px, foe.y, pz, 0.2, 0.5)) { px = foe.x; pz = foe.z; }
     let to = nodeAt(mine, px, foe.y, pz), n = N[to];
     ambush = !n || Math.hypot(n.x - px, n.z - pz) > 1.2 || Math.abs(n.y - foe.y) > 1.1;
-    travel(mine, here, null, mt, mp);
+    travel(mine, here, null, mt, mp, null, ambush ? -1 : to);
     if (ambush) {
       // He is somewhere this body cannot go. Where does he get out soonest?
       travel(theirs, nodeAt(theirs, foe.x, foe.y, foe.z), null, tt, tp);
@@ -71,7 +71,7 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
 
   return {
     get idle() { return idle; }, get ambush() { return ambush; }, get path() { return path; }, get goal() { return goal; },
-    reset() { path = null; goal = -1; think = 0; idle = ambush = false; air = leapt = -1; runup = 0; banned.clear(); for (const n of N) for (const e of n.out) if (e.was) { e.cost = e.was; e.was = 0; } last = { x: 0, z: 0, t: clock }; },
+    reset() { path = null; goal = -1; think = 0; idle = ambush = false; air = leapt = -1; runup = 0; banned.clear(); for (const n of N) for (const e of n.out) if (e.was) { price(mine, e, e.was); e.was = 0; } last = { x: 0, z: 0, t: clock }; },
     // role: 'hunt' or 'flee'. Returns which way to push, and whether to jump.
     think(me, foe, role, dt) {
       clock += dt; think -= dt;
