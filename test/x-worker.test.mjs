@@ -135,3 +135,63 @@ test('X failures and invalid handles produce no badge, unsafe image URLs are dis
   assert.match(await link(), /ok:true/);
   assert.deepEqual(await profile(), { id: 1, username: 'Pip', avatar: null });
 });
+
+test('a browser-isolated X callback can finish even with a cross-site Origin', async t => {
+  const { env, credential, begin, profile, request, calls } = setup(t);
+  env.X_CLIENT_ID = ' public-client\n';
+  env.X_CLIENT_SECRET = 'test-secret\r\n';
+  const params = await begin();
+  assert.equal(params.get('client_id'), 'public-client');
+  assert.equal((await profile()).link, 'pending');
+  const callback = new URL(api + '/x/callback');
+  callback.searchParams.set('state', params.get('state'));
+  callback.searchParams.set('code', 'one-use');
+  const response = await worker.fetch(new Request(callback, { headers: { Origin: 'https://x.com' } }), env);
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.match(text, /X connected/);
+  assert.match(text, /Return to Dead Chain/);
+  assert.doesNotMatch(text, /one-use|secret|verifier|test-bearer/);
+  assert.equal(calls.calls[0].arguments[1].headers.Authorization, 'Basic ' + btoa('public-client:test-secret'));
+  assert.match(calls.calls[1].arguments[1].headers['User-Agent'], /DeadChain/);
+  assert.equal((await profile()).username, x.username);
+  assert.equal((await request('/x/profile', {credential}, 'https://x.com')).status, 403);
+});
+
+test('failures are available to the owner only, never replayable, and go away on retry', async t => {
+  const { db, calls, begin, finish, profile, json, credential } = setup(t);
+  const logs = t.mock.method(console, 'warn', () => {}).mock;
+  for (const [status, reason] of [[401,'token'], [429,'limited'], [402,'credits'], [0,'network']]) {
+    const state = (await begin()).get('state');
+    calls.mockImplementationOnce(async () => {
+      if (!status) throw new Error('secret-code');
+      return new Response('secret-code', {status});
+    });
+    const html = await finish(state);
+    assert.match(html, /ok:false/);
+    assert.ok(!html.includes('secret-code') && !html.includes(state));
+    assert.equal((await profile()).link, reason);
+    assert.equal((await json('/x/profile', { credential: randomUUID() })).link, undefined);
+    assert.equal(db.prepare('SELECT verifier FROM x_pending').get().verifier, '');
+    assert.match(await finish(state), /ok:false/);
+    assert.equal((await profile()).link, reason);
+  }
+  const state = (await begin()).get('state');
+  assert.equal((await profile()).link, 'pending');
+  await finish(state, '&error=access_denied');
+  assert.equal((await profile()).link, 'cancelled');
+  assert.doesNotMatch(JSON.stringify(logs.calls.map(c => c.arguments)), /secret|verifier|bearer|https/);
+  db.exec('UPDATE x_pending SET expires=0');
+  assert.equal((await profile()).link, 'expired');
+  await json('/x/unlink', {credential});
+  assert.equal((await profile()).link, undefined);
+});
+
+test('an X profile refusal after token exchange is distinguished from authorization failure', async t => {
+  const { begin, finish, profile, calls } = setup(t);
+  const state = (await begin()).get('state');
+  calls.mockImplementationOnce(async () => new Response('redacted', { status: 403 }), 1);
+  await finish(state);
+  assert.equal((await profile()).link, 'profile');
+  assert.equal(calls.callCount(), 2);
+});

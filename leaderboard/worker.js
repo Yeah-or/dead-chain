@@ -12,7 +12,7 @@ async function beginLink(env, credential, url) {
   const state = crypto.randomUUID(), verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   const params = new URLSearchParams({
-    response_type: 'code', client_id: env.X_CLIENT_ID, redirect_uri: callback(url),
+    response_type: 'code', client_id: env.X_CLIENT_ID.trim(), redirect_uri: callback(url),
     scope: 'tweet.read users.read', state, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256',
   });
   const now = Date.now();
@@ -22,29 +22,48 @@ async function beginLink(env, credential, url) {
   return { url: 'https://x.com/i/oauth2/authorize?' + params };
 }
 
+// Keep a short-lived, non-sensitive result for browsers that isolate the
+// sign-in tab. 0 and 1 are the existing unclaimed/claimed states. Never
+// persist a token, upstream response or authorization code.
+const linkStates = ['pending', 'pending', 'cancelled', 'token', 'limited', 'credits', 'profile', 'network', 'storage', 'expired'];
+const apiHeaders = { Accept: 'application/json', 'User-Agent': 'DeadChain/1.0 (+https://yeah-or.github.io/dead-chain/)' };
+
 async function finishLink(env, url) {
   const params = url.searchParams, state = params.get('state'), code = params.get('code');
-  if (!uuid(state) || params.getAll('state').length !== 1) return false;
+  if (!uuid(state) || params.getAll('state').length !== 1) return 'expired';
   const db = env.DB;
   const pending = await db.prepare('UPDATE x_pending SET claimed=1 WHERE state=? AND expires>? AND claimed=0 RETURNING credential,verifier')
     .bind(state, Date.now()).first();
-  if (!pending) return false;
+  if (!pending) return 'expired';
+  let stage = 'token';
+  const failed = async (reason, status = 0) => {
+    // No URLs, credentials, usernames or upstream response bodies in logs.
+    if (reason !== 'cancelled') console.warn('X sign-in', stage, status, reason);
+    await db.prepare("UPDATE x_pending SET claimed=?,verifier='' WHERE state=? AND claimed=1")
+      .bind(linkStates.indexOf(reason), state).run();
+    return reason;
+  };
+  const rejected = status => failed(status === 429 ? 'limited' : status === 402 ? 'credits' : stage, status);
   try {
-    if (params.has('error') || !code || code.length > 2048 || params.getAll('code').length !== 1) return false;
-    const auth = btoa(encodeURIComponent(env.X_CLIENT_ID) + ':' + encodeURIComponent(env.X_CLIENT_SECRET));
+    if (params.has('error') || !code || code.length > 2048 || params.getAll('code').length !== 1) return failed('cancelled');
+    const auth = btoa(env.X_CLIENT_ID.trim() + ':' + env.X_CLIENT_SECRET.trim());
     const token = await fetch('https://api.x.com/2/oauth2/token', {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000),
-      headers: { Authorization: 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { ...apiHeaders, Authorization: 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pending.verifier, redirect_uri: callback(url) }),
     });
-    const bearer = token.ok && (await token.json()).access_token;
-    if (!bearer || typeof bearer !== 'string') return false;
+    if (!token.ok) return rejected(token.status);
+    const bearer = (await token.json()).access_token;
+    if (!bearer || typeof bearer !== 'string') return failed('token', token.status);
+    stage = 'profile';
     const user = await fetch('https://api.x.com/2/users/me?user.fields=profile_image_url', {
-      redirect: 'error', signal: AbortSignal.timeout(10000), headers: { Authorization: 'Bearer ' + bearer },
+      redirect: 'error', signal: AbortSignal.timeout(10000), headers: { ...apiHeaders, Authorization: 'Bearer ' + bearer },
     });
-    const profile = user.ok && (await user.json()).data;
+    if (!user.ok) return rejected(user.status);
+    const profile = (await user.json()).data;
     if (!profile || typeof profile.id !== 'string' || !/^[1-9]\d{0,19}$/.test(profile.id) ||
-        typeof profile.username !== 'string' || !/^[a-zA-Z0-9_]{1,15}$/.test(profile.username)) return false;
+        typeof profile.username !== 'string' || !/^[a-zA-Z0-9_]{1,15}$/.test(profile.username)) return failed('profile', user.status);
+    stage = 'storage';
     const image = profile.profile_image_url;
     const avatar = typeof image === 'string' && /^https:\/\/pbs\.twimg\.com\/profile_images\/[\w/-]+\.(png|jpe?g|webp|gif)$/i.test(image) ? image : null;
     // Never reset a live run or overwrite scores. Unlink or a newer login
@@ -54,19 +73,33 @@ async function finishLink(env, url) {
     const linked = await db.prepare(`INSERT OR REPLACE INTO x_profiles(runner_id,x_id,username,avatar)
       SELECT id,?,?,? FROM runners JOIN x_pending USING(credential) WHERE state=? AND expires>? RETURNING runner_id`)
       .bind(profile.id, profile.username, avatar, state, Date.now()).first();
-    return !!linked;
-  } finally {
     await db.prepare('DELETE FROM x_pending WHERE state=?').bind(state).run();
+    return linked ? 'linked' : 'expired';
+  } catch {
+    return failed(stage === 'storage' ? 'storage' : 'network');
   }
 }
 
-function popup(ok) {
-  const nonce = crypto.randomUUID();
-  return new Response(`<!doctype html><meta charset="utf-8"><title>Dead Chain</title>
-    <p>${ok ? 'X linked.' : 'Could not link X.'} Return to Dead Chain.</p>
-    <script nonce="${nonce}">window.opener?.postMessage({type:"dead-chain-x",ok:${ok}},"${origin}");window.close()</script>`, {
+function popup(result) {
+  const ok = result === 'linked', nonce = crypto.randomUUID();
+  const message = {
+    linked: 'X connected. Your scores will show your X profile.',
+    cancelled: 'Sign-in cancelled. Your profile has not changed.',
+    expired: 'This sign-in link expired. Select Connect X again in Dead Chain.',
+    limited: 'X is busy. Please try again later.',
+    credits: 'X denied API access for this app. No action is needed on your account.',
+    token: 'X could not verify the sign-in. Start a new connection in Dead Chain.',
+    profile: 'X did not return your profile. Please try again later.',
+    network: 'Could not reach X. Please try again.',
+    storage: 'Could not save the connection. Please try again.'
+  };
+  return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Dead Chain · X</title>
+    <style nonce="${nonce}">body{margin:0;min-height:100svh;display:grid;place-items:center;background:#081529;color:#ecf6ff;text-align:center;font:17px/1.5 system-ui}main{max-width:24em;padding:24px}strong{letter-spacing:.15em;color:#c6fc8f}a{color:#a4e7ff}</style>
+    <main><strong>DEAD CHAIN</strong><p>${message[result]}</p><p>You can close this tab.</p><a href="${origin}/dead-chain/">Return to Dead Chain</a></main>
+    <script nonce="${nonce}">history.replaceState(null,"",location.pathname);window.opener?.postMessage({type:"dead-chain-x",ok:${ok}},"${origin}");if(${ok} && window.opener)window.close()</script></html>`, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
-      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'` },
+      'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'` },
   });
 }
 
@@ -82,14 +115,16 @@ export default {
       'X-Content-Type-Options': 'nosniff',
     };
     const reply = (data, status = 200) => Response.json(data, { status, headers });
+    // Top-level navigations can carry a cross-site or opaque Origin. The
+    // callback uses single-use state and PKCE, not the game's fetch allowlist.
+    const xEnabled = !!(env.X_CLIENT_ID?.trim() && env.X_CLIENT_SECRET?.trim());
+    if (url.pathname === '/v1/x/callback' && request.method === 'GET') {
+      try { return popup(xEnabled ? await finishLink(env, url) : 'token'); }
+      catch { console.warn('X sign-in', 'storage'); return popup('storage'); }
+    }
     if (source && source !== origin && source !== url.origin) return reply({}, 403);
     if (request.method === 'OPTIONS') return new Response(null, { headers, status: 204 });
     if (url.pathname === '/' && request.method === 'GET') return Response.redirect(origin + '/dead-chain/?ranks=1', 302);
-    const xEnabled = !!(env.X_CLIENT_ID && env.X_CLIENT_SECRET);
-    if (url.pathname === '/v1/x/callback' && request.method === 'GET') {
-      try { return popup(xEnabled && await finishLink(env, url)); }
-      catch { return popup(false); }
-    }
     const xRoute = ['/v1/x/start', '/v1/x/profile', '/v1/x/unlink'].includes(url.pathname);
     if (url.pathname !== '/v1' && !xRoute) return reply({}, 404);
     if (xRoute && request.method !== 'POST') return reply({}, 405);
@@ -136,7 +171,12 @@ export default {
       }
       const profile = await env.DB.prepare('SELECT id,username,avatar FROM runners LEFT JOIN x_profiles ON runner_id=id WHERE credential=?')
         .bind(credential).first();
-      return reply(profile || { id: null, username: null, avatar: null });
+      const badge = profile || { id: null, username: null, avatar: null };
+      if (!badge.username && url.pathname === '/v1/x/profile') {
+        const attempt = await env.DB.prepare('SELECT claimed,expires FROM x_pending WHERE credential=?').bind(credential).first();
+        if (attempt) badge.link = attempt.expires > Date.now() ? linkStates[attempt.claimed] : 'expired';
+      }
+      return reply(badge);
     }
     if (!uuid(journey) || credential === journey || !number(elapsed)) return reply({}, 400);
     const now = Date.now();
