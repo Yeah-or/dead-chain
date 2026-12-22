@@ -3,52 +3,88 @@
 import * as THREE from 'three';
 import { SLIM, SANS, fit } from './kit.js';
 import { injective } from './logos.js';
-import { benny, quntCoin } from './benny-art.js';
+import { electricBenny, quntCoin } from './benny-art.js';
 import { uniforms } from '../materials.js';
 
-function campaign(g, w, h, pip, face) {
+export function paintBenny(g, w, h, art = electricBenny) {
+  const tall = h > w;
+  g.save();
+  g.fillStyle = '#112438';
+  g.fillRect(0, 0, w, h);
+  if (art) {
+    // Pin the right edge of the original illustration. Keep the hand and the
+    // electric INJ mark in view even on the short, wide street screens.
+    const height = tall ? h : 1.18 * h;
+    const width = height * art.naturalWidth / art.naturalHeight;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(art, w - width, 0, width, height);
+    if (!tall) {
+      const shade = g.createLinearGradient(0, 0, w, 0);
+      shade.addColorStop(0, '#050b20');
+      shade.addColorStop(1 - width / w, '#0c1c36');
+      shade.addColorStop(1 - .74 * width / w, 'rgba(12,28,54,0)');
+      g.fillStyle = shade;
+      g.fillRect(0, 0, w, h);
+    }
+  } else {
+    quntCoin(g, w * (tall ? .54 : .74), h * (tall ? .63 : .48), h * (tall ? .22 : .28), -.14);
+  }
+
+  // The tower has open sky above Benny's outstretched arm, the street
+  // panels have a separate left column. Keep the lettering out of the bolt.
+  const unit = tall ? w : h, left = unit * (tall ? .064 : .095);
+  const column = tall ? .43 * w : .45 * w - left;
+  const mark = unit * (tall ? .056 : .092);
+  const top = unit * (tall ? .094 : .221);
+  injective(g, left + mark / 2, top, mark, '#80eaff');
+  fit(g, 'INJECTIVE', left + mark * 1.3, top + mark * .239,
+    column - mark * 1.3, mark * .67, '700 %px ' + SANS, '#cff4ff');
+
+  const baseline = unit * (tall ? .295 : .611);
+  const size = unit * (tall ? .186 : .347);
+  const mint = g.createLinearGradient(0, baseline - size * .7, 0, baseline);
+  mint.addColorStop(0, '#effff4');
+  mint.addColorStop(.58, '#8fffd0');
+  mint.addColorStop(1, '#2ce8bf');
+  g.save();
+  g.shadowColor = '#054850';
+  g.shadowOffsetY = unit * .009;
+  fit(g, '$QUNT', left, baseline, column, size, '700 %px ' + SLIM, mint);
+  g.restore();
+  fit(g, 'BENNY IS BACK', left, unit * (tall ? .397 : .761),
+    column, unit * (tall ? .053 : .09), '700 %px ' + SANS, '#ffffff');
+  g.restore();
+}
+
+function paintPip(g, w, h, face) {
   const vertical = h > w, base = Math.min(w, h);
   const background = g.createLinearGradient(0, 0, w, h);
-  background.addColorStop(0, pip ? '#072828' : '#0d0824');
-  background.addColorStop(.6, pip ? '#145e45' : '#3a1470');
-  background.addColorStop(1, pip ? '#379762' : '#b3264f');
+  background.addColorStop(0, '#072828');
+  background.addColorStop(.6, '#145e45');
+  background.addColorStop(1, '#379762');
   g.fillStyle = background; g.fillRect(0, 0, w, h);
   const cx = w * (vertical ? .5 : .7), cy = h * (vertical ? .38 : .51);
-  const center = vertical ? w / 2 : w * .26, accent = pip ? '#deff68' : '#ffd24a';
+  const center = vertical ? w / 2 : w * .26, accent = '#deff68';
   const title = (text, y, size, ink, family = SLIM) =>
     fit(g, text, center, h * y, w * (vertical ? .92 : .45), base * size, '700 %px ' + family, ink, 'center');
-  if (pip) {
-    for (let k = 0; k < 9; k++) {
-      g.strokeStyle = 'rgba(202,255,115,.25)'; g.lineWidth = k === 1 ? 6 : 2;
-      g.beginPath(); g.arc(cx, cy, base * (.32 + k * .058), 0, 7); g.stroke();
-    }
-    for (let k = 0; k < 23; k++) {
-      const x = k * 173 % w, y = k * 43 % h, r = k % 3 === 0 ? 6 : 2;
-      g.fillStyle = accent; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    }
-    g.fillStyle = 'rgba(0,10,6,.46)'; g.beginPath(); g.ellipse(cx, cy + base * .275, base * .2, base * .038, 0, 0, 7); g.fill();
-    face(g, cx, cy + base * .038, base * .225);
-    title('PIP', vertical ? .835 : .62, .36, '#ffffff');
-    title('KEEP GROWING', vertical ? .92 : .75, .073, accent, SANS);
-  } else {
-    // The memecoin, and the face on it: Benny, out of the ground and grinning, with the coins coming up round him
-    g.save(); g.translate(cx, cy);
-    for (let k = 0; k < 18; k++) { g.rotate(Math.PI / 9); g.fillStyle = k % 2 ? 'rgba(255,210,74,.13)' : 'rgba(255,120,160,.07)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(base * 1.4, -base * .12); g.lineTo(base * 1.4, base * .12); g.fill(); }
-    g.restore();
-    const glow = g.createRadialGradient(cx, cy, base * .05, cx, cy, base * .46); glow.addColorStop(0, 'rgba(125,255,190,.5)'); glow.addColorStop(1, 'rgba(125,255,190,0)'); g.fillStyle = glow; g.fillRect(0, 0, w, h);
-    const R = base * (vertical ? .15 : .17);
-    for (const [dx, dy, s, t] of [[-1.75, -.9, .42, -.3], [1.7, -1.15, .5, .25], [-1.5, .95, .34, .2], [1.85, .6, .38, -.15], [-.4, -1.75, .3, .1]]) quntCoin(g, cx + dx * R, cy + dy * R, s * R, t);
-    g.save(); g.beginPath(); g.rect(0, 0, w, cy + R * 2.02); g.clip(); benny(g, cx, cy - R * .1, R, 'grin'); g.restore();
-    g.fillStyle = '#1a1030'; g.beginPath(); g.ellipse(cx, cy + R * 2.02, R * 1.9, R * .2, 0, 0, 7); g.fill(); // the earth he is coming up through
-    title('BENNY IS BACK', vertical ? .717 : .39, .079, '#fff3f6', SANS);
-    title('$QUNT', vertical ? .878 : .62, .23, accent);
-    title('THE MEMECOIN OF INJECTIVE', vertical ? .956 : .76, .06, '#ffffff', SANS);
+  for (let k = 0; k < 9; k++) {
+    g.strokeStyle = 'rgba(202,255,115,.25)'; g.lineWidth = k === 1 ? 6 : 2;
+    g.beginPath(); g.arc(cx, cy, base * (.32 + k * .058), 0, 7); g.stroke();
   }
+  for (let k = 0; k < 23; k++) {
+    const x = k * 173 % w, y = k * 43 % h, r = k % 3 === 0 ? 6 : 2;
+    g.fillStyle = accent; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  }
+  g.fillStyle = 'rgba(0,10,6,.46)'; g.beginPath(); g.ellipse(cx, cy + base * .275, base * .2, base * .038, 0, 0, 7); g.fill();
+  face(g, cx, cy + base * .038, base * .225);
+  title('PIP', vertical ? .835 : .62, .36, '#ffffff');
+  title('KEEP GROWING', vertical ? .92 : .75, .073, accent, SANS);
   injective(g, base * .083, base * .083, base * .092);
 }
 
 export function paintCampaigns(b, face, format, w, h) {
-  for (const name of ['Pip', 'Quants']) b.art(format + name, w, h, (g, W, H) => campaign(g, W, H, name === 'Pip', face));
+  b.art(format + 'Pip', w, h, (g, W, H) => paintPip(g, W, H, face));
+  b.art(format + 'Quants', w, h, paintBenny);
 }
 
 // Call while the sheet still uses pixel coordinates, before Build.finish.

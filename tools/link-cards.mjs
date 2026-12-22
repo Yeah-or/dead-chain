@@ -35,7 +35,7 @@ const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').rep
 
 function metadata(kind, pageUrl) {
   const { title, description } = cards[kind];
-  const canonical = pageUrl + artQuery;
+  const canonical = pageUrl + artQuery(kind);
   const image = home + cardImage(kind), alt = cardAlt[kind];
   const fields = {
     'og:type': 'website', 'og:site_name': 'Dead Chain', 'og:url': canonical,

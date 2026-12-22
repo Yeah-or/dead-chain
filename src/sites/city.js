@@ -2,8 +2,7 @@
 // trading floor and the studio with the blue wall.
 import * as THREE from 'three';
 import { nft } from './nft.js';
-import { paintCampaigns, prepareMarquee } from './marquee.js';
-import { benny, quntCoin } from './benny-art.js';
+import { paintBenny, paintCampaigns, prepareMarquee } from './marquee.js';
 import { Build, V, SANS, SERIF, SLIM, GOTHIC, fit, chart, pipe, turned, middle, tower } from './kit.js';
 import { area } from '../places.js';
 import * as L from './logos.js';
@@ -286,10 +285,7 @@ export function timesSquare(loc, api) {
   // Sprout.Fun, twice and not the same twice
   news('s1', ['#0b2a17', '#1f7a3f'], (x, w, h, line) => { for (let i = 0; i < 26; i++) { x.fillStyle = `rgba(160,255,170,${0.05 + (i % 5) * 0.03})`; x.beginPath(); x.arc((i * 97) % w, (i * 61) % h, 3 + (i % 4) * 3, 0, 7); x.fill(); } sproutMark(x, w / 2, 112, 92); line('Sprout.Fun', 220, 70, '#eaffd8', 700, SANS); line('Plant a token. Watch it grow.', 266, 28, '#b6f5a8', 500); line('Launchpad on Injective', 298, 20, '#7fcf86', 500); });
   news('s2', '#f2ffd9', (x, w, h, line) => { x.fillStyle = '#1f7a3f'; x.fillRect(0, h - 74, w, 74); x.fillStyle = '#3d2a17'; x.fillRect(0, h - 84, w, 12); for (let i = 0; i < 5; i++) sproutMark(x, 60 + i * 90, h - 96 - i * 26, 22 + i * 11, i === 4 ? '#1f9a48' : '#6cc777'); x.textAlign = 'left'; fit(x, 'From seed', 26, 70, 250, 54, `700 %px ${SANS}`, '#143d22'); fit(x, 'to the moon', 26, 126, 260, 54, `700 %px ${SANS}`, '#1f9a48'); fit(x, 'in one block', 26, 160, 200, 24, `500 %px ${SLIM}`, '#3f6a47'); line('SPROUT.FUN', h - 22, 44, '#f2ffd9', 700, SANS); });
-  // QUNT, the memecoin, and Benny, whose face is on it
-  news('q1', ['#0a0f24', '#172a6a'], (x, w, h, line) => { x.strokeStyle = 'rgba(120,160,255,.16)'; x.lineWidth = 1; for (let i = 0; i < 12; i++) { x.beginPath(); x.moveTo(i * 44, 0); x.lineTo(i * 44, h); x.stroke(); } x.strokeStyle = '#3dfc9c'; x.lineWidth = 4; x.beginPath(); [[0, 150], [70, 128], [130, 140], [210, 92], [280, 104], [360, 54], [480, 20]].forEach(([px, py], i) => x[i ? 'lineTo' : 'moveTo'](px, py)); x.stroke();
-    quntCoin(x, 70, 96, 34, -0.25); quntCoin(x, w - 76, 70, 28, 0.2); quntCoin(x, w - 120, 150, 20, -0.1); x.save(); x.beginPath(); x.rect(0, 0, w, 178); x.clip(); benny(x, w / 2, 84, 56, 'smirk'); x.restore();
-    line('BENNY · $QUNT', 226, 56, '#ffd24a', 700, SANS); line('The memecoin that would not stay buried.', 266, 24, '#9ec2ff', 500); line('Dead. Still holding.', 298, 20, '#3dfc9c', 500); });
+  b.art('q1', 480, 320, paintBenny);
   // And the call for ambassadors, which never closes
   news('a1', ['#07123a', '#0a66e0'], (x, w, h, line) => { x.fillStyle = 'rgba(255,255,255,.07)'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(w - 40, 40, 60 + i * 62, 0, 7); x.fill(); } L.injective(x, 78, 84, 96); x.fillStyle = '#19e6a0'; x.beginPath(); x.roundRect(150, 44, 200, 40, 20); x.fill(); fit(x, 'APPLICATIONS OPEN', 250, 72, 180, 24, `700 %px ${SLIM}`, '#062a1c', 'center'); fit(x, 'Now recruiting', 150, 128, 300, 34, `500 %px ${SLIM}`, '#cfe2ff'); line('INJECTIVE', 204, 62, '#fff', 700, SANS); line('AMBASSADORS', 258, 62, '#7fe9ff', 700, SANS); line('Spread the word. The living need to hear it.', 298, 21, '#cfe2ff', 500); });
   paintCampaigns(b, pipFace, 'street', 768, 448);

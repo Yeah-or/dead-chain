@@ -8,6 +8,8 @@ const score = { survival: 641, distance: 337 };
 const origin = 'https://rankings.invalid';
 const authorize = 'https://x.com/i/oauth2/authorize?state=test';
 const avatar = 'https://pbs.twimg.com/profile_images/123/pip.jpg';
+const revision = kind => kind === 'order' ? '3' : '2';
+const expectedCard = kind => './cards/' + kind + '.jpg?art=' + revision(kind);
 
 class Element {
   hidden = true;
@@ -45,7 +47,7 @@ function setup(t) {
   function checkCard(kind) {
     assert.equal(picker.value, kind);
     assert.equal($('post-card').download, 'Dead-Chain-' + kind + '.jpg');
-    assert.equal($('post-card').href, './cards/' + kind + '.jpg?art=2');
+    assert.equal($('post-card').href, expectedCard(kind));
     assert.match($('post-image').alt, /Pip/);
     assert.equal($('post-card').ariaLabel, 'Download card. ' + $('post-image').alt);
     assert.equal($('post-image').src, $('post-card').href);
@@ -53,7 +55,7 @@ function setup(t) {
     assert.equal(params.get('text'), $('post-x').title);
     const page = new URL(params.get('url'));
     assert.equal(page.pathname, '/dead-chain/share/' + kind + '/');
-    assert.equal(page.searchParams.get('art'), '2');
+    assert.equal(page.searchParams.get('art'), revision(kind));
     return params.get('text');
   }
   return { social, $, links, note, popup, options, choose, checkCard };
@@ -164,7 +166,7 @@ test('both copy buttons submit a PNG promise in the click gesture for the select
     await done;
     const png = await writes.at(-1);
     assert.equal(png.type, 'image/png');
-    assert.equal(await png.text(), './cards/' + kind + '.jpg?art=2');
+    assert.equal(await png.text(), expectedCard(kind));
     assert.match($(panel + '-copy-status').textContent, /copied/i);
   }
   social.presentResult(false, score, { order });
@@ -207,7 +209,7 @@ for (const [mode, panel, kind] of [['missing', 'post', 'run'], ['denied', 'rank'
     assert.match($(panel + '-copy-status').textContent, /download/i);
     assert.equal($(panel + '-card').hidden, false);
     assert.equal($(panel + '-copy').disabled, false);
-    assert.equal($(panel + '-card').href, './cards/' + kind + '.jpg?art=2');
+    assert.equal($(panel + '-card').href, expectedCard(kind));
     assert.equal($(panel + '-card').download, 'Dead-Chain-' + kind + '.jpg');
   });
 }

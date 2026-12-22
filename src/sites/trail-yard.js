@@ -1,7 +1,7 @@
 // Two-way shortcuts through the cemetery. Local +Z faces the venue
 // the player is leaving. Only the load-bearing shapes have colliders.
 import * as THREE from 'three';
-import { benny, quntCoin } from './benny-art.js';
+import { paintBennyPortrait } from './benny-art.js';
 import { Build, slabOf, pipe, SLIM, fit } from './kit.js';
 import { R } from '../sphere.js';
 import { area } from '../places.js';
@@ -303,7 +303,8 @@ function exchange(b,nft,start) {
     trim(b,x,h-.054,z,1.85,.08,1.17,AQUA,'glow');
     trim(b,x,h-.965,z+.582,1.67,1.67,.09,'#7b98aa');
     // The tall one in the middle is Benny, the face of the memecoin; a Quant on either side of him
-    b.art('portrait'+i,i===1?256:128,i===1?256:128,(ctx,w)=>{ if(i!==1) return nft(ctx,start+i,0,0,w); ctx.fillStyle='#2a1058'; ctx.fillRect(0,0,w,w); ctx.fillStyle='#4a1a78'; ctx.beginPath(); ctx.arc(w*.5,w*.5,w*.42,0,7); ctx.fill(); quntCoin(ctx,w*.16,w*.2,w*.09,-.25); quntCoin(ctx,w*.86,w*.3,w*.07,.2); benny(ctx,w*.5,w*.47,w*.27,'grin'); });
+    if (i === 1) b.art('portrait1', 256, 256, paintBennyPortrait);
+    else b.art('portrait'+i, 128, 128, (ctx,w) => nft(ctx,start+i,0,0,w));
     b.hang('portrait'+i,x,h-.965,z+.64,1.57,1.57,{lit:.92});
     for (let k=0;k<5;k++) trim(b,x-.68+k*.206,h-1.92,z+.568,.14,.047,.04,k===i?AMBER:AQUA,'glow');
   }

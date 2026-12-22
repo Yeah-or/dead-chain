@@ -17,7 +17,7 @@ const kinds = ['game', 'run', 'win', 'order', 'podium', 'first'];
 const card = kind => pages.get('share/' + kind + '/index.html');
 const artwork = {
   game: /snowy cemetery.*lantern.*ninja/, run: /headstone.*torii.*snow/,
-  win: /seedling.*dawn/, order: /Benny.*trading floor.*red/,
+  win: /seedling.*dawn/, order: /Benny.*green suit.*trading floor.*red/,
   podium: /Kira and Ninja.*fireworks/, first: /golden trophy/,
 };
 
@@ -39,7 +39,7 @@ function checkMeta(html, kind, canonical) {
   assert.equal(fields.length, Object.keys(meta).length);
   assert.ok(head.includes('<link rel="canonical" href="' + canonical + '"'));
   assert.equal(meta['og:url'], canonical);
-  assert.equal(meta['og:image'], home + 'cards/' + kind + '.jpg?art=2');
+  assert.equal(meta['og:image'], home + 'cards/' + kind + '.jpg' + new URL(canonical).search);
   assert.match(meta['og:image:alt'], artwork[kind]);
   assert.equal(meta['og:image:width'], '1200');
   assert.equal(meta['og:image:height'], '630');
@@ -63,9 +63,10 @@ test('Each share URL has its own canonical card and an accessible fallback witho
   const titles = new Set();
   for (const kind of kinds) {
     const html = card(kind);
-    const meta = checkMeta(html, kind, home + 'share/' + kind + '/?art=2');
+    const query = kind === 'order' ? '?art=3' : '?art=2';
+    const meta = checkMeta(html, kind, home + 'share/' + kind + '/' + query);
     titles.add(meta['og:title']);
-    assert.ok(html.includes('<noscript><img src="../../cards/' + kind + '.jpg?art=2"'));
+    assert.ok(html.includes('<noscript><img src="../../cards/' + kind + '.jpg' + query + '"'));
     assert.ok(html.includes('alt="' + meta['og:image:alt'] + '"'));
     assert.ok(html.includes('<a href="../../">Play Dead Chain</a>'));
     assert.doesNotMatch(html, /http-equiv|<script[^>]+src=|<script type="module"/i);

@@ -1,14 +1,14 @@
 import { formatTime } from './survival.js';
 
 const share = 'https://yeah-or.github.io/dead-chain/share/';
-// One revision for crawler URLs, the result preview and the downloaded file.
-export const artQuery = '?art=2';
-export const cardImage = kind => 'cards/' + kind + '.jpg' + artQuery;
+// Each card shares its revision across crawler URLs, previews and downloads.
+export const artQuery = kind => kind === 'order' ? '?art=3' : '?art=2';
+export const cardImage = kind => 'cards/' + kind + '.jpg' + artQuery(kind);
 export const cardAlt = {
   game: 'Pip creeps through a snowy cemetery with a lantern as a ninja watches.',
   run: 'Pip rides a sliding headstone through red torii gates in the snow.',
   win: 'Pip tends a glowing seedling at dawn.',
-  order: 'Benny corners Pip on a trading floor bathed in red light.',
+  order: 'Benny in a green suit reaches for Pip on a trading floor lit by red candlestick charts.',
   podium: 'Pip, Kira and Ninja pose with medals beneath fireworks in Times Square.',
   first: 'Pip stands beside a golden trophy beneath a solar eclipse.',
 };
@@ -33,7 +33,7 @@ export function canShareOrder(order) {
 }
 
 function post(kind, text, target) {
-  const url = share + kind + '/' + artQuery + (target ? '&survive=' + target : '');
+  const url = share + kind + '/' + artQuery(kind) + (target ? '&survive=' + target : '');
   const intent = 'https://twitter.com/intent/tweet?' + new URLSearchParams({ text, url });
   return { text, url, intent };
 }
