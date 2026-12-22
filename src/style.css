@@ -426,6 +426,13 @@ body.screening #alive #anew { color:#062622; background:#aeffcb; border-color:tr
   body.by-board #bury, body.by-board #bury.low { top: auto; bottom: 50px; } /* clear of the map he is reading */
 }
 
+/* When the graphics memory has been taken away */
+#lost { position: fixed; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; padding: 24px; text-align: center; background: #070d1c; }
+#lost[hidden] { display: none; }
+#lost h2 { margin: 0; font: 700 40px/1.05 'Grenze Gotisch', serif; }
+#lost p { margin: 10px 0 0; max-width: 340px; font-size: 19px; opacity: .85; }
+#lost button { margin: 20px 0 0; }
+
 /* The playroom under the hut: tag with Benny, seen through Pip's eyes */
 #veil { position: fixed; inset: 0; z-index: 4; background: #000; opacity: 0; pointer-events: none; }
 #tag { position: fixed; inset: 0; z-index: 3; pointer-events: none; color: #eef1ff; font-family: 'Barlow Condensed', sans-serif; }
