@@ -70,7 +70,8 @@ export function createInput(surface, { onPause, onMute, onMusic = () => {}, onTa
     drag = null;
   };
   surface.addEventListener('pointerup', end);
-  surface.addEventListener('pointercancel', () => { drag = look = null; paint(); });
+  // Only the finger that was taken away: the other one may still be on the stick
+  surface.addEventListener('pointercancel', (e) => { if (look?.id === e.pointerId) look = null; if (drag?.id === e.pointerId) { drag = null; paint(); } });
 
   return {
     steer() {
