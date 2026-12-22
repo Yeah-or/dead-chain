@@ -125,14 +125,13 @@ export function createDoings(scene, world, options) {
   };
   let charm = false; // the fox fire from the shrine: turns one of them aside, once
   // What he can fight back with: the slingshot from the cage, three stones, and then the slingshot itself. After that, nothing
-  const arm = { sling: false, ammo: 0, cool: 0, scoop: 0, ball: false, warm: 0, shots: [], pull: null }, MELT = 5; // a snowball lasts five seconds in a warm hand
+  const arm = { sling: false, ammo: 0, cool: 0, shots: [], pull: null };
   let shootCanary, throwSling;
   const told = () => onArm?.(arm.sling
     ? arm.ammo === Infinity ? 'Aim at the canary' : arm.ammo ? 'Slingshot  ' + arm.ammo : 'Throw slingshot'
     : quest() ? 'Carry the canary' : '');
   const give = (n, sling = true) => {
     arm.sling = sling; arm.ammo = n;
-    if (sling) { arm.ball = held.visible = false; arm.scoop = 0; }
     told();
   };
   // What the slingshot throws: a pebble, grey and chipped, with a little of the moon on it
@@ -143,34 +142,22 @@ export function createDoings(scene, world, options) {
   const flint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, flatShading: true, emissive: '#6b6a66', emissiveIntensity: 0.45 });
   const pebble = (seed, r = 0.1) => { const m = new THREE.Mesh(chipped(seed, r), flint); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.castShadow = true; scene.add(m); return m; };
   const stones = [pebble(1), pebble(5)], goal = new THREE.Vector3();
-
-  // A snowball is a handful of snow squeezed twice: lumpy, grey in its dents, and it glitters a little
-  const packed = (seed) => { const g = new THREE.IcosahedronGeometry(0.17, 3), at = g.attributes.position, c = new Float32Array(at.count * 3), v = new THREE.Vector3();
-    for (let i = 0; i < at.count; i++) { v.fromBufferAttribute(at, i).normalize(); const n = Math.sin(v.x * 7 + seed) * Math.cos(v.y * 6 - seed * 2) * 0.5 + Math.sin(v.z * 13 + v.x * 9 + seed * 3) * 0.3 + Math.sin(v.y * 23 + v.z * 19) * 0.2, r = 0.17 * (1 + 0.11 * n), k = 0.8 + 0.2 * n + (Math.sin(i * 12.9898) * 43758.5453 % 1) * 0.06;
-      at.setXYZ(i, v.x * r, v.y * r * 0.94, v.z * r); c[i * 3] = 0.8 * k; c[i * 3 + 1] = 0.86 * k; c[i * 3 + 2] = 0.97 * k; }
-    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); g.computeVertexNormals(); return g; };
-  const snowy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, emissive: '#5d6f95', emissiveIntensity: 0.35 });
-  const snowball = (seed) => { const m = new THREE.Mesh(packed(seed), snowy); m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; m.castShadow = true; scene.add(m); return m; };
-  const balls = [snowball(1), snowball(4)], held = snowball(2.5), tumble = new THREE.Quaternion(), grow = new THREE.Vector3(), SPIN = new THREE.Vector3(0.6, 0.3, 0.74).normalize();
+  const tumble = new THREE.Quaternion(), grow = new THREE.Vector3(), SPIN = new THREE.Vector3(0.6, 0.3, 0.74).normalize();
   const gear = pip.gear, SIZE = pip.root.scale.x, DRAW = 0.3, aimW = new THREE.Vector3(), ownAim = new THREE.Vector3(), chestP = new THREE.Vector3(), left = new THREE.Vector3(), pocket = new THREE.Vector3(), palm = new THREE.Vector3();
   // A point or a direction of the world, as Pip himself has it: to his left, up, ahead
   const own = (v, out, point = true) => { if (point) out.copy(v).sub(feet); else out.copy(v); left.crossVectors(up0, heading); out.set(out.dot(left), out.dot(up0), out.dot(heading)); return point ? out.divideScalar(SIZE) : out; };
   const up0 = new THREE.Vector3();
   let fired = 0;
-  const loose = (how, e, up, from, at = null) => { const mesh = (how === 'snow' ? balls : stones)[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how, e, at, t: 0, from: from.clone(), arc: how === 'snow' ? 1.6 : 0.5 }); };
-  // The team in the dry garden can be thrown at too. They have sat through worse
-  const dojo = site('zen'), team = dojo?.spots?.team, seat = new THREE.Vector3(), SHRUGS = ['Not a blink', 'He ships on', 'Still breathing in', 'Nobody looks up']; let pelted = 0;
-  const sitter = (up) => { if (!team || world.places.find(up) !== dojo) return null; let best = null, most = 0.55;
-    for (const m of team) { dojo.at(m.x, m.z, seat).multiplyScalar(R + m.y); const d = side.copy(seat).sub(feet).normalize().dot(view); if (d > most) { most = d; best = seat.clone(); } } return best; };
+  const loose = (e, from) => { const mesh = stones[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how: 'stone', e, t: 0, from: from.clone(), arc: 0.5 }); };
   // The band comes back to his cheek, and only then does the stone go
   function shoot(target) { arm.pull = { t: 0, target, let: false }; arm.cool = 1; sound.play('heave', { gain: 0.3, rate: 2.4 }); }
   function fire(up) {
-    if (hold || arm.cool > 0 || arm.scoop > 0 || arm.pull) return;
+    if (hold || arm.cool > 0 || arm.pull) return;
     // Quest attempts don't spend combat stones or give an infinite supply against zombies.
     if (arm.sling && arm.ammo === Infinity) { shootCanary(up); return; }
     if (!arm.sling && quest()) { announce('Bring the canary back to the cage'); return; }
-    const e = (arm.sling || arm.ball) && enemies.aim(up, view, arm.sling ? (arm.ammo ? 34 : 22) : 28);
     if (arm.sling) {
+      const e = enemies.aim(up, view, arm.ammo ? 34 : 22);
       if (!e) { announce('Face a zombie in range'); arm.cool = .4; return; }
       if (!arm.ammo) { throwSling(e); return; }
       shoot({ e }); return;
@@ -179,8 +166,6 @@ export function createDoings(scene, world, options) {
   }
   function arms(dt, up) {
     arm.cool -= dt; up0.copy(up);
-    if (arm.scoop > 0 && (arm.scoop -= dt) <= 0) { arm.ball = true; arm.warm = 0; sound.play('tamp', { gain: 0.6, rate: 1.9 }); told(); }
-    if (arm.ball && (arm.warm += dt) > MELT) { arm.ball = false; sound.play('trickle', { gain: 0.5, rate: 1.5 }); dust(4, 0.5, '#cfe2ff'); announce('It melted'); told(); } // held too long
     const p = arm.pull;
     if (p) {
       p.t += dt; chestP.copy(feet).addScaledVector(up, 0.85);
@@ -189,18 +174,18 @@ export function createDoings(scene, world, options) {
       if (!p.let && p.t >= DRAW) {
         p.let = true; sound.play('slap', { gain: .8, rate: 1.7 });
         if (p.target.e) {
-          loose('stone', p.target.e, up, pocket);
+          loose(p.target.e, pocket);
           arm.ammo--; told();
           if (!arm.ammo) announce('Last stone · E to throw the slingshot');
         } else p.target.go(pocket);
       }
       if (p.t > DRAW + 0.35) arm.pull = null;
     }
-    gear.sling = arm.sling ? 1 : 0; gear.ball = arm.ball && !arm.sling ? 1 : 0;
+    gear.sling = arm.sling ? 1 : 0;
     gear.aim = arm.pull ? own(aimW, ownAim, false) : null; gear.draw = p && !p.let ? THREE.MathUtils.smoothstep(p.t / DRAW, 0, 1) : 0;
     for (let i = arm.shots.length - 1; i >= 0; i--) {
       const s = arm.shots[i]; s.t += dt / (s.duration ?? .3); const k = Math.min(1, s.t);
-      if (s.e) enemies.chest(s.e, goal); else goal.copy(s.at);
+      enemies.chest(s.e, goal);
       side.lerpVectors(s.from, goal, k).addScaledVector(up, Math.sin(k * Math.PI) * s.arc);
       if (s.pose) s.pose(side, k);
       else {
@@ -209,23 +194,16 @@ export function createDoings(scene, world, options) {
       }
       if (k < 1) continue;
       s.mesh.visible = false; s.hide?.(); arm.shots.splice(i, 1);
-      if (!s.e) { sound.play('burst', { gain: 0.6, rate: 1.5 }); sound.play('slap', { gain: 0.4, rate: 0.8 }); announce(SHRUGS[pelted++ % SHRUGS.length]); continue; }
       const got = enemies.strike(s.e, s.how);
-      if (got) sound.play(got === 'slow' ? 'splash' : 'burst', { gain: got === 'slow' ? 0.5 : 0.7, rate: got === 'slow' ? 1.6 : 1.2 });
-      if (got === 'dazed') announce('Too big to drop. He is seeing stars'); else if (got === 'slow') announce('Slowed');
+      if (got) sound.play('burst', { gain: 0.7, rate: 1.2 });
+      if (got === 'dazed') announce('Too big to drop. He is seeing stars');
     }
   }
   // After Pip has been put where he stands this frame: what is in his hands goes where his hands are
   function inHand(up) {
-    held.visible = arm.ball && !arm.sling;
-    if (held.visible) { const left = 1 - THREE.MathUtils.smoothstep(arm.warm, MELT - 2.2, MELT) * 0.7; pip.palm(1, palm).addScaledVector(up, 0.12 * left); held.matrix.compose(palm, tumble.identity(), grow.set(left, left * (0.75 + 0.25 * left), left)); held.matrixWorldNeedsUpdate = true; } // going soft, then gone
   }
-  // Streaks going up, for anything that blows or gushes
-  const streaks = () => { const c = document.createElement('canvas'); c.width = 64; c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 26; i++) { const px = Math.random() * 64, py = Math.random() * 256, len = 40 + Math.random() * 90, g = x.createLinearGradient(0, py, 0, py + len); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, `rgba(255,255,255,${0.25 + Math.random() * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(px, py, 2 + Math.random() * 4, len); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 1.5); return t; };
-  // Something Pip has with him: where it sits on him, by how far up, back and how big
-  const hand = new THREE.Vector3(), side = new THREE.Vector3(), carried = new THREE.Matrix4(), offset = new THREE.Matrix4(), sized = new THREE.Vector3();
+  const side = new THREE.Vector3(), offset = new THREE.Matrix4(), sized = new THREE.Vector3();
   const hung4 = new THREE.Vector3();
-  const yaw = new THREE.Matrix4(), carry = (mesh, up, lift, back, size, tilt = 0, turn = 0) => { side.crossVectors(up, heading).normalize(); carried.makeBasis(side, up, heading).setPosition(hand.copy(feet).addScaledVector(up, lift).addScaledVector(heading, -back)); mesh.matrix.copy(carried).multiply(yaw.makeRotationY(turn)).multiply(offset.makeRotationX(tilt)).scale(sized.setScalar(size)); mesh.matrixWorldNeedsUpdate = true; };
 
   // --- Choice: long or short, with his life as the stake ---------------------
   const choice = site('choice'), booth = choice?.spots?.booth;
@@ -896,7 +874,7 @@ export function createDoings(scene, world, options) {
     did: (id) => done.has(id),
     asks: (id) => DEEDS.includes(id),
     spare() { if (!charm) return false; charm = false; douse(); sound.play('bell', { gain: 0.4, rate: 2.6 }); dust(20, 2.2, '#9fe8ff'); announce('The fox fire went for him instead. Run', 'omen'); return true; },
-    reset(keep = false) { if (!keep) rewind(done); onDeed?.(done.size, DEEDS.length); been.clear(); hold = calm = null; gear.dance = 0; arm.cool = arm.scoop = 0; arm.ball = false; arm.pull = null; gear.sling = gear.ball = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; held.visible = false; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(keep); told(); },
+    reset(keep = false) { if (!keep) rewind(done); onDeed?.(done.size, DEEDS.length); been.clear(); hold = calm = null; gear.dance = 0; arm.cool = 0; arm.pull = null; gear.sling = gear.cradle = gear.reach = gear.bow = gear.draw = gear.roll = gear.sip = gear.buzz = 0; gear.aim = null; for (const s of arm.shots) s.mesh.visible = false; arm.shots.length = 0; for (const t of things) t.reset(keep); told(); },
     offer(up, st) { const first = quest(); for (const t of things) { if (first && !t.quest) continue; const o = t.offer?.(up, st); if (o) return o; } return ''; },
     act(up, st) { const first = quest(); for (const t of things) { if (!t.offer?.(up, st)) continue; if (first && !t.quest) { nag(); return; } t.act(up, st); return; } },
     // After Pip has been put where he stands: whatever he carries follows his hands

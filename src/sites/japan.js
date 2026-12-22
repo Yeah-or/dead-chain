@@ -104,7 +104,7 @@ export function zen(loc, api) {
   const sitter = (x, z, ry, { top = '#1d2740', legs = top, band = '#ffffff', skin = '#d9a781', suit = false, tie = null, hood = false, s = 1.2, pad = '#3a2a5c' } = {}) => {
     // Cloth gets darker in its folds and towards the floor, so nobody looks moulded out of one lump
     const shade = (color, lo = 0.62) => (px, py, pz, c) => c.set(color).multiplyScalar(lo + (1 - lo) * Math.min(1, Math.max(0, (py - fl) / (0.95 * s))) + 0.05 * Math.sin(px * 37 + pz * 41 + py * 23));
-    const part = (mat, g, color, lx, ly, lz, bright) => b.at(mat, g.translate(lx, ly, lz).scale(s, s, s), mat === 'cloth' ? shade(color) : color, { x, y: fl, z, ry }, bright), cap = (r, l, n = 14) => new THREE.CapsuleGeometry(r, l, 6, n), ball = (r) => new THREE.SphereGeometry(r, 20, 14), limb = (r0, r1, l) => new THREE.CylinderGeometry(r1, r0, l, 14, 3);
+    const part = (mat, g, color, lx, ly, lz, bright) => b.at(mat, g.translate(lx, ly, lz).scale(s, s, s), mat === 'cloth' ? shade(color) : color, { x, y: fl, z, ry }, bright), cap = (r, l, n = 14) => new THREE.CapsuleGeometry(r, l, 6, n), ball = (r) => new THREE.SphereGeometry(r, 20, 14);
     // One smooth shape along a path, as thick at each point as it is told to be, closed with a round end
     const flesh = (pts, radii, sides = 14, steps = 20) => { const curve = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), g = new THREE.TubeGeometry(curve, steps, 1, sides), at = g.attributes.position, c = new THREE.Vector3(), v = new THREE.Vector3();
       for (let i = 0; i <= steps; i++) { const u = i / steps, f = u * (radii.length - 1), a = Math.min(radii.length - 2, Math.floor(f)), r = radii[a] + (radii[a + 1] - radii[a]) * (f - a); curve.getPointAt(u, c);

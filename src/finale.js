@@ -134,7 +134,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     first.root.quaternion.setFromRotationMatrix(basis.makeBasis(s, O, a));
     surfacePoint(up, enterY + .7, look);
     pip.carry?.();
-    pip.gear.sling = pip.gear.draw = pip.gear.roll = pip.gear.ball = 0;
+    pip.gear.sling = pip.gear.draw = pip.gear.roll = 0;
     pip.gear.aim = null;
     pack = finalPack(enemies, O, a, dirOf, placeActor, P);
     seed.visible = true; beacon.visible = false;

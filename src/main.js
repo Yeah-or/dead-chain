@@ -915,7 +915,7 @@ function step(dt, intermediate = false) {
 }
 
 // Open graves: which one he is over, if any. Once he is down in one he cannot walk out through its side
-const PIT = 1.25, gx = new THREE.Vector3(), gd = new THREE.Vector3(); let sunk = null;
+const PIT = 1.25, gd = new THREE.Vector3(); let sunk = null;
 function graveAt(at, held) {
   for (const g of held ? [held] : world.graves) {
     if (!held && g.dir.dot(at) < 0.99992) continue;

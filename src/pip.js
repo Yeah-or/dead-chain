@@ -561,15 +561,14 @@ export function createPip() {
   // --- What he has in his hands ------------------------------------------------
   // Set from outside, in his own frame (x to his left, y up, z ahead, in his own size):
   // sling 0..1 with `aim` a direction or null and `draw` how far the band is pulled;
-  // cradle 0..1 for something held to his chest like a baby; ball 0..1 a snowball up
-  // by his ear; reach 0..1 with `to` a point both hands go out to; bow, bending down.
+  // cradle 0..1 for something held to his chest like a baby; reach 0..1 with `to` a point both hands go out to; bow, bending down.
   const gear = {
     gazePitch: 0, landing: 0, impactTime: 2, pitch: 0, alt: 0, flag: 0, flagLoad: 0, flagTo: new THREE.Vector3(),
-    lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, ball: 0, reach: 0,
+    lock: 0, step: 0, stride: 0, sling: 0, aim: null, draw: 0, cradle: 0, reach: 0,
     to: new THREE.Vector3(), bow: 0, roll: 0, sip: 0, buzz: 0, dance: 0,
-  }, held2 = { sling: 0, cradle: 0, ball: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
+  }, held2 = { sling: 0, cradle: 0, aim: 0, roll: 0, draw: 0 }, way = new THREE.Vector3(0, 0, 1);
   function hands(dt, time) {
-    held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.ball = damp(held2.ball, gear.ball, 12, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
+    held2.sling = damp(held2.sling, gear.sling, 12, dt); held2.cradle = damp(held2.cradle, gear.cradle, 9, dt); held2.aim = damp(held2.aim, gear.aim ? 1 : 0, 16, dt);
     if (gear.aim) way.copy(gear.aim);
     held2.draw = damp(held2.draw, gear.draw, gear.draw > 0 ? 36 : 14, dt);
     if (gear.bow > 0.001) { body.rotation.x += gear.bow * 0.8; body.position.y -= gear.bow * 0.2; legs.forEach((hip) => { hip.rotation.x -= gear.bow * 0.7; }); }
@@ -595,7 +594,6 @@ export function createPip() {
       }
     }
     held2.roll = damp(held2.roll, gear.roll, 10, dt); if (held2.roll > 0.01 && a < 0.3) touch(rear, -0.5, BASE - 0.02 + 0.03 * Math.sin(time * 7), 0.3, held2.roll); // a roll of canvas, clutched
-    if (held2.ball > 0.01 && w < 0.5) touch(rear, -0.56, BASE + 0.34 + 0.02 * Math.sin(time * 3), 0.16, held2.ball);
     if (held2.cradle > 0.01) { const rock = Math.sin(time * 2.3) * 0.035, c = held2.cradle; arms.forEach((arm) => touch(arm, arm.k * 0.19 + rock, BASE - 0.1, 0.47, c)); body.rotation.x += 0.07 * c; body.rotation.z += rock * 1.6 * c; }
     if (gear.sip > 0.01) { const g = gear.sip, pull = Math.max(0, Math.sin(time * 14)); body.rotation.x -= 0.2 * g; body.position.y += 0.05 * g; body.scale.y *= 1 + 0.045 * pull * g; body.scale.x *= 1 - 0.02 * pull * g; sprout.rotation.x -= 0.5 * g * (0.6 + 0.4 * pull); for (const e of eyes) e.scale.y = Math.min(e.scale.y, 1 - 0.85 * g); } // head back, eyes shut, swallowing
     if (gear.dance > 0.01) { // four figures, four beats each, and he never gets tired of them
@@ -963,7 +961,7 @@ export function createPip() {
           hip.rotation.z = lerp(hip.rotation.z,i ? -.235 : .18,w);
         });
         arms.forEach(({shoulder,swing:g,k}) => {
-          const keep = k > 0 ? gear.sling : gear.ball;
+          const keep = k > 0 ? gear.sling : 0;
           const free = w*(1-keep);
           shoulder.rotation.z = lerp(shoulder.rotation.z,k*(k > 0 ? 2.38 : 1.2),free);
           g.rotation.x = lerp(g.rotation.x,-.41,free);

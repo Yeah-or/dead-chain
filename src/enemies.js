@@ -1020,10 +1020,9 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
     // Enough: down they go. Or, if `up`, back to what they were doing
     drop(up = false) { let n = 0; for (const e of pool) if (e.mode === 'dance') { n++; e.place = -1; if (up || !e.here) { e.mode = 'run'; e.daze = 0.6; } else { e.mode = 'faint'; e.t = 0; e.faint = 0.001; noise('groan', e, 1.3, 0.8); dig(e.up, 10, 0.9); } } return n; },
     chest(e, out) { return surfacePoint(e.up, e.alt + e.size * 1.15, out); },
-    // A stone drops the small ones and staggers the big; a snowball only slows whoever it lands on
-    strike(e, how) {
+    // A stone drops the small ones and staggers the big
+    strike(e) {
       if (e.mode !== 'run') return '';
-      if (how === 'snow') { e.slow = 5; dig(e.up, 6, 0.5, surfacePoint(e.up, e.alt + e.size, spot)); return 'slow'; }
       if (e.size < 3) { dig(e.up, 16, 0.9, surfacePoint(e.up, e.alt + e.size, spot)); clear(e); return 'down'; }
       e.daze = 2.5; e.slash = e.fire = 0; e.scaling = null; return 'dazed';
     },
