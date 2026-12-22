@@ -30,6 +30,7 @@ import { createWorld, skyMoon } from './world.js';
 import { createPip } from './pip.js';
 import { createInput } from './input.js';
 import { createArena } from './tag/arena.js';
+import { createParty, readBest } from './party/party.js';
 import { createHut } from './tag/hut.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
@@ -123,6 +124,8 @@ let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below 
 // inside another app whose bars come and go, reports the window's old size for a while, and the picture was drawn squashed
 const frameSize = { w: 0, h: 0 }; let frameCount = 0;
 let arena = null; // the playroom under the hut, once there is one
+let party = null; // and the block party, for after the ending
+const room = () => (party?.active ? party : arena); // whichever of the two he is in
 const measure = () => { const v = $('view'); return [v.clientWidth || innerWidth, v.clientHeight || innerHeight]; };
 function resize(viewport = true) {
   const ratio = lerp(softest(), sharpest(), quality) * under;
@@ -131,7 +134,7 @@ function resize(viewport = true) {
     camera.aspect = innerWidth / innerHeight;
     camera.fov = camera.aspect < 1 ? 72 : 58;
     camera.updateProjectionMatrix();
-    arena?.resize(camera.aspect);
+    arena?.resize(camera.aspect); party?.resize(camera.aspect);
   }
   renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
   pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
@@ -180,7 +183,7 @@ const TOUCH = matchMedia('(pointer: coarse)').matches;
 let freeCam = !TOUCH, tilt = 0; try { const c = localStorage.getItem('dead-chain:camera'); if (c) freeCam = c === 'free'; } catch { /* private mode */ }
 function setCam(free) { freeCam = free; try { localStorage.setItem('dead-chain:camera', free ? 'free' : 'auto'); } catch { /* private mode */ } for (const b of document.querySelectorAll('.cams button[data-cam]')) b.setAttribute('aria-pressed', String((b.dataset.cam === 'free') === free)); if (!free) input.unlock(); }
 let flowers;
-const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => (arena?.looking && !state.paused) || (freeCam && state.mode === 'run' && !state.paused && !flowers?.open), onUnlock: () => { if ((arena?.looking || (freeCam && state.mode === 'run')) && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => (state.mode === 'run' || arena?.looking) && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
+const input = createInput($('view'), { stick: $('stick'), onMusic: () => setMusic(sound.quiet), free: () => (room()?.looking && !state.paused && (room() !== party || freeCam || TOUCH)) || (freeCam && state.mode === 'run' && !state.paused && !flowers?.open), onUnlock: () => { if ((arena?.looking || (party?.looking && freeCam) || (freeCam && state.mode === 'run')) && !state.paused && !flowers?.open) setPaused(true); }, onPause: () => (state.mode === 'run' || room()?.looking) && !finale.holdShot && !garden.open && setPaused(!state.paused), onMute: () => setMuted(!sound.muted),
   onTap(x, y, go) { // a click on a ring in the pool
     if (state.mode !== 'run' || state.paused || burial.busy || moves.busy) return false;
     ray.setFromCamera(mouse.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera);
@@ -313,7 +316,29 @@ function toHut() {
   Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
   water.reset(); moves.reset();
 }
-$('leave-room').onclick = () => { setPaused(false); arena?.leave(); };
+$('leave-room').onclick = () => { setPaused(false); room()?.leave(); };
+
+// --- The block party ------------------------------------------------------------
+// Open to whoever has seen the planet turn green, from the last page of the story and from the menu. It gives back what it was called from
+let partyFrom = 'title';
+party = filmOnly ? null : createParty({ renderer, sound, input, pip, pipSize: PIP, free: () => freeCam || TOUCH, $, onLeave() {
+  state.mode = partyFrom; document.body.classList.remove('arena', 'party'); if (partyFrom === 'title') document.body.classList.remove('running');
+  input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
+  last = performance.now(); redraw = true; offerParty();
+} });
+function enterParty() {
+  if (!party || room()?.active || state.paused || rankings.open || (state.mode !== 'title' && !finale.holdShot)) return;
+  partyFrom = state.mode; state.mode = 'arena'; document.activeElement?.blur?.();
+  document.body.classList.add('running', 'arena', 'party'); sound.wake();
+  party.resize(camera.aspect); party.enter();
+}
+function offerParty() {
+  const { time } = readBest();
+  $('party-start').hidden = !roomOpen();
+  $('party-best').textContent = time ? `${Math.floor(time / 60)}:${String(Math.floor(time % 60)).padStart(2, '0')}` : 'New';
+}
+$('party-start').onclick = $('party-after').onclick = enterParty;
+offerParty();
 const navigation = createNavigation(world.sites.sites, doings, finale.heart);
 const mapCanvas = $('map'), minimap = createMinimap(mapCanvas, $('route'));
 mapCanvas.hidden = !doings.mapped;
@@ -381,6 +406,7 @@ function arrive(order) {
 let seedTick = 0;
 const chain = parade ? { last: [], live: false } : connectChain({
   onBlock(height) {
+    if (party?.looking && !state.paused) party.block(height);
     if (state.mode !== 'title') heart.beat();
     world.sites.live.block(height);
     label(`Block ${height.toLocaleString('en-US')}`);
@@ -581,7 +607,7 @@ function setPaused(p) {
   }
   if (!p) renderProbe?.reset();
   $('tour-go').hidden = !tour || horde || doings.busy;
-  if (p) input.unlock(); else if ((freeCam || state.mode === 'arena') && !flowers.open) input.lock();
+  if (p) input.unlock(); else if ((freeCam || arena?.active) && !flowers.open) input.lock();
   if (p) $('resume').focus(); else { $('resume').blur(); input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); }
   redraw = true;
   if (p) sound.sleep(); else {
@@ -596,7 +622,7 @@ if (!filmOnly) setCam(freeCam);
 $('resume').addEventListener('click', () => setPaused(false));
 document.addEventListener('visibilitychange', () => {
   redraw = true;
-  if (document.hidden && (state.mode === 'run' || arena?.looking) && !finale.holdShot) setPaused(true);
+  if (document.hidden && (state.mode === 'run' || room()?.looking) && !finale.holdShot) setPaused(true);
   else if (document.hidden) sound.sleep();
   else if (state.mode === 'dead' || state.mode === 'finale') sound.wake();
 });
@@ -621,7 +647,7 @@ $('view').addEventListener('webglcontextlost', () => {
 $('lost-back').addEventListener('click', () => location.reload());
 
 // --- Pause menu and local scene checks --------------------------------------
-$('meter').onclick = $('pause-btn').onclick = () => { if ((state.mode === 'run' || arena?.looking) && !state.paused && !finale.holdShot) setPaused(true); };
+$('meter').onclick = $('pause-btn').onclick = () => { if ((state.mode === 'run' || room()?.looking) && !state.paused && !finale.holdShot) setPaused(true); };
 $('menu').onclick = () => location.reload();
 let nextPlace;
 if (tour || horde) {
@@ -1168,8 +1194,8 @@ function frame(now) {
   const dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
   if (state.mode === 'arena') { // down in the playroom the planet waits as it was
     if (state.paused && !redraw) return;
-    if (!state.paused) { uniforms.uTime.value += dt; try { arena.update(dt); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } } }
-    arena.render(); redraw = false;
+    if (!state.paused) { uniforms.uTime.value += dt; try { room().update(dt); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } } }
+    room().render(); redraw = false;
     tune(raw, !state.paused, state.paused);
     return;
   }
@@ -1399,4 +1425,4 @@ renderer.setAnimationLoop(frame);
   setTimeout(ready, 2500);
 }
 
-if (import.meta.env.DEV) window.__dead = { arena, hut, toHut, enterRoom, flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, moonCache, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };
+if (import.meta.env.DEV) window.__dead = { arena, get party() { return party; }, enterParty, hut, toHut, enterRoom, flowers, garden, activities, survival, bloom, spring, finale, ready: performance.now(), moves, input, burial, water, uniforms, pip, enemies, sound, chain, arrive, die, again, state, up, heading, view, world, pipeline, renderer, scene, camera, step, place, frame, moonCache, stats: () => ({ quality, ratio: renderer.getPixelRatio() }) };

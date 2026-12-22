@@ -82,6 +82,12 @@
     <p id="combo" hidden></p>
     <p id="place" aria-live="polite"></p>
     <button id="next" type="button" hidden>Next place (N)</button>
+    <section id="party" hidden>
+      <div id="party-hud" hidden><p><b id="party-count">0</b><span>zombies</span><time id="party-clock">0:00</time></p><small id="party-source">Listening for the next block</small></div>
+      <div id="party-say" hidden aria-live="polite"><b id="party-big"></b><small id="party-small"></small></div>
+      <div id="party-over" hidden><small>They have him. Pip ran for</small><h2 id="party-result"></h2><p id="party-final"></p><p id="party-record"></p>
+        <div><button id="party-again" type="button">Run again</button><button id="party-leave" type="button" class="quiet">Leave the party</button></div></div>
+    </section>
     <section id="tag" hidden>
       <div id="tag-danger"></div>
       <div id="tag-hud" hidden>
@@ -130,6 +136,7 @@
           </div>
         </div>
 
+        <button type="button" id="party-start" hidden><b>Block Party</b><small>Each transaction from $10 is a zombie</small><i id="party-best">New</i></button>
         <div class="menu-links">
           <button type="button" class="ranks-link" data-rankings><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M6 3h12v5a6 6 0 1 1-12 0zM6 5H2c0 5 1 7 6 8m10-8h4c0 5-1 7-6 8m-4 1v6m-5 1h10"/></svg>Rankings</button>
         <details id="brief">
@@ -212,6 +219,7 @@
       <button id="share-win" class="quiet" hidden>Copy challenge link</button>
       <input id="link-win" class="challenge-url" readonly hidden aria-label="Challenge link">
       <button id="walk">Walk the living planet</button>
+      <button type="button" id="party-after">Block Party<small>Each transaction from $10 is a zombie</small></button>
       <button type="button" class="quiet" data-rankings>All rankings</button>
       <button id="anew" class="quiet">Start again from the night</button>
     </section>
@@ -225,7 +233,7 @@
         <button data-quality="lite" aria-pressed="false" title="No shadows, lighter picture, same chase">Fastest</button>
       </div>
       <button type="button" class="ranks-link" data-rankings>Rankings</button>
-      <button id="leave-room" type="button">Leave the playroom</button>
+      <button id="leave-room" type="button">Leave</button>
       <button id="menu">Main menu</button><button id="resume">Keep running</button><div class="cams" role="group" aria-label="Camera"><button type="button" data-cam="free">Free camera<small>You turn it yourself</small></button><button type="button" data-cam="auto">Automatic camera<small>It follows Pip. Harder</small></button></div></div>
     <dialog id="ranks" aria-labelledby="ranks-title">
       <header><div><small>DEAD CHAIN</small><h2 id="ranks-title">Rankings</h2></div>
