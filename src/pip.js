@@ -362,6 +362,7 @@ export function createPip() {
   return tied;
   });
   ropes[1].visible = false;
+  let spare = null; // what he was carrying, while he is without it
   let fracture, freed = false;
   const splinters = () => fracture ??= stoneBreak(root, tomb, stone, label.material, inside);
 
@@ -806,6 +807,12 @@ export function createPip() {
         tomb.visible = ropes[0].visible = ropes[1].visible = false;
       }
       splinters().update(elapsed);
+    },
+    // Without the stone for a while, and with it again as it was
+    unburden(on) {
+      if (on === !!spare) return;
+      if (on) { spare = { freed, seen: [tomb, ...ropes].map((o) => o.visible) }; freed = true; for (const o of [tomb, ...ropes]) o.visible = false; }
+      else { freed = spare.freed; [tomb, ...ropes].forEach((o, i) => { o.visible = spare.seen[i]; }); spare = null; }
     },
     // The same stone with another name cut in it: the one that comes down on him at the end
     epitaph(name) {
