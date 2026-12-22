@@ -122,3 +122,15 @@ test('only zero-weight skin and clothing samples can be skipped in a close pack'
     }
   }
 });
+
+test('stones that differ only in their numbers share one shader, so far fewer have to be built on a first visit', () => {
+  const one = weathered({ bump: .02, scale: 5, moss: .3, worn: .4, glow: .1, snow: -.2 }), other = weathered({ bump: .06, scale: 1.3, moss: .6, worn: 1, glow: .42, snow: .18 });
+  assert.equal(one.customProgramCacheKey(), other.customProgramCacheKey());
+  const a = compile(one), b = compile(other);
+  assert.equal(a.fragmentShader, b.fragmentShader); assert.equal(a.vertexShader, b.vertexShader);
+  assert.deepEqual(b.uniforms.uGrain.value.toArray(), [1.3, 2.86, .06, .18]);
+  // What changes the text has to change the key
+  for (const odd of [{ worn: 0 }, { glow: 0 }, { moss: 0 }, { floor: true }, { paint: '#fff' }, { decay: 1 }, { decay: 1, rust: 1 }, { turn: 1 }, { turn: -1 }]) {
+    assert.notEqual(weathered({ moss: .3, worn: .4, glow: .1, ...odd }).customProgramCacheKey(), one.customProgramCacheKey());
+  }
+});

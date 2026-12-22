@@ -17,7 +17,9 @@ const frontAt = (x, y) => DEEP * Math.sqrt(Math.max(0, radiusAt(y) ** 2 - x * x)
 // Standard material plus a soft rim so he stays readable at night.
 function soft(color, { glow = 0.06, rim = 0.4, velvet = false, ...o } = {}) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: 0.56, emissive: color, emissiveIntensity: glow, ...o });
+  const uRim = { value: +rim.toFixed(2) };
   m.onBeforeCompile = (s) => {
+    s.uniforms.uRim = uRim;
     if (velvet) {
       s.uniforms.uNoise = uniforms.uNoise;
       s.vertexShader = 'varying vec3 vPeel;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvPeel = position;');
@@ -28,16 +30,16 @@ function soft(color, { glow = 0.06, rim = 0.4, velvet = false, ...o } = {}) {
         diffuseColor.rgb *= 1. + .15 * grain;
         diffuseColor.rgb += vec3(.014, .012, .001) * smoothstep(.3, .75, vPeel.y);`);
     }
-    s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
+    s.fragmentShader = 'uniform float uRim;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
       #include <emissivemap_fragment>
       float fres = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.);
-      totalEmissiveRadiance += diffuseColor.rgb * fres * ${rim.toFixed(2)};
+      totalEmissiveRadiance += diffuseColor.rgb * fres * uRim;
       ${velvet ? 'totalEmissiveRadiance += vec3(.043,.108,.021) * fres * (1. + grain);' : ''}
       #ifdef USE_COLOR
         totalEmissiveRadiance *= vColor.rgb;
       #endif`);
   };
-  m.customProgramCacheKey = () => `soft-${rim}-${velvet}`;
+  m.customProgramCacheKey = () => `soft-${velvet}`;
   return m;
 }
 const GREEN = '#39cd6a';

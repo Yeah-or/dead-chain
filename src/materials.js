@@ -307,7 +307,7 @@ float glint(vec3 p, vec3 v, float snow){
 // Goes after the normal is known. lots: how easily it settles, from -1 to 1
 export const snowed = (lots = 0, extra = '', exposed = '') => /* glsl */ `
           { vec3 wn = inverseTransformDirection(normal, viewMatrix);
-          snow = snowOn(vWP, wn, ${lots.toFixed(2)});
+          snow = snowOn(vWP, wn, ${typeof lots === 'string' ? lots : lots.toFixed(2)});
           ${extra ? `if (snow > 0.) snow = snow${extra};` : ''}
           ${exposed ? `if (snow < 1.) { ${exposed} }` : ''}
           if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP), snow);
@@ -331,44 +331,56 @@ export const CUTOUT = /* glsl */ `
 // rust: brown coming through. Both are washed off again where the planet has come alive
 export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floor = false, worn = 0, glow = 0, turn = 0, paint = null, detailMap = null, decay = 0, rust = 0, ...opts } = {}) {
   const coat = paint ? new THREE.Color(paint) : null;
+  // The numbers travel beside the shader and not inside it. Written into the
+  // text, each stone, plank and rail had a shader of its own to be built.
+  const fix = (v, n) => +v.toFixed(n);
+  const wear = {
+    uGrain: { value: new THREE.Vector4(fix(scale, 2), fix(scale * 2.2, 2), fix(bump, 3), fix(snow, 2)) },
+    uMoss: { value: new THREE.Vector2(fix(moss, 2), fix(moss * 0.22, 3)) },
+    uWorn: { value: new THREE.Vector2(fix(worn, 2), fix(glow, 3)) },
+    uDecay: { value: new THREE.Vector4(fix(0.36 * decay, 3), fix(0.46 * decay, 3), fix(0.62 * decay, 3), fix(rust, 3)) },
+    uCoat: { value: coat ? new THREE.Vector3(fix(coat.r, 3), fix(coat.g, 3), fix(coat.b, 3)) : new THREE.Vector3() },
+  };
+  const WEAR = 'uniform vec4 uGrain, uDecay; uniform vec2 uMoss, uWorn; uniform vec3 uCoat;\n';
   // All volume reads below use explicit LOD. Keep the bump derivatives
   // outside this branch so snow edges still receive the original relief.
   const exposed = /* glsl */ `
           vec3 clean = diffuseColor.rgb;
-          float grime = fbm(vWP * ${scale.toFixed(2)});
+          float grime = fbm(vWP * uGrain.x);
           diffuseColor.rgb *= .5 + grime;
-          float patches = fbm2(vWP * 1.3 + 20.);
-          float mossy = smoothstep(.5, .72, patches) * ${moss.toFixed(2)};
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);
+          ${moss || decay || rust ? 'float patches = fbm2(vWP * 1.3 + 20.);' : ''}
+          ${moss ? `float mossy = smoothstep(.5, .72, patches) * uMoss.x;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.06,.13,.07), mossy);` : ''}
           ${decay || rust ? /* glsl */ `{
             vec3 upD = normalize(vWP);
             float ran = vnoise((vWP - upD * dot(vWP, upD) * .9) * 3.6 + 5.); // the same all the way down a wall
             float grey = dot(diffuseColor.rgb, vec3(.3, .59, .11));
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.9, .96, 1.04), ${(0.36 * decay).toFixed(3)});
-            diffuseColor.rgb *= 1. - ${(0.46 * decay).toFixed(3)} * smoothstep(.5, .82, ran);
-            ${rust ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .095, .04) * (.6 + grime), ${rust.toFixed(3)} * smoothstep(.46, .7, ran * .55 + grime * .5));` : ''}
-            diffuseColor.rgb *= 1. - ${(0.62 * decay).toFixed(3)} * (1. - smoothstep(0., .016, abs(patches - .41))) * (1. - smoothstep(12., 30., length(vViewPosition)));
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(grey) * vec3(.9, .96, 1.04), uDecay.x);
+            diffuseColor.rgb *= 1. - uDecay.y * smoothstep(.5, .82, ran);
+            ${rust ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .095, .04) * (.6 + grime), uDecay.w * smoothstep(.46, .7, ran * .55 + grime * .5));` : ''}
+            diffuseColor.rgb *= 1. - uDecay.z * (1. - smoothstep(0., .016, abs(patches - .41))) * (1. - smoothstep(12., 30., length(vViewPosition)));
           }` : ''}
           float life = lifeAt(vWP);
           if (life > 0.) { // washed clean, and then grown over: ivy from the ground up, and small flowers in the ivy
             vec3 up3 = normalize(vWP); float high = length(vWP) - ${R.toFixed(1)};
             diffuseColor.rgb = mix(diffuseColor.rgb, clean * 1.12 + .02, life);
-            float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + ${(moss * 0.22).toFixed(3)} - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
+            float ivy = smoothstep(.5, .66, fbm2(vWP * .9 + 20.) + uMoss.y - smoothstep(1., 9., high) * .2) * life * ${moss > 0.02 ? '1.' : '0.'};
             if (ivy > 0.) {
               vec3 leafC = mix(vec3(.07,.3,.08), vec3(.22,.55,.12), vnoise(vWP * 6.));
               float bloom = smoothstep(.8, .86, vnoise(vWP * 11.)) * ivy;
               if (bloom > 0.) leafC = mix(leafC, mix(vec3(1.,.5,.72), vec3(1.,.9,.35), step(.5, vnoise(vWP * 2.1 + 4.))), bloom);
               diffuseColor.rgb = mix(diffuseColor.rgb, leafC, ivy);
             }
-            ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, vec3(${coat.r.toFixed(3)}, ${coat.g.toFixed(3)}, ${coat.b.toFixed(3)}) * (.82 + .3 * grime), life * .94);` : ''}
+            ${coat ? `diffuseColor.rgb = mix(diffuseColor.rgb, uCoat * (.82 + .3 * grime), life * .94);` : ''}
           }`;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, alphaToCoverage: true, roughnessMap: detailMap, ...opts });
   mat.onBeforeCompile = (s) => {
     s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uCut = uniforms.uCut; alive(s);
     if (floor) Object.assign(s.uniforms, pitUniforms);
+    Object.assign(s.uniforms, wear);
     s.vertexShader = (turn ? TURN_HEAD : '') + VERT_HEAD + s.vertexShader.replace('#include <begin_vertex>', VERT_WP.replace('#include <begin_vertex>', '#include <begin_vertex>' + turning(turn)));
     s.fragmentShader =
-      'uniform float uCut;\n' + (floor ? PIT_TEST : '') + VERT_HEAD + NOISE +
+      'uniform float uCut;\n' + WEAR + (floor ? PIT_TEST : '') + VERT_HEAD + NOISE +
       s.fragmentShader
         // Store relief in the roughness map, keeping alpha shadows intact. One mip-filtered read
         // instead of two of the high-frequency 3D noise samples.
@@ -386,22 +398,22 @@ export function weathered({ bump = 0.05, scale = 2.4, moss = 0.5, snow = 0, floo
           ${floor ? 'if (inPit(vWP, .6)) discard;' : CUTOUT}
           ${worn ? /* glsl */ `
           vec3 own = diffuseColor.rgb;
-          float bare = smoothstep(.6, .66, fbm(vWP * 1.7 + 9.)) * ${worn.toFixed(2)};
+          float bare = smoothstep(.6, .66, fbm(vWP * 1.7 + 9.)) * uWorn.x;
           float nick = abs(vnoise(vec3(vWP.x * .8 + vWP.y * 5., vWP.y * 1.3 - vWP.z * 4., vWP.z * .7)) - .5), nick2 = abs(vnoise(vec3(vWP.z * 6. - vWP.y * 3., vWP.x * .6, vWP.y * .9) + 31.) - .5);
           // Each scratch has its own breakup mask, sampled only on the line.
           float scratches = 0.;
           if (nick < .016) scratches = smoothstep(.016, .004, nick) * smoothstep(.45, .6, vnoise(vWP * .9 + 3.));
           if (nick2 < .013) scratches += smoothstep(.013, .003, nick2) * smoothstep(.5, .62, vnoise(vWP * .7 + 50.));
-          bare = max(bare, scratches * ${worn.toFixed(2)});
+          bare = max(bare, scratches * uWorn.x);
           bare = clamp(bare, 0., 1.);
           diffuseColor.rgb = mix(own, vec3(.055, .05, .052), bare);` : ''}
           ${detailMap ? 'diffuseColor.rgb += finishSample.rgb * .15;' : ''}`)
         .replace('#include <normal_fragment_maps>', /* glsl */ `
           #include <normal_fragment_maps>
-          normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * ${(scale * 2.2).toFixed(2)}) * ${bump.toFixed(3)}${worn ? ' - bare * .012' : ''});${snowed(snow, floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '', exposed)}`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * ${glow.toFixed(3)} * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;`);
+          normal = bumpNormal(normal, ${detailMap ? 'micro * .008 + fbm2' : 'fbm'}(vWP * uGrain.y) * uGrain.z${worn ? ' - bare * .012' : ''});${snowed('uGrain.w', floor ? ' * smoothstep(.4, .56, fbm2(vWP * .45 + 60.))' : '', exposed)}`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>${glow ? `\n totalEmissiveRadiance += ${worn ? 'own * (1. - bare * .93)' : 'vColor.rgb'} * uWorn.y * (1. - .75 * snow);` : ''}\n totalEmissiveRadiance += vec3(.5,.62,.9) * glint(vWP, vViewPosition, snow) * snow;`);
   };
-  mat.customProgramCacheKey = () => `weathered-${!!detailMap}-${bump}-${scale}-${moss}-${floor}-${worn}-${glow}-${snow}-${turn}-${paint}-${decay}-${rust}`;
+  mat.customProgramCacheKey = () => `weathered-${[detailMap, moss > 0, moss > 0.02, floor, worn, glow, decay || rust, rust, coat].map((on) => (on ? 1 : 0)).join('')}${turn}`;
   return mat;
 }
 
@@ -663,18 +675,19 @@ function emissionMap(mat) {
 export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, revive = 0, ...opts } = {}) {
   const mat = new THREE.MeshStandardMaterial({
     ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: glow, alphaToCoverage: true, ...opts });
+  const uSway = { value: new THREE.Vector3(+sway.toFixed(3), +(sway * 0.9).toFixed(3), +shy.toFixed(2)) };
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise; alive(s);
-    s.vertexShader = VERT_HEAD + 'uniform float uTime; uniform vec3 uPip;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
+    s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uSway = uSway; alive(s);
+    s.vertexShader = VERT_HEAD + 'uniform float uTime; uniform vec3 uPip, uSway;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `
       #include <begin_vertex>
       {
         vec3 root = instanceMatrix[3].xyz;
         float ph = dot(root, vec3(.23, .31, .19));
-        float k = max(0., position.y); k *= k * ${sway.toFixed(3)};
+        float k = max(0., position.y); k *= k * uSway.x;
         transformed.x += sin(uTime * 1.1 + ph) * k;
         transformed.z += cos(uTime * .9 + ph * 1.7) * k;
-        transformed.y += sin(uTime * 1.6 + ph + position.x * 3.) * abs(position.x) * ${(sway * 0.9).toFixed(3)};
-        float near = smoothstep(1.5, .3, length(root - uPip)) * ${shy.toFixed(2)};
+        transformed.y += sin(uTime * 1.6 + ph + position.x * 3.) * abs(position.x) * uSway.y;
+        float near = smoothstep(1.5, .3, length(root - uPip)) * uSway.z;
         transformed.y *= 1. - near * .5;
         vWP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;
       }`);
@@ -685,7 +698,7 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, revive = 0, ...
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>' + snowed(0.14, ' * .92'))
       .replace('#include <emissivemap_fragment>', emissionMap(mat) + '\n totalEmissiveRadiance *= 1. - .6 * snow;');
   };
-  mat.customProgramCacheKey = () => `leafy-${sway}-${shy}-${revive}-${mat.map === mat.emissiveMap}`;
+  mat.customProgramCacheKey = () => `leafy-${revive}-${mat.map === mat.emissiveMap}`;
   return mat;
 }
 
