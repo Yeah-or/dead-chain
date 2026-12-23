@@ -112,7 +112,7 @@ export function createHut(scene, world) {
   band(1.99, 1.99, .09, brass, .215);
   const gap = .47;
   for (const [y, h, radius, col] of [[1.54, 2.56, 1.84, '#f5d8ab'], [.45, .4, 1.88, jade], [.66, .06, 1.91, brass]]) {
-    parts.push(part(new THREE.CylinderGeometry(radius, radius, h, 30, true, gap, 2 * (Math.PI - gap)), col, 0, y));
+    parts.push(part(new THREE.CylinderGeometry(radius, radius, h, 30, 1, true, gap, 2 * (Math.PI - gap)), col, 0, y));
   }
   box(1.85, 2.52, .1, '#0a1928', 0, 1.52, -.82);
   box(1.78, .06, 3.15, oak, 0, .27, .73);
@@ -173,8 +173,9 @@ export function createHut(scene, world) {
     bead('#72d64e', s * .47, 5.31, 0, 0, 0, s * .52, .59, .205, .28);
     bead('#cbef7f', s * .46, 5.33, .231, 0, 0, s * .52, .45, .02, .047);
   }
-  box(2.86, .68, .29, oak, 0, 2.74, 2.31);
-  box(2.94, .065, .33, brass, 0, 3.09, 2.31);
+  for (const s of [-1, 1]) box(.14, .21, .62, cedar, s * .94, 2.55, 2.17);
+  box(2.86, .68, .29, oak, 0, 2.74, 2.55);
+  box(2.94, .065, .33, brass, 0, 3.09, 2.55);
   const shell = new THREE.Mesh(mergeGeometries(parts), weathered({ bump: .028, scale: 2.6, moss: .02, snow: .05 }));
   shell.castShadow = shell.receiveShadow = true;
   const glass = new THREE.Mesh(mergeGeometries(lights), new THREE.MeshBasicMaterial({ vertexColors: true }));
@@ -183,7 +184,8 @@ export function createHut(scene, world) {
   const sign = document.createElement('canvas'); sign.width = 1024; sign.height = 240;
   const map = new THREE.CanvasTexture(sign); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
   const board = new THREE.Mesh(new THREE.PlaneGeometry(2.8, .65), new THREE.MeshBasicMaterial({ map }));
-  board.position.set(0, 2.74, 2.46);
+  board.name = 'Playroom sign';
+  board.position.set(0, 2.74, 2.7);
   group.add(shell, glass, board, portal); scene.add(group);
   group.updateMatrixWorld(true);
   world.solids.add({ dir, r: 1.91, h: 4.65 });

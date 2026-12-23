@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, Scene, PerspectiveCamera, Vector3 } from 'three';
+import { Group, Scene, PerspectiveCamera, Vector3, Raycaster } from 'three';
 import { createHut } from '../src/tag/hut.js';
 import { createArena } from '../src/tag/arena.js';
 import { createBoarding, rideAt, EYE, LIFT } from '../src/tag/lift.js';
@@ -49,6 +49,26 @@ function mockDisplay(t) {
   }
   return id => elements[id] ||= node();
 }
+
+test('both doors and the entire sign face the approach, with a clear opening into the cab', t => {
+  mockDisplay(t);
+  const scene = new Scene();
+  const hut = createHut(scene, { solids: { near: () => [], add() {} }, trees: [], sprouts: [], graves: [] });
+  hut.setOpen(true);
+  const front = (x, y) => {
+    scene.updateMatrixWorld(true);
+    const ray = new Raycaster(new Vector3(x, y, 6).applyMatrix4(hut.base), hut.forward.clone().negate());
+    return ray.intersectObject(scene, true).find(hit => hit.object.visible);
+  };
+  for (const x of [-1.35, 0, 1.35]) {
+    for (const y of [2.44, 2.74, 2.86, 3.02]) assert.equal(front(x, y).object.name, 'Playroom sign');
+  }
+  for (const x of [-.22, .22]) {
+    for (const y of [.48, 1.45, 2.15]) assert.equal(front(x, y).object.name, x < 0 ? 'Lift left' : 'Lift right');
+  }
+  hut.slide(1);
+  for (const x of [-.5, 0, .5]) assert.ok(front(x, 1.4).distance > 6);
+});
 
 test('walk into the hut, descend, clear the doors and count in, with clean leave and re-entry', t => {
   const $ = mockDisplay(t);
