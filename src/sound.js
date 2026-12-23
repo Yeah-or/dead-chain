@@ -5,6 +5,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // --- Playback ---------------------------------------------------------------
 // base loudness, echo send, minimum gap, concurrent voices, fixed pitch
 const KINDS = {
+  lift: [.48, .18, 1, 1, true],
   leapScore: [.26, .21, 1, 1, true], seedScore: [.19, .28, 1, 1, true],
   rootScore: [.31, .32, 1, 1, true],
   fracture: [.66, .22, .2, 1],

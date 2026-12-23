@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { R, anyTangent, walk, surfacePoint } from '../src/sphere.js';
-import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, HEAL, HERO, REST, END } from '../src/last-chase.js';
+import { LEAP, GRAB, RELEASE, LAND, PLANT, BEAM, WIDE, AWAY, HOME, HEAL, HERO, REST, END } from '../src/last-chase.js';
 import { uniforms } from '../src/materials.js';
 import { createFinale } from '../src/finale.js';
 import { impacts, pulseRing, seedFlight, setWave } from '../src/finale-effects.js';
@@ -74,9 +74,15 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
         return { who, n: n++, zombie: man, man, cast: {}, size: 1, up: up.clone(), exit: up.clone(), heading: up.clone() };
       },
     };
-    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name), prepareAnthem: () => cues.push('prepare'), anthem: t => score.push(t) }, world: { solids: { add: o => trunks.push(o) } }, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
+    const sky = new THREE.Group();
+    const film = createFinale(scene, { pip, enemies, camera, sound: { play: name => cues.push(name), prepareAnthem: () => cues.push('prepare'), anthem: t => score.push(t) }, world: { sky, solids: { add: o => trunks.push(o) } }, dust: noop, shake: noop, announce: noop, bloom: () => spring++, onEnd: () => end++ });
     const up = walk(film.heart, anyTangent(film.heart).applyAxisAngle(film.heart, aspect * 4), 4.55), heading = new THREE.Vector3();
-    film.warm(noop);
+    const space = scene.getObjectByName('Orbital sky');
+    film.warm(() => assert.ok(space.visible));
+    assert.ok(!space.visible && sky.visible);
+    const [galaxy, stars] = space.children;
+    assert.equal(galaxy.material.uniforms.uFade, stars.material.uniforms.uFade);
+    for (const mesh of [galaxy, stars]) assert.ok(mesh.material.depthTest && !mesh.material.depthWrite);
     const guide = scene.getObjectByName('Grove guide');
     const beam = scene.getObjectByName('Spring beam');
     const flag = scene.getObjectByName('Victory flag');
@@ -102,7 +108,7 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
     let previousRadius = Infinity, contact = false, contactReleased = false, falling = false;
     const dt = compact ? 1/24 : aspect > 1 ? 1/60 : 1/30;
     const greenAt = compact ? HEAL + .35 : HEAL - .5;
-    let high = 0;
+    let high = 0, previousFade = 0, starsInView = 0;
     for (let i = 0; i < Math.ceil(END / dt) + 1 && film.on; i++) {
       uniforms.uLifeR.value = (film.time + dt < greenAt ? 21 : 23) + Math.PI * R;
       film.update(dt, i * dt);
@@ -114,6 +120,23 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
       pip.root.quaternion.multiply(q.setFromAxisAngle(tilt, at.pitch));
       film.shoot(camera.up);
       camera.updateMatrixWorld();
+      const fade = galaxy.material.uniforms.uFade.value;
+      assert.equal(space.visible, fade > 0);
+      assert.equal(sky.visible, fade < 1);
+      if (time < WIDE || time >= HOME) assert.equal(fade, 0, 'daylight on the ground, including the flag shot');
+      if (time < HOME) assert.ok(fade >= previousFade && fade - previousFade < .1, 'smooth ascent');
+      if (time > AWAY + 3 && time < HOME) assert.equal(fade, 1, 'no daytime sky behind the globe');
+      previousFade = fade;
+      if (time >= HOME - .5 && time < HOME - .5 + dt) {
+        // Count projected stars that clear even the tallest bits of skyline.
+        const p = stars.geometry.attributes.position, cross = new THREE.Vector3();
+        for (let i = 0; i < p.count; i++) {
+          screen.fromBufferAttribute(p, i).applyQuaternion(space.quaternion);
+          if (cross.crossVectors(screen, camera.position).length() < R + 27) continue;
+          screen.add(camera.position).project(camera);
+          if (Math.abs(screen.x) < 1 && Math.abs(screen.y) < 1 && Math.abs(screen.z) < 1) starsInView++;
+        }
+      }
       if (time >= 30.5 && time < 30.5 + dt) {
         const benny = film.cast.find(e => e.who === 'benny');
         surfacePoint(benny.up, benny.alt + 1.68 * benny.size, screen).project(camera);
@@ -179,6 +202,7 @@ test('Ending holds the flag above the sprout, restores controls and reloads on a
       assert.ok(Number.isFinite(camera.quaternion.w));
     }
     assert.ok(film.after && film.holdShot && high > 455 && !panel.hidden);
+    assert.ok(starsInView > 180, 'visible stars at aspect ' + aspect + ': ' + starsInView);
     assert.ok(contact && falling && contactReleased);
     assert.equal(film.cast.length, compact ? 12 : 20);
     const marks = film.cast.map(e => e.at);

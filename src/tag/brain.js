@@ -1,10 +1,10 @@
 // What Benny does with the map. Hunting, he heads for where Pip is going to
-// be, and when Pip is somewhere he cannot follow (the mempool) he goes and
+// be, and when Pip is somewhere he cannot follow (mid-slide) he goes and
 // stands where Pip will have to come out. Hunted, he works out everywhere he
 // can get to before Pip can and picks the place that keeps Pip longest away,
 // and if Pip is nowhere near he stops and waits for him.
 // The same brain drives a stand-in Pip in the tests, on Pip's own map.
-import { STEP, blocked } from './body.js';
+import { GRAVITY, STEP, blocked } from './body.js';
 import { WALK, CLIMB, HOP, LEAP, edge, nodeAt, price, remoteness, route, travel } from './nav.js';
 
 // How much being in the middle of things, with ways to go, is worth to the hunted, in seconds of start
@@ -57,14 +57,14 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
     travel(mine, here, near, mt, mp, (n, t) => his(n.id) < t * 1.03 + MARGIN);
     const worth = (id) => { const t = his(id); return 0.35 * Math.min(t, 8) + Math.min(t - mt[id], 6) - 0.05 * mt[id] - N[id].far * ROOM; };
     let best = -Infinity, to = -1;
-    for (const m of N) { if (m.id === here || m.low || !isFinite(mt[m.id])) continue; const s = worth(m.id); if (s > best) { best = s; to = m.id; } }
+    for (const m of N) { if (m.id === here || !isFinite(mt[m.id])) continue; const s = worth(m.id); if (s > best) { best = s; to = m.id; } }
     if (to < 0) { // nowhere he is sure of: the place he loses least on
       travel(mine, here, near, mt, mp);
       for (const m of N) { if (m.id === here || !isFinite(mt[m.id]) || mt[m.id] > 2.5) continue; const s = his(m.id) - mt[m.id] - m.far; if (s > best) { best = s; to = m.id; } }
       goal = to < 0 ? here : to; path = route(mp, here, goal); at = 0; idle = false; return;
     }
     // No dithering between two good places: he keeps to the one he chose while it is still a good one
-    if (goal >= 0 && goal !== here && isFinite(mt[goal]) && !N[goal].low && worth(goal) > best - STICK) to = goal;
+    if (goal >= 0 && goal !== here && isFinite(mt[goal]) && worth(goal) > best - STICK) to = goal;
     idle = his(here) > 4.2 && Math.hypot(foe.x - me.x, foe.z - me.z) > 9;
     goal = to; path = route(mp, here, to); at = 0;
   }
@@ -79,7 +79,17 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
       if (me.climb) return cmd;
       const here = nodeAt(mine, me.x, me.y, me.z);
       if (here < 0) return cmd;
-      if (!me.grounded && air >= 0) { const n = N[air]; steer(me, n.x, n.z); return cmd; } // in the air: keep on for where he meant to come down
+      if (!me.grounded && air >= 0) {
+        // Brake for the landing instead of sprinting past a narrow catwalk.
+        // If this is a pull-up the ledge is above the apex: keep reaching.
+        const n = N[air], disc = me.vy * me.vy + 2 * GRAVITY * (me.y - n.y);
+        const t = disc < 0 ? 0 : (me.vy + Math.sqrt(disc)) / GRAVITY;
+        if (t > dt) {
+          const run = Math.max(t * kind.speed * me.pace, Math.hypot(n.x - me.x, n.z - me.z));
+          cmd.x = (n.x - me.x) / run; cmd.z = (n.z - me.z) / run;
+        } else steer(me, n.x, n.z);
+        return cmd;
+      }
       if (me.grounded) air = -1;
       forgive();
       // Not getting anywhere: give up on this way and find another
@@ -109,7 +119,19 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
         // Cut the corners of the grid where there is a clear run
         let j = at + 1;
         while (j + 1 < path.length && j < at + 6) { const n = N[path[j + 1]], f = edge(mine, path[j], path[j + 1]); if (!f || f.type !== WALK || Math.abs(n.y - me.y) > STEP || !open(me, n.x, n.z)) break; j++; }
-        steer(me, N[path[j]].x, N[path[j]].z);
+        const end = N[path[j]], next = N[path[j + 1]];
+        steer(me, end.x, end.z);
+        // Jump *before* an overhang: waiting until he touches its edge
+        // sends him running under the deck and back out in a loop.
+        if (me.grounded && next && edge(mine, end.id, next.id)?.type === HOP) {
+          const dx = next.x - end.x, dz = next.z - end.z;
+          const along = (end.x - me.x) * dx + (end.z - me.z) * dz;
+          const approach = me.vx * dx + me.vz * dz;
+          if (along > 0 && along < approach * 0.2 && Math.abs((end.x - me.x) * dz - (end.z - me.z) * dx) < 0.6
+            && !blocked(solids, me.x, me.y, me.z, kind.r, kind.h + next.y - me.y)) {
+            steer(me, next.x, next.z); cmd.jump = true; air = next.id;
+          }
+        }
       } else if (e.type === LEAP) {
         const len = Math.hypot(b.x - a.x, b.z - a.z), dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
         const along = (me.x - a.x) * dx + (me.z - a.z) * dz, off = (me.x - a.x) * dz - (me.z - a.z) * dx, pace = me.vx * dx + me.vz * dz;
@@ -118,12 +140,14 @@ export function createBrain(mine, theirs, solids, { sharp = 1 } = {}) {
         if (runup > 0) { runup -= dt; steer(me, a.x - dx * 2, a.z - dz * 2); return cmd; }
         // Run straight at it, drifting on to the line, and go from the edge
         const drift = Math.max(-0.5, Math.min(0.5, off * 0.9));
-        cmd.x = dx - dz * drift; cmd.z = dz + dx * drift;
+        const flight = (kind.jump + Math.sqrt(Math.max(0, kind.jump ** 2 - 2 * GRAVITY * (b.y - a.y)))) / GRAVITY;
+        const push = Math.min(1, len / (flight * kind.speed * me.pace));
+        cmd.x = dx * push - dz * drift; cmd.z = dz * push + dx * drift;
         if (me.grounded && along > 0.12) { cmd.jump = true; air = b.id; }
       } else {
         steer(me, b.x, b.z);
         // Up against it: jump, which is a pull up where the ledge is in reach
-        if ((e.type === HOP || e.type === CLIMB) && me.grounded && Math.max(Math.abs(b.x - me.x), Math.abs(b.z - me.z)) < 0.5 + kind.r + 0.12) { cmd.jump = true; air = -1; }
+        if ((e.type === HOP || e.type === CLIMB) && me.grounded && Math.max(Math.abs(b.x - me.x), Math.abs(b.z - me.z)) < 0.5 + kind.r + 0.12) { cmd.jump = true; air = b.id; }
       }
       return cmd;
     },

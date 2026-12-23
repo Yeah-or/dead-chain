@@ -8,10 +8,9 @@ import { HALL } from './level.js';
 export const GRAVITY = 27, STEP = 0.55;
 
 // Pip: small, springy, quick over a ledge and able to slide under a rail.
-// Benny: two metres of him. A longer reach up a wall, a slower climb, no sliding,
-// and in the low passages he has to go on hands and knees, at a crawl.
-export const PIP = { r: 0.38, h: 0.95, low: 0.5, crawl: 0.5, ducks: false, speed: 9.4, jump: 10.6, reach: 1.25, climb: [0.2, 0.1], slides: true, grip: 62, air: 20, leaps: 1, rush: 0.24 };
-export const BENNY = { r: 0.45, h: 2, low: 1.2, crawl: 0.36, ducks: true, speed: 9.4, jump: 8.6, reach: 2.3, climb: [0.3, 0.17], slides: false, grip: 55, air: 16, leaps: 0, rush: 0 };
+// Benny stays upright. A longer reach up a wall, a slower climb, no sliding.
+export const PIP = { r: 0.38, h: 0.95, low: 0.5, speed: 9.4, jump: 10.6, reach: 1.25, climb: [0.2, 0.1], slides: true, grip: 62, air: 20, leaps: 1, rush: 0.24 };
+export const BENNY = { r: 0.45, h: 2, speed: 9.4, jump: 8.6, reach: 2.3, climb: [0.3, 0.17], slides: false, grip: 55, air: 16, leaps: 0, rush: 0 };
 // Pip's flow, from 0 to 1: every obstacle taken without stopping adds to it and it runs out by itself, so he is only faster than Benny while he keeps at it
 export const FLOW = { jump: 0.24, climb: 0.16, under: 0.34, pad: 0.22, flip: 0.1, drain: 0.17 };
 
@@ -53,6 +52,23 @@ export function support(solids, x, y, z, r) {
   return { top, on };
 }
 
+// A slide can expire halfway under a rail. Carry the last bit of momentum
+// across its short axis until Pip can stand, including a sideways entry
+// against a wall. Normal collisions and gravity still apply.
+function clearSlide(b, solids) {
+  const { r, h, speed } = b.kind;
+  for (const s of solids) {
+    if (b.x + r <= s.x0 + 1e-4 || b.x - r >= s.x1 - 1e-4 || b.z + r <= s.z0 + 1e-4 || b.z - r >= s.z1 - 1e-4 || b.y + h <= s.y0 + 1e-4 || b.y >= s.y1 - 1e-4) continue;
+    const across = s.x1 - s.x0 < s.z1 - s.z0;
+    const v = across ? b.vx : b.vz;
+    const near = across ? b.x * 2 < s.x0 + s.x1 : b.z * 2 < s.z0 + s.z1;
+    const out = (Math.abs(v) > 0.5 ? Math.sign(v) : near ? -1 : 1) * Math.max(Math.abs(v), speed * 0.55);
+    if (across) b.vx = out; else b.vz = out;
+    return true;
+  }
+  return false;
+}
+
 const said = [];
 // One small step. cmd: { x, z } which way to go (length up to 1), jump, slide.
 // Returns what happened, for the sounds: 'jump', 'land', 'climb', 'pad', 'slide'.
@@ -74,16 +90,14 @@ export function stepBody(b, cmd, solids, dt) {
   const speed = Math.hypot(b.vx, b.vz);
 
   // Sliding: a burst along the way he is going, low enough for the rails
-  if (cmd.slide && k.slides && b.grounded && b.slide <= 0 && b.cool <= 0 && speed > 3) { b.slide = 0.62; b.cool = 0.85; b.under = false; said.push('slide'); const s = k.speed * (1.28 + k.rush * b.flow) / speed; b.vx *= s; b.vz *= s; }
-  const h = b.low ? k.low : k.h;
+  if (cmd.slide && k.slides && b.grounded && !b.low && b.cool <= 0 && speed > 3) { b.slide = 0.62; b.cool = 0.85; b.under = false; said.push('slide'); const s = k.speed * (1.28 + k.rush * b.flow) / speed; b.vx *= s; b.vz *= s; }
   if (b.slide > 0) {
     if (b.low && !b.under && k.rush && blocked(solids, b.x, b.y, b.z, k.r * 0.5, k.h)) { b.under = true; b.flow = Math.min(1, b.flow + FLOW.under); said.push('under'); } // through a gap at full tilt
     b.slide -= dt; b.low = true;
     const drag = Math.exp(-dt * 0.9); b.vx *= drag; b.vz *= drag; b.vx += mx * 6 * dt; b.vz += mz * 6 * dt;
-  } else {
-    // Under something too low to stand up in, he stays down and shuffles
-    if (b.low && !blocked(solids, b.x, b.y, b.z, k.r, k.h)) b.low = false;
-    const top = k.speed * b.pace * (1 + k.rush * b.flow) * (b.low ? k.crawl : 1), a = (b.grounded ? k.grip : k.air) * dt;
+  } else if (!b.low || !clearSlide(b, solids)) {
+    b.low = false;
+    const top = k.speed * b.pace * (1 + k.rush * b.flow), a = (b.grounded ? k.grip : k.air) * dt;
     const dx = mx * top - b.vx, dz = mz * top - b.vz, d = Math.hypot(dx, dz);
     if (d <= a) { b.vx = mx * top; b.vz = mz * top; } else { b.vx += dx / d * a; b.vz += dz / d * a; }
   }
@@ -97,8 +111,6 @@ export function stepBody(b, cmd, solids, dt) {
     const nx = axis ? b.x : b.x + v * dt, nz = axis ? b.z + v * dt : b.z;
     const bh = b.low ? k.low : k.h;
     if (!blocked(solids, nx, b.y, nz, k.r, bh)) { b.x = nx; b.z = nz; continue; }
-    // Too low to walk into, high enough to crawl into: down he goes
-    if (k.ducks && !b.low && b.grounded && !blocked(solids, nx, b.y, nz, k.r, k.low)) { b.low = true; b.x = nx; b.z = nz; continue; }
     const pushing = (axis ? mz : mx) * Math.sign(v) > 0.3;
     const top = ledge(solids, nx, b.y, nz, k.r, bh, k.reach), rise = top - b.y;
     if (top >= 0 && rise <= STEP && b.grounded && !blocked(solids, nx, top, nz, k.r, bh)) { b.x = nx; b.z = nz; b.y = top; continue; }

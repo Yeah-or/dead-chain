@@ -1,8 +1,8 @@
 // A map of the playroom for whoever has to think about it: every place a
 // body of a given size can stand, one per square metre and level, and every
 // way from one to the next with how long it takes. Benny's map and Pip's are
-// different maps: the mempool is only on Pip's, the tall ledges are a single
-// pull for Benny and a jump and a scramble for Pip.
+// different maps: the tall ledges are a single pull for Benny and a jump
+// and a scramble for Pip. A slide is transient, never a place to stand.
 import { HALL } from './level.js';
 import { GRAVITY, STEP, apex, blocked, climbTime, support } from './body.js';
 
@@ -11,7 +11,7 @@ const W = HALL.x1 - HALL.x0, D = HALL.z1 - HALL.z0;
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export function buildNav(solids, kind) {
-  const { r } = kind, h = kind.ducks ? kind.low : kind.h, nodes = [], cells = Array.from({ length: W * D }, () => []);
+  const { r, h } = kind, nodes = [], cells = Array.from({ length: W * D }, () => []);
   const cx = (i) => HALL.x0 + i + 0.5, cz = (j) => HALL.z0 + j + 0.5;
   for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
     const x = cx(i), z = cz(j), tops = [0];
@@ -21,14 +21,14 @@ export function buildNav(solids, kind) {
       const under = support(solids, x, y, z, 0.05);
       if (Math.abs(under.top - y) > 1e-3 || under.on?.kind === 'pad') continue; // nothing to stand on here, or it would throw him
       cells[j * W + i].push(nodes.length);
-      nodes.push({ id: nodes.length, i, j, x, y, z, out: [], low: kind.ducks && blocked(solids, x, y, z, r, kind.h) }); // low: he can only crawl here
+      nodes.push({ id: nodes.length, i, j, x, y, z, out: [] });
     }
   }
   const at = (i, j) => (i < 0 || j < 0 || i >= W || j >= D ? [] : cells[j * W + i]);
   const level = (i, j, y) => at(i, j).find((n) => Math.abs(nodes[n].y - y) <= STEP);
   const link = (a, b, type, cost) => a.out.push({ to: b.id, type, cost });
   const fall = (d) => Math.sqrt(2 * Math.max(0, d) / GRAVITY);
-  const top = apex(kind), run = kind.speed, crawl = kind.speed * kind.crawl;
+  const top = apex(kind), run = kind.speed;
   for (const a of nodes) {
     DIRS.forEach(([di, dj], n) => {
       const straight = n < 4, len = straight ? 1 : Math.SQRT2;
@@ -36,8 +36,8 @@ export function buildNav(solids, kind) {
         const b = nodes[id], dy = b.y - a.y;
         if (Math.abs(dy) <= STEP) {
           // No cutting a corner that has a wall or a drop in it
-          if (straight || (level(a.i + di, a.j, a.y) !== undefined && level(a.i, a.j + dj, a.y) !== undefined)) link(a, b, WALK, len / (a.low || b.low ? crawl : run));
-        } else if (!straight || a.low || b.low) continue;
+          if (straight || (level(a.i + di, a.j, a.y) !== undefined && level(a.i, a.j + dj, a.y) !== undefined)) link(a, b, WALK, len / run);
+        } else if (!straight) continue;
         else if (dy > 0) {
           if (blocked(solids, a.x, a.y, a.z, r, dy + kind.h) || blocked(solids, b.x, b.y, b.z, r, kind.h)) continue; // something over his head on the way up, or no room to stand when he gets there
           if (dy <= kind.reach) link(a, b, CLIMB, 1 / run + climbTime(kind, dy));
@@ -45,13 +45,13 @@ export function buildNav(solids, kind) {
         } else if (!blocked(solids, b.x, b.y, b.z, r, kind.h - dy)) link(a, b, DROP, 1 / run + fall(-dy)); // a clear fall all the way down
       }
       // A running jump, when the next square at his level is missing
-      if (a.low || level(a.i + di, a.j + dj, a.y) !== undefined) return;
+      if (level(a.i + di, a.j + dj, a.y) !== undefined) return;
       for (let d = 2; d <= 7; d++) {
         const dist = d * len, t = dist / run, rise = kind.jump * t - GRAVITY * t * t / 2;
         let clear = true, landed = false;
         for (const id of at(a.i + di * d, a.j + dj * d)) {
           const b = nodes[id], dy = b.y - a.y;
-          if (b.low || dy > rise - 0.15 || dy < -9) continue;
+          if (dy > rise - 0.15 || dy < -9) continue;
           // Fly the arc and see that nothing is in the way
           for (let s = 0.5; s < dist - 0.3 && clear; s += 0.5) {
             const ts = s / run, y = a.y + kind.jump * ts - GRAVITY * ts * ts / 2;
@@ -88,6 +88,17 @@ export function nodeAt(nav, x, y, z) {
         if (d < far) { far = d; best = id; }
       }
     }
+  }
+  // The centre can cross a lip while the feet are still on it. Prefer that
+  // ledge to the floor several metres below, for both runner and pursuer.
+  if (best >= 0 && Math.abs(nav.nodes[best].y - y) > STEP) {
+    const reach = 0.5 + nav.kind.r;
+    for (let jj = Math.max(0, j - 1); jj <= Math.min(D - 1, j + 1); jj++)
+      for (let ii = Math.max(0, i - 1); ii <= Math.min(W - 1, i + 1); ii++)
+        for (const id of nav.cells[jj * W + ii]) {
+          const n = nav.nodes[id];
+          if (Math.abs(n.y - y) < 1e-3 && Math.abs(n.x - x) < reach && Math.abs(n.z - z) < reach) return id;
+        }
   }
   return best;
 }
@@ -147,7 +158,7 @@ export const edge = (nav, a, b) => nav.nodes[a].out.find((e) => e.to === b);
 export function remoteness(nav, samples = 40) {
   const n = nav.nodes.length, sum = new Float32Array(n), stride = Math.max(1, Math.floor(n / samples));
   let count = 0;
-  for (let from = stride >> 1; from < n; from += stride) { if (nav.nodes[from].low) continue; const { time } = travel(nav, from); for (let i = 0; i < n; i++) sum[i] += Math.min(time[i], 20); count++; }
+  for (let from = stride >> 1; from < n; from += stride) { const { time } = travel(nav, from); for (let i = 0; i < n; i++) sum[i] += Math.min(time[i], 20); count++; }
   let lo = Infinity, hi = 0;
   for (let i = 0; i < n; i++) { sum[i] /= count; lo = Math.min(lo, sum[i]); hi = Math.max(hi, sum[i]); }
   for (let i = 0; i < n; i++) nav.nodes[i].far = (sum[i] - lo) / (hi - lo);

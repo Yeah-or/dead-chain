@@ -107,6 +107,22 @@ export function finaleSounds() {
   return { leapScore, seedScore, rootScore, fracture };
 }
 
+// A geared winch. Its pitch follows the speed of the cab and the guide
+// rollers knock at the joints, three metres apart down the shaft.
+export function liftMotor() {
+  const rand = rng(718), bearing = filter();
+  let phase = 0;
+  return make(3, .76, (t, u) => {
+    const speed = 16 * u * u * (1-u) * (1-u);
+    phase += TAU * (49 + speed * 34) / RATE;
+    const distance = 24 * u * u * u * (10 - 15 * u + 6 * u * u);
+    const joint = Math.exp(-12 * (distance % 3)) * speed;
+    const motor = .48 * Math.sin(phase) + .21 * Math.sin(phase * 2) + .045 * Math.sin(phase * 6);
+    const roll = bearing(rand() * 2 - 1, 190 + 230 * speed, 1.25).lo;
+    return ease(t * 5) * ease((3 - t) * 5) * ((.24 + .65 * speed) * motor + roll * (.7 + 3 * joint));
+  });
+}
+
 export function synthesize() {
   const rand = rng(1313), noise = () => rand() * 2 - 1;
   const set = (n, fn) => Array.from({ length: n }, (_, i) => fn(i));
@@ -386,7 +402,7 @@ export function synthesize() {
       return hit * (bass + 0.35 * noise()) + 0.54 * sparks(noise(), 3300, 0.9).bd * crackle * Math.exp(-d * 1.4);
     });
   });
-  return { ...finaleSounds(), salute, dance, dance2, dance3, dance4, dance5, score, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
+  return { ...finaleSounds(), lift: [liftMotor()], salute, dance, dance2, dance3, dance4, dance5, score, bell, heart, step, dig, burst, quake, stomp, slab, tamp, heave, rope, scrape, groan, strain, caught, bark, growl, meow, hiss, sniff, trickle, draw, slash, notes, slap, splash, gate, breath, unfurl, jump, land, bury, wings, chirp, wind, echo };
 }
 
 if (typeof WorkerGlobalScope !== 'undefined') {

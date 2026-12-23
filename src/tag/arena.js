@@ -12,9 +12,9 @@ import { buildNav } from './nav.js';
 import { createBrain } from './brain.js';
 import { createTag, paceAt, TOP_LEVEL, SPARKS, FELL, DOWN } from './rules.js';
 
-const EYE = 0.8, EYE_LOW = 0.42;
-// The lift comes down behind the west wall and opens on to where Pip starts
-const LIFT = { x0: HALL.x0 - 3.2, x1: HALL.x0, z0: START.pip.z - 1.5, z1: START.pip.z + 1.5, top: 2.7, ride: 2.6, open: 0.7, out: 0.9 };
+import { EYE, LIFT, rideAt, buildLift } from './lift.js';
+
+const EYE_LOW = .42;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const damp = (a, b, rate, dt) => a + (b - a) * (1 - Math.exp(-rate * dt));
 const ease = (t) => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
@@ -134,7 +134,7 @@ function edges(list) {
 const TINT = { '-1': '#7471f5', 0: '#4d8dff', 1: '#a575ff' };
 const GREEN = '#25e08a', RED = '#ff4d6d', BLUE = '#4d5dff', GOLD = '#ffd34d', CYAN = '#3ff0ff';
 
-export function createArena({ pipeline, sound, input, actor, heal, shadowless = () => false, onLeave = () => {}, $ }) {
+export function createArena({ pipeline, sound, input, actor, heal, boarding, shadowless = () => false, onLeave = () => {}, $ }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b1030');
   scene.fog = new THREE.FogExp2('#0d1440', 0.007);
@@ -144,9 +144,10 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
   let built = false, active = false, stage = 'off', clock = 0, time = 0, loading = 0;
   let solids, brain, pip, ben, benny, rig = null;
   let yaw = -Math.PI / 2, pitch = 0, eye = EYE, camY = EYE, bob = 0, kick = 0, dip = 0, roll = 0, shake = 0, strideAt = 0;
-  let face = Math.PI / 2, crawl = 0, mood = 'run', moodAt = 0, tread = 0, pulse = 0, flash = 0, said = 0, healed = 0;
+  let face = Math.PI / 2, mood = 'run', moodAt = 0, tread = 0, pulse = 0, flash = 0, said = 0, healed = 0;
   let sparks = [], spots = [], charge = 0, down = 0, flips = 0;
-  let sun, doors = [], lamp, pads, ticker = [], boardMap, boardDraw, sign, signDraw, shown = {}, lastStage = '';
+  let sun, lift, pads, ticker = [], boardMap, boardDraw, shown = {};
+  const pose = {}, motion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1;
   const pos = new THREE.Vector3(), right = new THREE.Vector3(), head = new THREE.Vector3();
   const zero = { x: 0, z: 0, jump: false, slide: false }, cmd = { x: 0, z: 0, jump: false, slide: false };
   let record = { won: 0, lost: 0, level: 1, streak: 0, best: 0 }; try { Object.assign(record, JSON.parse(localStorage.getItem('dead-chain:playroom') || '{}')); } catch { /* private mode */ }
@@ -156,7 +157,7 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     built = true;
     solids = buildLevel();
     const his = buildNav(solids, PIP); brain = createBrain(buildNav(solids, BENNY), his, solids);
-    // Sparks go up high, in the low passages, and on the catwalks: anywhere that takes a jump or a slide to get to
+    // Keep the sparks up on terraces and catwalks, clear of low rails.
     spots = his.nodes.filter((n) => (n.y >= 1.5 || blocked(solids, n.x, n.y, n.z, 0.3, 1.6)) && !blocked(solids, n.x, n.y, n.z, 0.6, 0.9));
     const gem = new THREE.OctahedronGeometry(0.3), beamG = new THREE.CylinderGeometry(0.07, 0.07, 9, 6, 1, true).translate(0, 4.5, 0);
     for (let i = 0; i < SPARKS; i++) {
@@ -273,30 +274,7 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     for (const s of solids) if (s.kind === 'pad') decal(1.6, 1.6, 128, 128, (x) => { x.strokeStyle = '#fff'; x.lineWidth = 14; x.lineCap = x.lineJoin = 'round'; for (const y of [84, 48]) { x.beginPath(); x.moveTo(30, y + 20); x.lineTo(64, y - 14); x.lineTo(98, y + 20); x.stroke(); } }, (s.x0 + s.x1) / 2, s.y1 + 0.02, (s.z0 + s.z1) / 2, 0, 2).rotation.set(-Math.PI / 2, 0, 0);
     for (const at of [START.pip, START.benny]) decal(5, 5, 256, 256, (x) => { x.strokeStyle = at === START.pip ? '#7dffa0' : '#ff7d96'; x.lineWidth = 6; x.beginPath(); x.arc(128, 128, 118, 0, 7); x.stroke(); injective(x, 128, 128, 150, at === START.pip ? '#7dffa0' : '#ff7d96'); }, at.x, 0.02, at.z, 0, 0.55).rotation.set(-Math.PI / 2, 0, 0);
 
-    // The lift: a wooden cage from Pip's side of things, with a lamp
-    const cage = builder(), L = LIFT;
-    cage.quad([L.x0, 0, L.z1, L.x1, 0, L.z1, L.x1, 0, L.z0, L.x0, 0, L.z0], [0, 1, 0], [0, 0, 3.2, 0, 3.2, 3, 0, 3], '#b99a78');
-    cage.quad([L.x0, L.top, L.z0, L.x1, L.top, L.z0, L.x1, L.top, L.z1, L.x0, L.top, L.z1], [0, -1, 0], [0, 0, 3.2, 0, 3.2, 3, 0, 3], '#8d7458');
-    cage.quad([L.x0, 0, L.z0, L.x0, 0, L.z1, L.x0, L.top, L.z1, L.x0, L.top, L.z0], [1, 0, 0], [0, 0, 3, 0, 3, L.top, 0, L.top], '#ffffff');
-    cage.quad([L.x0, 0, L.z1, L.x1, 0, L.z1, L.x1, L.top, L.z1, L.x0, L.top, L.z1], [0, 0, -1], [0, 0, 3.2, 0, 3.2, L.top, 0, L.top], '#e6d6c4');
-    cage.quad([L.x1, 0, L.z0, L.x0, 0, L.z0, L.x0, L.top, L.z0, L.x1, L.top, L.z0], [0, 0, 1], [0, 0, 3.2, 0, 3.2, L.top, 0, L.top], '#e6d6c4');
-    const cabin = new THREE.Mesh(cage.geometry(), new THREE.MeshStandardMaterial({ map: paint.wood(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide })); scene.add(cabin);
-    lamp = new THREE.PointLight('#ffd9a0', 9, 9, 1.6); lamp.position.set((L.x0 + L.x1) / 2, L.top - 0.35, (L.z0 + L.z1) / 2); scene.add(lamp);
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ffe2b0').multiplyScalar(2.6) })); bulb.position.copy(lamp.position); scene.add(bulb);
-    const doorMap = texture(256, 512, (x, w, h) => {
-      x.fillStyle = '#8f98b8'; x.fillRect(0, 0, w, h); grain(x, w, h, 1200, 0.07);
-      const g = x.createLinearGradient(0, 0, w, 0); g.addColorStop(0, 'rgba(255,255,255,.25)'); g.addColorStop(1, 'rgba(0,0,20,.3)'); x.fillStyle = g; x.fillRect(0, 0, w, h);
-      x.strokeStyle = 'rgba(10,14,50,.7)'; x.lineWidth = 10; x.strokeRect(0, 0, w, h); x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 3; x.strokeRect(22, 22, w - 44, h - 44);
-      injective(x, w / 2, 200, 120, '#2c3aa8');
-    });
-    doorMap.wrapS = doorMap.wrapT = THREE.ClampToEdgeWrapping; doorMap.repeat.set(1, 1);
-    for (const s of [-1, 1]) { const d = new THREE.Mesh(new THREE.BoxGeometry(0.08, L.top, 1.5), new THREE.MeshStandardMaterial({ map: doorMap, roughness: 0.4, metalness: 0.6 })); d.userData.s = s; d.position.set(L.x1 - 0.06, L.top / 2, START.pip.z + s * 0.75); scene.add(d); doors.push(d); }
-    // How far down: the little sign over the doors
-    const sc = document.createElement('canvas'); sc.width = 256; sc.height = 64;
-    const signMap = new THREE.CanvasTexture(sc); signMap.colorSpace = THREE.SRGBColorSpace;
-    signDraw = (text) => { const x = sc.getContext('2d'); x.fillStyle = '#0a0d1e'; x.fillRect(0, 0, 256, 64); x.fillStyle = '#7dffa0'; x.font = '700 46px "Barlow Condensed", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, 128, 34); signMap.needsUpdate = true; };
-    sign = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 0.375), new THREE.MeshBasicMaterial({ map: signMap })); sign.material.color.setScalar(1.6);
-    sign.position.set(L.x1 - 0.12, L.top - 0.32, START.pip.z); sign.rotation.y = -Math.PI / 2; scene.add(sign);
+    lift = buildLift(scene, builder, paint.wood());
 
     // Benny, himself again and in the suit he was buried in, without a tear in it
     benny = actor(); benny.wear('benny'); benny.mend(true); benny.detail(NEAR);
@@ -337,30 +315,34 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     ben.pace = paceAt(record.level, tag.hunter === 'benny', tag.score.benny - tag.score.pip);
     charge = down = 0; for (const s of sparks) lay(s);
     brain.reset();
-    yaw = -Math.PI / 2; pitch = 0; face = -Math.PI / 2; crawl = 0; camY = eye = EYE; bob = dip = roll = kick = 0;
+    yaw = -Math.PI / 2; pitch = 0; face = -Math.PI / 2; camY = eye = EYE; bob = dip = roll = kick = 0;
     mood = 'run'; flash = 0;
     input.takeJump(); input.takeSlide(); input.takeLook(); input.takeTilt();
     boardDraw();
   }
   function enter() {
-    active = true; stage = 'load'; loading = 0; clock = 0; shown = {}; lastStage = '';
-    healed = heal.value; heal.value = 1;
-    black(); $('tag').hidden = false; show('tag-over', false); show('tag-say', false); show('tag-hud', false); show('tag-mark', false);
+    active = true; stage = 'board'; loading = 0; clock = 0; shown = {};
+    healed = heal.value;
+    boarding.start();
+    input.lock();
+    $('veil').style.transition = 'none'; $('veil').style.opacity = 0;
+    $('tag').hidden = false; show('tag-over', false); show('tag-say', false); show('tag-hud', false); show('tag-mark', false);
     $('tag-danger').style.opacity = 0;
   }
   function begin() {
     if (!built) build();
     tag.reset(); place();
-    stage = 'lift'; clock = 0;
-    for (const d of doors) d.position.z = START.pip.z + d.userData.s * 0.75;
-    pos.set(LIFT.x0 + 1.5, EYE, START.pip.z);
-    signDraw('▼  0 m'); sound.play('scrape', { gain: 0.5, rate: 0.6 });
-    say('Going down', 'Benny keeps a playroom under the grove', 'calm', 0);
-    veil(0.9);
-    input.lock();
+    stage = 'lift'; clock = 0; shake = flips = 0; heal.value = 1;
+    lift.update(rideAt(0, motion, pose), false);
+    pos.set(pose.x, pose.y, pose.z); camera.position.copy(pos);
+    camera.rotation.set(pose.pitch, yaw, 0); camera.fov = (camera.aspect < 1 ? 92 : 80) + pose.fov;
+    camera.updateProjectionMatrix();
+    poseBenny(0, false, false);
+    veil(.42);
   }
   function leave() {
     if (!active) return;
+    if (stage === 'board') boarding.reset();
     active = false; stage = 'off'; heal.value = healed;
     $('tag').hidden = true; input.unlock();
     veil(0.8); onLeave();
@@ -396,7 +378,15 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
 
   // --- Every frame -----------------------------------------------------------------
   function update(dt) {
-    if (stage === 'load') { if (++loading > 2) begin(); return; }
+    if (stage === 'board') {
+      clock += dt; time += dt;
+      $('veil').style.opacity = boarding.update(dt, clock, time);
+      if (clock >= LIFT.board) {
+        boarding.reset(); black(); stage = 'load';
+      }
+      return;
+    }
+    if (stage === 'load') { if (++loading >= 2) begin(); return; }
     time += dt; clock += dt;
     yaw -= input.takeLook(); pitch = clamp(pitch - input.takeTilt(), -1.35, 1.35);
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw); right.set(Math.cos(yaw), 0, -Math.sin(yaw));
@@ -404,26 +394,26 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     if (said > 0 && (said -= dt) <= 0) show('tag-say', false);
 
     if (stage === 'lift') {
-      const t = clock, L = LIFT;
-      if (t < L.ride) { // on the way down: the cage shudders and the sign counts the metres
-        const depth = Math.round(ease(t / L.ride) * 24);
-        if (shown.depth !== depth) { shown.depth = depth; signDraw(`▼  ${depth} m`); }
-        pos.set(L.x0 + 1.5 + Math.sin(time * 31) * 0.006, EYE + Math.sin(time * 47) * 0.007 * (1 - ease((t - L.ride + 0.5) / 0.5)), START.pip.z);
-        lamp.intensity = 9 + Math.sin(time * 23) * 0.8;
-      } else {
-        if (lastStage !== 'doors') { lastStage = 'doors'; signDraw('PLAYROOM'); sound.play('slab', { gain: 0.6 }); sound.play('bell', { gain: 0.5, rate: 1.5 }); sound.play('gate', { gain: 0.7 }); say('The Playroom', 'Jump, climb and slide without stopping: that is what makes Pip quicker than Benny', 'calm', 3.4); }
-        const k = ease((t - L.ride) / L.open);
-        for (const d of doors) d.position.z = START.pip.z + d.userData.s * (0.75 + 1.46 * k);
-        const out = ease((t - L.ride - L.open * 0.6) / L.out);
-        pos.set(L.x0 + 1.5 + (START.pip.x - L.x0 - 1.5) * out, EYE + Math.sin(out * Math.PI * 3) * 0.03, START.pip.z);
-        if (out >= 1) { stage = 'game'; clock = 0; }
+      rideAt(clock, motion, pose);
+      lift.update(pose, clock >= LIFT.dock);
+      pos.set(pose.x, pose.y, pose.z);
+      pitch = pose.pitch; yaw = -Math.PI / 2; kick = pose.fov;
+      const crossed = mark => clock >= mark && clock - dt < mark;
+      if (crossed(LIFT.start)) sound.play('lift', { gain: .72 });
+      if (crossed(LIFT.dock)) {
+        sound.play('slab', { gain: .38 });
+        sound.play('bell', { gain: .34, rate: 1.5 });
       }
+      if (crossed(LIFT.open)) sound.play('gate', { gain: .69, rate: .83 });
+      if (crossed(LIFT.walk + .38) || crossed(LIFT.walk + .7) || crossed(LIFT.walk + 1.02))
+        sound.play('step', { gain: .64 });
+      if (clock >= LIFT.end) { stage = 'game'; clock = 0; }
       camY = pos.y;
       poseBenny(dt, false, false);
     } else if (stage === 'game') {
       const playing = tag.phase === 'play', hunting = tag.hunter === 'pip';
       // Doors close behind him once the game is on
-      for (const d of doors) d.position.z = damp(d.position.z, START.pip.z + d.userData.s * 0.75, 3, dt);
+      if (clock - dt < .8) lift.close(1 - ease(clock / .8));
       let caught = false;
       const n = Math.max(1, Math.ceil(dt / 0.0175)), h = dt / n;
       for (let i = 0; i < n; i++) {
@@ -477,16 +467,14 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     const speed = Math.hypot(ben.vx, ben.vz);
     if (playing && speed > 0.6) face = turnTo(face, Math.atan2(ben.vx, ben.vz), 1 - Math.exp(-12 * dt));
     else if (!playing || brain.idle) face = turnTo(face, Math.atan2(pip.x - ben.x, pip.z - ben.z), 1 - Math.exp(-6 * dt));
-    crawl = damp(crawl, ben.low ? 1 : 0, 9, dt);
-    // On hands and knees in the low places: laid forward from where he kneels
-    rig.position.set(ben.x - Math.sin(face) * crawl * 0.8, ben.y + crawl * 0.1, ben.z - Math.cos(face) * crawl * 0.8);
-    rig.rotation.set(crawl * 1.22, face, 0);
+    rig.position.set(ben.x, ben.y, ben.z);
+    rig.rotation.set(0, face, 0);
     let mode = 'run', k = 0;
     if (tag.phase === 'point' || tag.phase === 'over') { mode = mood; k = time - moodAt; }
     else if (down > 0) { mode = 'shock'; k = time - moodAt; }
     else if (hunting && brain.idle && speed < 0.5) mode = 'cheer'; // nobody near: he lets Pip know about it
     benny.lunge = playing && !hunting && down <= 0 && Math.hypot(pip.x - ben.x, pip.z - ben.z) < 3.2 ? 1 : 0;
-    benny.update(dt, mode, mode === 'wonder' ? clamp(k / 2.4, 0, 1) : mode === 'dance' ? 0 : k, mode === 'run' ? speed * (ben.low ? 2 : 1) : 0, time);
+    benny.update(dt, mode, mode === 'wonder' ? clamp(k / 2.4, 0, 1) : mode === 'dance' ? 0 : k, mode === 'run' ? speed : 0, time);
     if (mode === 'run' && speed > 2 && ben.grounded && benny.tread !== tread) { tread = benny.tread; sound.play('step', { gain: 1.2, rate: 0.72, at: head.set(ben.x, ben.y, ben.z), reach: 13 }); }
   }
   // What is on the glass: the clock and the score, the words, where Benny is, and how close
@@ -508,7 +496,7 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
     } else shown.count = 0;
     // The mark over Benny: over his head when he is in sight, at the edge of the glass, pointing, when he is not
     const mark = $('tag-mark'), w = innerWidth, h = innerHeight;
-    head.set(ben.x, ben.y + (ben.low ? 1.3 : 2.75), ben.z).applyMatrix4(camera.matrixWorldInverse);
+    head.set(ben.x, ben.y + 2.75, ben.z).applyMatrix4(camera.matrixWorldInverse);
     const ahead = head.z < -0.3; let sx, sy, edge = true, ang = 0;
     if (ahead) { const f = 1 / Math.tan(camera.fov * Math.PI / 360), nx = head.x * f / camera.aspect / -head.z, ny = head.y * f / -head.z; if (Math.abs(nx) < 0.94 && Math.abs(ny) < 0.9) { edge = false; sx = (nx + 1) / 2 * w; sy = (1 - ny) / 2 * h; } }
     if (edge) { let ex = head.x, ey = ahead ? head.y : 0; const l = Math.hypot(ex, ey) || 1; ex /= l; ey /= l; if (!ahead && Math.abs(ex) < 0.2) ex = ex < 0 ? -1 : 1; const r = Math.min(w, h) * 0.38; sx = w / 2 + ex * r * (w > h ? 1.5 : 1); sy = h / 2 - ey * r; ang = Math.atan2(ex, ey); }
@@ -527,10 +515,11 @@ export function createArena({ pipeline, sound, input, actor, heal, shadowless = 
   return {
     get active() { return active; },
     // Whether the mouse should be his eyes right now
-    get looking() { return active && stage !== 'load' && tag.phase !== 'over'; },
+    get looking() { return active && (stage !== 'game' || tag.phase !== 'over'); },
     enter, leave,
     update,
     render() {
+      if (stage === 'board') return boarding.render();
       if (stage === 'load' || !built) return;
       const lite = shadowless();
       sun.castShadow = !lite; sun.shadow.needsUpdate = !lite;

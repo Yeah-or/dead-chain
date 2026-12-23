@@ -118,3 +118,18 @@ test('The mattress rebounds across its width with rising, capped lift and one re
   step(0, { grounded: true, vy: 0 }, .02, false);
   assert.equal(state.vy, 0);
 });
+
+test('the canary lock pauses bonus stunts, while springs still launch Pip', () => {
+  for (const id of Object.keys(stunts)) {
+    const { site, state, act, wins, messages } = visit(id);
+    const attempt = (grounded, {x, y, z}) => {
+      Object.assign(state, { grounded, alt: y, slide: .3 });
+      act.update(.016, site.at(x, z), state, site.forward, true, true);
+    };
+    for (const pin of site.stunt.pins) { attempt(false, pin); attempt(true, pin); }
+    assert.deepEqual(wins, [], id);
+    assert.deepEqual(messages, [], id);
+    assert.equal(state.boost, 0);
+    if (site.stunt.launch) assert.equal(state.vy, site.stunt.launch);
+  }
+});

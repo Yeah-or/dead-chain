@@ -194,3 +194,24 @@ test('using the suggested valves, vent and shrine gates really awards both proof
   assert.deepEqual(tasks.deeds, [2,2]);
   assert.equal(route.destination.id, 'sprout');
 });
+
+test('only after the finale, the gold house leads to the real lift threshold and clears on restart', t => {
+  const { route, done, site } = journey();
+  const { map, dots, lines, canvas } = chart(t);
+  const grove = site('sprout').dir, view = anyTangent(grove);
+  const hut = { id: 'playroom', name: 'Benny’s Playroom', dir: walk(grove, view, 36), threshold: walk(grove, view, 33.15), reach: 2.1 };
+  for (const p of route.proofs) done.add(p.id);
+  route.update(grove, view, null); map.draw(route);
+  assert.equal(route.destination.id, 'sprout');
+  route.update(grove, view, null, hut); map.draw(route);
+  close(route.metres, 33.15); close(route.angle, 0);
+  assert.equal(dots.length, 1); assert.deepEqual(dots[0], lines[0]);
+  assert.ok(dots[0][1] < canvas.height / 2 - 35);
+  assert.match(canvas['aria-label'], /Playroom.*33 m/);
+  route.update(walk(grove, view, 31.1), view, null, hut); map.draw(route);
+  assert.ok(route.arrived);
+  assert.match(canvas['aria-label'], /Take the lift/);
+  done.clear(); route.update(grove, view, null); map.draw(route);
+  assert.ok(!canvas['aria-label'].includes('Playroom'));
+  assert.equal(dots.length, 11);
+});

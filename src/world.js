@@ -541,7 +541,7 @@ export function createWorld(scene, sound, renderer) {
 
   return {
     trees: treeSpots, sprouts: sproutSpots,
-    solids, places, sites: built, graves, tombs, flock, meadow,
+    solids, places, sites: built, graves, tombs, flock, meadow, sky,
     models,
     prepareProps(camera) { colorBatches.prepare(camera, uniforms.uLifeR.value); },
     // Show the graphics card every part of the planet once while loading, a few

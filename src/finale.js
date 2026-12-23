@@ -6,6 +6,7 @@ import { column } from './column.js';
 import * as THREE from 'three';
 import { R, walk, flatten, surfacePoint, anyTangent } from './sphere.js';
 import { globeFov } from './skyline.js';
+import { createOrbitalSky } from './orbit-sky.js';
 import { location as venue } from './locations.js';
 import { createBloom, DROP_HEIGHT, impacts, pulseRing, seedFlight, setWave, SPROUT_HEIGHT, SPROUT_RADIUS } from './finale-effects.js';
 import { createVictoryFlag, hoist, pull } from './victory-flag.js';
@@ -58,7 +59,8 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
   surfacePoint(O, .15, first.root.position); scene.add(first.root);
   const flag = createVictoryFlag(pip, first.root);
   const farewell = createFarewell(pip);
-  scene.add(flag.root, farewell.root);
+  const space = createOrbitalSky(world.sky);
+  scene.add(flag.root, farewell.root, space.root);
   // The route and compass lead to the clearing. The warm marker reaches
   // just over the trees at a distance and rests on the soil up close.
   const beacon = column(surfacePoint(O, 0, new THREE.Vector3()), O, { height: 16, bottom: .83, top: .49, uTime: uniforms.uTime,
@@ -132,6 +134,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     if (glow) glow.material.uniforms.uA.value = .38;
     world.dim = 1;
     first.root.quaternion.setFromRotationMatrix(basis.makeBasis(s, O, a));
+    space.root.quaternion.copy(first.root.quaternion);
     surfacePoint(up, enterY + .7, look);
     pip.carry?.();
     pip.gear.sling = pip.gear.draw = pip.gear.roll = 0;
@@ -465,6 +468,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
       flag.place();
       farewell.place(T - REST);
       camera.position.copy(cam);
+      space.update(camera.position.length() - R, calm ? 0 : T);
       if (!calm) {
         const kick = (at, amount) => T >= at ? amount * Math.exp(-7 * (T - at)) * Math.sin((T - at) * 34) : 0;
         camera.position.addScaledVector(O, kick(GRAB, .065) + kick(LAND, .052) + kick(BEAM, .22) + kick(BREAK, .04));
@@ -497,7 +501,7 @@ export function createFinale(scene, { pip, enemies, sound, camera, announce, dus
     get cast() { return pack?.cast ?? []; },
     // Everything the ending brings out is shown to the graphics card once while loading, so none of it is met for the first time in the middle of the film
     warm(draw) {
-      const all = [seed, beacon, beam, ring, wave, flag.root, farewell.root, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
+      const all = [seed, beacon, beam, ring, wave, flag.root, farewell.root, space.root, first.root, ...first.root.children], was = all.map((o) => o.visible), meshes = [];
       for (const o of all) { o.visible = true; o.traverse((m) => { if (m.frustumCulled) { m.frustumCulled = false; meshes.push(m); } }); }
       beamU.uOn.value = 1;
       if (pip.warmFracture) pip.warmFracture(draw); else draw();

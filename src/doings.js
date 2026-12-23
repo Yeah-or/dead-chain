@@ -115,21 +115,21 @@ export function createDoings(scene, world, options) {
   const hints = new Map(); // Multi-step objectives show the next action inside the venue.
   // Once he has taken the slingshot the canary comes first: nothing else can be begun or finished till it is caged
   let quest = () => false, nagged = -1e9;
-  const nag = () => { const now = performance.now(); if (now - nagged > 7000) { nagged = now; announce('The canary first'); } };
+  const nag = () => { const now = performance.now(); if (now - nagged > 7000) { nagged = now; announce('Return the canary to unlock other tasks'); } };
   const deed = (id, text) => {
     if (options.practice || !DEEDS.includes(id) || done.has(id)) return false;
-    if (id !== 'canary' && id !== 'lounge' && quest()) { nag(); return false; } // the dance is done when it is done, canary or no canary
+    if (id !== 'canary' && quest()) { nag(); return false; }
     done.add(id);
     announce(text, 'deed'); sound.play('notes', { gain: 0.9, rate: 1.25 }); dust(18, 2, '#9dffb0'); onDeed?.(done.size, DEEDS.length, id);
     return true;
   };
   let charm = false; // the fox fire from the shrine: turns one of them aside, once
-  // What he can fight back with: the slingshot from the cage, three stones, and then the slingshot itself. After that, nothing
+  // Unlimited stones during the rescue. Once the bird is home, three shots and one throw.
   const arm = { sling: false, ammo: 0, cool: 0, shots: [], pull: null };
-  let shootCanary, throwSling;
+  let canaryTarget, throwSling;
   const told = () => onArm?.(arm.sling
-    ? arm.ammo === Infinity ? 'Aim at the canary' : arm.ammo ? 'Slingshot  ' + arm.ammo : 'Throw slingshot'
-    : quest() ? 'Carry the canary' : '');
+    ? arm.ammo === Infinity ? 'Slingshot  ∞' : arm.ammo ? 'Slingshot  ' + arm.ammo : 'Throw slingshot'
+    : '');
   const give = (n, sling = true) => {
     arm.sling = sling; arm.ammo = n;
     told();
@@ -148,36 +148,44 @@ export function createDoings(scene, world, options) {
   const own = (v, out, point = true) => { if (point) out.copy(v).sub(feet); else out.copy(v); left.crossVectors(up0, heading); out.set(out.dot(left), out.dot(up0), out.dot(heading)); return point ? out.divideScalar(SIZE) : out; };
   const up0 = new THREE.Vector3();
   let fired = 0;
-  const loose = (e, from) => { const mesh = stones[fired++ % 2]; mesh.visible = true; arm.shots.push({ mesh, how: 'stone', e, t: 0, from: from.clone(), arc: 0.5 }); };
+  const loose = (target, from) => {
+    const mesh = stones[fired++ % stones.length];
+    mesh.visible = true;
+    arm.shots.push({ mesh, how: 'stone', ...target, t: 0, from: from.clone(), arc: 0.5 });
+  };
   // The band comes back to his cheek, and only then does the stone go
   function shoot(target) { arm.pull = { t: 0, target, let: false }; arm.cool = 1; sound.play('heave', { gain: 0.3, rate: 2.4 }); }
   function fire(up) {
-    if (hold || arm.cool > 0 || arm.pull) return;
-    // Quest attempts don't spend combat stones or give an infinite supply against zombies.
-    if (arm.sling && arm.ammo === Infinity) { shootCanary(up); return; }
-    if (!arm.sling && quest()) { announce('Bring the canary back to the cage'); return; }
-    if (arm.sling) {
-      const e = enemies.aim(up, view, arm.ammo ? 34 : 22);
-      if (!e) { announce('Face a zombie in range'); arm.cool = .4; return; }
-      if (!arm.ammo) { throwSling(e); return; }
-      shoot({ e }); return;
+    if (hold || arm.cool > 0 || arm.pull || !arm.sling) return;
+    // A perched bird directly in the sights takes priority over zombie auto-aim.
+    // Outside the venue, while it flies or after pickup, Pip can keep fighting.
+    const bird = arm.ammo === Infinity && canaryTarget(up);
+    if (bird) return shoot(bird);
+    const e = enemies.aim(up, view, arm.ammo ? 34 : 22);
+    if (!e) {
+      if (arm.ammo === Infinity) {
+        const point = feet.clone().addScaledVector(view, 24).normalize().multiplyScalar(feet.length() - .5);
+        shoot({ point });
+      } else { announce('Face a zombie in range'); arm.cool = .4; }
+      return;
     }
-    told();
+    if (!arm.ammo) throwSling(e);
+    else shoot({ e });
   }
   function arms(dt, up) {
     arm.cool -= dt; up0.copy(up);
     const p = arm.pull;
     if (p) {
       p.t += dt; chestP.copy(feet).addScaledVector(up, 0.85);
-      if (p.target.e) enemies.chest(p.target.e, goal); else goal.copy(p.target.at());
+      if (p.target.e) enemies.chest(p.target.e, goal); else goal.copy(p.target.point);
       aimW.copy(goal).sub(chestP).normalize();
       if (!p.let && p.t >= DRAW) {
         p.let = true; sound.play('slap', { gain: .8, rate: 1.7 });
-        if (p.target.e) {
-          loose(p.target.e, pocket);
+        loose(p.target, pocket);
+        if (arm.ammo !== Infinity) {
           arm.ammo--; told();
           if (!arm.ammo) announce('Last stone · E to throw the slingshot');
-        } else p.target.go(pocket);
+        }
       }
       if (p.t > DRAW + 0.35) arm.pull = null;
     }
@@ -185,7 +193,7 @@ export function createDoings(scene, world, options) {
     gear.aim = arm.pull ? own(aimW, ownAim, false) : null; gear.draw = p && !p.let ? THREE.MathUtils.smoothstep(p.t / DRAW, 0, 1) : 0;
     for (let i = arm.shots.length - 1; i >= 0; i--) {
       const s = arm.shots[i]; s.t += dt / (s.duration ?? .3); const k = Math.min(1, s.t);
-      enemies.chest(s.e, goal);
+      if (s.e) enemies.chest(s.e, goal); else goal.copy(s.point);
       side.lerpVectors(s.from, goal, k).addScaledVector(up, Math.sin(k * Math.PI) * s.arc);
       if (s.pose) s.pose(side, k);
       else {
@@ -194,6 +202,7 @@ export function createDoings(scene, world, options) {
       }
       if (k < 1) continue;
       s.mesh.visible = false; s.hide?.(); arm.shots.splice(i, 1);
+      if (!s.e) { s.land?.(); continue; }
       const got = enemies.strike(s.e, s.how);
       if (got) sound.play('burst', { gain: 0.7, rate: 1.2 });
       if (got === 'dazed') announce('Too big to drop. He is seeing stars');
@@ -404,7 +413,7 @@ export function createDoings(scene, world, options) {
     const quiet = { site: zen, reset() { told = false; still = 0; if (calm?.by === quiet) calm = null; },
       update(dt, l, inside) {
         const within = inside && Math.abs(l.x - hush.x) < hush.hw && Math.abs(l.z - hush.z) < hush.hd && state.alt < hush.top;
-        still = within && state.speed < 0.6 ? still + dt : 0; if (still > 3) deed('zen', 'Breathe in. Ship. Breathe out');
+        still = within && !quest() && state.speed < 0.6 ? still + dt : 0; if (still > 3) deed('zen', 'Breathe in. Ship. Breathe out');
         if (within && !calm) { calm = { by: quiet, up: middle, ring: hush.ring }; if (!told) { told = true; announce('They cannot follow you in here'); } }
         else if (!within && calm?.by === quiet) calm = null;
       } };
@@ -475,7 +484,7 @@ export function createDoings(scene, world, options) {
     update(dt, l, inside) {
       const within = inside && gates.tunnel && gates.tunnel.inside(l);
       if (within && !calm) calm = { by: tunnel, up: gates.at(0, -8.5), ring: 15.5 }; else if (!within && calm?.by === tunnel) calm = null;
-      if (!within) { south = north = false; return; }
+      if (!within || quest()) { south = north = false; return; }
       if (l.z < -20) south = true; if (l.z > 3) north = true;
       if (south && north) { south = north = false; deed('shrine', 'Through the red gates. Nothing dead follows him under them'); }
     } }; things.push(tunnel); } }
@@ -681,7 +690,7 @@ export function createDoings(scene, world, options) {
     for (const k of [-1, 1]) part(new THREE.SphereGeometry(0.03, 6, 5), ink, k * 0.1, 0.68, 0.36);
     part(new THREE.BoxGeometry(0.2, 0.05, 0.42).rotateX(0.5), gold, 0, 0.34, -0.5);
     const wings = [-1, 1].map((k) => { const w = part(new THREE.SphereGeometry(0.26, 10, 6).scale(1, 0.14, 0.7).translate(k * 0.2, 0, 0), gold, k * 0.2, 0.4, -0.02); w.userData.k = k; return w; });
-    bird.matrixAutoUpdate = false; bird.frustumCulled = false; scene.add(bird);
+    bird.name = 'Canary'; bird.matrixAutoUpdate = false; bird.frustumCulled = false; scene.add(bird);
     const band = new THREE.MeshStandardMaterial({ color: '#d73526', roughness: .63 });
     const leather = new THREE.MeshStandardMaterial({ color: '#54291b', roughness: .81 });
     const sling = makeSling();
@@ -699,16 +708,32 @@ export function createDoings(scene, world, options) {
     // In the crook of his arms, on its back, head to one side
     const cradled = (up, out) => { pip.palm(0, p0); pip.palm(1, p1); left.crossVectors(up, heading).normalize(); b.copy(up).multiplyScalar(0.62).addScaledVector(left, 0.78).normalize(); c.copy(heading).multiplyScalar(0.55).addScaledVector(up, 0.6).addScaledVector(b, -(0.6 * b.dot(up))).normalize(); a.crossVectors(b, c).normalize(); c.crossVectors(a, b); return out.makeBasis(a, b, c).setPosition(p0.add(p1).multiplyScalar(0.5).addScaledVector(up, 0.07).addScaledVector(b, -0.3)).scale(sized.setScalar(1.02)); };
     const ss = THREE.MathUtils.smoothstep, face = (to, up, dt) => { side.copy(to).sub(up); side.addScaledVector(up, -side.dot(up)); if (side.lengthSq() < 1e-8) return; heading.lerp(side.normalize(), 1 - Math.exp(-dt * 10)).addScaledVector(up, -heading.dot(up)).normalize(); view.lerp(heading, 1 - Math.exp(-dt * 2)).addScaledVector(up, -view.dot(up)).normalize(); };
-    let mode, at, to, t, wait, has, shot, from = new THREE.Vector3(), aim = new THREE.Vector3(), down = new THREE.Vector3(), pos = new THREE.Vector3(), miss = new THREE.Vector3(), flap = 0, snap = 9; const lay = { x: 0, z: 0 }, home = cage.home;
-    const start = () => {
+    let mode, at, to, t, wait, has, flap = 0, snap = 9;
+    const from = new THREE.Vector3(), aim = new THREE.Vector3(), down = new THREE.Vector3(), pos = new THREE.Vector3();
+    const lay = { x: 0, z: 0 }, home = cage.home;
+    // Flutter just off the shoulder opposite the fork, leaving both hands free to draw.
+    const wing = new THREE.Matrix4();
+    const alongside = up => {
+      left.crossVectors(up, heading).normalize();
+      side.copy(feet).addScaledVector(left, -.99).addScaledVector(heading, -.47)
+        .addScaledVector(up, 1.02 + .065 * Math.sin(flap * .22));
+      return wing.makeBasis(left, up, heading).setPosition(side).multiply(spin.makeRotationY(.32))
+        .multiply(offset.makeRotationZ(.07 * Math.sin(flap * .15))).scale(sized.setScalar(.82));
+    };
+    const start = (keep = false) => {
       // A revive or a saved proof keeps exactly what was left, even on the frame of caging.
       const complete = done.has('canary');
-      has = complete && (has || mode === 'stow');
-      arm.sling = has; arm.ammo = !has ? 0 : mode === 'stow' ? 3 : arm.ammo;
-      arm.pull = null; shot = 0; snap = 9; stone.visible = false;
-      sling.visible = !complete || has; atRest();
+      arm.pull = null; snap = 9; stone.visible = false;
       gear.cradle = gear.reach = gear.bow = 0;
       if (hold === thing) hold = null;
+      if (keep && has && !complete) {
+        if (mode === 'scoop') mode = 'held';
+        arm.sling = sling.visible = true; arm.ammo = Infinity;
+        return;
+      }
+      has = complete && (has || mode === 'stow');
+      arm.sling = has; arm.ammo = !has ? 0 : mode === 'stow' ? 3 : arm.ammo;
+      sling.visible = !complete || has; atRest();
       if (complete) { mode = 'caged'; put(pos.copy(P(home)), 2.4); }
       else { mode = 'perch'; at = 0; wait = 3; put(pos.copy(P(perches[0])), Math.PI); }
     };
@@ -732,6 +757,21 @@ export function createDoings(scene, world, options) {
     // Is the canary where he is looking? He has to turn to it himself
     const lined = () => { side.copy(pos).sub(feet); c.copy(feet).normalize(); side.addScaledVector(c, -side.dot(c)).normalize(); return side.dot(view) > 0.975; };
     const loose = () => mode === 'perch' || mode === 'fly';
+    const reach = 16;
+    const inSight = l => mode === 'perch' && flat(l, perches[at]) < reach && lined();
+    canaryTarget = up => {
+      if (world.places.find(up) !== canary || !inSight(canary.local(up, here))) return null;
+      const perch = at;
+      return { point: pos.clone(), land() {
+        if (mode !== 'perch' || at !== perch) { announce('Missed. Wait till it sits'); return; }
+        mode = 'fall'; t = 0; from.copy(pos);
+        const p = perches[at];
+        lay.x = p[0] + .6; lay.z = p[2] - 1.6;
+        canary.at(lay.x, lay.z, down);
+        to = down.clone().multiplyScalar(R + (p[2] > 2 ? .6 : .16));
+        sound.play('chirp', { rate: .7 }); sound.play('burst', { gain: .5 });
+      } };
+    };
     waypoints.set('canary', () => {
       if (mode === 'down' || mode === 'fall') return lay;
       return has && loose() ? pos : cage;
@@ -740,13 +780,16 @@ export function createDoings(scene, world, options) {
       if (mode === 'down' || mode === 'fall') return 'Pick up the fallen canary';
       if (mode === 'held' || mode === 'scoop') return 'Return it to the cage';
       if (!has) return 'Take the slingshot at the cage';
-      return mode === 'fly' ? 'Wait for it to land' : 'Face the canary and shoot';
+      if (mode === 'fly') return 'Wait for it to land';
+      if (mode === 'perch' && flat(canary.local(c.copy(feet).normalize(), here), perches[at]) >= reach)
+        return `Get within ${reach} m of the canary`;
+      return 'Face the canary and shoot';
     });
-    const thing = { site: canary, quest: true, reset: () => start(),
+    const thing = { site: canary, quest: true, reset: start,
       offer(up) {
-        if (hold === thing || world.places.find(up) !== canary) return ''; const l = canary.local(up, here);
+        if (hold === thing || arm.pull || world.places.find(up) !== canary) return ''; const l = canary.local(up, here);
         if (!has && loose() && inCage(l)) return 'Take the slingshot';
-        if (has && shot <= 0 && !arm.pull && arm.cool <= 0 && loose() && flat(l, mode === 'fly' ? perches[to] : perches[at]) < 16) return lined() ? 'Shoot' : 'Turn to face the canary';
+        if (has && arm.cool <= 0 && inSight(l)) return 'Shoot';
         if (mode === 'down' && Math.hypot(l.x - lay.x, l.z - lay.z) < 2.2) return 'Pick it up';
         return mode === 'held' && inCage(l) ? 'Put it back' : '';
       },
@@ -754,32 +797,28 @@ export function createDoings(scene, world, options) {
         const l = canary.local(up, here);
         if (!has && loose() && inCage(l)) {
           has = true; give(Infinity); sound.play('heave', { gain: .6, rate: 1.5 });
-          announce('Face the canary and press E to bring it down'); return;
+          announce('Unlimited stones · Cage the canary to unlock other tasks'); return;
         }
-        if (has && shot <= 0 && !arm.pull && arm.cool <= 0 && loose()) {
-          const true_ = lined(); miss.copy(feet).addScaledVector(view, 15).addScaledVector(up, 9);
-          shoot({ at: () => (true_ ? pos : miss), go: (out) => { shot = 0.32; from.copy(out); aim.copy(true_ ? pos : miss); stone.visible = true; thing.hit = true_ && mode === 'perch'; thing.wide = !true_; } });
-          return;
-        }
-        if (mode === 'down') { mode = 'scoop'; t = 0; hold = thing; has = false; give(0, false); sling.visible = false; string(); was.copy(bird.matrix); sound.play('heave', { gain: 0.4, rate: 1.2 }); return; }
-        if (mode === 'held') { mode = 'stow'; t = 0; hold = thing; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp'); deed('canary', 'Caged · Three stones · E to shoot'); } // the proof is his the moment he has brought it back, whatever happens next
+        if (loose()) { fire(up); return; }
+        // Only the two short hand-off animations need both hands.
+        t = 0; hold = thing; give(0, false); sling.visible = false; string(); was.copy(bird.matrix);
+        if (mode === 'down') { mode = 'scoop'; sound.play('heave', { gain: .4, rate: 1.2 }); return; }
+        mode = 'stow'; put(pos.copy(P(home)), 2.4); goes.copy(bird.matrix); sound.play('chirp');
+        deed('canary', 'Caged · Three stones · E to shoot');
       },
       update(dt, l, inside, up) {
-        if (shot > 0) { shot -= dt; const k = 1 - Math.max(0, shot) / 0.32; side.lerpVectors(from, aim, k); stone.matrix.makeTranslation(side.x, side.y, side.z); stone.matrixWorldNeedsUpdate = true;
-          if (shot <= 0) { stone.visible = false; if (this.hit && mode === 'perch') { mode = 'fall'; t = 0; from.copy(pos); const p = perches[at]; lay.x = p[0] + 0.6; lay.z = p[2] - 1.6; down.copy(canary.at(lay.x, lay.z)); to = down.clone().multiplyScalar(R + (p[2] > 2 ? 0.6 : 0.16)); sound.play('chirp', { rate: 0.7 }); sound.play('burst', { gain: 0.5 }); } else { announce(this.wide ? 'Missed. Turn to face it first' : 'Missed. Wait till it sits'); } } }
         if (mode === 'scoop') { // down on his knees to it, both hands under it, and up into his arms
           t += dt / 0.95; const k = Math.min(1, t); face(down, up, dt);
-          gear.bow = ss(k, 0, 0.3) * (1 - ss(k, 0.5, 0.85)); gear.reach = ss(k, 0.05, 0.32) * (1 - ss(k, 0.45, 0.7)); own(side.copy(down).multiplyScalar(R + state.alt + 0.3), gear.to); gear.cradle = ss(k, 0.45, 0.8);
-          if (k >= 1) { mode = 'held'; hold = null; gear.bow = gear.reach = 0; sound.play('chirp'); announce('Back to the cage with it'); }
-        } else if (mode === 'held') gear.cradle = 1;
-        else if (mode === 'stow') { // holds it out, sets it down, and it shakes itself
+          gear.bow = ss(k, 0, 0.3) * (1 - ss(k, 0.5, 0.85)); gear.reach = ss(k, 0.05, 0.32) * (1 - ss(k, 0.45, 0.7)); own(side.copy(down).multiplyScalar(R + state.alt + 0.3), gear.to); gear.cradle = ss(k, .35, .56) * (1 - ss(k, .65, .93));
+          if (k >= 1) { mode = 'held'; hold = null; gear.bow = gear.reach = 0; sling.visible = true; give(Infinity); sound.play('chirp'); announce('Back to the cage with it'); }
+        } else if (mode === 'stow') { // holds it out, sets it down, and it shakes itself
           t += dt / 1.15; const k = Math.min(1, t); face(c.copy(P(home)).normalize(), up, dt);
-          gear.cradle = 1 - ss(k, 0.05, 0.4); gear.reach = ss(k, 0.1, 0.45) * (1 - ss(k, 0.6, 0.9)); gear.bow = 0.6 * ss(k, 0.15, 0.45) * (1 - ss(k, 0.6, 0.9)); own(side.copy(P(home)).addScaledVector(up, 0.45), gear.to);
+          gear.cradle = ss(k, 0, .18) * (1 - ss(k, .22, .4)); gear.reach = ss(k, 0.1, 0.45) * (1 - ss(k, 0.6, 0.9)); gear.bow = 0.6 * ss(k, 0.15, 0.45) * (1 - ss(k, 0.6, 0.9)); own(side.copy(P(home)).addScaledVector(up, 0.45), gear.to);
           if (k >= 1) { mode = 'caged'; hold = null; has = true; gear.cradle = gear.reach = gear.bow = 0; sling.visible = true; atRest(); give(3); put(pos.copy(P(home)), 2.4); sound.play('chirp'); sound.play('gate', { gain: 0.6, rate: 1.4 }); }
         }
         if (!inside && mode !== 'held') return;
         flap += dt * 26;
-        const still = mode === 'perch' || mode === 'down' || mode === 'caged' || mode === 'scoop' || mode === 'held' || (mode === 'stow' && t < 0.5);
+        const still = mode === 'perch' || mode === 'down' || mode === 'caged' || (mode === 'scoop' && t < .62) || (mode === 'stow' && t > .18 && t < .5);
         for (const w of wings) w.rotation.z = still ? w.userData.k * -0.15 : w.userData.k * (0.2 + 0.9 * Math.sin(flap));
         if (mode === 'perch') { if ((wait -= dt) <= 0) { mode = 'fly'; t = 0; to = (at + 1 + Math.floor(Math.random() * (perches.length - 1))) % perches.length; from.copy(pos); } }
         else if (mode === 'fly') { t += dt / 0.9; aim.copy(P(perches[to])); pos.lerpVectors(from, aim, Math.min(1, t)).addScaledVector(c.copy(pos).normalize(), Math.sin(Math.min(1, t) * Math.PI) * 1.4); put(pos, Math.atan2(perches[to][0] - perches[at][0], perches[to][2] - perches[at][2])); if (t >= 1) { at = to; mode = 'perch'; wait = 2.6 + Math.random() * 2.4; put(pos.copy(aim), Math.PI); } }
@@ -806,21 +845,22 @@ export function createDoings(scene, world, options) {
             pocket.lerp(side, 1-ss(p.t,0,.105));
             stone.matrix.makeTranslation(pocket.x,pocket.y,pocket.z); stone.matrixWorldNeedsUpdate = true;
           } else {
-            if (snap === 0 && shot <= 0) stone.visible = false;
+            if (snap === 0) stone.visible = false;
             snap = p ? Math.max(.0001, p.t-DRAW) : 9;
             pocket.set(0,.674,-.067+.28*Math.exp(-snap*14)*Math.cos(snap*49)).applyMatrix4(sling.matrix);
           }
           string();
         }
-        if (mode === 'scoop') blend(was, cradled(up, arms2), ss(Math.min(1, t), 0.36, 0.8), Math.sin(ss(Math.min(1, t), 0.36, 0.8) * Math.PI) * 0.12);
-        else if (mode === 'held') { bird.matrix.copy(cradled(up, arms2)); bird.matrixWorldNeedsUpdate = true; }
-        else if (mode === 'stow') { const k = ss(Math.min(1, t), 0.2, 0.62); blend(cradled(up, arms2), goes, k, Math.sin(k * Math.PI) * 0.3); }
+        if (mode === 'scoop') {
+          if (t < .62) blend(was, cradled(up, arms2), ss(t, .28, .62));
+          else { const k = ss(t, .62, 1); blend(cradled(up, arms2), alongside(up), k, .24 * Math.sin(k * Math.PI)); }
+        } else if (mode === 'held') { bird.matrix.copy(alongside(up)); bird.matrixWorldNeedsUpdate = true; }
+        else if (mode === 'stow') {
+          if (t < .2) blend(was, cradled(up, arms2), ss(t, 0, .2));
+          else { const k = ss(t, .2, .62); blend(cradled(up, arms2), goes, k, Math.sin(k * Math.PI) * .3); }
+        }
       } };
-    shootCanary = up => {
-      if (thing.offer(up) === 'Shoot') thing.act(up);
-      else announce('Face the canary at close range');
-    };
-    quest = () => mode !== 'caged' && (has || mode === 'fall' || mode === 'down' || mode === 'scoop' || mode === 'held' || mode === 'stow');
+    quest = () => has && mode !== 'caged';
     start(); things.push(thing);
   }
 
@@ -846,7 +886,7 @@ export function createDoings(scene, world, options) {
         globe.visible = disc.visible = seen; cool -= dt;
         // On the floor with the music on, everybody dances the same dance. Five seconds in they start to miss the beat; five more and they are on their backs
         const over = inside && party > 1.6 && Math.abs(l.x - FLOOR.x) < FLOOR.half && Math.abs(l.z - FLOOR.z) < FLOOR.half; air = state.grounded ? 0 : air + dt;
-        const on = over && air < 0.9; // a hop on the floor is still dancing
+        const on = over && !quest() && air < 0.9; // a hop on the floor is still dancing
         if (on) {
           if (show <= 0) { ring.by = this; calm = ring; announce('Dance off. Stay on the floor'); }
           show += dt; party = Math.max(party, 2); enemies.dance(places, floor); enemies.tire(THREE.MathUtils.smoothstep(show, 5, 9.5));
@@ -880,7 +920,7 @@ export function createDoings(scene, world, options) {
     // After Pip has been put where he stands: whatever he carries follows his hands
     late(up) { inHand(up); for (const t of things) t.late?.(up); },
     fire(up) { fire(up); },
-    // E shoots too, when there is something in his hand and something to shoot at: the canary while that is being settled, or one of them within reach
+    // Only the three reward shots and the final throw require a zombie in range.
     shoots(up) { if (hold || !arm.sling) return ''; if (arm.ammo === Infinity) return 'Shoot'; return enemies.aim(up, view, arm.ammo ? 34 : 22) ? (arm.ammo ? 'Shoot' : 'Throw the slingshot') : ''; },
     update(dt, running, up, jump = false) {
       if (running) arms(dt, up);

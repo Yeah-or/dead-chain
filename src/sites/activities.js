@@ -162,7 +162,7 @@ export function createActivities(places, { announce, sound, dust, onWin }) {
       winWave.value.w = -100;
       for (const s of places.sites) if (s.broadcast) s.broadcast.value = -100;
     },
-    update(dt, up, state, heading, enabled = true) {
+    update(dt, up, state, heading, enabled = true, birdQuest = false) {
       clock += dt;
       const site = enabled ? places.find(up) : null;
       const stunt = site?.stunt;
@@ -173,7 +173,10 @@ export function createActivities(places, { announce, sound, dust, onWin }) {
       if (active !== site || clock > until) { active = site; touched = -1; }
       const previousBounce = bounce;
       if (landed || !enabled) bounce = 0;
-      if (!stunt) return;
+      // Keep physical springs and the tunnel camera. Pause bonus challenges,
+      // including linked tricks already started, while the bird needs help.
+      if (birdQuest) touched = -1;
+      if (!stunt || (birdQuest && !stunt.launch)) return;
       const cooling = clock < (cool.get(site.id) ?? 0);
       if (cooling && site.id !== 'room') return;
 
@@ -181,7 +184,7 @@ export function createActivities(places, { announce, sound, dust, onWin }) {
         const { x, z, y, r, halfX, halfZ, c, s } = stunt.pins[i];
         const dx = local.x - x, dz = local.z - z, d2 = dx * dx + dz * dz;
         if (d2 > (stunt.move === 'roof' ? 256 : 100) || Math.abs(state.alt - y) > 5) continue;
-        if (!hinted.has(site.id) && (stunt.move !== 'roof' || state.alt > 2.6 || Math.abs(local.x) > 2.5)) {
+        if (!birdQuest && !hinted.has(site.id) && (stunt.move !== 'roof' || state.alt > 2.6 || Math.abs(local.x) > 2.5)) {
           announce(stunt.tip); hinted.add(site.id);
         }
         const inside = halfX ? Math.abs(dx * c - dz * s) <= halfX && Math.abs(dz * c + dx * s) <= halfZ : d2 <= r * r;
@@ -202,7 +205,7 @@ export function createActivities(places, { announce, sound, dust, onWin }) {
           if (site.id === 'room') bounce = Math.min(previousBounce + 1, 4);
           state.vy = stunt.launch + Math.max(0, bounce - 1) * 1.2;
           grounded = state.grounded = false; state.slide = 0;
-          if (cooling) {
+          if (cooling || birdQuest) {
             sound.play(stunt.sound, { gain: .5, rate: 1 + bounce * .09 });
             dust(5, .9, stunt.color);
             return;

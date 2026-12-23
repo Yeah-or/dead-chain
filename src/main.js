@@ -32,6 +32,7 @@ import { createInput } from './input.js';
 import { createArena } from './tag/arena.js';
 import { createParty, readBest } from './party/party.js';
 import { createHut } from './tag/hut.js';
+import { createBoarding } from './tag/lift.js';
 import { createHeartbeat } from './heartbeat.js';
 import { connectChain, explorerLink } from './chain.js';
 import { createFates, SAID } from './fates.js';
@@ -297,7 +298,11 @@ if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
 const hut = filmOnly ? null : createHut(scene, world);
 let planted = false; try { planted = localStorage.getItem('dead-chain:finished') === '1'; } catch { /* private mode */ }
 const roomOpen = () => tour || planted || !!finale.after;
-arena = filmOnly ? null : createArena({ pipeline, sound, input, actor: enemies.actor, heal: uniforms.uHeal, shadowless: () => shadowless, $, onLeave() {
+arena = filmOnly ? null : createArena({ pipeline, sound, input, actor: enemies.actor, heal: uniforms.uHeal, shadowless: () => shadowless, $,
+  boarding: createBoarding(hut, pip, camera, sound, () => {
+    moonLight.shadow.needsUpdate = !shadowless;
+    pipeline.render(scene, camera);
+  }), onLeave() {
   state.mode = 'run'; document.body.classList.remove('arena');
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
   last = performance.now(); redraw = true;
@@ -305,13 +310,13 @@ arena = filmOnly ? null : createArena({ pipeline, sound, input, actor: enemies.a
 } });
 function enterRoom() {
   if (state.mode !== 'run' || state.paused || !arena || arena.active) return;
-  state.mode = 'arena'; moves.reset(); say(null);
+  state.mode = 'arena'; moves.reset(); say(null); sound.score(false);
   document.body.classList.add('arena');
   arena.resize(camera.aspect); arena.enter();
 }
 // Straight to its door, for looking it over
 function toHut() {
-  walk(hut.dir, hut.forward, 6, up); flatten(heading.copy(hut.dir).sub(up), up);
+  walk(hut.dir, hut.forward, 4.65, up); flatten(heading.copy(hut.dir).sub(up), up);
   view.copy(heading); moonDir.copy(heading).applyAxisAngle(up, 0.55);
   Object.assign(state, { speed: 0, alt: 0, floor: 0, vy: 0, grounded: true, turn: 0 });
   water.reset(); moves.reset();
@@ -584,7 +589,15 @@ function start(revived = false) {
   $('start').blur();
   sound.wake();
   if (tour) nextPlace();
-  if (tour && hut && query.get('scout') === 'playroom') toHut();
+  if (tour && hut && query.get('scout') === 'playroom') {
+    // The existing unranked preview starts within reach of the lift and
+    // shows the post-win map without granting a win or saving a map unlock.
+    toHut();
+    spring.on = true; spring.r = uniforms.uLifeR.value = 800;
+    uniforms.uDay.value = 1;
+    document.body.classList.add('grove-preview');
+    $('place').textContent = '';
+  }
   world.meadow.update(up, view, true);
   if (freeCam && !flowers.open) input.lock();
 }
@@ -692,6 +705,12 @@ if (tour || horde) {
     if (state.mode !== 'run' || state.paused || doings.busy || finale.after) return;
     if (horde) { renderProbe?.reset(); practiceStats.reset(); enemies.previewHorde(up, view); return; }
     if (!tour) return;
+    if (spring.on) {
+      spring.on = false; spring.r = uniforms.uLifeR.value = uniforms.uDay.value = 0;
+      document.body.classList.remove('grove-preview');
+      hemi.color.copy(NIGHT.sky); hemi.groundColor.copy(NIGHT.ground); rim.color.copy(NIGHT.rim);
+      renderer.toneMappingExposure = 1.25;
+    }
     flowers.close();
     const site = tourSites[at = (at + 1) % tourSites.length];
     choose.value = String(at);
@@ -798,11 +817,12 @@ function step(dt, intermediate = false) {
 
   let asked = input.takeAct(), away = false, leap = false;
   if (running && asked) act();
+  if (state.mode === 'arena') return;
   if (input.takeFire() && running && !burial.busy && !water.busy) doings.fire(up);
   if (input.takeLeaf() && running && !burial.busy && !doings.busy && !water.busy) moves.leaf(up, state);
   const stuck = running && (burial.busy || doings.busy);
   if (stuck) { away = input.steer().active; leap = input.takeJump(); state.speed = damp(state.speed, 0, 16, dt); state.turn = 0; view.applyAxisAngle(up, -input.takeLook()); }
-  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running && !finale.after });
+  burial.update(dt, { up, heading, view, state, steering: away, jump: leap, playing: running && !finale.after && !doings.birdQuest });
   doings.update(dt, running, up, leap);
   if (stuck) flatten(moonDir, up);
   else if (running && water.takes(up, state, dt)) { // the water has him
@@ -914,7 +934,7 @@ function step(dt, intermediate = false) {
     }
   }
   moves.update(dt, up, heading, state, running && !stuck && !water.busy);
-  activities.update(dt, up, state, heading, running && !horde && !stuck && !water.busy && !finale.after);
+  activities.update(dt, up, state, heading, running && !horde && !stuck && !water.busy && !finale.after, doings.birdQuest);
   if (!running || stuck || water.busy || moves.busy || !state.grounded) state.duck = damp(state.duck, 0, 16, dt);
 
   if (state.mode === 'dead') state.dead += dt;
@@ -1000,18 +1020,19 @@ const bearing = $('bearing'), objective = $('objective');
 let routeClock = 0, mapElapsed = 0, lastTurn = null;
 function guide(dt) {
   if (state.mode !== 'run' || state.paused || finale.holdShot) return;
-  const hide = !doings.mapped || horde || finale.after;
+  const playroom = finale.after || (tour && spring.on) ? hut : null;
+  const hide = (!doings.mapped && !playroom) || horde;
   if (mapCanvas.hidden !== hide) mapCanvas.hidden = hide;
-  if (horde || finale.after || (tour && hide)) return;
+  if (horde || (tour && hide)) return;
 
   const previous = navigation.destination, inside = navigation.inside;
-  navigation.update(up, view, visited);
+  navigation.update(up, view, visited, playroom);
   const changed = navigation.destination !== previous || navigation.inside !== inside;
   if (!hide && ((mapElapsed += dt) >= 1 / 30 || changed)) {
     minimap.draw(navigation);
     mapElapsed %= 1 / 30;
   }
-  if (tour) return;
+  if (tour && !playroom) return;
   if ((routeClock -= dt) <= 0 || changed) {
     routeClock = .08;
     const text = navigation.label();
@@ -1206,7 +1227,10 @@ function frame(now) {
     uniforms.uTime.value += dt;
     // However slow the picture comes, the world moves in small steps: nobody goes through a wall, or stands on air, because a frame was late
     const n = Math.max(1, Math.ceil(dt / 0.0175));
-    try { for (let i = 0; i < n; i++) step(dt / n, i + 1 < n); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
+    try { for (let i = 0; i < n; i++) {
+      step(dt / n, i + 1 < n);
+      if (state.mode === 'arena') return; // No more surface input once the doors open.
+    } } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } }
     if (finale.holdShot) redraw = true;
     place(dt);
     if (state.mode !== 'title') { fates.update(dt, pip.root.position); doings.late(up); }
@@ -1270,8 +1294,13 @@ function frame(now) {
 
 // The button: whatever can be done right here
 function act() {
-  if (moves.busy || state.paused) return;
-  if (burial.busy) burial.grab(); else if (doings.offer(up, state)) doings.act(up, state); else if (water.offer(up, state)) water.act(up, state); else if (hut?.near(up) && roomOpen() && !water.busy && !finale.holdShot) enterRoom(); else if (!water.busy && !burial.near && doings.shoots(up)) doings.fire(up); else if (!water.busy && !finale.after) burial.begin(state);
+  if (state.mode !== 'run' || moves.busy || state.paused) return;
+  if (burial.busy) burial.grab();
+  else if (doings.offer(up, state)) doings.act(up, state);
+  else if (water.offer(up, state)) water.act(up, state);
+  else if (!water.busy && !doings.birdQuest && hut?.near(up) && roomOpen() && !finale.holdShot) enterRoom();
+  else if (!water.busy && (!burial.near || doings.birdQuest) && doings.shoots(up)) doings.fire(up);
+  else if (!water.busy && !finale.after && !doings.birdQuest) burial.begin(state);
 }
 let prompt = '', winged = '', filled = -1, blessed = 0, bathing = 0, bathed = false, told = false, rushing = false, lesson = null, taught = 0;
 // Said once each, when they are first of use
@@ -1298,8 +1327,8 @@ function hud(dt) {
   told = !!word;
   const rush = running && state.boost > 0; if (rush !== rushing) document.body.classList.toggle('swift', rushing = rush);
   hut?.setOpen(roomOpen());
-  const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) || (hut?.near(up) && roomOpen() ? 'Take the lift down' : '') : '';
-  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : burial.near && !burial.phase ? 'Plant the INJ headstone' : !burial.phase && !water.busy ? doings.shoots(up) : '';
+  const offer = running && !burial.busy ? doings.offer(up, state) || water.offer(up, state) || (!doings.birdQuest && hut?.near(up) && roomOpen() && !water.busy ? 'Take the lift down' : '') : '';
+  const now = !running ? '' : offer ? offer : burial.phase === 'work' || burial.phase === 'heave' ? 'Grab it and run' : !doings.birdQuest && burial.near && !burial.phase ? 'Plant the INJ headstone' : !burial.phase && !water.busy ? doings.shoots(up) : '';
   if (now !== prompt) { prompt = now; $('act').hidden = !now; if (now) $('what').textContent = now; }
   const wing = !running || water.busy || burial.busy ? '' : moves.spread ? 'Fold the leaves' : moves.roomy(up, state) ? 'Open the leaves' : '';
   if (wing !== winged) { winged = wing; $('leaf').hidden = !wing; if (wing) $('leaves').textContent = wing; }

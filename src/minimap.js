@@ -4,6 +4,7 @@ import { R } from './sphere.js';
 
 const SIZE = 336, C = SIZE / 2, RIM = C - 21;
 const radius = metres => 28 + (RIM - 28) * metres / (R * Math.PI);
+const house = [[-13,-1],[0,-12],[13,-1],[10,-1],[10,9],[3,9],[3,1],[-3,1],[-3,9],[-10,9],[-10,-1]];
 
 export function createMinimap(canvas, panel) {
   canvas.width = canvas.height = SIZE;
@@ -40,7 +41,10 @@ export function createMinimap(canvas, panel) {
       x.clearRect(0, 0, SIZE, SIZE);
       x.drawImage(paper, 0, 0);
       const active = route.destination;
-      const r = radius(route.metres), ax = C + Math.sin(route.angle) * r, ay = C - Math.cos(route.angle) * r;
+      const home = active.id === 'playroom';
+      // Give the house room beside Pip, including on the last few steps.
+      const r = home ? Math.max(48, radius(route.metres)) : radius(route.metres);
+      const ax = C + Math.sin(route.angle) * r, ay = C - Math.cos(route.angle) * r;
       if (!route.arrived) {
         x.beginPath(); x.moveTo(C, C); x.lineTo(ax, ay);
         x.strokeStyle = 'rgba(139, 255, 195, .6)'; x.lineWidth = 2; x.stroke();
@@ -49,6 +53,7 @@ export function createMinimap(canvas, panel) {
       // grove during the hunt. The last proof replaces the hunt with the seed.
       let left = 0;
       for (const site of route.proofs) {
+        if (home) break;
         if (route.done(site.id)) continue;
         left++;
         if (site === active) continue;
@@ -59,13 +64,21 @@ export function createMinimap(canvas, panel) {
       }
       // Put the selected objective above all other dots. On arrival colour
       // Pip instead of covering his heading with a marker that spins in place.
-      if (!route.arrived) {
+      if (home) {
+        const hx = route.arrived ? C : ax, hy = route.arrived ? C - 48 : ay;
+        x.beginPath(); x.arc(hx, hy, 18, 0, 2 * Math.PI); paint('#ffdd92');
+        x.beginPath();
+        for (const [dx,dy] of house) {
+          x.lineTo(hx + dx, hy + dy);
+        }
+        x.closePath(); x.fillStyle = ink; x.fill();
+      } else if (!route.arrived) {
         x.beginPath(); x.moveTo(ax, ay - 10); x.lineTo(ax + 9, ay);
         x.lineTo(ax, ay + 10); x.lineTo(ax - 9, ay); x.closePath(); paint(accent);
       }
       x.beginPath(); x.moveTo(C, C - 15); x.lineTo(C + 10, C + 11);
       x.lineTo(C, C + 5); x.lineTo(C - 10, C + 11); x.closePath(); paint(route.arrived ? accent : '#fff');
-      const label = left ? left + (left === 1 ? ' proof' : ' proofs') + ' remaining. Next stop ' + active.name : 'Bring the seed to ' + active.name;
+      const label = home ? route.label() : left ? left + (left === 1 ? ' proof' : ' proofs') + ' remaining. Next stop ' + active.name : 'Bring the seed to ' + active.name;
       if (lastLabel !== label) canvas.setAttribute('aria-label', lastLabel = label);
     },
   };

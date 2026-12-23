@@ -1,7 +1,7 @@
 // The playroom under the hut: the hall, how bodies move in it, who is winning, and what Benny makes of it
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HALL, START, CRAWL, SLOT, buildLevel } from '../src/tag/level.js';
+import { HALL, START, SLOT, buildLevel } from '../src/tag/level.js';
 import { PIP, BENNY, apex, blocked, createBody, stepBody, touching } from '../src/tag/body.js';
 import { buildNav, nodeAt, travel } from '../src/tag/nav.js';
 import { createBrain } from '../src/tag/brain.js';
@@ -21,6 +21,8 @@ test('the hall is built inside its walls and both of them start with room to sta
 });
 
 test('there is nowhere either of them can stand that the other cannot get to', () => {
+  const squares = nav => nav.nodes.map(n => [n.x, n.y, n.z]);
+  assert.deepEqual(squares(maps.benny), squares(maps.pip), 'both can stand upright on all the same floors');
   for (const who of ['pip', 'benny']) {
     const nav = maps[who], from = nodeAt(nav, START[who].x, 0, START[who].z), { time } = travel(nav, from);
     let lost = 0, far = 0;
@@ -30,13 +32,24 @@ test('there is nowhere either of them can stand that the other cannot get to', (
   }
 });
 
-test('the low passages let Pip run and make Benny crawl', () => {
-  assert.ok(PIP.h < CRAWL && BENNY.low < CRAWL && BENNY.h > CRAWL);
-  // West to east under the hub, along the passage on z = 0
-  const run = (kind) => { const b = createBody(kind, { x: -9, z: 0 }); let t = 0, crawled = false; while (b.x < 9 && t < 20) { stepBody(b, { x: 1, z: 0, jump: false, slide: false }, solids, DT); crawled ||= b.low; t += DT; } return { t, crawled }; };
-  const pip = run(PIP), benny = run(BENNY);
-  assert.ok(pip.t < 2.5 && !pip.crawled, `Pip is through in ${pip.t.toFixed(1)} s on his feet`);
-  assert.ok(benny.crawled && benny.t > pip.t * 1.8 && benny.t < 8, `Benny is through in ${benny.t.toFixed(1)} s on his knees`);
+test('Benny sprints through the hub, both rack aisles and the whole order book in either direction', () => {
+  const lanes = [[-9, 0, 9, 0], [0, -6, 0, 7], [-22, 20, 22, 20]];
+  for (const side of [-1, 1]) {
+    lanes.push([side * 21, -11.5, side * 30, -11.5]);
+    for (const x of [7.5, 14]) lanes.push([side * x, 12.6, side * x, 21]);
+  }
+  for (const [x, z, X, Z] of lanes) for (const back of [false, true]) {
+    const b = createBody(BENNY, back ? { x: X, z: Z } : { x, z });
+    const cmd = { x: Math.sign(X - x) * (back ? -1 : 1), z: Math.sign(Z - z) * (back ? -1 : 1) };
+    const length = Math.hypot(X - x, Z - z);
+    b.vx = cmd.x * BENNY.speed; b.vz = cmd.z * BENNY.speed;
+    for (let step = 1; step <= Math.floor(length / (BENNY.speed * DT)); step++) {
+      stepBody(b, cmd, solids, DT);
+      assert.equal(b.low, false);
+      assert.equal(b.y, 0);
+      assert.ok(Math.abs(Math.hypot(b.vx, b.vz) - BENNY.speed) < 1e-5, `clear lane at ${b.x}, ${b.z}`);
+    }
+  }
 });
 
 test('a jump at a ledge within reach is a pull up on to it', () => {
@@ -78,8 +91,9 @@ test('tag: one ahead is not enough, the game goes on until somebody leads by two
 });
 
 // One round with Benny's brain on Benny and something else moving Pip
-function chase(role, pipAt, steer, secs) {
+function chase(role, pipAt, steer, secs, pace = 1) {
   const pip = createBody(PIP, pipAt), ben = createBody(BENNY, START.benny), brain = createBrain(maps.benny, maps.pip, solids);
+  ben.pace = pace;
   brain.reset();
   const hunter = role === 'hunt' ? ben : pip, prey = role === 'hunt' ? pip : ben;
   for (let t = 0; t < secs; t += DT) {
@@ -92,11 +106,27 @@ function chase(role, pipAt, steer, secs) {
 
 test('Benny runs down a Pip who stands still, wherever he stands', () => {
   assert.ok(chase('hunt', START.pip, null, 12) < 9, 'across the open floor');
-  assert.ok(chase('hunt', { x: 0, z: 0 }, null, 20) < 16, 'in the middle of the low passages under the hub, on his knees');
+  assert.ok(chase('hunt', { x: 0, z: 0 }, null, 8) < 6, 'in the middle of the hub at full speed');
   const top = chase('hunt', { x: 0, y: 4.5, z: 0 }, null, 20);
   assert.ok(top < 14, `on top of the hub (${top.toFixed(1)} s)`);
   const deck = chase('hunt', { x: -29, y: 5, z: 19 }, null, 25);
   assert.ok(deck < 18, `up on the corner tower (${deck.toFixed(1)} s)`);
+});
+
+test('waiting in the former hiding places, on top of them or at the lip of a catwalk loses the chase', () => {
+  const spots = [[11, 0, 20], [-11, 0, 20], [25, 0, -11.5], [-25, 0, -11.5],
+    [-24.5, 3, -11.5], [9.5, 3, .5], [4.5, 3, 7.5], [10.5, 3, 1.3], [15.5, 4.5, 3.5]];
+  // For the full, slower physics sweep: TAG_SWEEP=1 node --test test/tag.test.mjs
+  if (process.env.TAG_SWEEP === '1') for (const n of maps.pip.nodes) spots.push([n.x, n.y, n.z]);
+  for (const level of [1, TOP_LEVEL]) {
+    for (const [x, y, z] of spots) {
+      assert.equal(blocked(solids, x, y, z, PIP.r, PIP.h), false);
+      const id = nodeAt(maps.benny, x, y, z);
+      assert.equal(maps.benny.nodes[id].y, y, 'target the correct level even at the edge of a platform');
+      const time = chase('hunt', { x, y, z }, null, 15, paceAt(level, true));
+      assert.ok(time < 15, `level ${level} at ${x},${y},${z} after ${time.toFixed(2)}s`);
+    }
+  }
 });
 
 test('Benny is not run down by a Pip who only runs straight at him', () => {
@@ -105,10 +135,31 @@ test('Benny is not run down by a Pip who only runs straight at him', () => {
 });
 
 test('a vent lets a sliding Pip through without slowing and nobody else', () => {
-  assert.ok(PIP.low < SLOT && PIP.h > SLOT && BENNY.low > SLOT);
+  assert.ok(PIP.low < SLOT && PIP.h > SLOT && BENNY.h > SLOT);
   const run = (kind, slide) => { const b = createBody(kind, { x: -25, z: 0 }), said = []; for (let t = 0; t < 1.6; t += DT) said.push(...stepBody(b, { x: 1, z: 0, jump: false, slide: slide && b.x > -21.6 }, solids, DT)); return { b, said }; };
   const slid = run(PIP, true); assert.ok(slid.b.x > -18.5 && slid.said.includes('under') && slid.b.flow > 0, `got to ${slid.b.x.toFixed(1)}`);
   assert.ok(run(PIP, false).b.x < -20); assert.ok(run(BENNY, true).b.x < -20);
+});
+
+test('letting go during a slide cannot leave Pip parked under a vent or rail', () => {
+  const pip = createBody(PIP, { x: -25.3, z: 0 });
+  pip.vx = PIP.speed;
+  stepBody(pip, { ...STILL, slide: true }, solids, DT);
+  while (pip.slide > 0) stepBody(pip, STILL, solids, DT);
+  assert.ok(pip.low && pip.x > -20 && pip.x < -19, 'slide expires under the vent');
+  for (let i = 0; i < 30; i++) stepBody(pip, STILL, solids, DT);
+  assert.ok(!pip.low && pip.x > -19 + PIP.r, 'Pip coasts out on the far side');
+
+  for (const s of solids.filter(s => s.kind === 'vent' || s.kind === 'bar')) {
+    const at = { x: (s.x0 + s.x1) / 2, y: Math.floor(s.y0), z: (s.z0 + s.z1) / 2 };
+    const axis = s.x1 - s.x0 < s.z1 - s.z0 ? 'x' : 'z';
+    const b = createBody(PIP, at);
+    b.low = true;
+    assert.ok(blocked(solids, b.x, b.y, b.z, PIP.r, PIP.h));
+    for (let i = 0; i < 18; i++) stepBody(b, STILL, solids, DT);
+    assert.ok(!b.low && Math.abs(b[axis] - at[axis]) >= PIP.r, `${s.kind} at ${b.x},${b.z}`);
+    assert.ok(!blocked(solids, b.x, b.y, b.z, PIP.r, PIP.h));
+  }
 });
 test('flow comes from obstacles and not from hopping on the spot, makes him quicker, and runs out', () => {
   const hop = createBody(PIP, { x: -22, z: 12 }); for (let t = 0; t < 4; t += DT) stepBody(hop, { x: 0, z: 0, jump: hop.grounded, slide: false }, solids, DT); assert.ok(hop.flow < 0.05, `${hop.flow}`);

@@ -72,15 +72,17 @@ export function createNavigation(sites, tasks, heart) {
       out.angle = Math.atan2(x, y);
       out.metres = Math.atan2(Math.hypot(x, y), dir.dot(up)) * R;
     },
-    update(position, view, here) {
+    update(position, view, here, playroom = null) {
       up.copy(position);
       right.crossVectors(view, up).normalize();
       forward.crossVectors(up, right);
-      const site = nextStop(proofs, tasks.did, up, this.destination, here, tasks.birdQuest) || grove;
+      // On the living planet guide Pip to the landing outside the door.
+      // Pointing at the centre of a solid hut would never signal arrival.
+      const site = playroom || nextStop(proofs, tasks.did, up, this.destination, here, tasks.birdQuest) || grove;
       this.destination = site;
-      this.inside = site === here;
-      target.copy(site.dir);
-      let reach = 1.25;
+      this.inside = !playroom && site === here;
+      target.copy(playroom ? playroom.threshold : site.dir);
+      let reach = playroom ? playroom.reach : 1.25;
       if (this.inside) {
         const spot = site.spots?.[fixed[site.id]] || tasks.waypoint(site.id, site.local(up, local));
         if (spot?.isVector3) target.copy(spot); // the flying canary is in world coordinates
@@ -94,6 +96,7 @@ export function createNavigation(sites, tasks, heart) {
     },
     label() {
       const { id, name } = this.destination;
+      if (id === 'playroom' && this.arrived) return 'Playroom · Take the lift';
       return this.inside ? tasks.hint(id) || clues[id] : name + ' · ' + Math.round(this.metres) + ' m';
     },
   };
