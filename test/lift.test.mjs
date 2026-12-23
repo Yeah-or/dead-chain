@@ -81,7 +81,8 @@ test('walk into the hut, descend, clear the doors and count in, with clean leave
   pip.root.position.set(-1.33, 0, 3.7).applyMatrix4(hut.base);
   const start = pip.root.position.clone();
   camera.position.set(0, 2, 7).applyMatrix4(hut.base);
-  const boarding = createBoarding(hut, pip, camera, sound, () => {});
+  const cuts = [];
+  const boarding = createBoarding(hut, pip, camera, sound, cut => cuts.push(cut));
   const heal = { value: .2 };
   const arena = createArena({ $, sound, boarding, heal, pipeline: { render() {} },
     input: new Proxy({ steer: () => ({ x: 0, y: 0 }) }, { get: (o,k) => o[k] ?? (() => 0) }),
@@ -92,6 +93,8 @@ test('walk into the hut, descend, clear the doors and count in, with clean leave
   const run = n => { for (let i=0; i<n; i++) { arena.update(1/60); arena.render(); } };
   arena.enter(); run(60);
   assert.equal(debug.stage, 'board');
+  assert.ok(cuts[0] > .99 && cuts.at(-1) === -1);
+  assert.ok(cuts.every((c, i) => !i || c <= cuts[i-1]));
   assert.equal(scene.getObjectByName('Lift left').visible, false);
   assert.ok(pip.root.position.distanceTo(start) > 1);
   arena.leave();

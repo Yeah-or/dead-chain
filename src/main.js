@@ -103,7 +103,7 @@ scene.add(hemi, moonLight, moonLight.target, rim, rim.target);
 
 await boot('Digging the graves', 0.3);
 const sound = createSound({ persist: !filmOnly });
-const world = createWorld(scene, sound, renderer);
+const world = createWorld(scene, sound, renderer, filmOnly ? null : createHut);
 await boot('Waking Pip', 0.62);
 const snow = createSnow(scene, world);
 const pip = createPip();
@@ -295,13 +295,16 @@ if (doings.deeds[1] && doings.deeds[0] === doings.deeds[1]) finale.arm();
 
 // --- The hut by the grove, and Benny's playroom under it -----------------------
 // The door opens to anyone who has planted the seed, on this visit or an earlier one, and on the tour
-const hut = filmOnly ? null : createHut(scene, world);
+const { hut } = world;
 let planted = false; try { planted = localStorage.getItem('dead-chain:finished') === '1'; } catch { /* private mode */ }
 const roomOpen = () => tour || planted || !!finale.after;
 arena = filmOnly ? null : createArena({ pipeline, sound, input, actor: enemies.actor, heal: uniforms.uHeal, shadowless: () => shadowless, $,
-  boarding: createBoarding(hut, pip, camera, sound, () => {
+  boarding: createBoarding(hut, pip, camera, sound, (cut) => {
     moonLight.shadow.needsUpdate = !shadowless;
+    const saved = uniforms.uCut.value;
+    uniforms.uCut.value = cut;
     pipeline.render(scene, camera);
+    uniforms.uCut.value = saved;
   }), onLeave() {
   state.mode = 'run'; document.body.classList.remove('arena');
   input.takeJump(); input.takeLook(); input.takeAct(); input.takeFire(); input.takeSlide(); input.takeLeaf(); input.takeTilt();
@@ -593,6 +596,7 @@ function start(revived = false) {
     // The existing unranked preview starts within reach of the lift and
     // shows the post-win map without granting a win or saving a map unlock.
     toHut();
+    pip.unburden(true);
     spring.on = true; spring.r = uniforms.uLifeR.value = 800;
     uniforms.uDay.value = 1;
     document.body.classList.add('grove-preview');
@@ -706,6 +710,7 @@ if (tour || horde) {
     if (horde) { renderProbe?.reset(); practiceStats.reset(); enemies.previewHorde(up, view); return; }
     if (!tour) return;
     if (spring.on) {
+      pip.unburden(false);
       spring.on = false; spring.r = uniforms.uLifeR.value = uniforms.uDay.value = 0;
       document.body.classList.remove('grove-preview');
       hemi.color.copy(NIGHT.sky); hemi.groundColor.copy(NIGHT.ground); rim.color.copy(NIGHT.rim);

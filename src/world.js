@@ -112,7 +112,7 @@ function epitaphTexture() {
   return t;
 }
 
-export function createWorld(scene, sound, renderer) {
+export function createWorld(scene, sound, renderer, buildHut = null) {
   const rand = rng(2024);
   const solids = new Hash(4, 1.3); // { dir, r, h }
   const taken = [], crowd = new Hash(5, 1.7); // { dir, r } keeps props apart
@@ -454,6 +454,11 @@ export function createWorld(scene, sound, renderer) {
     if (chunk.fixedOpening) apertureGroups.push(chunk.group);
   }
   const places = createPlaces(built.sites);
+  // Reserve the porch before either grass layer is planted. Use the same
+  // footprint for the fixed tufts and the meadow regenerated while walking.
+  const hut = buildHut?.(scene, { solids, trees: treeSpots, sprouts: sproutSpots, graves }) ?? null;
+  const paved = (d) => hut && (d.dot(hut.dir) > 1 - 2.35 ** 2 / (2 * R * R) ||
+    d.dot(hut.threshold) > 1 - 1.73 ** 2 / (2 * R * R));
   const pitfalls = new Hash(6, 3);
   for (const g of graves) pitfalls.add({ dir: g.dir, r: 0.3 });
 
@@ -468,7 +473,8 @@ export function createWorld(scene, sound, renderer) {
     const dir = randomDir();
     if (pitfalls.near(dir).some((g) => g.dir.dot(dir) > 1 - (3 * 3) / (2 * R * R)) || places.bare(dir, 0.35)) continue;
     if (growth(surfacePoint(dir, 0, tip)) * 0.5 + 0.08 < rand()) continue;
-    grass[i % 3](dir, standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75));
+    const m = standMatrix(dir, turn(dir, rand() * 6.28), 0.6 + rand() * 0.75);
+    if (!paved(dir)) grass[i % 3](dir, m);
   }
 
   const skyline = orbitalView(patches, soil, batches, chunks);
@@ -517,7 +523,7 @@ export function createWorld(scene, sound, renderer) {
     }
   }
 
-  const meadow = createMeadow(scene, grassMaterial({ fade: [17, 24] }), { solids, pits: pitfalls, bare: (dir) => places.bare(dir, 0.1) });
+  const meadow = createMeadow(scene, grassMaterial({ fade: [17, 24] }), { solids, pits: pitfalls, bare: (dir) => paved(dir) || places.bare(dir, 0.1) });
   const flock = createBirds(scene, perches, seats, rand, sound);
   const beams = addBeams(scene, graves);
   addSparkles(scene, sparkles, rand);
@@ -541,7 +547,7 @@ export function createWorld(scene, sound, renderer) {
 
   return {
     trees: treeSpots, sprouts: sproutSpots,
-    solids, places, sites: built, graves, tombs, flock, meadow, sky,
+    solids, places, sites: built, graves, tombs, flock, meadow, sky, hut,
     models,
     prepareProps(camera) { colorBatches.prepare(camera, uniforms.uLifeR.value); },
     // Show the graphics card every part of the planet once while loading, a few

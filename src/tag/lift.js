@@ -17,13 +17,15 @@ export function createBoarding(hut, pip, camera, sound, render) {
   const facing = new THREE.Quaternion(), toward = new THREE.Quaternion().setFromRotationMatrix(hut.base)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI));
   const eye = new THREE.Vector3(), gaze = new THREE.Quaternion();
+  let cut = 1;
   return {
     start() {
+      cut = 1;
       from.copy(pip.root.position).applyMatrix4(inverse); facing.copy(pip.root.quaternion);
       eye.copy(camera.position); gaze.copy(camera.quaternion);
       sound.play('gate', { gain: .52, rate: .88 });
     },
-    render,
+    render() { render(cut); },
     update(dt, t, time) {
       const align = ease(t, .08, .8), enter = ease(t, .58, 1.68), push = ease(t, .46, LIFT.board);
       hut.slide(ease(t, .14, .8));
@@ -36,6 +38,9 @@ export function createBoarding(hut, pip, camera, sound, render) {
       const foot = pip.update(dt, { speed: speed * 1.65, turn: 0, airborne: false, beat: 0, time });
       if (foot) sound.play('step', { gain: .65, rate: 1.09 });
       const blend = ease(t, 0, .64);
+      // Pull back the obstruction mask as the lens aligns with the doorway.
+      // The cab walls and back panel must stay solid behind Pip.
+      cut = 1 - 2 * blend;
       camera.position.set(.52 * (1 - push), lerp(2.43, 1.23, push), lerp(6.35, 2.69, push))
         .applyMatrix4(hut.base).lerp(eye, 1 - blend);
       camera.up.copy(hut.dir);
