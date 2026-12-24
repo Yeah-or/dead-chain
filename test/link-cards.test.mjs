@@ -6,13 +6,13 @@ import { runInNewContext } from 'node:vm';
 import { build } from 'vite';
 import config from '../vite.config.js';
 
-// Inspect what GitHub Pages serves, without writing a dist/ or launching a server.
+// Inspect what players are served, without writing a dist/ or launching a server.
 const { output } = await build({
   ...config, root: fileURLToPath(new URL('../', import.meta.url)), configFile: false,
   logLevel: 'error', build: { ...config.build, write: false },
 });
 const pages = new Map(output.filter(f => f.fileName.endsWith('.html')).map(f => [f.fileName, f.source]));
-const home = 'https://yeah-or.github.io/dead-chain/';
+const home = 'https://deadchain.fun/';
 const scenes = ['close', 'selfie', 'lift'];
 const kinds = ['game', 'run', 'win', 'order', 'podium', 'first', ...scenes];
 const card = kind => pages.get('share/' + kind + '/index.html');

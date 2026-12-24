@@ -1,9 +1,8 @@
-import { artQuery, cardAlt, cardImage, scenes } from '../src/post-copy.js';
+import { artQuery, cardAlt, cardImage, home, scenes } from '../src/post-copy.js';
 
 // Social crawlers read the original HTML before any game code runs.
 // Absolute URLs identify the published cards. Navigation stays relative
-// so the same build works under the GitHub Pages project path and locally.
-const home = 'https://yeah-or.github.io/dead-chain/';
+// so the same build works at any address and locally.
 const cards = {
   close: {
     title: 'Dead Chain · One jump from the grave',

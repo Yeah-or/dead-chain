@@ -54,7 +54,7 @@ function setup(t) {
     const params = new URL($('post-x').href).searchParams;
     assert.equal(params.get('text'), $('post-x').title);
     const page = new URL(params.get('url'));
-    assert.equal(page.pathname, '/dead-chain/share/' + kind + '/');
+    assert.equal(page.pathname, '/share/' + kind + '/');
     assert.equal(page.searchParams.get('art'), revision(kind));
     return params.get('text');
   }
@@ -195,7 +195,7 @@ test('a gallery change keeps the story, copied scene, preview and challenge in s
     assert.equal(intent.get('text'), $('post-text').textContent);
     assert.match(intent.get('text'), /01:04\.1.*337 m.*4\/12/);
     stories.add(intent.get('text'));
-    assert.equal(link.pathname, '/dead-chain/share/' + scene + '/');
+    assert.equal(link.pathname, '/share/' + scene + '/');
     assert.equal(link.searchParams.get('survive'), '641');
     await $('post-copy').onclick();
     assert.equal(await (await writes.at(-1)).text(), expectedCard(scene));

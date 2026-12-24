@@ -1,6 +1,8 @@
 import { formatTime } from './survival.js';
 
-const share = 'https://yeah-or.github.io/dead-chain/share/';
+// Where the game lives. Posts, their cards and the old address all lead here.
+export const home = 'https://deadchain.fun/';
+const share = home + 'share/';
 // Each card shares its revision across crawler URLs, previews and downloads.
 export const artQuery = kind => kind === 'order' ? '?art=4' : '?art=2';
 export const cardImage = kind => 'cards/' + kind + '.jpg' + artQuery(kind);

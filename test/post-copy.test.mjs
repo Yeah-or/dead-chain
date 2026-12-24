@@ -22,7 +22,7 @@ function check(kind, data, expected = kind) {
   assert.ok(text.length + 1 + 23 < 250, text);
   assert.doesNotMatch(text, /https?:|@|never-share-this/);
   const link = new URL(url), tweet = new URL(intent);
-  assert.equal(link.origin + link.pathname, 'https://yeah-or.github.io/dead-chain/share/' + expected + '/');
+  assert.equal(link.origin + link.pathname, 'https://deadchain.fun/share/' + expected + '/');
   assert.equal(link.hash, '');
   const revision = expected === 'order' ? '4' : '2';
   assert.equal(link.searchParams.get('art'), revision);
