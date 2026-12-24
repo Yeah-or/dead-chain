@@ -4,7 +4,7 @@
 
 An endless runner on a tiny graveyard planet. Pip, a cheerful seedling, came to bury a chain, headstone on his back. The chain has other plans.
 
-**[Play it in the browser](https://yeah-or.github.io/dead-chain/)**
+**[Play it at deadchain.fun](https://deadchain.fun/)**
 
 ## Run it
 
@@ -31,7 +31,7 @@ Link moves within 3.2 seconds. Three tricks earn a burst of speed. Slide through
 
 ## Rankings
 
-**Online runs share scores automatically under a game nickname.** To keep a run private, open [Rankings](https://yeah-or.github.io/dead-chain/?ranks=1) on the title screen and choose **Stop sharing** before pressing **Play**. The browser remembers your choice. Past public results stay on the boards. Choose **Share scores** before a fresh run to resume.
+**Online runs share scores automatically under a game nickname.** To keep a run private, open [Rankings](https://deadchain.fun/?ranks=1) on the title screen and choose **Stop sharing** before pressing **Play**. The browser remembers your choice. Past public results stay on the boards. Choose **Share scores** before a fresh run to resume.
 
 | Board | What counts |
 |---|---|
@@ -158,7 +158,7 @@ For local scene testing, `?tour` and `?parade` are available on the Vite develop
 - **Santa is dead too**: red coat, fur, a beard to his belt and one boot. He rises like anybody else for a live order, and there is always one waiting at the Inj Lounge. He brought nothing
 - **A light over every place** in its own colour, with its logo or sign in a ring at the top: the Helix wave, the Choice mark, a torii over the shrine, a cocktail over the Inj Lounge. They show over the horizon, so there is always somewhere to run to
 - **Slingshot** (E). Take it at the cage for unlimited stones while rescuing the canary. Face the perched bird within 16 metres, shoot, then pick it up. It flutters beside Pip so he can keep firing. Return it to the cage to resume other tasks. Pip then has three shots and one throw at a pursuer within 22 metres.
-- **Benny’s Playroom.** After the planet turns green, choose **Walk the living planet**. Follow the gold house on the map to the lift, even if you missed the chart during the run. Press **E** at the porch. The first countdown starts after Pip steps out downstairs. Use the open lanes to intercept Benny, or combine slides and jumps to stay ahead. The existing [playroom preview](https://yeah-or.github.io/dead-chain/?scout=playroom) opens at the porch without recording a win. Set `TAG_SWEEP=1` when running `node --test test/tag.test.mjs` to check a chase to every navigation node on levels 1 and 9.
+- **Benny’s Playroom.** After the planet turns green, choose **Walk the living planet**. Follow the gold house on the map to the lift, even if you missed the chart during the run. Press **E** at the porch. The first countdown starts after Pip steps out downstairs. Use the open lanes to intercept Benny, or combine slides and jumps to stay ahead. The existing [playroom preview](https://deadchain.fun/?scout=playroom) opens at the porch without recording a win. Set `TAG_SWEEP=1` when running `node --test test/tag.test.mjs` to check a chase to every navigation node on levels 1 and 9.
 - **Red gates are fast**: run through a torii, from either side, and Pip is 30% faster for eight seconds
 - **Real holes** (`src/pit.js`). The ground opens: turf lifts, bursts outwards in pieces and leaves a shaft with layers of soil, stones and torn roots. Zombies punch through, lose their grip, haul themselves out and shake off the earth
 - Free movement, jumping, sliding around obstacles. Pip stands still until told to run, so there is time to look around, but not forever
