@@ -8,7 +8,7 @@ import worker from '../leaderboard/worker.js';
 
 const migrations = ['0000_records.sql', '0001_x.sql'].map(file =>
   readFileSync(new URL('../leaderboard/drizzle/' + file, import.meta.url), 'utf8'));
-const origin = 'https://yeah-or.github.io';
+const origin = 'https://deadchain.fun';
 
 function server(t, env = {}) {
   const db = new DatabaseSync(':memory:');

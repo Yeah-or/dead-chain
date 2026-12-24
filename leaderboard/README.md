@@ -1,10 +1,10 @@
 # Dead Chain rankings
 
-The GitHub Pages game reads `VITE_RANKINGS_API` from `.env.production`. The public endpoint is [the rankings Worker](https://deadchain.fun/v1?board=survival). Without an endpoint, the game uses local results. Open the game with `?offline` to skip the service for one visit. Practice and the standalone film never submit scores.
+The game reads `VITE_RANKINGS_API` from `.env.production`. The public endpoint is [deadchain.fun/v1](https://deadchain.fun/v1?board=survival), which passes every call on to the rankings Worker. Without an endpoint, the game uses local results. Open the game with `?offline` to skip the service for one visit. Practice and the standalone film never submit scores.
 
 ## What players share
 
-Online play submits scores automatically under a generated nickname. Open [Rankings](https://yeah-or.github.io/dead-chain/?ranks=1) and choose **Stop sharing** before **Play** for a private run. The client respects an existing opt-out. **Share scores** resumes uploads from a fresh journey. Switching off sharing keeps published records and still allows viewing public boards.
+Online play submits scores automatically under a generated nickname. Open [Rankings](https://deadchain.fun/?ranks=1) and choose **Stop sharing** before **Play** for a private run. The client respects an existing opt-out. **Share scores** resumes uploads from a fresh journey. Switching off sharing keeps published records and still allows viewing public boards.
 
 The browser stores a random runner credential, a public number and local scores. Each journey gets a separate random ID. Clearing site data can lose access to the old runner. SEED and plants remain local. The service checks timing and score bounds, but the game reports its own results. Treat these as casual rankings.
 
@@ -23,16 +23,17 @@ The client serializes `POST /v1` events. A fresh journey sends `start`, then `pr
 
 ## Deploy or upgrade
 
-The Pages client and Worker deploy independently. Apply the database changes first.
+The game and the Worker deploy independently. Apply the database changes first.
 
 1. Keep the existing `dead-chain-rankings` Worker and D1 binding `DB`. The production database already has [0000_records.sql](drizzle/0000_records.sql), applied from the D1 console. Run **only [0001_x.sql](drizzle/0001_x.sql)** there to add profiles and pending authorizations. This migration can run again safely. For a new empty database, run both scripts in numeric order. If using Wrangler migrations, check the migration history before applying anything to a database initialized manually.
 2. Deploy [worker.js](worker.js) as a module with the same binding. Anonymous boards work without X secrets. The old `combo` column stays in D1. The Worker ignores that field in older submissions and returns 400 for `?board=combo`. The client retains scores for the four active categories when reading older local saves.
-3. Build the game with `VITE_RANKINGS_API` set to the public HTTPS Worker URL ending in `/v1`. The allowed game origin is `https://yeah-or.github.io`. Keep Cloudflare credentials and X secrets out of the client, repository and public build.
-4. Check the survival endpoint for HTTP 200 and a JSON array in `rows`. An empty array is valid. Check the in-game boards and the local fallback separately.
+3. Let the game's host pass `/v1` on to the Worker, so players only ever see one address. On Vercel this is the project's own `Rankings` route for `/v1`, `/v1/x/start`, `/v1/x/profile`, `/v1/x/unlink` and `/v1/x/callback`. It drops the `Origin` header on the way. The route is kept in the project's settings, not in this repository.
+4. Build the game with `VITE_RANKINGS_API` set to that public HTTPS address ending in `/v1`. The allowed game origin is `https://deadchain.fun`. Keep Cloudflare credentials and X secrets out of the client, repository and public build.
+5. Check the survival endpoint for HTTP 200 and a JSON array in `rows`. An empty array is valid. Check the in-game boards and the local fallback separately.
 
 ## Optional X profile
 
-1. Configure a confidential OAuth 2.0 web app with read access to the signed-in user's X profile. Register the exact production callback `https://deadchain.fun/v1/x/callback`. For a different Worker, use its origin followed by `/v1/x/callback`.
+1. Configure a confidential OAuth 2.0 web app with read access to the signed-in user's X profile. Register the exact production callback `https://deadchain.fun/v1/x/callback` before deploying the Worker. For another address, change `origin` in [worker.js](worker.js) and register it followed by `/v1/x/callback`.
 2. Set Worker secrets `X_CLIENT_ID` and `X_CLIENT_SECRET` and deploy. The flag `xEnabled` reports whether both values are present. It cannot confirm that X API access, credentials or the callback are valid.
 3. With score sharing on, select **Connect X** beside **Play** or in **Rankings** and allow the sign-in popup. Check the public handle and avatar. Select the **@handle** and confirm removal to return to a generated nickname. Linking the same X account from a second browser moves the profile to that runner. Published scores stay with their original runner, and each browser keeps its own SEED and plants.
 
@@ -42,7 +43,7 @@ The client posts `{credential}` to `/v1/x/start`, `/v1/x/profile` or `/v1/x/unli
 
 Posting is a separate, player-initiated action. The [draft builder](../src/post-copy.js) opens an editable X composer. No Worker credentials or linked profile are required. The [Vite plugin](../tools/link-cards.mjs) emits six static pages at build time, each with a 1200 × 630 image from [public/cards](../public/cards/).
 
-| Page under `/dead-chain/share/` | Draft |
+| Page under `/share/` | Draft |
 |---|---|
 | `game/` | Invite someone to play |
 | `run/` | Challenge with a run result and optional `?survive=` target in tenths |
@@ -51,7 +52,7 @@ Posting is a separate, player-initiated action. The [draft builder](../src/post-
 | `podium/` | Second or third place on a global board |
 | `first/` | First place on a global board |
 
-The links open the game. Only the run page forwards a valid survival target. The images are static and X may cache or omit previews. Podium drafts use the best public result at the time of sharing. A shared URL by itself proves no rank. Sample orders and scripted hazards fall back to a regular draft. For another host, update the absolute game and image URLs in both modules.
+The links open the game. Only the run page forwards a valid survival target. The images are static and X may cache or omit previews. Podium drafts use the best public result at the time of sharing. A shared URL by itself proves no rank. Sample orders and scripted hazards fall back to a regular draft. For another address, change `home` in the draft builder.
 
 ## Local checks
 

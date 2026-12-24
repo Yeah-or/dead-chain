@@ -27,7 +27,7 @@ test('100 simultaneous runners can play, retry and read their exact rank on ever
   } };
   let now = 1700000000000, active = 0, peak = 0, reads = 0, writes = 0;
   t.mock.method(Date, 'now', () => now);
-  const headers = { Origin: 'https://yeah-or.github.io', 'Content-Type': 'application/json' };
+  const headers = { Origin: 'https://deadchain.fun', 'Content-Type': 'application/json' };
   async function request(path, payload) {
     const req = new Request('https://ranks.invalid/v1' + path, payload
       ? { method: 'POST', headers, body: JSON.stringify(payload) } : { headers });

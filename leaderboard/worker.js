@@ -1,18 +1,18 @@
 // Dead Chain's anonymous, casual leaderboards. Clients report their runs.
 // Public rows can include an opt-in profile verified by X.
 const fields = ['proofs', 'survival', 'distance', 'clean'];
-const origin = 'https://yeah-or.github.io';
+// The one address players see. Its host passes /v1 on to this Worker.
+const origin = 'https://deadchain.fun', callback = origin + '/v1/x/callback';
 const uuid = v => typeof v === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v);
 const number = x => Number.isSafeInteger(x) && x >= 0;
 const slow = new Set(['proofs', 'clean']);
 
 const base64url = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/, '');
-const callback = url => url.origin + '/v1/x/callback';
-async function beginLink(env, credential, url) {
+async function beginLink(env, credential) {
   const state = crypto.randomUUID(), verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
   const params = new URLSearchParams({
-    response_type: 'code', client_id: env.X_CLIENT_ID.trim(), redirect_uri: callback(url),
+    response_type: 'code', client_id: env.X_CLIENT_ID.trim(), redirect_uri: callback,
     scope: 'tweet.read users.read', state, code_challenge: base64url(new Uint8Array(digest)), code_challenge_method: 'S256',
   });
   const now = Date.now();
@@ -26,7 +26,7 @@ async function beginLink(env, credential, url) {
 // sign-in tab. 0 and 1 are the existing unclaimed/claimed states. Never
 // persist a token, upstream response or authorization code.
 const linkStates = ['pending', 'pending', 'cancelled', 'token', 'limited', 'credits', 'profile', 'network', 'storage', 'expired'];
-const apiHeaders = { Accept: 'application/json', 'User-Agent': 'DeadChain/1.0 (+https://yeah-or.github.io/dead-chain/)' };
+const apiHeaders = { Accept: 'application/json', 'User-Agent': 'DeadChain/1.0 (+' + origin + '/)' };
 
 async function finishLink(env, url) {
   const params = url.searchParams, state = params.get('state'), code = params.get('code');
@@ -52,7 +52,7 @@ async function finishLink(env, url) {
     const token = await fetch('https://api.x.com/2/oauth2/token', {
       method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
       headers: { ...apiHeaders, Authorization: 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pending.verifier, redirect_uri: callback(url) }),
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, code_verifier: pending.verifier, redirect_uri: callback }),
     });
     if (!token.ok) return rejected(token.status);
     const bearer = (await token.json()).access_token;
@@ -98,7 +98,7 @@ function popup(result) {
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Dead Chain · X</title>
     <style nonce="${nonce}">body{margin:0;min-height:100svh;display:grid;place-items:center;background:#081529;color:#ecf6ff;text-align:center;font:17px/1.5 system-ui}main{max-width:24em;padding:24px}strong{letter-spacing:.15em;color:#c6fc8f}a{color:#a4e7ff}</style>
-    <main><strong>DEAD CHAIN</strong><p>${message[result]}</p><p>You can close this tab.</p><a href="${origin}/dead-chain/">Return to Dead Chain</a></main>
+    <main><strong>DEAD CHAIN</strong><p>${message[result]}</p><p>You can close this tab.</p><a href="${origin}/">Return to Dead Chain</a></main>
     <script nonce="${nonce}">history.replaceState(null,"",location.pathname);window.opener?.postMessage({type:"dead-chain-x",ok:${ok}},"${origin}");if(${ok} && window.opener)window.close()</script></html>`, {
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'` },
@@ -126,7 +126,7 @@ export default {
     }
     if (source && source !== origin && source !== url.origin) return reply({}, 403);
     if (request.method === 'OPTIONS') return new Response(null, { headers, status: 204 });
-    if (url.pathname === '/' && request.method === 'GET') return Response.redirect(origin + '/dead-chain/?ranks=1', 302);
+    if (url.pathname === '/' && request.method === 'GET') return Response.redirect(origin + '/?ranks=1', 302);
     const xRoute = ['/v1/x/start', '/v1/x/profile', '/v1/x/unlink'].includes(url.pathname);
     if (url.pathname !== '/v1' && !xRoute) return reply({}, 404);
     if (xRoute && request.method !== 'POST') return reply({}, 405);
@@ -166,7 +166,7 @@ export default {
     if (!uuid(credential)) return reply({}, 400);
     if (xRoute) {
       if (Object.keys(data).length !== 1) return reply({}, 400);
-      if (url.pathname === '/v1/x/start') return xEnabled ? reply(await beginLink(env, credential, url)) : reply({}, 503);
+      if (url.pathname === '/v1/x/start') return xEnabled ? reply(await beginLink(env, credential)) : reply({}, 503);
       if (url.pathname === '/v1/x/unlink') {
         await env.DB.prepare('DELETE FROM x_pending WHERE credential=?').bind(credential).run();
         await env.DB.prepare('DELETE FROM x_profiles WHERE runner_id=(SELECT id FROM runners WHERE credential=?)').bind(credential).run();

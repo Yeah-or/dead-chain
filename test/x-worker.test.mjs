@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import worker from '../leaderboard/worker.js';
 
-const api = 'https://rank.example/v1', origin = 'https://yeah-or.github.io';
+const api = 'https://rank.example/v1', origin = 'https://deadchain.fun';
 const avatar = 'https://pbs.twimg.com/profile_images/123/pip_normal.jpg';
 const x = { id: '33445566', username: 'Pip', profile_image_url: avatar };
 
@@ -61,17 +61,17 @@ test('PKCE links before a first run, exposes only the public profile and unlinks
   const { db, credential, journey, json, profile, begin, finish, calls } = setup(t);
   const auth = await begin(), state = auth.get('state');
   assert.equal(auth.get('scope'), 'tweet.read users.read');
-  assert.equal(auth.get('redirect_uri'), api + '/x/callback');
+  assert.equal(auth.get('redirect_uri'), origin + '/v1/x/callback');
   assert.equal(auth.get('code_challenge_method'), 'S256');
   assert.ok(!auth.toString().includes(credential) && !auth.toString().includes('test-secret'));
   const html = await finish(state);
-  assert.match(html, /postMessage\(\{type:"dead-chain-x",ok:true\},"https:\/\/yeah-or\.github\.io"\)/);
+  assert.match(html, /postMessage\(\{type:"dead-chain-x",ok:true\},"https:\/\/deadchain\.fun"\)/);
   const [[tokenURL, token], [profileURL, me]] = calls.calls.map(c => c.arguments);
   assert.equal(token.redirect, 'manual');
   assert.equal(me.redirect, 'manual');
   assert.equal(tokenURL, 'https://api.x.com/2/oauth2/token');
   assert.equal(token.headers.Authorization, 'Basic ' + btoa('public-client:test-secret'));
-  assert.equal(token.body.get('redirect_uri'), api + '/x/callback');
+  assert.equal(token.body.get('redirect_uri'), origin + '/v1/x/callback');
   assert.equal(token.body.get('code'), 'secret-code');
   const verifier = token.body.get('code_verifier');
   assert.equal(createHash('sha256').update(verifier).digest('base64url'), auth.get('code_challenge'));
