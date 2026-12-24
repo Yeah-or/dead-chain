@@ -601,11 +601,20 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
         #include <begin_vertex>
         {
           vec3 root = instanceMatrix[3].xyz;
+          // A blade shares its root and color.y across every vertex. Clip
+          // the whole triangle only when it would already collapse to a
+          // point, before sampling gusts, frost, pulse or flower colours.
+          float eye = length(root - cameraPosition);
+          ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, eye + color.y * 2.5);` : ''}
+          if (${fade ? 'seen <= 0. || ' : ''}(uCut < 0. && eye <= 1.85) || inPit(root, 1.)) {
+            gl_Position = vec4(2., 2., 2., 1.);
+            return;
+          }
           float bend = color.x * color.x * ${(0.34 * tall).toFixed(3)};
           float front = 0.;
           if (uWaveR < 46.) {
             float gap = uWaveR - length(normalize(root) - uWaveOrigin) * ${R.toFixed(1)};
-            front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
+            if (abs(gap) < 11.) front = exp(-gap * gap * .9) * smoothstep(46., 6., uWaveR);
           }
           // Blade bases cannot bend. Skip their gust texture and both oscillators.
           if (bend > 0.) {
@@ -629,10 +638,8 @@ export function grassMaterial({ fade = null, tall = 1 } = {}) {
           }
           transformed.y *= .74; // up to its knees in snow
           // A ground-level lens must see Pip's face and the rolling seed.
-          if (uCut < 0.) transformed *= smoothstep(1.85, 2.85, length(root - cameraPosition));
-          ${fade ? `float seen = 1. - smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, length(root - cameraPosition) + color.y * 2.5); transformed *= seen;` : ''}
-          // Torn out where a Benny has dug, back again once the hole has closed
-          if (inPit(root, 1.)) transformed *= 0.;
+          if (uCut < 0.) transformed *= smoothstep(1.85, 2.85, eye);
+          ${fade ? 'transformed *= seen;' : ''}
           vBlade = vec3(color.x, color.z, front);
           float dry = smoothstep(.5, .85, vnoise(root * .23 + 5.) * .75 + color.y * .42);
           float tint = vnoise(root * .9);
@@ -676,6 +683,7 @@ export function leafy(maps, { sway = 0.05, shy = 0, glow = 0.13, revive = 0, ...
   const mat = new THREE.MeshStandardMaterial({
     ...maps, bumpScale: 2, roughness: 0.55, emissive: '#ffffff', emissiveMap: maps.map, emissiveIntensity: glow, alphaToCoverage: true, ...opts });
   const uSway = { value: new THREE.Vector3(+sway.toFixed(3), +(sway * 0.9).toFixed(3), +shy.toFixed(2)) };
+  mat.userData.leafMotion = uSway.value;
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTime = uniforms.uTime; s.uniforms.uPip = uniforms.uPip; s.uniforms.uNoise = uniforms.uNoise; s.uniforms.uSway = uSway; alive(s);
     s.vertexShader = VERT_HEAD + 'uniform float uTime; uniform vec3 uPip, uSway;\n' + s.vertexShader.replace('#include <begin_vertex>', /* glsl */ `

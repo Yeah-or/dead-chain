@@ -31,10 +31,19 @@ export function createSound({ persist = true } = {}) {
   let theme = null, bed = null, wanted = false, quiet = false; // the music of the run: its loop, the one playing, whether the run wants it, whether the player has turned it off
   try { quiet = localStorage.getItem(MUSIC) === '0'; } catch { /* private mode */ }
   const worker = new Worker(new URL('./synth.js', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }) => { bank = data.bank; RATE = data.rate; worker.terminate(); if (ctx) fill(); };
+  worker.onmessage = ({ data }) => {
+    bank = data.bank; RATE = data.rate; worker.terminate();
+    if (ctx) fill();
+    else if (typeof window.AudioBuffer === 'function') {
+      // Copy the worker's samples while the loading screen or menu is up.
+      // Creating the device and starting voices still require the gesture.
+      try { prepare(); } catch { /* Older browsers need ctx.createBuffer on wake. */ }
+    }
+  };
 
   const buffer = (channels, rate = RATE) => {
-    const b = ctx.createBuffer(channels.length, channels[0].length, rate);
+    const b = ctx ? ctx.createBuffer(channels.length, channels[0].length, rate)
+      : new window.AudioBuffer({ numberOfChannels: channels.length, length: channels[0].length, sampleRate: rate });
     channels.forEach((c, i) => b.copyToChannel(c, i));
     return b;
   };
@@ -48,15 +57,25 @@ export function createSound({ persist = true } = {}) {
     dry.connect(limit); wet.connect(limit); air.connect(limit); limit.connect(out); out.connect(ctx.destination);
     if (bank) fill();
   }
+  let wind = null;
+  function prepare() {
+    // Commit as one bank. A rejected constructor must leave the raw samples
+    // intact so the context path can retry without using partial buffers.
+    const clips = {};
+    for (const k in KINDS) clips[k] = bank[k].map((a) => buffer([a]));
+    const records = RECORDS.map(([k]) => buffer(bank[k])), score = buffer(bank.score);
+    wind = buffer(bank.wind);
+    Object.assign(buffers, clips); tunes = records; theme = score;
+    bank = { echo: bank.echo };
+  }
   function fill() {
-    for (const k in KINDS) buffers[k] = bank[k].map((a) => buffer([a]));
-    tunes = RECORDS.map(([k]) => buffer(bank[k])); theme = buffer(bank.score);
+    if (!wind) prepare();
     // Echo has to match the device's own sample rate, unlike everything else
     const rate = ctx.sampleRate, k = RATE / rate, n = Math.floor((bank.echo[0].length - 1) / k), tail = ctx.createBuffer(2, n, rate);
     bank.echo.forEach((from, c) => { const to = tail.getChannelData(c); for (let i = 0; i < n; i++) { const x = i * k, j = Math.floor(x); to[i] = from[j] + (from[j + 1] - from[j]) * (x - j); } });
     wet.buffer = tail;
     const loop = ctx.createBufferSource();
-    loop.buffer = buffer(bank.wind); loop.loop = true; loop.connect(air); loop.start();
+    loop.buffer = wind; wind = null; loop.loop = true; loop.connect(air); loop.start();
     air.gain.setTargetAtTime(0.2, ctx.currentTime, 1.2);
     bank = null; // the context has its own copy
   }
@@ -150,7 +169,7 @@ export function createSound({ persist = true } = {}) {
     // Where the listener is, and which way is right
     listen(position, side) { ear = position; right = side; },
     play(kind, { gain = 1, rate = 1, at = null, reach = 9 } = {}) {
-      if (!buffers[kind] || !Number.isFinite(gain) || !Number.isFinite(rate) || rate <= 0) return;
+      if (!ctx || !buffers[kind] || !Number.isFinite(gain) || !Number.isFinite(rate) || rate <= 0) return;
       if (ctx.state !== 'running') { if (!api.asleep && performance.now() - nudged > 1500) { nudged = performance.now(); ctx.resume?.()?.catch(() => {}); } return; } // put to sleep by the browser, not by us: wake it
       const [level, send, gap, most, fixed] = KINDS[kind], now = ctx.currentTime, b = (busy[kind] ||= { last: -9, n: 0 });
       if (now - b.last > 6) b.n = 0; // whatever was counted as still sounding is long over

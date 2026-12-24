@@ -172,9 +172,18 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
   const outer = (Math.sqrt(limit) + guard) ** 2;
   const anchor = new THREE.Vector3(), nearby = [], wanted = [], keep = new Set();
   const order = (a, b) => a.d - b.d || a.k - b.k;
+  function collect(point, list) {
+    for (let k = 0; k < centers.length; k++) {
+      const d = centers[k].distanceToSquared(point);
+      if (d <= outer) list.push({ k, d });
+    }
+  }
 
-  function plant(e, k) {
-    const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = rng(k * 7919 + 13), c = centers[k];
+  // Only the spawn neighbourhood is pinned. The menu camera can be on the
+  // opposite side of the planet and will reuse every live instance buffer.
+  const opening = new Map(), startMid = new THREE.Vector3(), startCells = [];
+  function grow(e, k) {
+    const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = rng(k * 7919 + 13);
     let n = 0;
     for (let t = 0; t < TUFTS; t++) {
       spot(f, (i + r()) / SIDE, (j + r()) / SIDE, dir);
@@ -187,23 +196,44 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
       m.copy(standMatrix(dir, anyTangent(dir).applyAxisAngle(dir, turn), s));
       e.mesh.setMatrixAt(n++, m);
     }
+    return n;
+  }
+  function plant(e, k) {
+    const saved = opening.get(k);
+    if (saved) e.mesh.instanceMatrix.array.set(saved);
+    const n = saved ? saved.length / 16 : grow(e, k);
     e.mesh.count = e.tufts = n;
     e.mesh.instanceMatrix.clearUpdateRanges(); e.mesh.instanceMatrix.addUpdateRange(0, n * 16);
     e.mesh.instanceMatrix.needsUpdate = true;
-    surfacePoint(c, 0, e.mesh.boundingSphere.center);
+    surfacePoint(centers[k], 0, e.mesh.boundingSphere.center);
     e.at = k; owner.set(k, e);
   }
 
   return {
-    // Draw every patch both ways while loading, then write it again, so nothing
-    // is used for the first time in the middle of a run
-    warm(draw) {
-      pool.forEach((e, i) => { owner.delete(e.at); plant(e, i); e.mesh.visible = true; e.mesh.frustumCulled = false; });
+    // Use the real opening view for both LOD rehearsals. Save only the
+    // populated matrix prefixes, before any distance or budget thinning.
+    warm(draw, up, view) {
+      if (!startCells.length) {
+        walk(up, view, 7, startMid);
+        collect(startMid, startCells);
+        startCells.sort(order);
+      }
+      owner.clear();
+      pool.forEach((e, i) => {
+        // The opening can have fewer patches than there are GPU buffers.
+        const k = startCells[i % startCells.length].k;
+        plant(e, k);
+        if (!opening.has(k)) opening.set(k, e.mesh.instanceMatrix.array.slice(0, e.tufts * 16));
+        e.mesh.visible = true; e.mesh.frustumCulled = false;
+      });
       for (const set of [near, far, near]) {
         for (const e of pool) { e.mesh.geometry = set[e.kind]; e.mesh.count = Math.max(1, e.tufts); e.mesh.instanceMatrix.needsUpdate = true; }
         draw();
       }
-      for (const e of pool) { e.mesh.frustumCulled = true; e.mesh.visible = false; e.mesh.count = e.tufts; }
+      // Keep the original placement order for the title, even if it looks
+      // at some of the same patches. Nothing rehearsed owns a live slot.
+      owner.clear();
+      for (const e of pool) { e.at = -1; e.mesh.frustumCulled = true; e.mesh.visible = false; e.mesh.count = e.tufts; }
     },
     // Sparser grass for the fastest profile: the tufts of a patch are in no order, so any first part of them is spread evenly
     setBudget(k) { share = k; },
@@ -217,9 +247,8 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
       if (anchor.distanceToSquared(mid) > guard * guard) {
         anchor.copy(mid);
         nearby.length = 0;
-        for (let k = 0; k < centers.length; k++) {
-          if (centers[k].distanceToSquared(mid) <= outer) nearby.push({ k, d: 0 });
-        }
+        if (mid.equals(startMid)) nearby.push(...startCells);
+        else collect(mid, nearby);
       }
       wanted.length = 0;
       for (const point of nearby) {

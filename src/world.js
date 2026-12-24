@@ -549,7 +549,7 @@ export function createWorld(scene, sound, renderer, buildHut = null) {
     trees: treeSpots, sprouts: sproutSpots,
     solids, places, sites: built, graves, tombs, flock, meadow, sky, hut,
     models,
-    prepareProps(camera) { colorBatches.prepare(camera, uniforms.uLifeR.value); },
+    prepareProps(camera) { colorBatches.prepare(camera, uniforms.uLifeR.value); flock.prepare(camera); },
     // Show the graphics card every part of the planet once while loading, a few
     // at a time, so nothing is met for the first time in the middle of a run
     warm(draw) {

@@ -1,5 +1,22 @@
 import { DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Sphere } from 'three';
 
+// In leafy(), both horizontal offsets scale with y² and lift scales with |x|.
+// Bound every possible phase once per model. Small sprouts that bend away
+// from Pip already have a separate, more generous plant culler.
+function canopyBounds(g, motion) {
+  if (!motion || motion.z) return null;
+  const sphere = g.boundingSphere.clone(), c = sphere.center, p = g.attributes.position;
+  let r2 = sphere.radius ** 2;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), sway = Math.max(0, y) ** 2 * Math.abs(motion.x);
+    const dx = Math.abs(x - c.x) + sway, dz = Math.abs(p.getZ(i) - c.z) + sway;
+    const dy = Math.abs(y - c.y) + Math.abs(x * motion.y);
+    r2 = Math.max(r2, dx * dx + dy * dy + dz * dz);
+  }
+  sphere.radius = Math.sqrt(r2);
+  return sphere;
+}
+
 // Cells still decide visibility, season, LOD and shadow casting. For the
 // colour pass, gather their visible instances into one draw per mesh variant.
 // Each family has exactly one material and set of flags. Never combine
@@ -21,12 +38,13 @@ export function createPropBatches(land, visibleGround, occlusion) {
       const mesh = new InstancedMesh(g, batch.material, size);
       mesh.receiveShadow = batch.receive;
       mesh.matrixAutoUpdate = mesh.matrixWorldAutoUpdate = false;
-      mesh.frustumCulled = false; // already tested per cell, and per rigid prop
+      mesh.frustumCulled = false; // already tested per cell or per instance
       mesh.boundingSphere = new Sphere();
       mesh.instanceMatrix.setUsage(DynamicDrawUsage);
       mesh.count = 0; // upload the buffers with zero instances during warmup
       land.add(mesh);
-      const draw = { mesh, rigid, first: Infinity, end: 0,
+      const local = rigid ? g.boundingSphere : canopyBounds(g, batch.material.userData.leafMotion);
+      const draw = { mesh, local, rigid, first: Infinity, end: 0,
         owner: new Uint32Array(size), slot: new Uint32Array(size), version: new Uint32Array(size) };
       tiers.set(g, draw);
       draws.push(draw);
@@ -34,11 +52,10 @@ export function createPropBatches(land, visibleGround, occlusion) {
     return tiers;
   }
 
-  // A rigid cell is stationary as the eye moves. Only transform its bounds
+  // The placements are stationary as the eye moves. Only transform bounds
   // again after a tier switch or instance compaction, not every camera tick.
-  function rigidBounds(prop, source, input) {
-    const local = source.geometry.boundingSphere;
-    const cache = prop.rigidBounds ??= { local: new Sphere(), spheres: [], count: 0 };
+  function instanceBounds(prop, source, input, local) {
+    const cache = prop.instanceBounds ??= { local: new Sphere(), spheres: [], count: 0 };
     if (cache.input !== input || cache.version !== input.version || !cache.local.equals(local)) {
       cache.input = input;
       cache.version = input.version;
@@ -66,7 +83,9 @@ export function createPropBatches(land, visibleGround, occlusion) {
         // The original casters stay on the moon's shadow layer. A tree
         // behind the eye can still throw a shadow across Pip's path.
         source.layers.set(1);
-        if (!source.intersectsFrustum(frustum)) continue;
+        // A swaying tip can cross the edge before its cell's rest bounds.
+        const canopy = draw?.local && !draw.rigid && life <= 0;
+        if (!canopy && !source.intersectsFrustum(frustum)) continue;
         if (!draw || draw.mesh.count + source.count > draw.owner.length) {
           source.layers.set(0);
           continue;
@@ -74,8 +93,8 @@ export function createPropBatches(land, visibleGround, occlusion) {
         const out = draw.mesh, input = source.instanceMatrix, target = out.instanceMatrix.array;
         if (out.count === 0) out.boundingSphere.copy(source.boundingSphere);
         else out.boundingSphere.union(source.boundingSphere);
-        // Wind and spring growth can move vertices outside their rest bounds.
-        const bounds = draw.rigid && life <= 0 ? rigidBounds(prop, source, input) : null;
+        // Spring growth can move vertices outside their winter bounds.
+        const bounds = draw.local && life <= 0 ? instanceBounds(prop, source, input, draw.local) : null;
         for (let i = 0; i < source.count; i++) {
           if (bounds) {
             const sphere = bounds[i];

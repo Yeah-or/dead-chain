@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { createPipeline } from './render.js';
 import { budgets, createFrameSize } from './frame-size.js';
 import { installMoonCache } from './shadow-cache.js';
+import { createOpeningProfile } from './opening-profile.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG, updatePitBounds } from './materials.js';
 import { createFinale } from './finale.js';
@@ -237,6 +238,7 @@ const query = new URLSearchParams(location.search), scout = query.has('scout');
 const debugScene = (import.meta.env.DEV || scout) && query;
 const tour = scout || !!debugScene && debugScene.has('tour');
 const horde = !!debugScene && !tour && debugScene.has('horde');
+const openingProfile = !horde && !filmOnly && (profiling || query.get('profile') === 'frames') ? createOpeningProfile() : null;
 const order = pipeline.order();
 order.passes(camera); world.warm(() => order.gather(scene, camera)); // the planet's shaders are built while the dead are being dug in
 await boot('Burying the dead', 0.72);
@@ -539,6 +541,7 @@ $('revive').onclick = () => restart(true);
 let hint = 0; // seconds the first directions stay up
 function start(revived = false) {
   if (state.mode !== 'title' || rankings.open) return;
+  openingProfile?.reset(performance.now());
   titleLayout?.disconnect();
   // Only the camera was visiting a landmark. The player has never left
   // the spawn point (or the saved revive position).
@@ -606,9 +609,10 @@ function setPaused(p) {
   }
   state.paused = p;
   $('paused').hidden = !p;
-  if (renderProbe && !horde) {
+  if (openingProfile) {
     const info = $('horde-stats');
-    info.textContent = p ? renderProbe.report() : '';
+    info.textContent = p ? [openingProfile.report(), renderProbe?.report()].filter(Boolean).join('\n') : '';
+    if (!p) openingProfile.reset(performance.now(), true);
     info.hidden = !info.textContent;
   }
   if (!p) renderProbe?.reset();
@@ -1087,8 +1091,8 @@ const titleLayout = typeof ResizeObserver === 'function' ? new ResizeObserver(fi
 for (const panel of [$('title'), identity, options]) titleLayout?.observe(panel);
 fitTitle();
 
-function place(dt) {
-  const onTitle = state.mode === 'title';
+function place(dt, opening = false) {
+  const onTitle = !opening && state.mode === 'title';
   const { up, heading, view, moonDir } = onTitle ? backdrop : runFrame;
   // Caught: he is pulled down until only his eyes and his own headstone show.
   const buried = fates.on || fallen?.expired ? 0 : smoothstep(state.dead, 0.1, 0.9) * 0.93 * PIP;
@@ -1102,7 +1106,7 @@ function place(dt) {
 
   snow.follow(dt, up, heading, state, pip);
   state.blend = damp(state.blend, state.mode === 'title' ? 0 : 1, 3.4, dt);
-  const k = smoothstep(state.blend, 0, 1);
+  const k = opening ? 1 : smoothstep(state.blend, 0, 1);
   const wide = camera.aspect > 1.3;
 
   // Title: in front of Pip, drifting gently, with room for the title on the left.
@@ -1200,6 +1204,14 @@ const ahead = new THREE.Vector3(), broke = new Set();
 const shadowEye = new THREE.Vector3();
 let lastShadow = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
+function prepareView(occlude) {
+  // Update both camera matrices before culling, also during load.
+  enemies.prepareView();
+  world.sites.occlusion.update(camera, occlude);
+  world.prepareProps(camera);
+  updatePitBounds();
+  world.prepareGround();
+}
 function frame(now) {
   if (frameSize.prepare(quality, under)) redraw = true;
   const began = horde ? performance.now() : 0;
@@ -1258,18 +1270,13 @@ function frame(now) {
       lastShadow > 0 && now - lastShadow < 25 && camera.position.distanceToSquared(shadowEye) < 1;
     moonLight.shadow.needsUpdate = !orbital && !reuse && !shadowless;
     if (moonLight.shadow.needsUpdate) { lastShadow = now; shadowEye.copy(camera.position); }
-    // prepareView updates the camera and both matrices after the last
-    // movement step. Only use the current view for conservative occlusion.
-    enemies.prepareView();
-    world.sites.occlusion.update(camera, state.mode === 'run' && !flowers.open && !finale.after && !finale.holdShot);
-    world.prepareProps(camera);
-    updatePitBounds();
-    world.prepareGround();
+    prepareView(state.mode === 'run' && !flowers.open && !finale.after && !finale.holdShot);
     if (horde) updateMs = performance.now() - began;
     const sample = renderProbe && state.mode === 'run' && !state.paused &&
       (!horde || enemies.pool.every(e => e.mode !== 'off' && e.away <= 6));
     frameSize.draw();
     pipeline.render(scene, camera, sample);
+    if (openingProfile && state.mode === 'run' && !state.paused) openingProfile.frame(performance.now(), renderer.domElement);
     redraw = false;
   }
   const d = Math.floor(state.distance);
@@ -1402,7 +1409,10 @@ const tune = createPacer((level, coarse) => {
   if (want && want !== 'auto') document.querySelector(`[data-quality="${CSS.escape(want)}"]`)?.onclick();
 }
 await boot('Lighting the lamps', 0.84);
-place(0);
+// Warm the actual starting route, even when the title visits a distant
+// landmark. Never run a simulation tick, move Pip's spawn or start a score.
+const warmStart = !filmOnly && !tour;
+place(0, warmStart);
 // Shadows are part of every one of these pictures: what throws one has a second shader for it, and that has to be met here too, not in the middle of a run
 const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.warm(scene, camera); };
 const shadowSize = moonLight.shadow.mapSize.clone();
@@ -1410,14 +1420,15 @@ moonLight.shadow.mapSize.set(16, 16);
 const rehearse = (draw) => {
   world.warm(draw);
   world.update(uniforms.uTime.value, pos, camera.position);
-  world.meadow.warm(draw);
-  world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
+  world.meadow.warm(draw, up, view);
+  if (warmStart) world.meadow.update(up, view, true);
+  else world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
   enemies.warm(draw);
   finale.warm(draw);
 };
 { // once through without drawing, so that all the shaders are being built at the same time; then for real
   rehearse(() => order.gather(scene, camera));
-  for (let k = order.ready(), since = performance.now(); k < 1 && performance.now() - since < 90000; k = order.ready()) await boot('Lighting the lamps', 0.84 + 0.12 * k);
+  for (let k = order.ready(), since = performance.now(); k < 1 && performance.now() - since < 90000; k = order.ready()) await boot('Lighting the lamps', 0.84 + 0.11 * k);
 }
 rehearse(preview);
 moonLight.shadow.mapSize.copy(shadowSize);
@@ -1426,6 +1437,21 @@ pipeline.finishWarm();
 pipeline.compile(scene, camera);
 const moonCache = installMoonCache(renderer, moonLight, () =>
   uniforms.uLifeR.value === 0 && state.mode !== 'finale' && !finale.holdShot);
+if (warmStart) {
+  // An 8×8 shader rehearsal cannot allocate the real MSAA, shadow and
+  // bloom targets or exercise the driver's first full-resolution resolve.
+  frameSize.prepare(quality, under);
+  place(0, true);
+  world.update(uniforms.uTime.value, pos, camera.position);
+  prepareView(true);
+  moonLight.shadow.needsUpdate = !shadowless;
+  frameSize.draw();
+  pipeline.render(scene, camera);
+  await boot('Lighting the lamps', .95);
+  place(0);
+  world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
+  moonLight.shadow.needsUpdate = !shadowless;
+}
 if (profiling) renderProbe = pipeline.profile();
 await boot(filmOnly ? 'Scoring the final scene' : 'Listening for the chain', 0.96);
 last = performance.now();

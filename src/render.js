@@ -12,10 +12,12 @@ const pass = (fragmentShader, uniforms = {}, extra = {}) => new FullScreenQuad(n
   uniforms: { tex: { value: null }, texel: { value: new THREE.Vector2() }, ...uniforms }, ...extra,
 }));
 
-// Keep all 13 positions and the per-sample HDR clamp. Fixed integer
-// offsets let all taps use the same UV and implicit texture derivatives.
-const DOWN = `
-  #define tap(x,y) min(textureOffset(tex, vUv, ivec2(x,y)).rgb, vec3(24.))
+// Only the first pass reads unbounded HDR. Its per-tap cap is preserved
+// by the normalized positive weights, the [0,1] threshold and bilinear
+// filtering. Additive blending starts after the last downsample.
+const tap = 'textureOffset(tex, vUv, ivec2(x,y)).rgb';
+const downKernel = first => `
+  #define tap(x,y) ${first ? `min(${tap}, vec3(24.))` : tap}
   vec3 shrink(){
     vec3 c = tap(0,0) * .125 + (tap(-1,-1) + tap(1,-1) + tap(-1,1) + tap(1,1)) * .125;
     c += (tap(-2,0) + tap(2,0) + tap(0,-2) + tap(0,2)) * .0625;
@@ -63,10 +65,10 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
   const display = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   const mips = Array.from({ length: LEVELS }, () => new THREE.WebGLRenderTarget(1, 1, half));
 
-  const bright = pass(`${HEAD}uniform float threshold; ${DOWN}
+  const bright = pass(`${HEAD}uniform float threshold; ${downKernel(true)}
     void main(){ vec3 c = shrink(); float l = dot(c, vec3(.2126, .7152, .0722));
       color = vec4(c * smoothstep(threshold, threshold + .12, l), 1.); }`, { threshold: { value: threshold } });
-  const down = pass(`${HEAD}${DOWN} void main(){ color = vec4(shrink(), 1.); }`);
+  const down = pass(`${HEAD}${downKernel(false)} void main(){ color = vec4(shrink(), 1.); }`);
   // The separable [1 2 1]/4 tent samples bilinearly at -1, 0 and 1.
   // At fractional coordinate f its four source weights are exactly
   // [1-f, 2-f, 1+f, f]/4. Combine each pair with hardware interpolation,

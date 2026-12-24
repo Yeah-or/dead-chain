@@ -1,6 +1,7 @@
 // Canaries: how they look, where they sit, and how they fly off when Pip runs by.
 import * as THREE from 'three';
 import { coarsen } from './shapes.js';
+import { indexScenery } from './index-scenery.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // --- Model ------------------------------------------------------------------
@@ -17,7 +18,7 @@ const FADED = {
 };
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
-const X = V(1, 0, 0), Y = V(0, 1, 0);
+const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1);
 
 function canaryGeometry(halfDead, rand, distant = false) {
   const C = halfDead ? FADED : LIVELY;
@@ -216,6 +217,8 @@ function flockMesh(geometry, count, halfDead) {
     s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= vColor.rgb;');
   };
   mat.customProgramCacheKey = () => 'canary';
+  // Weld only bit-identical vertices (including colour, normal and aPart).
+  indexScenery(geometry);
   const state = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4).setUsage(THREE.DynamicDrawUsage);
   geometry.setAttribute('aState', state);
   const mesh = new THREE.InstancedMesh(geometry, mat, count);
@@ -224,7 +227,7 @@ function flockMesh(geometry, count, halfDead) {
   mesh.customDepthMaterial.onBeforeCompile = poseInto;
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false; mesh.count = 0;
-  return { mesh, state, max: count };
+  return { mesh, state, members: new Array(count) };
 }
 
 // --- Perches ----------------------------------------------------------------
@@ -255,6 +258,7 @@ function settle(p, t) {
 
 // --- Behaviour --------------------------------------------------------------
 const NEAR = 65; // birds further than this from Pip are over the horizon
+export const CANARY_REACH = 2.5;
 
 export function createBirds(scene, perches, seats, rand, sound) {
   // Every feather up close, lighter models further away
@@ -264,6 +268,7 @@ export function createBirds(scene, perches, seats, rand, sound) {
   });
   for (const s of sets) scene.add(s.mesh);
 
+  const facing = V(0, 0, 0), right = V(0, 0, 0), basis = new THREE.Matrix4();
   const birds = seats.map(({ perch, halfDead }) => {
     const b = {
       halfDead, perch, size: 0.62 + rand() * 0.16, seed: rand() * 100,
@@ -287,8 +292,8 @@ export function createBirds(scene, perches, seats, rand, sound) {
 
   function sitPose(b, out) {
     const { up: u, axis } = b.perch;
-    const f = new THREE.Vector3().crossVectors(axis, u).multiplyScalar(b.face);
-    return out.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(u, f), u, f));
+    facing.crossVectors(axis, u).multiplyScalar(b.face);
+    return out.setFromRotationMatrix(basis.makeBasis(right.crossVectors(u, facing), u, facing));
   }
 
   // Somewhere free, a fair hop away, and not towards Pip.
@@ -327,6 +332,9 @@ export function createBirds(scene, perches, seats, rand, sound) {
   }
 
   const used = new Uint16Array(sets.length);
+  // Measured from the feet, including fully extended wings and fanned tail.
+  // The maximum scale is .78 * (1 + .012 + .14 * .4) < 1.
+  const frustum = new THREE.Frustum(), bounds = new THREE.Sphere(new THREE.Vector3(), CANARY_REACH);
   let clock = 0;
   return {
     birds,
@@ -385,7 +393,7 @@ export function createBirds(scene, perches, seats, rand, sound) {
             q2.setFromRotationMatrix(m.makeBasis(side, a.crossVectors(fwd, side), fwd));
             const land = smoothstep(b.t, 0.8, 0.97);
             q2.multiply(q.setFromAxisAngle(X, 0.5 - land * 0.85)); // flat in flight, reared up to brake
-            if (b.halfDead) q2.multiply(q.setFromAxisAngle(V(0, 0, 1), Math.sin(time * 5 + b.seed) * 0.35));
+            if (b.halfDead) q2.multiply(q.setFromAxisAngle(Z, Math.sin(time * 5 + b.seed) * 0.35));
             if (b.t > 0.9) q2.slerp(sitPose(b, q), smoothstep(b.t, 0.9, 1));
             b.quat.slerp(q2, 1 - Math.exp(-13 * dt));
           }
@@ -399,16 +407,10 @@ export function createBirds(scene, perches, seats, rand, sound) {
         b.hop = Math.max(0, b.hop - dt * 4.5);
         const away = b.pos.distanceTo(pip);
         if (orbit || away > NEAR) continue;
-        const kind = (b.halfDead ? 3 : 0) + (away < (lean ? 5 : 7) ? 0 : away < (lean ? 14 : 20) ? 1 : 2), set = sets[kind], i = used[kind];
-        if (i >= set.max) continue;
-        used[kind]++;
-        const breath = Math.sin(time * (b.halfDead ? 1.3 : 4) + b.seed) * 0.012, crouch = b.mode === 'startle' ? 0.14 : 0;
-        scale.set(1 + breath + crouch * 0.4, 1 - breath - crouch, 1 + breath + crouch * 0.4).multiplyScalar(b.size);
-        a.copy(b.pos).addScaledVector(up.copy(b.pos).normalize(), Math.sin(b.hop * Math.PI) * 0.07);
-        set.mesh.setMatrixAt(i, m.compose(a, b.quat, scale));
-        set.state.setXYZW(i, b.fly, b.flap, b.yaw, b.tilt);
+        const kind = (b.halfDead ? 3 : 0) + (away < (lean ? 5 : 7) ? 0 : away < (lean ? 14 : 20) ? 1 : 2);
+        const members = sets[kind].members;
+        if (used[kind] < members.length) members[used[kind]++] = b;
       }
-      sets.forEach((s, k) => { s.mesh.count = used[k]; s.mesh.visible = used[k] > 0; if (used[k]) s.mesh.instanceMatrix.needsUpdate = s.state.needsUpdate = true; });
 
       let moving = false;
       bits.forEach((f, i) => {
@@ -423,6 +425,27 @@ export function createBirds(scene, perches, seats, rand, sound) {
         fluff.setMatrixAt(i, m.compose(f.p, q, scale.set(k, k, k)));
       });
       if (moving) fluff.instanceMatrix.needsUpdate = true;
+    },
+    // Rebuild from the simulated flock, even on a paused redraw or resize.
+    // A nearby bird outside the camera can still cast a visible shadow.
+    prepare(camera) {
+      frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (let k = 0; k < sets.length; k++) {
+        const { mesh, state, members } = sets[k];
+        let count = 0;
+        for (let i = 0; i < used[k]; i++) {
+          const b = members[i];
+          bounds.center.copy(b.pos).addScaledVector(up.copy(b.pos).normalize(), Math.sin(b.hop * Math.PI) * 0.07);
+          if (!mesh.castShadow && !frustum.intersectsSphere(bounds)) continue;
+          const breath = Math.sin(clock * (b.halfDead ? 1.3 : 4) + b.seed) * 0.012, crouch = b.mode === 'startle' ? 0.14 : 0;
+          scale.set(1 + breath + crouch * 0.4, 1 - breath - crouch, 1 + breath + crouch * 0.4).multiplyScalar(b.size);
+          mesh.setMatrixAt(count, m.compose(bounds.center, b.quat, scale));
+          state.setXYZW(count++, b.fly, b.flap, b.yaw, b.tilt);
+        }
+        mesh.count = count;
+        mesh.visible = count > 0;
+        if (count) mesh.instanceMatrix.needsUpdate = state.needsUpdate = true;
+      }
     },
   };
 }

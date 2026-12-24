@@ -7,6 +7,7 @@ function setup(rows, options = {}) {
   const camera = new PerspectiveCamera(90, 1, .1, 150);
   const land = new Group(), geometry = new BoxGeometry(), far = new BoxGeometry(.9, .9, .9);
   const material = new MeshBasicMaterial({ transparent: !!options.transparent });
+  material.userData.leafMotion = options.leafMotion;
   const cells = rows.map(() => ({ group: new Group(), props: [] }));
   const batches = createPropBatches(land, cells, options.occlusion);
   const batch = { geometry, material, receive: true, cells: new Map(rows.entries()) };
@@ -93,6 +94,22 @@ test('a single prop change sends just its own matrix to the GPU', () => {
   sources[1].instanceMatrix.needsUpdate = true;
   frame();
   assert.deepEqual(out.instanceMatrix.updateRanges, [{ start:16, count:16 }]);
+});
+
+test('canopy bounds include wind at the frustum edge and preserve the complete cast and spring passes', () => {
+  // The first cell is entirely outside at rest, but the wind envelope
+  // crosses the right-hand plane. The third plant cannot reach it.
+  const rows = [[[6.25,-5]], [[0,-5],[15,-5]]];
+  const leafMotion = { x:.045, y:.041, z:0 };
+  const { frame, sources, camera } = setup(rows, { moving:true, leafMotion });
+  assert.deepEqual(positions(frame()[0]), [[6.25,-5],[0,-5]]);
+  assert.deepEqual(positions(sources[1]), rows[1]);
+  assert.ok(sources.every(m => m.castShadow && m.layers.mask === 2));
+  assert.deepEqual(positions(frame(2)[0]), rows[1]);
+  camera.rotation.y = -Math.PI / 2;
+  assert.deepEqual(positions(frame()[0]), [[6.25,-5],[15,-5]]);
+  const shy = setup(rows, { moving:true, leafMotion:{ ...leafMotion, z:1 } });
+  assert.deepEqual(positions(shy.frame()[0]), rows[1]);
 });
 
 test('rigid bounds are reused but follow new LOD geometry, counts and compacted transforms', () => {
