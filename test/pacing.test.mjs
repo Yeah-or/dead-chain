@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createPacing } from '../src/pacing.js';
+import { createPacing, packLimit } from '../src/pacing.js';
 
 test('burst filtering, cap and steady rotation over all twelve proofs', () => {
   for (let level = 0; level <= 12; level++) {
     const pacing = createPacing(), pool = [], times = [];
-    const cap = 7 + Math.floor(2 * level / 3);
+    const cap = [3, 5, 5, 8, 8, 8, 12, 12, 12, 15, 15, 17, 20][level];
+    assert.equal(packLimit(level), cap);
     for (let tick = 1; tick <= 1200; tick++) {
       for (let i = 0; i < 20; i++) pacing.offer({ usd: 25, i, tick });
       pacing.advance(0.05, level, pool, false, (order, rotate) => {
@@ -23,6 +24,27 @@ test('burst filtering, cap and steady rotation over all twelve proofs', () => {
     assert.equal(pool.length, cap);
     assert.ok(times.length > cap);
   }
+});
+
+test('ten-second learning window delays giants and never stacks on a continuation', () => {
+  const pacing = createPacing();
+  const arrivals = [];
+  const spawn = order => { arrivals.push(order.usd); return true; };
+  for (let i = 0; i < 99; i++) {
+    pacing.offer({ usd: 5000 });
+    pacing.advance(.1, 0, [], false, spawn);
+  }
+  assert.ok(pacing.intro);
+  assert.deepEqual(arrivals, []);
+  pacing.advance(.4, 0, [], false, spawn);
+  assert.ok(!pacing.intro);
+  assert.deepEqual(arrivals, [5000]);
+  pacing.reset({ retry: true, revive: true });
+  pacing.advance(1, 0, [], false, spawn);
+  assert.ok(pacing.protected && !pacing.intro);
+  pacing.reset({ retry: true });
+  pacing.advance(1, 4, [], false, spawn);
+  assert.ok(!pacing.intro && !pacing.protected);
 });
 
 test('giants are spaced and cannot block eligible smaller orders', () => {

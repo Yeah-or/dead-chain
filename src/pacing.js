@@ -1,13 +1,21 @@
 // Game time only. Pausing, a background tab, or a large block must not accrue
 // a debt of monsters to be paid on the next frame.
 export const MAX_ACTIVE = 20;
+// A proof changes the size of the pack, irrespective of frame rate or how
+// many orders arrive in a block. The last slot is unlocked by the seed.
+export function packLimit(proofs) {
+  return proofs < 1 ? 3 : proofs < 3 ? 5 : proofs < 6 ? 8 :
+    proofs < 9 ? 12 : proofs < 11 ? 15 : proofs < 12 ? 17 : MAX_ACTIVE;
+}
 const RECENT = 10, WAVE = 16;
 export function createPacing() {
   const orders = [], scripted = [];
-  let now, next, nextPair, giantAt, opening, rest, shield, seed;
+  let now, next, nextPair, giantAt, opening, rest, shield, seed, intro, fresh;
   function reset({ retry = false, revive = false } = {}) {
     now = nextPair = rest = 0;
     shield = revive ? 4 : 0;
+    fresh = !revive;
+    intro = false;
     opening = next = retry ? 5 : 2.5;
     giantAt = retry ? 13 : 9;
     seed = null;
@@ -22,6 +30,7 @@ export function createPacing() {
   }
   return {
     reset, relief,
+    get intro() { return intro; },
     get protected() { return now < shield; },
     rescue() { shield = now + 1.5; relief(4); },
     get recovery() { return Math.min(1, Math.max(0, (rest - now) / 1.4)); },
@@ -45,6 +54,9 @@ export function createPacing() {
     },
     advance(dt, level, pool, safe, spawn) {
       now += dt;
+      // Paid continuations keep their existing four seconds. A checkpoint
+      // with proofs already banked resumes at the corresponding difficulty.
+      intro = fresh && !level && now < 10;
       if (seed && seed.until < now) seed = null;
       if (seed) {
         if (spawn(seed.order)) seed = null;
@@ -75,14 +87,14 @@ export function createPacing() {
         if (e.order.usd >= 300) heavy++;
         if (e.order.usd >= 1000) giants++;
       }
-      // Soft ceiling for ordinary orders only. Approaching a landmark can
-      // still fill the available slots. Check again soon when the pack breaks up.
+      // Spawn can rotate an unseen runner at the limit. Check again soon
+      // when the pack is close to Pip or there is no safe entry point.
       next = now + 0.25;
-      const cap = 7 + Math.floor(2 * level / 3);
+      const cap = packLimit(level);
       if (count > cap || close >= 3 + Math.floor(level / 5)) return;
       for (let i = 0; i < orders.length; i++) {
         const order = orders[i].order;
-        if (order.usd >= 300 && (now < opening + 2 || heavy >= 2 + Math.floor(level / 5))) continue;
+        if (order.usd >= 300 && (intro || now < opening + 2 || heavy >= 2 + Math.floor(level / 5))) continue;
         if (order.usd >= 1000 && (now < giantAt || giants >= (level < 6 ? 1 : 2))) continue;
         if (!spawn(order, count === cap)) return;
         orders.splice(i, 1);

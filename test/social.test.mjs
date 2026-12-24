@@ -184,6 +184,40 @@ test('both copy buttons submit a PNG promise in the click gesture for the select
   }
 });
 
+test('a gallery change keeps the story, copied scene, preview and challenge in sync', async t => {
+  const { social, $, writes, choose } = copyUI(t);
+  social.presentResult(false, score, { order, proofs: 4, escapes: 1 });
+  choose('run');
+  const stories = new Set();
+  for (const scene of ['run', 'close', 'selfie', 'lift']) {
+    assert.equal($('post-kind').value, 'run');
+    const intent = new URL($('post-x').href).searchParams, link = new URL(intent.get('url'));
+    assert.equal(intent.get('text'), $('post-text').textContent);
+    assert.match(intent.get('text'), /01:04\.1.*337 m.*4\/12/);
+    stories.add(intent.get('text'));
+    assert.equal(link.pathname, '/dead-chain/share/' + scene + '/');
+    assert.equal(link.searchParams.get('survive'), '641');
+    await $('post-copy').onclick();
+    assert.equal(await (await writes.at(-1)).text(), expectedCard(scene));
+    $('post-next').onclick();
+  }
+  assert.equal(stories.size, 4);
+  assert.equal($('post-image').src, expectedCard('run'));
+  $('post-prev').onclick();
+  social.place('survival', { rank: 1, value: 998 });
+  assert.equal($('post-image').src, expectedCard('lift'));
+  choose('order');
+  assert.equal($('post-image').src, expectedCard('order'));
+  $('post-next').onclick();
+  assert.match($('post-text').textContent, /\$71.25 INJ sell/);
+  assert.equal($('post-image').src, expectedCard('close'));
+  social.dismissResult();
+  social.presentResult(false, {}, {});
+  assert.equal($('post-image').src, expectedCard('game'));
+  $('post-next').onclick();
+  assert.equal($('post-image').src, expectedCard('close'));
+});
+
 test('changing the selection during a copy preserves the clicked image and clears stale feedback', async t => {
   const { social, $, writes, choose } = copyUI(t);
   social.presentResult(false, score, {});

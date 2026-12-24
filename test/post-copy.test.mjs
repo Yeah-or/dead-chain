@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canShareOrder, createPost } from '../src/post-copy.js';
+import { canShareOrder, cardFacts, createPost } from '../src/post-copy.js';
 import { challengeOf } from '../src/survival.js';
 
 const tx = Object.freeze({
@@ -81,6 +81,20 @@ test('single and grouped transactions include a block reference without mislabel
   for (const parts of [1, max]) {
     const large = { ...tx, height: max, usd: max, ticker: 'A'.repeat(20) + ' / USDT012 PERP', side: 'sell', parts };
     assert.ok(check('order', { order: large }).text.includes(String(max)));
+  }
+});
+
+test('printed scores distinguish a personal rank from this life and omit fake transactions', () => {
+  assert.deepEqual(cardFacts('order', ctx), [
+    ['buy order', '$1,234.56'], ['Survived', '01:07.5'], ['Distance', '1,246 m'], ['Proofs', '12/12'], ['One life best', '#1'],
+  ]);
+  assert.deepEqual(cardFacts('first', ctx), [['One life best', '#1'], ['Record', '06:10.7']]);
+  assert.deepEqual(cardFacts('run', { escapes: 1 }), [['Perfect escapes', '1']]);
+  assert.deepEqual(cardFacts('order', { order: { ...tx, sample: true } }), []);
+  assert.deepEqual(cardFacts('game', ctx), []);
+  assert.deepEqual(cardFacts('order', { order: { ...tx, parts: 4 } }), [['4 orders', '$1,234.56']]);
+  for (const scene of ['order', 'first', 'podium', '../win', '__proto__', null]) {
+    assert.deepEqual(createPost('run', { ...ctx, scene }), createPost('run', ctx));
   }
 });
 

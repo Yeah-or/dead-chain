@@ -1,7 +1,8 @@
 // Pip: a cheerful seedling who came to bury a chain. Built and animated in code.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { NOISE, uniforms } from './materials.js';
+import { NOISE, noiseAt, uniforms } from './materials.js';
+import { R } from './sphere.js';
 import { leafMaps, leafGeometry } from './leaf.js';
 import { FRACTURE_TIME, stoneBreak } from './stone-break.js';
 
@@ -765,6 +766,54 @@ export function createPip() {
   // ordinary idle pose before the next. Never feed it back into motion springs.
   const greeting = { fear: 0, joy: 0, ouch: 0, blink: 0, chuckle: 0 };
   const gesture = (t, start, up, down, end) => ss(t, start, up) * (1 - ss(t, down, end));
+  const across = new THREE.Vector3(), windDir = new THREE.Vector3(.8, .35, .5);
+  const turnBack = new THREE.Quaternion(), vertical = new THREE.Vector3(0, 1, 0);
+  let glanceTime = 3, lookSide = 1, pressure = 0, escapeTime = 2;
+  let fallSpeed = 0, landingTime = 1, landingPower = 0;
+
+  function glanceBehind(dt, chase, heading, motion, free, airborne) {
+    glanceTime += dt;
+    let nearest = 7, direction = 0, count = 0;
+    for (const e of chase) {
+      if (e.mode !== 'run' || e.away > 8 || e.still || e.trip > 0 || e.daze > 0) continue;
+      count++;
+      if (!free || airborne || glanceTime < 2.5 || e.away >= nearest) continue;
+      const side = across.dot(e.up);
+      if (heading.dot(e.up) >= -.4 * Math.abs(side)) continue;
+      nearest = e.away;
+      direction = side < 0 ? -1 : 1;
+    }
+    pressure = damp(pressure, ss(count, 1, 5), 7, dt);
+    if (direction) { glanceTime = 0; lookSide = direction; }
+    if (!free) { glanceTime = Math.max(.75, glanceTime); return; }
+    const look = gesture(glanceTime, 0, .22, .34, .68) * motion;
+    if (!look) return;
+    // His face is the egg itself. Turn it and the attached backpack as one,
+    // then counter-rotate both hips so the stride still points along his path.
+    const yaw = lookSide * 1.95 * look;
+    body.rotateY(yaw);
+    turnBack.setFromAxisAngle(vertical, -yaw);
+    for (const hip of legs) {
+      hip.position.applyQuaternion(turnBack);
+      hip.quaternion.premultiply(turnBack);
+    }
+    sprout.rotation.y -= yaw * .28;
+  }
+
+  // Follow the gust moving through the grass in world space. A rising
+  // sprout trails down, the two blades lift on descent and settle on impact.
+  function breeze(up, heading, vy, time, motion) {
+    const r = R * .16;
+    const gust = noiseAt(up.x*r + time*.42, up.y*r + time*.1, up.z*r + time*.3) * 1.25 - .3;
+    const flex = .14 * gust * motion;
+    sprout.rotation.x += flex * windDir.dot(heading);
+    sprout.rotation.z -= flex * windDir.dot(across);
+    for (const { pivot, s } of leaves) {
+      const ripple = Math.sin(time * (10 + run * 6) + s * .68);
+      pivot.rotation.z += s * motion * (.055 * gust * ripple - .14 * clamp(vy / 11, -1, 1) - .16 * recovery);
+      pivot.rotation.y += s * run * .055 * motion * ripple;
+    }
+  }
   let savedLid = null;
   function greet(seconds) {
     const t = seconds % 13;
@@ -799,6 +848,7 @@ export function createPip() {
 
   return {
     root, body, gear, sprout, tomb,
+    escape() { escapeTime = 0; },
     warmFracture(draw) { splinters().warm(draw); },
     fracture(elapsed) {
       if (elapsed < 0) return;
@@ -837,8 +887,17 @@ export function createPip() {
     // Returns 'L' or 'R' on the frame a foot lands.
     // stone: what burial.js says he is doing with it, if anything
     // titleTime: elapsed menu seconds. Leave unset for all gameplay and cinematics.
-    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null, titleTime }) {
+    // chase: active enemy pool in the player-controlled run, in the same
+    // planet frame as the unit vectors up and heading. vy is in metres/sec.
+    update(dt, { speed, turn, airborne, beat, time, stone = null, water = null, moves = null, duck = 0, slide = 0, mood = null, titleTime,
+      chase = null, up, heading, vy = 0, calm: motion = 1 }) {
       const title = Number.isFinite(titleTime);
+      const chasing = chase && up && heading && !title && !mood?.watch && !mood?.rest;
+      if (chasing) escapeTime = Math.min(2, escapeTime + dt);
+      else { escapeTime = 2; glanceTime = 3; pressure = landingPower = fallSpeed = 0; }
+      const startle = escapeTime < .37 ? gesture(escapeTime, 0, .065, .17, .37) : 0;
+      const exhale = escapeTime < .92 ? gesture(escapeTime, .26, .51, .59, .92) : 0;
+      const relief = escapeTime < 1.35 ? gesture(escapeTime, .55, .8, .94, 1.35) : 0;
       if (freed) stone = null;
       const gaze = clamp(gear.gazePitch, -1.95, 0), landing = gear.landing;
       gear.gazePitch = gear.landing = 0;
@@ -848,7 +907,17 @@ export function createPip() {
       const glide = ss(slid,0,1);
       recovery = damp(recovery, 0, 12, dt);
       flight = airborne ? flight + dt : 0;
-      if (!airborne && wasAir) recovery = 1;
+      if (!airborne && wasAir) {
+        if (chasing) {
+          landingTime = 0;
+          landingPower = .2 + .8 * ss(fallSpeed, 1, 13);
+        } else recovery = 1;
+      }
+      fallSpeed = airborne ? -vy : 0;
+      if (chasing) {
+        landingTime += dt;
+        recovery = airborne ? 0 : landingPower * gesture(landingTime, 0, .064, .078, .32);
+      }
       // The root is the physics origin. Local offsets must never accumulate.
       body.position.x = body.position.z = 0;
       gasp = 1;
@@ -859,7 +928,7 @@ export function createPip() {
       const swim = water?.swim || 0, sit = water?.sit || 0;
       const stepped = !airborne && glide < .1 && !slide && !stone && swim + sit < 0.3 && run > 0.3 && Math.floor(phase / Math.PI) !== before;
       if (airborne && !wasAir) sq.v += 3.2;
-      if (!airborne && wasAir) sq.v -= 5;
+      if (!airborne && wasAir) sq.v -= chasing ? 1.1 + 2.6 * landingPower : 5;
       wasAir = airborne;
 
       const swing = Math.sin(phase), idle = Math.sin(time * 2.1);
@@ -872,19 +941,23 @@ export function createPip() {
       legs.forEach((hip, i) => {
         const p = phase + i * Math.PI;
         const lift = Math.max(0,Math.cos(p)), push = Math.max(0,-Math.cos(p));
-        hip.rotation.x = lerp((-Math.sin(p)*.95 + .21*lift)*run, i ? .35+.59*launch : -.31-.67*launch, air);
-        hip.rotation.z = (i ? -1 : 1)*(.12*air+.14*recovery);
-        hip.position.y = -.56 + (.13*lift - .042*push)*sprint + .055*launch;
-        hip.position.z = .045 * Math.sin(p)*sprint;
+        hip.rotation.set(lerp((-Math.sin(p)*.95 + .21*lift)*run, i ? .35+.59*launch : -.31-.67*launch, air),
+          0, (i ? -1 : 1)*(.12*air+.14*recovery));
+        hip.position.set(i ? -.27 : .27, -.56 + (.13*lift - .042*push)*sprint + .055*launch, .045 * Math.sin(p)*sprint);
       });
       arms.forEach(({ shoulder, swing: g, k }, i) => {
         const p = phase + i * Math.PI;
         shoulder.position.set(k * .58, -.02, .02);
         g.rotation.x = lerp(Math.sin(p-.29)*.96*run + .25*run, -.46 + .17*k*launch, air);
-        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * .84 + .41*launch + .16*float + Math.max(0, -k * lean) * 0.9 + Math.abs(surge) * 0.5)); if (!stone) g.scale.y = 1; // an arm flung out on the outside of a turn
+        const outside = Math.max(0, (chasing ? k : -k) * lean);
+        shoulder.rotation.set(0, 0, k * (lerp(0.5 + idle * 0.06, 0.85, run) + air * .84 + .41*launch + .16*float + outside * 0.9 + Math.abs(surge) * 0.5));
+        if (!stone) g.scale.y = 1;
       });
 
-      lean = damp(lean, clamp(turn * 0.09, -0.42, 0.42), 9, dt);
+      // A positive yaw turns toward local +X, which calls for a negative
+      // roll into the corner. A stationary pivot needs almost no bank.
+      const bank = chasing ? -clamp(turn * .075, -.31, .31) * run * motion : clamp(turn * .09, -.42, .42);
+      lean = damp(lean, bank, 9, dt);
       // He throws himself forward to get going and sits back on his heels to stop
       const push = clamp((speed - was) / Math.max(dt, 1e-3) * 0.014, -0.3, 0.3); was = speed; surge = damp(surge, airborne ? 0 : push, 7, dt);
       const bounce = Math.sin(phase+.21), hop = bounce*bounce;
@@ -925,6 +998,23 @@ export function createPip() {
       } else if (wasIn) { wasIn = false; legs.forEach((hip) => { hip.rotation.z = 0; }); }
 
       if (moves) stunt(moves,time,dt);
+      if (chasing) {
+        across.crossVectors(up, heading);
+        const free = !stone && !slide && glide < .01 && duck < .01 && swim + sit < .01 &&
+          !moves?.vault && !moves?.flip && !moves?.climb && !moves?.roll && !moves?.rebound &&
+          !(moves?.leaves > .002 || moves?.breath > .01) && !gear.reach && !gear.cradle &&
+          !gear.sip && !gear.bow && !gear.buzz && !gear.flag && gear.dance < .01 && !gear.aim;
+        if (free) {
+          breeze(up, heading, vy, time, motion);
+          body.rotation.x += motion * (.1 * exhale - .14 * startle);
+          sprout.rotation.x += motion * (.15 * startle - .12 * exhale);
+          for (const arm of arms) {
+            const panic = pressure * (1 - exhale) * (.3 + .12 * Math.sin(phase * 2 + arm.k));
+            arm.shoulder.rotation.z += arm.k * motion * (panic + .52 * startle - .15 * exhale);
+          }
+        }
+        glanceBehind(dt, chase, heading, motion, free && !gear.sling && !gear.roll && held2.aim < .01, airborne);
+      }
       const spark = moves?.spark ?? 0;
       leafMat.emissiveIntensity = .1 + spark * 1.48;
       if (moves && !moves.leaves && !moves.roll) {
@@ -995,19 +1085,22 @@ export function createPip() {
         for (const k of ['fear', 'joy', 'ouch']) feel[k] = damp(feel[k], mood?.[k] ?? 0, k === 'joy' ? 7 : 9, dt);
       }
       const face = title ? greeting : feel;
-      const { fear, ouch } = face, joy = face.joy * (1 - seated);
+      const { ouch } = face;
+      const fear = Math.max(face.fear, .95 * pressure, startle) * (1 - .64 * exhale) * (1 - relief);
+      const joy = Math.max(face.joy, relief * .72) * (1 - seated) * (1 - startle);
       quietEyes.visible = peace > .79;
       const scared = Math.max(0, fear - joy), wide = 1 + 0.2 * scared;
       const shake = !title && scared > 0.5 ? 0.012 * Math.sin(time * 46) * scared : 0;
-      const lid = gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch);
+      const lid = gasp * wide * lerp(1, 0.34, joy) * lerp(1, 0.14, ouch) * (1 - .85 * exhale);
       for (const e of eyes) {
         e.scale.y = title ? lerp(lid, .08, greeting.blink) : damp(e.scale.y, !mood?.watch && blink < 0 ? .08 : lid, 45, dt);
         e.scale.x = 1 + 0.1 * scared + 0.08 * joy;
         e.visible = !quietEyes.visible;
         if (peace > 0) e.scale.y = Math.min(e.scale.y, Math.max(.08, 1 - 1.1 * peace));
       }
-      const open = Math.max(scared, ouch * 0.8);
+      const open = Math.max(scared, ouch * 0.8, .42 * exhale);
       gape.visible = open > 0.12 && joy < 0.3; if (gape.visible) gape.scale.set((0.55 + 0.6 * open) * (1 + shake * 4), 0.35 + 0.8 * open + (title ? 0 : 0.12 * Math.sin(time * 9) * scared), 1);
+      if (chasing && joy > .12) gape.visible = false;
       grin.visible = joy > 0.12; if (grin.visible) grin.scale.set(0.5 + 0.6 * joy, (0.3 + 0.8 * joy) * (1 + 0.1 * (title ? greeting.chuckle : Math.sin(time * 16))), 1);
       for (const m of calm) m.visible = !gape.visible && !grin.visible;
       calm[0].scale.x = 1 + .2 * peace;

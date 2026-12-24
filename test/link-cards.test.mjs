@@ -13,9 +13,11 @@ const { output } = await build({
 });
 const pages = new Map(output.filter(f => f.fileName.endsWith('.html')).map(f => [f.fileName, f.source]));
 const home = 'https://yeah-or.github.io/dead-chain/';
-const kinds = ['game', 'run', 'win', 'order', 'podium', 'first'];
+const scenes = ['close', 'selfie', 'lift'];
+const kinds = ['game', 'run', 'win', 'order', 'podium', 'first', ...scenes];
 const card = kind => pages.get('share/' + kind + '/index.html');
 const artwork = {
+  close: /Pip leaps.*Benny/, selfie: /Pip.*selfie.*Benny/, lift: /Pip.*elevator.*zombies/,
   game: /snowy cemetery.*lantern.*ninja/, run: /headstone.*torii.*snow/,
   win: /seedling.*dawn/, order: /Zombie Benny.*green suit.*trading floor.*red/,
   podium: /Kira and Ninja.*fireworks/, first: /golden trophy/,
@@ -74,7 +76,7 @@ test('Each share URL has its own canonical card and an accessible fallback witho
   assert.equal(titles.size, kinds.length);
 });
 
-test('Only a single valid survival target travels to the game, and only from run', () => {
+test('Only a single valid survival target travels from a run or its alternative pictures', () => {
   function destination(kind, search) {
     const script = card(kind).match(/<script>([\s\S]*?)<\/script>/)[1];
     const paths = [];
@@ -85,10 +87,10 @@ test('Only a single valid survival target travels to the game, and only from run
   assert.equal(destination('run', '?art=2'), home);
   const query = '?art=2&survive=651&tour=1&next=https://example.org/&name=private';
   for (const kind of kinds) {
-    assert.equal(destination(kind, query), home + (kind === 'run' ? '?survive=651' : ''));
+    assert.equal(destination(kind, query), home + (kind === 'run' || scenes.includes(kind) ? '?survive=651' : ''));
   }
   for (const n of ['1', '9999999999']) assert.equal(destination('run', '?survive=' + n), home + '?survive=' + n);
   for (const n of ['', '0', '01', '-7', '1.3', '1e4', '10000000000', '3%26tour', '3&survive=4', '//example.org/']) {
-    assert.equal(destination('run', '?art=2&survive=' + n), home);
+    for (const kind of ['run', ...scenes]) assert.equal(destination(kind, '?art=2&survive=' + n), home);
   }
 });

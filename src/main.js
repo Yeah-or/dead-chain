@@ -44,6 +44,8 @@ import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
 import { createPool } from './pool.js';
 import { createMoves } from './moves.js';
+import { createPerfectEscape } from './perfect-escape.js';
+import { canShareOrder } from './post-copy.js';
 import { createSnow } from './snow.js';
 import { createMinimap } from './minimap.js';
 
@@ -147,6 +149,16 @@ const burial = createBurial(scene, world, {
 });
 const water = createPool(scene, world, { sound, splash: (n) => dust(n, 1.2, '#bfeaf2') });
 const moves = createMoves(world, { sound, dust: (...a) => dust(...a), onCombo });
+const escapeCue = createPerfectEscape();
+function onPerfect() {
+  if (state.mode !== 'run' || tour || horde || finale.after || state.paused) return;
+  escapeCue.trigger(state, calm);
+  pip.escape();
+  sound.play('unfurl', { rate: 1.42, gain: .94 });
+  sound.play('breath', { rate: .87, gain: .63 });
+  dust(calm === 1 ? 9 : 2, 1.3, '#a9fff2');
+  announce('Perfect Escape', 'escape');
+}
 // One line about what the stone is up to, and a smaller one below it
 let said = '';
 function say(text, more = '', tone = '') {
@@ -242,8 +254,8 @@ const openingProfile = !horde && !filmOnly && (profiling || query.get('profile')
 const order = pipeline.order();
 order.passes(camera); world.warm(() => order.gather(scene, camera)); // the planet's shaders are built while the dead are being dug in
 await boot('Burying the dead', 0.72);
-const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
-  if (moves.evade(e, state)) return false;
+const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onPerfect, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
+  if (moves.evade(e, state)) return 'evade';
   // A fox charm is spent first. A leaf never cancels the same hit twice.
   const savedByCharm = doings.spare();
   if (savedByCharm || leaf.use()) {
@@ -268,7 +280,7 @@ const finale = createFinale(scene, {
   onEnd() {
     document.body.classList.remove('finale');
     document.body.classList.add('alive');
-    if (!filmOnly) rankings.presentResult(true, { proofs });
+    if (!filmOnly) rankings.presentResult(true, { proofs, escapes: escapeCue.count });
   },
   onWalk() {
     state.mode = 'run';
@@ -497,13 +509,22 @@ function die(order, who, from = null, how = '', by = 1) {
     banked ? 'Checkpoint saved. Finish ' + (12 - banked) + ' more proofs.' :
     'Reach 3 proofs for a rescue leaf and 4 for a checkpoint.';
   if (garden.earned) $('retry-note').textContent += '  ·  ' + garden.earned + ' SEED this run';
-  const proven = !expired && !order.sample && !order.note && !!order.hash;
+  const proven = canShareOrder(order);
+  $('run-outcome').textContent = expired ? 'Seed delivery' : proven ? 'Caught by a live order' :
+    order.sample ? 'Practice run' : 'End of run';
+  $('escape-summary').hidden = !escapeCue.count;
+  $('escape-summary').textContent = escapeCue.count + (escapeCue.count === 1 ? ' perfect escape' : ' perfect escapes');
+  if (proven && order.parts > 1) {
+    $('side').textContent = order.parts + ' orders';
+    $('side').className = '';
+    $('ticker').textContent = 'combined';
+  }
   $('proof').hidden = !proven; if (proven) $('proof').href = explorerLink(order.hash);
   document.body.classList.add('dead');
   setTimeout(() => {
     if (state.mode !== 'dead') return;
     $('dead').hidden = false;
-    if (!tour && !horde) rankings.presentResult(false, { proofs, order });
+    if (!tour && !horde) rankings.presentResult(false, { proofs, order, escapes: escapeCue.count });
     $('again').focus({ preventScroll: true });
   }, fates.long * 1000 + 150);
 }
@@ -542,6 +563,7 @@ let hint = 0; // seconds the first directions stay up
 function start(revived = false) {
   if (state.mode !== 'title' || rankings.open) return;
   openingProfile?.reset(performance.now());
+  escapeCue.reset();
   titleLayout?.disconnect();
   // Only the camera was visiting a landmark. The player has never left
   // the spawn point (or the saved revive position).
@@ -963,7 +985,9 @@ function step(dt, intermediate = false) {
   heart.update(dt);
   glad = Math.max(0, glad - dt);
   mood.fear = state.mode === 'run' && !tour ? 1 - smoothstep(enemies.nearest, 3.5, 12) : 0; mood.joy = Math.min(1, glad / 0.5); mood.ouch = fallen?.expired || state.slip > 0 || state.stuck > 0.2 ? 1 : 0;
-  const foot = pip.update(dt, { speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose, mood });
+  const foot = pip.update(dt, {
+    chase: state.mode === 'run' && !tour && !finale.after && !prey.safe && !doings.busy ? enemies.pool : null,
+    heading, up, vy: state.vy, calm, speed: state.speed, turn: state.turn, airborne: !state.grounded, beat: heart.level, time: uniforms.uTime.value, stone: burial.pose, water: water.pose, slide: state.slide > 0 ? 1 : state.slip > 0 ? 0.5 * Math.sin(Math.PI * Math.min(1, state.slip / 0.5)) : 0, duck: state.slide > 0 ? 0 : state.duck, moves: moves.pose, mood });
   if (state.boost > 0 && state.grounded && Math.random() < dt * 26) dust(1, 1.1, '#ff7a4a');
   if (foot) { if (state.alt < 0.05) snow.track(up, heading, foot === 'L' ? 1 : -1, 0.4, 0.15); dust(1, 0.6, '#b9c6da'); sound.play('step', { gain: clamp(state.speed / RUN_SPEED, 0.4, 1), rate: foot === 'L' ? 1 : 1.07 }); }
   drift(dt);
@@ -1218,7 +1242,7 @@ function frame(now) {
   let updateMs = 0;
   const raw = (now - last) / 1000;
   last = now;
-  const dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
+  let dt = clamp(raw, 0, 0.1); // the first frame can be older than `last`
   if (state.mode === 'arena') { // down in the playroom the planet waits as it was
     if (state.paused && !redraw) return;
     if (!state.paused) { uniforms.uTime.value += dt; try { room().update(dt); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } } }
@@ -1229,6 +1253,7 @@ function frame(now) {
   }
   if ((state.paused || finale.holdShot) && !redraw) return;
   if (!state.paused && !finale.holdShot) {
+    if (state.mode === 'run' && !flowers.open && !finale.after) dt = escapeCue.advance(dt);
     uniforms.uTime.value += dt;
     // However slow the picture comes, the world moves in small steps: nobody goes through a wall, or stands on air, because a frame was late
     const n = Math.max(1, Math.ceil(dt / 0.0175));

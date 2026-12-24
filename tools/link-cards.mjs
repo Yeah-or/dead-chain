@@ -1,10 +1,22 @@
-import { artQuery, cardAlt, cardImage } from '../src/post-copy.js';
+import { artQuery, cardAlt, cardImage, scenes } from '../src/post-copy.js';
 
 // Social crawlers read the original HTML before any game code runs.
 // Absolute URLs identify the published cards. Navigation stays relative
 // so the same build works under the GitHub Pages project path and locally.
 const home = 'https://yeah-or.github.io/dead-chain/';
 const cards = {
+  close: {
+    title: 'Dead Chain · One jump from the grave',
+    description: 'A pair of tiny feet against a very large order book. How far can you get?',
+  },
+  selfie: {
+    title: 'Dead Chain · The last selfie',
+    description: 'Zombie Benny brought friends. Take Pip for a run through the snowy graveyard.',
+  },
+  lift: {
+    title: 'Dead Chain · Hold the elevator',
+    description: 'Run for the doors with Pip. The zombies have other plans.',
+  },
   game: {
     title: 'Dead Chain · If it’s dead, why are you running?',
     description: 'Help Pip outrun the undead and collect twelve proofs of life on a tiny graveyard planet.',
@@ -71,7 +83,7 @@ function page(kind) {
     <title>${escape(title)}</title>
     <meta name="description" content="${escape(description)}">
     ${metadata(kind, home + 'share/' + kind + '/')}
-    <script>${kind === 'run' ? runScript : "location.replace('../../')"}</script>
+    <script>${kind === 'run' || Object.hasOwn(scenes, kind) ? runScript : "location.replace('../../')"}</script>
     <style>
       body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: radial-gradient(ellipse at top, #183553, #050a18 80%); color: #f2f9ff; font: 1rem/1.5 system-ui, sans-serif }
       main { width: min(92%, 43rem); text-align: center; padding-block: 2rem }

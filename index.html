@@ -178,6 +178,7 @@
       </div>
     </main>
     <section id="dead" hidden aria-live="polite">
+      <div class="run-banner"><span id="run-outcome"></span><span id="escape-summary" hidden></span></div>
       <h2 id="caught">Benny got you</h2>
       <p id="order"><b id="amount"></b><span><span id="side"></span> <span id="ticker"></span></span></p>
       <p id="details"></p>
@@ -190,6 +191,11 @@
           <div id="result-empty" hidden></div>
           <div class="result-current"><span>This run</span><b id="result-value"></b></div>
           <div class="post-tools">
+            <div class="card-switch">
+              <button id="post-prev" type="button" aria-label="Previous picture">‹</button>
+              <span id="post-scene" aria-live="polite"></span>
+              <button id="post-next" type="button" aria-label="Next picture">›</button>
+            </div>
             <a id="post-card" title="Download card" aria-label="Download card" download>
               <img id="post-image" alt="" width="64" height="34">
               <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 2v11m-5-5 5 5 5-5M3 15v3h14v-3"/></svg>
@@ -198,6 +204,7 @@
             <button id="post-copy" class="copy-image" type="button">Copy image</button>
             <a id="post-x" target="_blank" rel="noopener noreferrer">Post on X</a>
           </div>
+          <details id="post-review"><summary>Preview post</summary><div id="post-text" dir="auto"></div></details>
           <span id="post-copy-status" class="copy-status" role="status"></span>
           <button type="button" id="x-result" data-x-profile hidden>Connect X</button>
           <span role="status" data-x-note hidden></span>

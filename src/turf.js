@@ -1,7 +1,7 @@
 // What the planet is covered with: baked soil and moss textures for the ground
 // shader, and a meadow of real grass blades that follows Pip around.
 import * as THREE from 'three';
-import { R, rng, surfacePoint, anyTangent, walk, standMatrix } from './sphere.js';
+import { R, rng, surfacePoint, flatten, walk } from './sphere.js';
 import { noiseAt } from './materials.js';
 
 // --- Ground textures --------------------------------------------------------
@@ -134,9 +134,11 @@ const fbm2 = (x, y, z) => noiseAt(x, y, z) * 0.66 + noiseAt(x * 2.03 + 7.1, y * 
 // soil, and nothing on top of the glowing veins.
 export function growth(p) {
   const turf = smooth(fbm2(p.x * 0.13, p.y * 0.13, p.z * 0.13), 0.38, 0.54);
+  if (!turf) return 0;
+  const zone = smooth(fbm2(p.x * 0.075 + 40, p.y * 0.075 + 40, p.z * 0.075 + 40), 0.46, 0.6);
+  if (!zone) return turf;
   const w = (fbm2(p.x * 0.5, p.y * 0.5, p.z * 0.5) - 0.5) * 1.3;
   const ridge = Math.abs(noiseAt(p.x * 0.17 + w, p.y * 0.17 + w, p.z * 0.17 + w) - 0.5);
-  const zone = smooth(fbm2(p.x * 0.075 + 40, p.y * 0.075 + 40, p.z * 0.075 + 40), 0.46, 0.6);
   return turf * (1 - zone * (1 - smooth(ridge, 0.018, 0.05)));
 }
 
@@ -182,18 +184,70 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
   // Only the spawn neighbourhood is pinned. The menu camera can be on the
   // opposite side of the planet and will reuse every live instance buffer.
   const opening = new Map(), startMid = new THREE.Vector3(), startCells = [];
-  function grow(e, k) {
-    const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = rng(k * 7919 + 13);
-    let n = 0;
-    for (let t = 0; t < TUFTS; t++) {
+  // Eight bounded CPU-side patches, independent of the live GPU slots.
+  // Pre-sample only deterministic terrain. Collision and paving checks
+  // stay at the point of use so a moving platform cannot leave stale grass.
+  const reserve = () => ({ k: -1, data: new Float64Array(TUFTS * 8), done: 0, end: 0, random: null });
+  const staged = Array.from({ length: 8 }, reserve), scratch = reserve();
+  const prior = new THREE.Vector3(), predicted = new THREE.Vector3();
+  const forward = new THREE.Vector3(), right = new THREE.Vector3(), scale = new THREE.Vector3();
+  function sample(slot, k, count) {
+    if (slot.k !== k) {
+      slot.k = k; slot.done = slot.end = 0;
+      slot.random = rng(k * 7919 + 13);
+    }
+    const f = Math.floor(k / SIDE / SIDE), j = Math.floor(k / SIDE) % SIDE, i = k % SIDE, r = slot.random;
+    const stop = Math.min(TUFTS, slot.done + count);
+    for (; slot.done < stop; slot.done++) {
       spot(f, (i + r()) / SIDE, (j + r()) / SIDE, dir);
       const luck = r(), turn = r() * 6.283, size = r();
+      if (luck > .53) continue; // maximum density even in lush grass
       surfacePoint(dir, 0, p);
       const g = growth(p);
       if (luck > g * 0.5 + 0.03) continue; // the odd tuft even on bare soil
+      dir.toArray(slot.data, slot.end); p.toArray(slot.data, slot.end + 3);
+      slot.data[slot.end + 6] = turn;
+      slot.data[slot.end + 7] = (0.62 + size * 0.6) * (0.6 + 0.5 * g);
+      slot.end += 8;
+    }
+  }
+  function anticipate() {
+    predicted.subVectors(mid, prior);
+    if (predicted.lengthSq() < 1e-12) return;
+    predicted.setLength(4 / R).add(mid).normalize();
+    let best = limit, k = -1, slot;
+    for (const point of nearby) {
+      const d = centers[point.k].distanceToSquared(predicted);
+      if (d >= best || owner.has(point.k) || opening.has(point.k)) continue;
+      const ready = staged.find(s => s.k === point.k);
+      if (ready?.done === TUFTS) continue;
+      best = d; k = point.k; slot = ready;
+    }
+    if (k < 0) return;
+    if (!slot) {
+      let far = limit;
+      for (const s of staged) {
+        if (s.k < 0) { slot = s; break; }
+        const d = centers[s.k].distanceToSquared(predicted);
+        if (d > far) { far = d; slot = s; }
+      }
+    }
+    if (slot) sample(slot, k, 50);
+  }
+  function grow(e, k) {
+    const slot = staged.find(s => s.k === k) || scratch;
+    sample(slot, k, TUFTS); // a turn or teleport may need the rest right now
+    slot.k = -1;
+    let n = 0;
+    for (let i = 0; i < slot.end; i += 8) {
+      dir.fromArray(slot.data, i);
       if (solids.near(dir).some((o) => o.dir.distanceTo(dir) * R < o.r * 0.85) || pits.near(dir).some((o) => o.dir.distanceTo(dir) * R < 2.7) || bare(dir)) continue;
-      const s = (0.62 + size * 0.6) * (0.6 + 0.5 * g);
-      m.copy(standMatrix(dir, anyTangent(dir).applyAxisAngle(dir, turn), s));
+      // Same tangent frame as standMatrix, reusing the sampled position.
+      if (Math.abs(dir.y) < .9) forward.set(0, 1, 0); else forward.set(1, 0, 0);
+      flatten(forward, dir).applyAxisAngle(dir, slot.data[i + 6]);
+      flatten(forward, dir);
+      m.makeBasis(right.crossVectors(dir, forward), dir, forward)
+        .scale(scale.setScalar(slot.data[i + 7])).setPosition(p.fromArray(slot.data, i + 3));
       e.mesh.setMatrixAt(n++, m);
     }
     return n;
@@ -272,6 +326,8 @@ export function createMeadow(scene, material, { solids, pits, bare }) {
         owner.delete(e.at);
         plant(e, k);
       }
+      if (!all && budget > 0) anticipate();
+      prior.copy(mid);
       for (const e of pool) {
         e.mesh.visible = e.at >= 0 && keep.has(e.at) && e.tufts > 0;
         if (e.mesh.visible) e.seen = tick;

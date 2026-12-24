@@ -16,13 +16,14 @@ test('rivals commit, recover, collide, and reward a clean escape', t => {
   surfacePoint(up, 3.85, camera.position).addScaledVector(heading, -7.3);
   camera.lookAt(surfacePoint(up, 1.25).addScaledVector(heading, 5.5));
   const prey = { up, at: up, heading, view: heading, speed: 0, alt: 0, floor: 0, grounded: true };
-  const obstacles = [], sounds = [], dodges = [];
+  const obstacles = [], sounds = [], dodges = [], perfect = [];
   const world = { places: { find: () => null, floor: () => 0, open: () => true },
     solids: { near: () => obstacles }, trees: [], tombs: [], sprouts: [] };
-  let now = 0, catches = 0;
+  let now = 0, catches = 0, save = false;
   const enemies = createEnemies(scene, world, { camera, shadowLayer: 1,
-    sound: { play: name => sounds.push(name) }, onCatch: () => { catches++; return false; },
+    sound: { play: name => sounds.push(name) }, onCatch: () => { catches++; return save; },
     onDodge: kind => { dodges.push(kind); return true; },
+    onPerfect: kind => perfect.push(kind),
     onFoot: noop, onPaid: noop, onSlip: noop, onStomp: noop, onDread: noop });
   function frames(n) {
     for (let i = 0; i < n; ++i) {
@@ -86,6 +87,43 @@ test('rivals commit, recover, collide, and reward a clean escape', t => {
   assert.deepEqual(dodges, ['slide', 'rebound']);
   assert.ok(head.daze > 1);
   assert.equal(catches, 0);
+  assert.deepEqual(perfect, ['slide', 'rebound']);
+
+  // A narrow head-on pass, on the same floor, is a real miss. Safe runs,
+  // generous clearances and a second attacker during cooldown don't count.
+  enemies.reset();
+  Object.assign(prey, { grounded: true, alt: 0, vy: 0 });
+  const right = new T.Vector3().crossVectors(up, heading);
+  function pass(lateral) {
+    const enemy = enter('anonRed', .51);
+    enemy.up.copy(walk(enemy.up, right, lateral));
+    frames(9);
+    enemies.dismiss(enemy);
+  }
+  prey.safe = true;
+  pass(.74);
+  prey.safe = false;
+  pass(1.2);
+  assert.equal(perfect.length, 2);
+  pass(.74);
+  pass(.74);
+  assert.deepEqual(perfect, ['slide', 'rebound', 'sidestep']);
+  frames(211);
+  pass(.74);
+  assert.equal(perfect.length, 4);
+  enemies.reset();
+  enter('anonRed', .45);
+  frames(1);
+  assert.equal(catches, 1);
+  assert.equal(perfect.length, 4, 'an automatic leaf save is not a dodge');
+  enemies.reset();
+  Object.assign(prey, { grounded: false, alt: .12, vy: 9 });
+  save = 'evade';
+  const escaped = enter('anonRed', .45);
+  frames(1);
+  assert.equal(escaped.mode, 'run');
+  assert.ok(escaped.daze > 3);
+  assert.deepEqual(perfect, ['slide', 'rebound', 'sidestep', 'sidestep', 'jump']);
 });
 
 test('katana trails survive first sample and settled notes skip matrix uploads', t => {

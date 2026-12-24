@@ -4,7 +4,7 @@ import * as T from 'three';
 import { createEnemies } from '../src/enemies.js';
 import { NEAR } from '../src/zombie.js';
 import { uniforms } from '../src/materials.js';
-import { SPAWN, anyTangent, surfacePoint, walk, rng } from '../src/sphere.js';
+import { R, SPAWN, anyTangent, surfacePoint, walk, rng } from '../src/sphere.js';
 
 test('ordinary wave, silent gallery, double hit, retry, staged ending and full horde', t => {
   const noop = () => {};
@@ -20,7 +20,8 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   surfacePoint(up, 3.85, camera.position).addScaledVector(heading, -7.3);
   camera.lookAt(surfacePoint(up, 1.25).addScaledVector(heading, 5.5));
   let catches = 0, sounds = 0, tests = 0;
-  const world = { places: { find: () => null, floor: () => 0, open: () => { tests++; return true; } },
+  let blocked = false;
+  const world = { places: { find: () => null, floor: () => 0, open: () => { tests++; return !blocked; } },
     solids: { near: () => [] }, trees: [], tombs: [], sprouts: [] };
   const enemies = createEnemies(scene, world, { camera, shadowLayer: 1,
     sound: { play: () => sounds++ }, onCatch: () => { catches++; return false; },
@@ -48,6 +49,40 @@ test('ordinary wave, silent gallery, double hit, retry, staged ending and full h
   frames(5);
   assert.equal(active().length, 1);
   assert.equal(active()[0].order.i, 40);
+
+  // Even a simultaneous location wave must leave the opening corridor
+  // clear and respect the same hard proof cap as live orders.
+  enemies.reset();
+  prey.speed = 10.5;
+  blocked = true;
+  for (let i = 0; i < 12; i++) enemies.offer({ usd: 21, who: 'anonRed', note: 'test', tight: true });
+  frames(1);
+  assert.equal(active().length, 0, 'no fallback into a closed wall');
+  blocked = false;
+  frames(20);
+  assert.equal(active().length, 3);
+  const right = new T.Vector3().crossVectors(up, heading);
+  for (const e of active()) assert.ok(Math.abs(e.exit.dot(right)) * R > 9);
+  const runner = active()[0];
+  const collide = () => {
+    runner.mode = 'run';
+    runner.speed = 7; runner.t = 1; runner.think = 2; runner.alt = 0;
+    runner.heading.copy(heading).negate();
+    walk(up, heading, .31, runner.up);
+    frames(1);
+  };
+  collide();
+  assert.equal(catches, 0, 'contact inside the opening grace is harmless');
+  for (const e of active()) if (e !== runner) enemies.dismiss(e);
+  prey.safe = true;
+  frames(280);
+  prey.safe = false;
+  collide();
+  assert.equal(catches, 1, 'the first ten seconds have elapsed');
+  prey.speed = 0;
+  enemies.reset();
+  enemies.offer({ usd: 10, who: 'benny', note: 'test' });
+  frames(1);
   enemies.level = 4;
   enemies.offer({ usd: 11, who: 'xiii' });
   frames(144);

@@ -1,4 +1,4 @@
-import { canShareOrder, cardAlt, cardImage, createPost } from './post-copy.js';
+import { canShareOrder, cardAlt, cardFacts, cardImage, createPost, scenes } from './post-copy.js';
 
 const $ = id => document.getElementById(id);
 const names = { game: 'The game', run: 'My run', win: 'Victory', order: 'Killer order', first: 'Best · #1', podium: 'Best · Top 3' };
@@ -17,23 +17,52 @@ const signInErrors = {
 
 // Only decode the requested artwork. The thumbnail's layout dimensions
 // and the WebGL canvas resolution must not affect the clipboard image.
-async function cardPNG(src) {
-  const image = new Image();
-  image.src = src;
-  await image.decode();
+function proofPrint(image, facts) {
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
-  canvas.getContext('2d').drawImage(image, 0, 0);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(image, 0, 0);
+  if (facts.length && ctx.fillText) {
+    // Keep faces and the original logo unobscured. Only local run facts and
+    // the verified public rank go on the strip. No external avatars or IDs.
+    ctx.scale(canvas.width / 1200, canvas.height / 630);
+    const fade = ctx.createLinearGradient(0, 445, 0, 630);
+    fade.addColorStop(0, 'rgba(2,7,21,0)');
+    fade.addColorStop(.56, 'rgba(2,7,21,.87)');
+    fade.addColorStop(1, 'rgba(2,7,21,.99)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(0, 445, 1200, 185);
+    const width = 1140 / facts.length;
+    ctx.textAlign = 'center';
+    facts.forEach(([title, value], i) => {
+      const x = 30 + (i + .5) * width;
+      ctx.fillStyle = '#c1e3fa';
+      ctx.font = '500 24px "Barlow Condensed", sans-serif';
+      ctx.fillText(title.toUpperCase(), x, 545, width - 26);
+      ctx.fillStyle = i ? '#ffffff' : '#aeffbf';
+      ctx.font = '700 50px "Barlow Condensed", sans-serif';
+      ctx.fillText(value, x, 598, width - 28);
+      ctx.fillStyle = '#8abbcd73';
+      if (i) ctx.fillRect(30 + i * width, 531, 2, 64);
+    });
+  }
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('PNG unavailable')), 'image/png');
   });
 }
 
+async function cardPNG(src, facts) {
+  const image = new Image();
+  image.src = src;
+  await image.decode();
+  return proofPrint(image, facts);
+}
+
 function shareCard(prefix, onCopy) {
   const button = $(prefix + '-copy'), status = $(prefix + '-copy-status');
   const download = $(prefix + '-card'), preview = $(prefix + '-image');
-  let current, version = 0;
+  let current, version = 0, facts, key, ready, objectURL;
   button.onclick = async () => {
     if (!current || button.disabled) return;
     onCopy?.(current);
@@ -44,7 +73,7 @@ function shareCard(prefix, onCopy) {
       if (!navigator.clipboard?.write || !globalThis.ClipboardItem) throw Error('Clipboard unavailable');
       // Start writing in the click handler while browser activation is live.
       // Safari accepts a promise for the PNG even if the JPEG is still loading.
-      const png = cardPNG('./' + cardImage(current));
+      const png = ready || cardPNG('./' + cardImage(current), facts);
       png.catch(() => {}); // A rejected write may never consume the image promise.
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
       if (version === ticket) status.textContent = 'Copied! Paste the image into your post on X.';
@@ -54,8 +83,15 @@ function shareCard(prefix, onCopy) {
       if (version === ticket) button.disabled = false;
     }
   };
-  return kind => {
-    if (kind === current) return;
+  return (kind, stats = []) => {
+    const next = JSON.stringify([kind, stats]);
+    if (key === next) return;
+    key = next;
+    facts = stats;
+    ready = null;
+    if (objectURL) URL.revokeObjectURL(objectURL);
+    objectURL = null;
+    preview.onload = null;
     current = kind;
     version++;
     status.textContent = '';
@@ -65,6 +101,18 @@ function shareCard(prefix, onCopy) {
     download.download = 'Dead-Chain-' + kind + '.jpg';
     preview.alt = cardAlt[kind];
     download.ariaLabel = 'Download card. ' + preview.alt;
+    if (stats.length) preview.onload = () => {
+      preview.onload = null;
+      // The thumbnail remains a working JPEG download on browsers without
+      // canvas export. Replace it only once the full PNG is available.
+      const job = ready = Promise.resolve().then(() => proofPrint(preview, stats));
+      job.then(blob => {
+        if (ready !== job) return;
+        objectURL = URL.createObjectURL(blob);
+        download.download = 'Dead-Chain-' + kind + '.png';
+        preview.src = download.href = objectURL;
+      }).catch(() => { if (ready === job) ready = null; });
+    };
     preview.src = download.href = './' + cardImage(kind);
   };
 }
@@ -74,9 +122,10 @@ function shareCard(prefix, onCopy) {
 export function createSocial() {
   const picker = $('post-kind'), post = $('post-x');
   const links = [...document.querySelectorAll('[data-x-profile]')];
-  let result, place, chosen, choices;
+  let result, place, chosen, choices, shot = 0;
+  const pictures = [null, ...Object.keys(scenes)];
   // Keep the copied template selected if the live leaderboard just caught up.
-  const showResultCard = shareCard('post', kind => { chosen = kind; });
+  const showResultCard = shareCard('post', () => { chosen = picker.value; });
   const showRankCard = shareCard('rank');
   function draw() {
     if (!result) return;
@@ -95,16 +144,26 @@ export function createSocial() {
     if (!options.includes(chosen)) chosen = null;
     const kind = chosen || options[0];
     picker.value = kind;
-    const draft = createPost(kind, { ...result, ...place });
+    const scene = pictures[shot], data = { ...result, ...place, scene };
+    const draft = createPost(kind, data);
     post.href = draft.intent;
     post.title = draft.text;
-    showResultCard(kind);
+    $('post-text').textContent = draft.text;
+    $('post-scene').textContent = (scene ? scenes[scene] : names[kind]) + '  ·  ' + (shot + 1) + '/' + pictures.length;
+    showResultCard(scene || kind, cardFacts(kind, data));
   }
-  picker.onchange = () => { chosen = picker.value; draw(); };
+  function browse(delta) {
+    chosen = picker.value;
+    shot = (shot + delta + pictures.length) % pictures.length;
+    draw();
+  }
+  $('post-prev').onclick = () => browse(-1);
+  $('post-next').onclick = () => browse(1);
+  picker.onchange = () => { chosen = picker.value; shot = 0; draw(); };
   function board(key, mine) {
     const link = $('rank-post'), kind = medal(mine) || 'game';
     const draft = createPost(kind, { ...mine, board: key });
-    showRankCard(kind);
+    showRankCard(kind, cardFacts(kind, { ...mine, board: key }));
     link.href = draft.intent;
     link.title = draft.text;
     link.textContent = kind === 'game' ? 'Share Dead Chain on X' : 'Share my #' + mine.rank + ' on X';
@@ -303,7 +362,13 @@ export function createSocial() {
       if (enabled && !pending && !loaded && !busy && api.hasCredential()) lookup('profile', false);
     },
     presentResult(won, score, details) { result = { ...details, won, score }; draw(); pending?.check(); },
-    dismissResult() { result = place = chosen = choices = null; showResultCard(null); if (!pending) note(); },
+    dismissResult() {
+      result = place = chosen = choices = null;
+      shot = 0;
+      $('post-review').open = false;
+      showResultCard(null);
+      if (!pending) note();
+    },
     place(board, mine) { place = mine && { board, rank: mine.rank, value: mine.value }; draw(); },
     board,
   };

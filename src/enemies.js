@@ -28,7 +28,7 @@ import { CLIMB as ANYWHERE } from './places.js';
 import { malletSwing, actFor, strokeAt } from './fates.js';
 import { uniforms, HOLES } from './materials.js';
 import { pitGeometry, pitMaterials } from './pit.js';
-import { createPacing, MAX_ACTIVE } from './pacing.js';
+import { createPacing, MAX_ACTIVE, packLimit } from './pacing.js';
 import { createSeedRun } from './seed-run.js';
 import { coarsen } from './shapes.js';
 import { blockDepth } from './skin-cache.js';
@@ -94,7 +94,7 @@ function holeGeometry() {
   return g;
 }
 
-export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, onDread, onFoot, onStomp, camera, sound, shadowLayer = null }) {
+export function createEnemies(scene, world, { onCatch, onDodge, onPerfect, onPaid, onSlip, onDread, onFoot, onStomp, camera, sound, shadowLayer = null }) {
   const crowd = [];
   const bySizeOnScreen = (a, b) => a.priority - b.priority;
   let frameIndex = 0;
@@ -227,6 +227,20 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
   const warmBatches = batchCrowd(scene, camera, frustum, pool, shadowLayer);
   const finish = createSeedRun(world, pool);
   const free = (dir) => pool.every((e) => e.mode === 'off' || metres(e.exit, dir) > 2.6);
+  // Leave the opening sprint lane clear. In particular, do not dig a pit
+  // immediately under the point Pip will reach as the climb ends.
+  function clearEntry(dir, room) {
+    if (prey.speed > 4 && level < 3) {
+      side.crossVectors(prey.up, prey.heading);
+      const shoulder = pacing.intro ? 8 : level === 0 ? 4 : 2;
+      if (Math.abs(dir.dot(side)) * R < room + shoulder) return false;
+    }
+    if (!free(dir) || !places.open(dir, room)) return false;
+    for (const wall of world.solids.near(dir)) {
+      if (metres(wall.dir, dir) <= wall.r + room - .1) return false;
+    }
+    return true;
+  }
   // Somewhere ahead of Pip: in front of a headstone if one is handy, otherwise
   // straight out of the ground.
   function findExit(pip, heading, room, tight) { // tight: all round him, and close
@@ -237,16 +251,16 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
       for (let i = 0; i < 24; i++) {
         flatten(tmp.copy(heading), tight).applyAxisAngle(tight, Math.random() * 6.2832);
         dir = walk(tight, tmp, 6 + Math.random() * 10);
-        if (metres(dir, pip) > 8.5 && free(dir) && places.open(dir, room)) break;
+        if (metres(dir, pip) > 8.5 && clearEntry(dir, room)) return dir;
       }
-      return dir;
+      return null;
     }
     if (Math.random() < 0.5) for (const g of world.tombs) {
       const d = metres(g.dir, pip);
-      if (d < close || d > far || !places.open(g.dir, room)) continue;
+      if (d < close || d > far) continue;
       flatten(tmp.copy(g.dir).sub(pip), pip);
       const a = Math.abs(signedAngle(heading, tmp, pip));
-      if (a > 0.9 * spread || !free(g.dir)) continue;
+      if (a > 0.9 * spread || !clearEntry(g.dir, room)) continue;
       const s = Math.random();
       if (s < score) { score = s; best = g; }
     }
@@ -255,9 +269,9 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
     for (let i = 0; i < 16; i++) {
       tmp.copy(heading).applyAxisAngle(pip, (Math.random() - 0.5) * 2 * ((still ? 1.35 : 1) + i * 0.03));
       dir = walk(pip, tmp, close + Math.random() * (far - close));
-      if (free(dir) && places.open(dir, room) && world.solids.near(dir).every((c) => metres(c.dir, dir) > c.r + room - 0.1)) break;
+      if (clearEntry(dir, room)) return dir;
     }
-    return dir;
+    return null;
   }
   // Ninja comes out of a tree, if there is a good one ahead
   function findTree(pip, heading) {
@@ -270,7 +284,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
       if (a > (prey.speed < 2 ? 1.2 : 0.95) || !free(t.dir)) continue;
       flatten(tmp.copy(pip).sub(t.dir), t.dir);
       walk(t.dir, tmp, LEAP, next);
-      if (!world.solids.near(next).every((c) => metres(c.dir, next) > c.r + 0.5)) continue;
+      if (!clearEntry(next, .6)) continue;
       const s = a + Math.random() * 0.6;
       if (s < score) { score = s; best = t; }
     }
@@ -312,11 +326,15 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
   }
 
   function rise(e, order, pip, heading, formation = null, flank = null, limitGiant = false) {
-    if (e.mode !== 'off') clear(e);
     const who = order.who || draw(TIERS[tierOf(order.usd)].who);
     const size = Math.min(limitGiant ? 2.45 : Infinity, sizeOf(order.usd, who));
     const tree = !formation && !flank && who === 'ninja' && size < 2.3 ? findTree(pip, heading) : null;
     const exit = formation || flank || tree?.dir || findExit(pip, heading, Math.max(1.2, 0.62 * size), order.tight);
+    // A blocked spawn must not erase the runner we hoped to rotate out.
+    if (!exit) return false;
+    if (e.mode !== 'off') clear(e);
+    e.opening = !formation && !flank && pacing.intro;
+    e.approaching = false;
     e.zombie = BEASTS[who] ? e.beast : e.man;
     Object.assign(e, { order, tree, plan: null, cool: 2 + Math.random() * 3, mode: tree ? 'tree' : 'climb', t: 0, grow: 0, size, haste: haste(order.usd) / lerp(1, 1.5, clamp((size - 2.4) / 2.4, 0, 1)) });
     Object.assign(e, { way: ANYWHERE, jeer: 0, cut: false, faint: 0, tired: 0, place: -1, hops: !!HOPS[who], coil: 0, grip: 0, daze: 0, slow: 0, alt: 0, vy: 0, ground: true, tilt: 0, scaling: null, mantle: 0, fly: 0, slash: 0, fire: 0, act2: swordsman(who) ? 0 : 1 + Math.random() * 2, think: 0, style: 'direct', hand: Math.random() < 0.5 ? 1 : -1, surge: 1, look: 0, sees: true, path: null, blocked: false, dash: 0, rest: 0, perch: null, how: '', stall: 0 });
@@ -356,6 +374,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
     noise('dig', e);
     if (!limitGiant && e.tier === TIERS.length - 1) onDread(order);
     e.moan = 0.4 + Math.random() * 2.5;
+    return true;
   }
 
   // A king shoulders a smaller runner out of his lane. Apply the displacement
@@ -676,11 +695,21 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
   // One conspicuous wind-up at a time. Once the feet plant there is no
   // homing, even when Pip cuts across the attacker's path.
   let warning = 0, dodgeWait = 0;
+  // One reward per near miss, even if several attacks overlap in one
+  // simulation step. Resolve after all contacts so a catch always wins.
+  let perfectWait = 0, perfectKind = '', attacker = null, caught = false;
+  const learning = e => e.opening && pacing.intro;
+  function perfect(kind, e) {
+    if (!onPerfect || perfectWait > 0 || attacker || !hunting || e.horde ||
+        learning(e) || pacing.protected || prey.safe || prey.speed < 4) return;
+    perfectKind = kind;
+    attacker = e;
+  }
   function cleanSlide(e, pip, alt) {
-    if (dodgeWait > 0 || !onDodge || !hunting || e.horde || pacing.protected ||
+    if (dodgeWait > 0 || !onDodge || !hunting || e.horde || learning(e) || pacing.protected ||
         !pip.slide || pip.speed < 4 || Math.abs(alt - e.alt) > .9) return;
     dodgeWait = .8;
-    onDodge('slide', e);
+    if (onDodge('slide', e)) perfect('slide', e);
   }
   function tricks(e, dt, pip, gap, alt) {
     e.act2 -= dt;
@@ -780,6 +809,8 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
   }
   function chase(e, dt, pip, alt, gap) {
     e.still = false;
+    const approaching = e.approaching;
+    e.approaching = false;
     if ((e.think -= dt) <= 0) ponder(e, gap, pip);
     if (e.fly > 0) { // a cat in the air
       e.fly -= dt; e.zombie.lunge = 1;
@@ -807,7 +838,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
       const wild = dog && off > 0.8 && gap < 11;
       const turn = e.path && !e.sees ? 8 : (dog ? (wild ? 2.6 : gap < 5 ? 0.4 : 0.95) : e.speed < 5.5 ? 1.5 : lerp(2.3, 1.5, clamp((e.size - 1.2) / 2, 0, 1)) * (gap < 4 ? 0.7 : 1)) * (e.fire > 0 ? 2.5 : 1);
       if (e.scaling === null && !e.brace && !e.rush) e.heading.applyAxisAngle(e.up, clamp(angle, -turn * dt, turn * dt));
-      const trick = pip.safe ? 1 : tricks(e, dt, pip, gap, alt);
+      const trick = pip.safe || learning(e) ? 1 : tricks(e, dt, pip, gap, alt);
       if (trick < 0) return true;
       if (e.fly > 0) return false;
       // Close in he throws himself forward
@@ -851,18 +882,34 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
     }
     // Four legs reach further ahead, but are easier to jump over. Nobody grabs him through a floor
     const up = alt - e.alt;
-    if (pip.safe || e.cut || e.brace || e.trip > .22) return false;
+    if (pip.safe || learning(e) || e.cut || e.brace || e.trip > .22) return false;
     if (e.slash > 0 && e.slash < 0.42) return false; // the sword does it
     const radius = .26 + (e.zombie === e.beast ? .33 : .26) * e.size;
-    if (e.up.distanceToSquared(pip.up) * R * R >= radius * radius || up <= -1) return false;
+    const gap2 = e.up.distanceToSquared(pip.up) * R * R;
+    const crown = e.size * e.zombie.height;
+    // Cross a hostile runner's path within a hand's breadth of contact.
+    // Skirting a wall, following a runner or standing still never qualifies.
+    if (gap2 < (radius + .66) ** 2 && e.sees && !e.blocked && !e.still &&
+        e.scaling === null && e.ground && e.rest <= 0 && e.now > 2 &&
+        e.heading.dot(pip.heading) < -.2 && pip.speed >= 4 && !pip.slide) {
+      const ahead = tmp.copy(e.up).sub(pip.up).dot(pip.heading) * R;
+      e.approaching = ahead > 0;
+      if (approaching && ahead <= 0 && ahead >= -.65) {
+        if (gap2 >= radius * radius && gap2 < (radius + .36) ** 2 &&
+            pip.grounded && Math.abs(up) < .75) perfect('sidestep', e);
+        else if (!pip.grounded && gap2 < radius * radius && up >= crown * .74 &&
+            up < crown * .74 + .52) perfect('jump', e);
+      }
+    }
+    if (gap2 >= radius * radius || up <= -1) return false;
     if (pip.slide && (e.fly > 0 || e.lunge > 0 || e.rush > 0 || (e.slash > 0 && e.slash <= .65) || (e.size >= 2 && e.zombie !== e.beast))) {
       cleanSlide(e, pip, alt);
       return false;
     }
-    const crown = e.size * e.zombie.height;
     if (!pip.grounded && pip.vy < 0 && up >= crown * .74 && up <= crown * 1.06 &&
         hunting && e.ground && e.scaling === null && !e.horde && !pacing.protected &&
         onDodge?.('rebound', e)) {
+      perfect('rebound', e);
       e.daze = 1.4; e.rush = e.fire = e.slash = 0;
       dig(e.up, 3, .4);
       return false;
@@ -873,8 +920,10 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
   function take(e, pip) {
     if (e.plan) release(e);
     if (!e.horde && pacing.protected) { e.daze = 1.5; return; }
-    const laid = onCatch(e); // false, or the height of the earth he will be buried in: he may have been brought down to it
-    if (laid === false) { e.daze = 3.5; if (!e.horde) pacing.rescue(); return; } // something he carries turned it aside
+    const laid = onCatch(e); // a jump, an item save or the height of the burial
+    if (laid === 'evade') perfect('jump', e);
+    else caught = true;
+    if (laid === false || laid === 'evade') { e.daze = 3.5; if (!e.horde) pacing.rescue(); return; }
     e.mode = 'gloat'; e.t = 0; if (swordsman(e.who)) e.slash = 0.01; // one more stroke, for the look of it
     // step back so the fresh grave can be seen
     flatten(aim.copy(e.up).sub(pip.up), pip.up);
@@ -885,11 +934,16 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
 
   let most = MAX_ACTIVE; // how many may be up at once
   function spawn(order, rotate = false, flank = null, limitGiant = false) {
-    if (most < MAX_ACTIVE && !(rotate && flank)) { let n = 0; for (const o of pool) if (o.mode !== 'off') n++; if (n >= most) return false; }
+    // All arrival lanes share the same pool, including guards, bells and
+    // other landmark waves. At capacity, only an unseen slot may rotate.
+    const cap = Math.min(most, finish.active ? MAX_ACTIVE : packLimit(level));
+    let n = 0;
+    for (const o of pool) if (o.mode !== 'off') n++;
+    if (n > cap || !cap) return false;
+    rotate ||= n === cap;
     const e = spare(order, prey.up, rotate);
     if (!e) return false;
-    rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading, null, flank, limitGiant);
-    return true;
+    return rise(e, order, prey.up, prey.speed < 2 ? prey.view : prey.heading, null, flank, limitGiant);
   }
 
   return {
@@ -1038,7 +1092,8 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
       return n;
     },
     reset(options) {
-      warning = dodgeWait = 0;
+      warning = dodgeWait = perfectWait = 0;
+      attacker = null;
       pacing.reset(options); pool.forEach(clear); props.reset(); weapons.reset();
       finish.reset(options?.retry);
       uniforms.uPitN.value = 0;
@@ -1144,6 +1199,9 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
       }
 
       warning -= dt; dodgeWait -= dt;
+      perfectWait -= dt;
+      attacker = null;
+      caught = false;
       nearest = 99;
       for (const e of pool) {
         if (e.mode === 'off') continue;
@@ -1151,6 +1209,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
         let k = 0;
         e.cool -= dt;
         if (e.mode !== 'run' || pip.safe || e.daze > 0 || e.jeer > 0 || !hunting) {
+          e.approaching = false;
           e.brace = e.rush = e.trip = e.shoved = e.shove = 0;
         }
         if (e.mode === 'tree') {
@@ -1184,7 +1243,7 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
           }
           // Running into his hands is as bad as being run down
           if (e.daze > 0) e.daze -= dt;
-          else if (playing && !pip.safe && k > 0.3 && alt < 0.5 * e.size && alt > -0.9 && metres(walk(e.up, e.heading, 0.75 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
+          else if (playing && !pip.safe && !learning(e) && k > 0.3 && alt < 0.5 * e.size && alt > -0.9 && metres(walk(e.up, e.heading, 0.75 * e.size, tmp), pip.up) < 0.2 + 0.32 * e.size) { take(e, pip); k = 0; }
           else if (k >= 1) {
             e.t = 0; e.mode = 'run';
             e.speed = speedOf(e.order.usd, distance, e.who);
@@ -1299,6 +1358,10 @@ export function createEnemies(scene, world, { onCatch, onDodge, onPaid, onSlip, 
         }
       }
 
+      if (attacker && !caught) {
+        perfectWait = 3.5;
+        onPerfect(perfectKind, attacker);
+      }
       props.update(dt, time);
       weapons.update(dt, time, playing && !pip.safe ? surfacePoint(pip.up, alt + 0.6, body3) : null, (at) => { sound.play('slap', { at }); onPaid?.(); });
       // Money on the ground is slippery, for him and for them alike

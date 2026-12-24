@@ -138,19 +138,36 @@ export class Site {
   // One square per metre, in two layers: the ground with everything on it, and
   // the cellar. A field says how many squares it is from each of them to Pip.
   chart() {
-    const half = Math.ceil((this.halfSide ?? this.radius) + 3), n = half * 2, h = new Float32Array(n * n * 2).fill(NaN);
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = i + 0.5 - half, z = j + 0.5 - half, well = this.wells.some((w) => inside(w, x, z, 0));
-      let y = well ? NOWHERE : 0, deep = this.halls.some((q) => inside(q, x, z, 0.35)) ? -4.2 : NaN;
-      for (const s of this.solids) {
-        if (!inside(s, x, z, s.slope ? 0.1 : 0.34)) continue;
-        const top = topOf(s, x, z);
-        if (top > -0.6 || well) { if (s.y0 < 1.9) y = Math.max(y, top); }
-        if (s.y1 < -0.2 && s.y0 < -3.4 && !Number.isNaN(deep) && !s.slope) deep = top > -1.5 ? NaN : Math.max(deep, top); // walls and trains
+    const half = Math.ceil((this.halfSide ?? this.radius) + 3), n = half * 2, m = n * n;
+    const h = new Float32Array(2 * m).fill(NaN, m);
+    const wells = this.wells.length ? new Uint8Array(m) : null;
+    if (wells || this.halls.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i + 0.5 - half, z = j + 0.5 - half, k = j * n + i;
+      if (wells && this.wells.some(w => inside(w, x, z, 0))) { wells[k] = 1; h[k] = NOWHERE; }
+      if (this.halls.some(q => inside(q, x, z, .35))) h[k + m] = -4.2;
+    }
+    // Visit each obstacle's conservative footprint in construction order.
+    // The exact rotated rectangle, drum and slope tests still decide each
+    // cell. This avoids scanning every prop for every metre of Times Square.
+    for (const s of this.solids) {
+      const pad = s.slope ? .1 : .34;
+      const dx = s.r ? s.r + pad : (s.hw + pad) * Math.abs(s.c) + (s.hd + pad) * Math.abs(s.s);
+      const dz = s.r ? s.r + pad : (s.hd + pad) * Math.abs(s.c) + (s.hw + pad) * Math.abs(s.s);
+      const x0 = Math.max(0, Math.floor(s.x - dx + half)), x1 = Math.min(n, Math.ceil(s.x + dx + half));
+      const z0 = Math.max(0, Math.floor(s.z - dz + half)), z1 = Math.min(n, Math.ceil(s.z + dz + half));
+      for (let j = z0; j < z1; j++) for (let i = x0; i < x1; i++) {
+        const x = i + .5 - half, z = j + .5 - half;
+        if (!inside(s, x, z, pad)) continue;
+        const k = j * n + i, top = topOf(s, x, z);
+        if ((top > -.6 || wells?.[k]) && s.y0 < 1.9) h[k] = Math.max(h[k], top);
+        if (s.y1 < -.2 && s.y0 < -3.4 && !s.slope && !Number.isNaN(h[k + m]))
+          h[k + m] = top > -1.5 ? NaN : Math.max(h[k + m], top);
       }
-      for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r + 0.5) y = NaN; else if (l < p.r + RIM) y = p.rim; }
-      if (this.wards.some((w) => inside(w, x, z, 0.5))) y = NaN;
-      h[j * n + i] = y; h[n * n + j * n + i] = deep;
+    }
+    if (this.pools.length || this.wards.length) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const x = i + .5 - half, z = j + .5 - half, k = j * n + i;
+      for (const p of this.pools) { const l = Math.hypot(x - p.x, z - p.z); if (l < p.r + .5) h[k] = NaN; else if (l < p.r + RIM) h[k] = p.rim; }
+      if (this.wards.some(w => inside(w, x, z, .5))) h[k] = NaN;
     }
     this.map = { half, n, h };
   }
@@ -262,7 +279,13 @@ export function createPlaces(sites) {
   // Insert in map order so overlapping sites keep the original priority.
   // The arc radius bounds the shorter chord. Only the dot test admits a site.
   const nearby = new Hash(16, 6);
-  for (const site of sites) nearby.add({ dir: site.dir, r: site.radius, site });
+  // Prepare the fixed height grids before the first chase. The live Helix
+  // treads attach later and must never be baked into these maps.
+  for (const site of sites) {
+    nearby.add({ dir: site.dir, r: site.radius, site });
+    if (!site.map) site.chart();
+    site.seekLimit = Math.cos((site.radius + 45) / R) - 1e-8;
+  }
   let turn = 0, wait = 0, clock = 0;
   return {
     sites,
@@ -311,7 +334,11 @@ export function createPlaces(sites) {
       if ((wait -= dt) > 0) return;
       wait = 0.07;
       let s = this.find(up), far = Infinity;
-      if (!s) for (const o of sites) { const d = o.dir.angleTo(up) * R - o.radius; if (d < 45 && d < far) { far = d; s = o; } } // he has just left it: to the edge, then
+      if (!s) for (const o of sites) {
+        if (o.dir.dot(up) < o.seekLimit) continue;
+        const d = o.dir.angleTo(up) * R - o.radius;
+        if (d < 45 && d < far) { far = d; s = o; }
+      } // he has just left it: to the edge, then
       if (!s) return;
       s.local(up, p);
       // A square maze only needs a square pathfinding field, even though
