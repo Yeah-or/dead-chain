@@ -15,6 +15,8 @@ npm run dev
 
 `npm run build` writes a static site to `dist/`. Run `npm test` to check routes, spacing, graphics formats and chase pacing.
 
+Vercel publishes every push to `main` at [deadchain.fun](https://deadchain.fun/). The game's first address, `yeah-or.github.io/dead-chain`, only sends players there, together with the progress their browser saved.
+
 ## Finishing a run
 
 **Bury Injective to win.** Find a grave glowing blue and violet. Place the INJ headstone in the slot at the head of the grave.
@@ -201,6 +203,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/records.js`, `src/rankings.js` | Run clocks, saved scores and live boards |
 | `leaderboard/worker.js` | Public rankings and optional X profile linking |
 | `src/social.js`, `src/post-copy.js`, `tools/link-cards.mjs` | X profile controls, share drafts and static link previews |
+| `src/moved.js`, `tools/old-address.mjs` | Bringing players and their saved progress over from the first address |
 | `src/sphere.js` | Terrain height and walking on a sphere |
 | `src/world.js` | Places everything on the planet, sky, mist |
 | `src/locations.js` | Map plan: sites, sizes, positions |

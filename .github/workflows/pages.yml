@@ -1,7 +1,15 @@
-name: Publish the game
+# The game itself is published at deadchain.fun by Vercel on every push. This
+# keeps its first address, yeah-or.github.io/dead-chain, sending players there.
+name: Send players on from the old address
 on:
   push:
     branches: [main]
+    paths:
+      - .github/workflows/pages.yml
+      - tools/old-address.mjs
+      - tools/link-cards.mjs
+      - src/post-copy.js
+      - public/cards/**
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,12 +29,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npx vite build --base=./
+      - run: node tools/old-address.mjs old
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: old
       # A fresh artifact can take a moment to show up in GitHub's own list
       - run: sleep 10
       - id: deploy
