@@ -1208,7 +1208,7 @@ function prepareView(occlude) {
   // Update both camera matrices before culling, also during load.
   enemies.prepareView();
   world.sites.occlusion.update(camera, occlude);
-  world.prepareProps(camera);
+  world.prepareProps(camera, occlude && !shadowless ? moonLight : null);
   updatePitBounds();
   world.prepareGround();
 }

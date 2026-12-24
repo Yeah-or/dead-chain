@@ -428,6 +428,9 @@ export function groundMaterial(textures, solid = false) {
       GROUND + 'uniform float uBeat, uWaveR, uTime; uniform vec3 uWaveOrigin, uPulse; uniform bool uOpenings; uniform mat4 uWells[2], uPool; uniform int uImpactN; uniform vec4 uImpact[8]; uniform vec2 uRadii[8];\n' + PIT_TEST + VERT_HEAD + NOISE +
       s.fragmentShader
         .replace('void main() {', BUMP + SNOW + '\nvoid main() {')
+        // Ground has neither metal nor a metal map. With this constant,
+        // Three's specular and diffuse Fresnel terms share the same F0.
+        .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = 0.;')
         .replace('#include <color_fragment>', /* glsl */ `
           #include <color_fragment>
           ${solid ? '' : `
@@ -447,17 +450,33 @@ export function groundMaterial(textures, solid = false) {
           vec3 gp = vWP * .29; // one tile every 3.4 m
           vec4 soilT = vec4(0.), turfT = vec4(0.), a, b;
           vec3 leanS = vec3(0.), leanT = vec3(0.);
-          // Looked at from three sides; nearly always only one or two matter
-          if (pw.x > .02) { a = texture(uSoil, gp.yz); b = texture(uTurf, gp.zy); soilT += a * pw.x; turfT += b * pw.x; leanS.yz += (a.xy - .5) * pw.x; leanT.zy += (b.xy - .5) * pw.x; }
-          if (pw.y > .02) { a = texture(uSoil, gp.zx); b = texture(uTurf, gp.xz); soilT += a * pw.y; turfT += b * pw.y; leanS.zx += (a.xy - .5) * pw.y; leanT.xz += (b.xy - .5) * pw.y; }
-          if (pw.z > .02) { a = texture(uSoil, gp.xy); b = texture(uTurf, gp.yx); soilT += a * pw.z; turfT += b * pw.z; leanS.xy += (a.xy - .5) * pw.z; leanT.yx += (b.xy - .5) * pw.z; }
+          // Capture the original mip gradients before diverging. The two
+          // normalized texture heights are in [0,1]. Skip a layer only
+          // when even its highest possible relief has zero blend weight.
+          vec3 gx = dFdx(gp), gy = dFdy(gp);
+          float life = lifeAt(vWP);
+          float base = big - .47 + (mid - .5) * .12;
+          if (life > 0. || base < .251) {
+            if (pw.x > .02) { a = textureGrad(uSoil, gp.yz, gx.yz, gy.yz); soilT += a * pw.x; leanS.yz += (a.xy - .5) * pw.x; }
+            if (pw.y > .02) { a = textureGrad(uSoil, gp.zx, gx.zx, gy.zx); soilT += a * pw.y; leanS.zx += (a.xy - .5) * pw.y; }
+            if (pw.z > .02) { a = textureGrad(uSoil, gp.xy, gx.xy, gy.xy); soilT += a * pw.z; leanS.xy += (a.xy - .5) * pw.z; }
+          }
+          if (life > 0. || base + (1. - soilT.z) * .16 > -.091) {
+            if (pw.x > .02) { b = textureGrad(uTurf, gp.zy, gx.zy, gy.zy); turfT += b * pw.x; leanT.zy += (b.xy - .5) * pw.x; }
+            if (pw.y > .02) { b = textureGrad(uTurf, gp.xz, gx.xz, gy.xz); turfT += b * pw.y; leanT.xz += (b.xy - .5) * pw.y; }
+            if (pw.z > .02) { b = textureGrad(uTurf, gp.yx, gx.yx, gy.yx); turfT += b * pw.z; leanT.yx += (b.xy - .5) * pw.z; }
+          }
           // Moss creeps over the low parts of the soil first
           float mossy = smoothstep(-.09, .09, big - .47 + (turfT.z - soilT.z) * .16 + (mid - .5) * .12);
           lean = mix(leanS * 1.25, leanT, mossy);
           float fine = mix(soilT.z, turfT.z, mossy);
           // Away from the veins, zone is zero and melt is saturated. Even
           // at the lowest possible ridge (-.011), its input is above .09.
-          float zone = smoothstep(.46, .6, fbm2(vWP * .075 + 40.));
+          vec3 vein = vWP * .075 + 40.;
+          float mask = vnoise(vein) * .66;
+          // The second octave can only add [0,.34].
+          if (mask > .119 && mask < .601) mask += vnoise(vein * 2.03 + 7.1) * .34;
+          float zone = smoothstep(.46, .6, mask);
           float ridge = 1.;
           if (zone > 0.) {
             vec3 cp = vWP * .17 + (fbm2(vWP * .5) - .5) * 1.3;
@@ -491,7 +510,6 @@ export function groundMaterial(textures, solid = false) {
           }
           if (snow > 0.) diffuseColor.rgb = mix(diffuseColor.rgb, snowTint(vWP) * (.9 + .16 * fine), snow);
           lean = mix(lean, lean * .22, snow);
-          float life = lifeAt(vWP);
           if (life > 0.) { // a meadow: deep grass, bare earth only where it was trodden, and flowers in drifts
             vec3 meadow = mix(vec3(.035,.16,.035), mix(vec3(.11,.36,.07), vec3(.2,.42,.08), smoothstep(.4, .7, mid)), turfT.z) * (.8 + big * .5);
             meadow = mix(meadow, mix(vec3(.12,.085,.05), vec3(.3,.22,.13), soilT.z), (1. - mossy) * smoothstep(.55, .8, soilT.z) * .45);
