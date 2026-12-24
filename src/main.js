@@ -21,7 +21,7 @@ import { menuBackdrop, stackedPortrait } from './title-places.js';
 const filmOnly = new URLSearchParams(location.search).get('finale') === '1';
 const standalone = filmOnly || location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
-import { createPipeline } from './render.js';
+import { createPipeline, settleUploads } from './render.js';
 import { budgets, createFrameSize } from './frame-size.js';
 import { installMoonCache } from './shadow-cache.js';
 import { createOpeningProfile } from './opening-profile.js';
@@ -69,7 +69,12 @@ const TIPS = [
   'Every four proofs of life unlock a checkpoint.',
 ];
 $('boot-tip').textContent = filmOnly ? 'The final seed · Best with headphones' : TIPS[Math.floor(Math.random() * TIPS.length)];
-const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 90); }); };
+const loaderFrame = () => new Promise(done => {
+  let fallback;
+  const frame = requestAnimationFrame(() => { clearTimeout(fallback); setTimeout(done, 0); });
+  fallback = setTimeout(() => { globalThis.cancelAnimationFrame?.(frame); done(); }, 90);
+});
+const boot = (stage, part) => { $('boot-stage').textContent = stage; $('boot-pct').textContent = `${Math.round(part * 100)}%`; $('boot-fill').style.transform = `scaleX(${part})`; return loaderFrame(); };
 await boot('Cutting the letters', 0.18);
 // Headstones are drawn with the title font, so it has to be ready first.
 await Promise.all(['700 40px "Grenze Gotisch"', '500 40px "Barlow Condensed"', '700 40px "Barlow Condensed"'].map((f) => document.fonts.load(f))).catch(() => {});
@@ -252,7 +257,8 @@ const tour = scout || !!debugScene && debugScene.has('tour');
 const horde = !!debugScene && !tour && debugScene.has('horde');
 const openingProfile = !horde && !filmOnly && (profiling || query.get('profile') === 'frames') ? createOpeningProfile() : null;
 const order = pipeline.order();
-order.passes(camera); world.warm(() => order.gather(scene, camera)); // the planet's shaders are built while the dead are being dug in
+const gather = () => order.gather(scene, camera);
+order.passes(camera); world.warm(gather, true); // start compiling before the enemy rigs are built
 await boot('Burying the dead', 0.72);
 const enemies = createEnemies(scene, world, { sound, camera, shadowLayer: 1, onDread, onPerfect, onDodge: (kind, e) => kind === 'rebound' ? moves.evade(e, state) : moves.dodge(state), onSlip: () => { if (state.slip > 0 || state.slide > 0) return; state.slip = 0.5; state.speed *= 0.55; state.stuck = Math.max(state.stuck, 0.5); tremor = Math.max(tremor, 0.1); sound.play('slap', { gain: 0.7, rate: 0.8 }); dust(4, 1, '#bfe6c2'); }, onFoot: snow.track, onStomp: (power) => { tremor = Math.max(tremor, 0.16 * power); }, onCatch: (e) => { if (horde) return false;
   if (moves.evade(e, state)) return 'evade';
@@ -1443,7 +1449,7 @@ const preview = () => { moonLight.shadow.needsUpdate = true; pipeline.warm(scene
 const shadowSize = moonLight.shadow.mapSize.clone();
 moonLight.shadow.mapSize.set(16, 16);
 const rehearse = (draw) => {
-  world.warm(draw);
+  world.warm(draw, draw === gather);
   world.update(uniforms.uTime.value, pos, camera.position);
   world.meadow.warm(draw, up, view);
   if (warmStart) world.meadow.update(up, view, true);
@@ -1452,7 +1458,7 @@ const rehearse = (draw) => {
   finale.warm(draw);
 };
 { // once through without drawing, so that all the shaders are being built at the same time; then for real
-  rehearse(() => order.gather(scene, camera));
+  rehearse(gather);
   for (let k = order.ready(), since = performance.now(); k < 1 && performance.now() - since < 90000; k = order.ready()) await boot('Lighting the lamps', 0.84 + 0.11 * k);
 }
 rehearse(preview);
@@ -1473,6 +1479,7 @@ if (warmStart) {
   frameSize.draw();
   pipeline.render(scene, camera);
   await boot('Lighting the lamps', .95);
+  await settleUploads(renderer.getContext(), loaderFrame);
   place(0);
   world.meadow.update(backdrop.up, ahead.copy(backdrop.view).negate(), true);
   moonLight.shadow.needsUpdate = !shadowless;

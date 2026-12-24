@@ -52,6 +52,26 @@ export function opaqueOrder(a, b) {
     a.material.id - b.material.id || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
 }
 
+// The warm-up submits real GPU work. Let the loader yield until those
+// commands finish instead of starting a chase behind a queue of uploads.
+// A lost context, incomplete WebGL implementation or a tab in the
+// background must never leave the Play button inaccessible.
+export async function settleUploads(gl, nextFrame) {
+  if (!gl.fenceSync || !gl.clientWaitSync || !gl.deleteSync || !gl.flush) return;
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  if (!fence) return;
+  try {
+    gl.flush();
+    const limit = performance.now() + 1500;
+    for (let n = 0; n < 90 && performance.now() < limit; n++) {
+      if (gl.isContextLost?.() || gl.clientWaitSync(fence, 0, 0) !== gl.TIMEOUT_EXPIRED) break;
+      await nextFrame();
+    }
+  } finally {
+    gl.deleteSync(fence);
+  }
+}
+
 export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = {}) {
   renderer.setOpaqueSort?.(opaqueOrder);
   const gl = renderer.getContext();
@@ -163,19 +183,29 @@ export function createPipeline(renderer, { strength = 0.2, threshold = 0.85 } = 
       const plain = new THREE.MeshDepthMaterial(), SIDE = [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide];
       const lit = { traverse(fn) { fresh.forEach(fn); }, traverseVisible() {} };
       const shade = { traverse(fn) { for (const o of dark) { Object.assign(o.material, o.as); fn(o); } }, traverseVisible() {} };
-      const kind = (o) => `${[].concat(o.material).map((m) => m.id)}|${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${o.isSkinnedMesh ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${Object.keys(o.geometry.attributes)}`;
+      // Build the depth proxy only for a new program. Using each of the
+      // thousands of live meshes as a prototype is particularly costly in V8.
+      function gatherDepth(o, m, features) {
+        const material = o.customDepthMaterial || plain;
+        const side = m.shadowSide ?? SIDE[m.side], alphaTest = m.alphaToCoverage ? .5 : m.alphaTest;
+        const key = `${material.id}|${features}|${side}|${m.map?.channel}|${!!m.alphaMap}|${alphaTest > 0}`;
+        if (met.has(key)) return;
+        met.add(key);
+        const as = { side, map: m.map, alphaMap: m.alphaMap || null, alphaTest };
+        dark.push(Object.create(o, { material: { value: material }, as: { value: as } }));
+      }
       return {
         gather(world, camera) {
           fresh.length = dark.length = 0;
           world.traverse((o) => {
             if (!o.geometry || !o.material) return;
-            const k = kind(o); if (!met.has(k)) { met.add(k); fresh.push(o); }
+            const features = `${o.isInstancedMesh ? (o.instanceColor ? 2 : 1) : 0}|${o.isSkinnedMesh ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${Object.keys(o.geometry.attributes)}`;
+            const multi = Array.isArray(o.material);
+            const k = `${multi ? o.material.map(m => m.id) : o.material.id}|${features}`;
+            if (!met.has(k)) { met.add(k); fresh.push(o); }
             if (!o.castShadow) return;
-            for (const m of [].concat(o.material)) { // the same way as the shadow map does it
-              const as = { side: m.shadowSide ?? SIDE[m.side], map: m.map, alphaMap: m.alphaMap || null, alphaTest: m.alphaToCoverage ? 0.5 : m.alphaTest };
-              const cast = Object.create(o, { material: { value: o.customDepthMaterial || plain }, as: { value: as } }), d = `${kind(cast)}|${as.side}|${m.map?.channel}|${!!m.alphaMap}|${as.alphaTest > 0}`;
-              if (!met.has(d)) { met.add(d); dark.push(cast); }
-            }
+            if (multi) for (const m of o.material) gatherDepth(o, m, features);
+            else gatherDepth(o, o.material, features);
           });
           if (!fresh.length && !dark.length) return;
           renderer.setRenderTarget(warmTarget);

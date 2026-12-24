@@ -552,23 +552,29 @@ export function createWorld(scene, sound, renderer, buildHut = null) {
     prepareProps(camera, moon) { colorBatches.prepare(camera, uniforms.uLifeR.value, moon); flock.prepare(camera); },
     // Show the graphics card every part of the planet once while loading, a few
     // at a time, so nothing is met for the first time in the middle of a run
-    warm(draw) {
-      const list = [...chunks.values()], SLICES = 6, each = (c, fn) => c.group.traverse((o) => { if (o.isMesh) fn(o); });
+    warm(draw, gathering = false) {
+      // Shader discovery traverses invisible meshes as well. Only the real
+      // upload draws need six slices. Still discover every geometry tier.
+      const list = [...chunks.values()], slices = gathering ? 1 : 6;
+      const culling = enabled => {
+        for (const c of list) c.group.traverse(o => { if (o.isMesh) o.frustumCulled = enabled; });
+      };
       // Compile spring materials too, even if the first update hid them.
       for (const c of list) {
         for (const p of c.props) p.mesh.visible = true;
         c.visibility = undefined;
       }
       list[0].ground.material = solid;
+      if (!gathering) culling(false);
       for (const near of [true, false]) {
         for (const m of models) m.mesh.geometry = near ? m.near : m.far;
-        for (let s = 0; s < SLICES; s++) {
-          list.forEach((c, i) => { c.group.visible = i % SLICES === s; each(c, (o) => { o.frustumCulled = false; }); });
+        for (let s = 0; s < slices; s++) {
+          if (!gathering) list.forEach((c, i) => { c.group.visible = i % slices === s; });
           draw();
         }
       }
       list[0].ground.material = soil;
-      for (const c of list) each(c, (o) => { o.frustumCulled = true; });
+      if (!gathering) culling(true);
       // Only the giant leaves have a third mesh. Upload it in a single pass.
       for (const m of models) if (m.medium) {
         m.mesh.geometry = m.medium;
