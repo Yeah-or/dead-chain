@@ -62,31 +62,41 @@ export function readOrders(tx, markets) {
 
 export async function loadMarkets() {
   const saved = store.get('dead-chain:markets');
-  if (saved && Date.now() - saved.at < 864e5) return saved.map;
+  const cached = saved?.map && Object.keys(saved.map).length ? saved.map : null;
+  if (cached && Date.now() - saved.at < 864e5) return cached;
   for (const base of REST) {
     try {
       const map = {};
       for (const kind of ['spot', 'derivative']) {
-        const r = await fetch(`${base}/injective/exchange/v2/${kind}/markets?status=Active`);
+        const r = await fetch(`${base}/injective/exchange/v2/${kind}/markets?status=Active`, {
+          signal: AbortSignal.timeout?.(6000),
+        });
         if (!r.ok) throw new Error(r.status);
         for (const entry of (await r.json()).markets) {
           const m = entry.market || entry;
           map[m.market_id] = [m.ticker, m.quote_decimals];
         }
       }
+      if (!Object.keys(map).length) continue;
       store.set('dead-chain:markets', { at: Date.now(), map });
       return map;
     } catch (e) { console.warn('Market list unavailable from', base, e); }
   }
-  return saved?.map || null;
+  return cached;
 }
 
 // --- Feed -------------------------------------------------------------------
 export function connectChain({ onBlock, onOrder, onStatus }) {
-  const feed = { live: false, height: 0, last: store.get('dead-chain:orders') || [] };
+  const history = store.get('dead-chain:orders');
+  const last = Array.isArray(history) ? history.filter(o => o?.usd > 0 && Number.isFinite(o.usd) &&
+    typeof o.ticker === 'string' && Number.isFinite(o.height)).slice(-60) : [];
+  const feed = { live: false, height: 0, last };
   let told = null, markets = null, socket = null, which = 0, wait = 1000, heard = Date.now(), timer = 0;
 
-  const getMarkets = async () => { markets = await loadMarkets(); if (!markets) setTimeout(getMarkets, 15000); };
+  const getMarkets = async () => {
+    markets = await loadMarkets();
+    if (!markets) setTimeout(getMarkets, 13500 + Math.random() * 3000);
+  };
   getMarkets();
 
   const status = (live) => { feed.live = live; if (told !== live) { told = live; onStatus?.(live); } };
@@ -109,16 +119,26 @@ export function connectChain({ onBlock, onOrder, onStatus }) {
   function open() {
     clearTimeout(timer);
     heard = Date.now();
-    const ws = socket = new WebSocket(SOCKETS[which % SOCKETS.length]);
-    ws.onopen = () => QUERIES.forEach((query, id) => ws.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'subscribe', params: { query } })));
+    let ws;
+    try { ws = socket = new WebSocket(SOCKETS[which % SOCKETS.length]); }
+    catch { retry(); return; } // Browser policy or a blocked network.
+    ws.onopen = () => {
+      if (ws !== socket) return;
+      try { QUERIES.forEach((query, id) => ws.send(JSON.stringify({ jsonrpc: '2.0', id, method: 'subscribe', params: { query } }))); }
+      catch { retry(); }
+    };
     ws.onmessage = (e) => {
       if (ws !== socket) return;
       try {
-        const value = JSON.parse(e.data).result?.data?.value;
+        const message = JSON.parse(e.data);
+        if (message.error) { retry(); return; }
+        const value = message.result?.data?.value;
         if (value?.header) {
           heard = Date.now(); wait = 1000;
           feed.height = Number(value.header.height);
-          status(true);
+          // A working block stream alone cannot drive a chase. Keep the
+          // fallback active until transactions can actually be decoded.
+          status(!!markets);
           onBlock?.(feed.height);
         } else if (value?.TxResult) transaction(value.TxResult).catch((err) => console.warn('Unreadable transaction', err));
       } catch (err) { console.warn('Unreadable message', err); }
@@ -132,12 +152,14 @@ export function connectChain({ onBlock, onOrder, onStatus }) {
     status(false);
     which++;
     clearTimeout(timer);
-    timer = setTimeout(open, wait);
+    timer = setTimeout(open, wait * (.8 + Math.random() * .4));
     wait = Math.min(wait * 1.7, 15000);
   }
   setInterval(() => { if (socket && Date.now() - heard > SILENCE) retry(); }, 2000);
   addEventListener('pagehide', () => store.set('dead-chain:orders', feed.last));
-  open();
+  // Always publish the feed handle before a synchronous socket failure can
+  // call the game's status handler.
+  queueMicrotask(open);
   return feed;
 }
 

@@ -26,12 +26,13 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     return secret;
   }
   let journey, selected = categories[0], queue = Promise.resolve(), timer, pending, issue = false;
+  let sharingVersion = 0, failures = 0;
   const run = createRecords(storage, publish);
   if (filmOnly) return Object.assign(run, { open: false, presentResult() {}, dismissResult() {} });
   const status = $('board-status'), list = $('rank-rows'), blank = $('rank-empty');
   const buttons = [];
   const isOpen = () => dialog.open === true;
-  let connected = false, serial = 0, result = null, resultTimer, resultVersion = 0;
+  let connected = false, serial = 0, result = null, resultPending, resultVersion = 0;
   const panel = $('result-board');
   panel.hidden = true;
   async function request(suffix, body) {
@@ -40,8 +41,20 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body && JSON.stringify(body), signal: AbortSignal.timeout(6000),
     });
-    if (!response.ok) throw Error('Leaderboard unavailable');
+    if (!response.ok) throw Object.assign(Error('Leaderboard unavailable'), { status: response.status });
     return response.json();
+  }
+  // Only the visible board polls. Schedule from completion so a slow response
+  // still reaches the screen. Spread retries across players on a busy service.
+  function refreshVisible() {
+    if (isOpen()) refresh();
+    else if (result) refreshResult();
+  }
+  function pollLater() {
+    clearTimeout(timer);
+    if (!url || document.hidden || !(result || isOpen())) return;
+    failures = connected ? 0 : Math.min(3, failures + 1);
+    timer = setTimeout(refreshVisible, (4500 + Math.random() * 1000) * 2 ** failures);
   }
   function publish({ event, elapsed, score }) {
     if (!joined || !url || !globalThis.crypto?.randomUUID) return;
@@ -52,18 +65,33 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     }
     if (!journey) return;
     const payload = { event, elapsed, score, credential: secret, journey };
+    const consent = sharingVersion;
     queue = queue.then(async () => {
-      if (!joined) return;
-      const saved = await request('', payload);
+      if (!joined || consent !== sharingVersion) return;
+      let saved;
+      const sent = Date.now();
+      try { saved = await request('', payload); }
+      catch (error) {
+        // The next progress snapshot supersedes a missed one. For important
+        // events allow one retry with exactly the same journey and score.
+        // The server measures elapsed time from start, so never restart late.
+        if (event === 'progress' || (error.status && error.status < 500) ||
+            payload.journey !== journey || (event === 'start' && Date.now() - sent > 2000)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 350 + Math.random() * 500));
+        if (!joined || payload.journey !== journey || consent !== sharingVersion) return;
+        saved = await request('', payload);
+      }
       if (!joined || payload.journey !== journey) return;
       if (valid(saved.id)) {
-        id = saved.id;
-        put(ID, String(id));
+        if (id !== saved.id) { id = saved.id; put(ID, String(id)); }
         issue = false;
         if (isOpen()) { describe(); refresh(); }
-        else if (result && (event === 'win' || event === 'loss')) refreshResult();
       }
-    }).catch(() => { issue = true; if (isOpen()) describe(); });
+    }).catch(() => {
+      if (!joined || payload.journey !== journey) return;
+      issue = true;
+      if (isOpen()) describe();
+    });
   }
 
   function describe() {
@@ -133,10 +161,16 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     $('result-empty').textContent = local ? 'No scores on this device yet.' : 'No shared scores yet. Set the first one.';
   }
   async function refreshResult() {
-    if (!result || isOpen() || document.hidden) return;
+    if (!result || isOpen() || document.hidden || resultPending === resultVersion) return;
+    clearTimeout(timer);
     const version = ++resultVersion, key = result[0];
     if (!url) { paintResult(run.rows(key), true); return; }
+    resultPending = version;
     try {
+      // The device podium is already visible. Read the global board once,
+      // after the queued final write, including the first runner's new ID.
+      if (joined) await queue;
+      if (version !== resultVersion || isOpen() || document.hidden) return;
       const { rows, mine } = await fetchBoard(key);
       if (version !== resultVersion) return;
       connected = true;
@@ -145,12 +179,14 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
       if (version !== resultVersion) return;
       connected = false;
       paintResult(run.rows(key), true);
+    } finally {
+      if (version === resultVersion) { resultPending = null; pollLater(); }
     }
   }
   function dismissResult() {
     resultVersion++;
     result = null;
-    clearInterval(resultTimer);
+    if (!isOpen()) clearTimeout(timer);
     social?.dismissResult();
     panel.hidden = true;
   }
@@ -164,10 +200,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     $(won ? 'win-board-slot' : 'loss-board-slot').appendChild(panel);
     paintResult(run.rows(key), true);
     panel.hidden = false;
-    if (url) {
-      refreshResult();
-      resultTimer = setInterval(refreshResult, 5000);
-    }
+    if (url) refreshResult();
   }
   function badge(content, online = false) {
     status.textContent = content;
@@ -182,6 +215,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
       if (!url) return;
     }
     if (pending === key || document.hidden) return;
+    clearTimeout(timer);
     pending = key;
     const version = ++serial;
     try {
@@ -197,7 +231,9 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
       describe();
       show(run.rows(key), true);
       badge('On this device');
-    } finally { if (version === serial) pending = null; }
+    } finally {
+      if (version === serial) { pending = null; pollLater(); }
+    }
   }
   function choose(category) {
     serial++;
@@ -216,11 +252,11 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   }
   function open() {
     if (isOpen()) return;
+    clearTimeout(timer);
     resultVersion++;
     dialog.showModal();
     describe();
     choose(selected);
-    if (url) timer = setInterval(refresh, 5000);
   }
   for (const category of categories) {
     const b = document.createElement('button');
@@ -232,6 +268,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   }
   for (const el of document.querySelectorAll('[data-rankings]')) el.addEventListener('click', open);
   $('rank-join').onclick = () => {
+    sharingVersion++;
     joined = !joined;
     put(OPT, joined ? 'yes' : 'no');
     journey = null;
@@ -241,6 +278,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   $('ranks-close').onclick = () => dialog.close();
   window.addEventListener('storage', e => {
     if (e.key === OPT && url && globalThis.crypto?.randomUUID) {
+      sharingVersion++;
       joined = e.newValue !== 'no';
       journey = null;
       describe();
@@ -250,9 +288,10 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     if (isOpen()) refresh();
     else if (result) refreshResult();
   });
-  dialog.addEventListener('close', () => { clearInterval(timer); refreshResult(); });
+  dialog.addEventListener('close', () => { clearTimeout(timer); serial++; pending = null; refreshResult(); });
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) isOpen() ? refresh() : refreshResult();
+    if (document.hidden) clearTimeout(timer);
+    else refreshVisible();
   });
   dialog.addEventListener('keydown', e => e.stopPropagation());
   if (social && url) {
@@ -269,7 +308,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
         if (valid(profile?.id)) { id = profile.id; put(ID, String(id)); }
         describe();
         if (isOpen()) { pending = null; refresh(); }
-        else refreshResult();
+        else { resultVersion++; refreshResult(); }
       }
     });
   }

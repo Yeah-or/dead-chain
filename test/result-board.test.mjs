@@ -20,7 +20,7 @@ class Element {
   get textContent() { return this.children.map(c => c.textContent).join(' ') || this.text || ''; }
 }
 
-function setup(t, { offline = false, filmOnly = false, sharing, read } = {}) {
+function setup(t, { offline = false, filmOnly = false, sharing, read, write } = {}) {
   const nodes = new Map(), saved = new Map(), requests = [], posts = [];
   const $ = id => {
     if (!nodes.has(id)) nodes.set(id, new Element());
@@ -43,7 +43,7 @@ function setup(t, { offline = false, filmOnly = false, sharing, read } = {}) {
     const body = JSON.parse(init.body);
     posts.push(body);
     requests.push(body.event);
-    return Response.json({ id: 123 });
+    return write ? write(body) : Response.json({ id: 123 });
   });
   const run = createRankings({ filmOnly, offline, service: 'https://rankings.invalid/v1' });
   const board = $('result-board');
@@ -145,6 +145,7 @@ test('live podium refreshes after publishing the final score and reports the run
   life(run, 32);
   run.presentResult(false);
   await flush();
+  assert.equal(requests.length, 4, 'start, progress, loss and one board read after publishing');
   const query = requests.at(-1);
   assert.equal(requests.at(-2), 'loss');
   assert.equal(query.get('board'), 'survival');
@@ -220,6 +221,89 @@ test('a slow response to an earlier loss cannot replace a later win', async t =>
   await flush();
   assert.match($('result-category').textContent, /one life/i);
   assert.match(rows()[0], /00:56\.5/);
+});
+
+test('a slow podium request survives the polling interval, hides in the background and backs off on errors', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  let resolveFirst, attempt = 0;
+  const { run, rows, requests } = setup(t, {
+    sharing: 'no',
+    read: () => ++attempt === 1 ? new Promise(resolve => { resolveFirst = resolve; }) :
+      new Response(null, { status: 503 }),
+  });
+  life(run, 45);
+  run.presentResult(false);
+  await flush();
+  t.mock.timers.tick(5500);
+  document.dispatchEvent(new Event('visibilitychange'));
+  assert.equal(requests.length, 1);
+  resolveFirst(Response.json({ board: 'survival', rows: [{ id: 1, value: 572 }] }));
+  await flush();
+  assert.match(rows()[0], /00:57\.2/);
+  t.mock.timers.tick(5501);
+  await flush();
+  assert.equal(requests.length, 2);
+  assert.match(rows()[0], /00:45\.0/);
+  t.mock.timers.tick(8999);
+  assert.equal(requests.length, 2);
+  t.mock.timers.tick(2100);
+  await flush();
+  assert.equal(requests.length, 3);
+  document.hidden = true;
+  document.dispatchEvent(new Event('visibilitychange'));
+  t.mock.timers.tick(60000);
+  assert.equal(requests.length, 3);
+  document.hidden = false;
+  document.dispatchEvent(new Event('visibilitychange'));
+  await flush();
+  assert.equal(requests.length, 4);
+  run.dismissResult();
+  t.mock.timers.tick(60000);
+  assert.equal(requests.length, 4);
+});
+
+test('a temporary failure retries the final score once before the first global read', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let failed = false;
+  const { run, posts, requests, rows } = setup(t, {
+    write: body => {
+      if (body.event === 'loss' && !failed) {
+        failed = true;
+        return new Response(null, { status: 503 });
+      }
+      return Response.json({ id: 123 });
+    },
+    read: () => Response.json({ board: 'survival', rows: [{ id: 123, value: 320 }] }),
+  });
+  life(run, 32);
+  run.presentResult(false);
+  await flush();
+  assert.deepEqual(requests, ['start', 'progress', 'loss']);
+  assert.match(rows()[0], /This run/);
+  t.mock.timers.tick(851);
+  await flush();
+  assert.deepEqual(posts[3], posts[2]);
+  assert.equal(requests.length, 5);
+  assert.equal(requests.at(-1).get('id'), '123');
+  assert.match(rows()[0], /You/);
+});
+
+test('no automatic retries for rejected scores or periodic updates, and opt-out cancels queued uploads', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { $, run, requests } = setup(t, {
+    write: ({event}) => event === 'start' ? Response.json({ id: 123 }) :
+      new Response(null, { status: event === 'progress' ? 503 : 422 }),
+  });
+  life(run, 30);
+  await flush();
+  t.mock.timers.tick(2500);
+  await flush();
+  assert.deepEqual(requests, ['start', 'progress', 'loss']);
+  life(run, 35);
+  $('rank-join').onclick();
+  $('rank-join').onclick();
+  await flush();
+  assert.deepEqual(requests, ['start', 'progress', 'loss']);
 });
 
 test('a finale screening never opens or fetches a result board', async t => {

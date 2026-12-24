@@ -22,6 +22,7 @@ const filmOnly = new URLSearchParams(location.search).get('finale') === '1';
 const standalone = filmOnly || location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';
 import { createPipeline } from './render.js';
+import { budgets, createFrameSize } from './frame-size.js';
 import { installMoonCache } from './shadow-cache.js';
 import { R, SPAWN, height, surfacePoint, flatten, walk, signedAngle, anyTangent } from './sphere.js';
 import { uniforms, FOG, updatePitBounds } from './materials.js';
@@ -116,34 +117,20 @@ const pipeline = createPipeline(renderer);
 const profiling = new URLSearchParams(location.search).get('profile') === '1';
 let renderProbe;
 
-// Render as sharp as the screen allows, within a sane pixel budget.
-// The budget is a full Retina laptop screen or near it: a machine that cannot keep up with that is found out by the tuner within seconds and given less
-const sharpest = () => Math.min(devicePixelRatio, 2, Math.sqrt(4.2e6 / (innerWidth * innerHeight)));
-const softest = () => Math.min(sharpest(), 1);
 let quality = 1, under = 1; // quality: 1 = sharpest, 0 = softest; under: below one pixel to the pixel, when nothing else is enough
-// The picture is as large as the canvas is on the page, measured, not assumed. A phone that has just been turned, or a browser
-// inside another app whose bars come and go, reports the window's old size for a while, and the picture was drawn squashed
-const frameSize = { w: 0, h: 0 }; let frameCount = 0;
 let arena = null; // the playroom under the hut, once there is one
 let party = null; // and the block party, for after the ending
 const room = () => (party?.active ? party : arena); // whichever of the two he is in
-const measure = () => { const v = $('view'); return [v.clientWidth || innerWidth, v.clientHeight || innerHeight]; };
-function resize(viewport = true) {
-  const ratio = lerp(softest(), sharpest(), quality) * under;
-  const [innerWidth, innerHeight] = measure(); frameSize.w = innerWidth; frameSize.h = innerHeight;
-  if (viewport) {
-    camera.aspect = innerWidth / innerHeight;
-    camera.fov = camera.aspect < 1 ? 72 : 58;
-    camera.updateProjectionMatrix();
-    arena?.resize(camera.aspect); party?.resize(camera.aspect);
-  }
-  renderer.setDrawingBufferSize(innerWidth, innerHeight, ratio);
-  pipeline.setSize(Math.floor(innerWidth * ratio), Math.floor(innerHeight * ratio));
-}
-addEventListener('resize', resize);
-window.visualViewport?.addEventListener('resize', () => resize());
-addEventListener('resize', () => { redraw = true; });
-resize();
+const frameSize = createFrameSize(renderer, pipeline, aspect => {
+  camera.aspect = aspect;
+  camera.fov = aspect < 1 ? 72 : 58;
+  camera.updateProjectionMatrix();
+  arena?.resize(aspect); party?.resize(aspect);
+});
+addEventListener('resize', frameSize.request);
+window.visualViewport?.addEventListener('resize', frameSize.request);
+frameSize.prepare(quality, under);
+frameSize.draw();
 
 // --- Player state -----------------------------------------------------------
 const up = SPAWN.clone(); // Pip's position as a unit vector, also his "up"
@@ -419,7 +406,7 @@ const chain = parade ? { last: [], live: false } : connectChain({
     if (party?.looking && !state.paused) party.block(height);
     if (state.mode !== 'title') heart.beat();
     world.sites.live.block(height);
-    label(`Block ${height.toLocaleString('en-US')}`);
+    if (chain.live) label(`Block ${height.toLocaleString('en-US')}`);
   },
   onOrder: (order) => { world.sites.live.order(order); arrive(order); },
   onStatus(live) {
@@ -1214,7 +1201,7 @@ const shadowEye = new THREE.Vector3();
 let lastShadow = 0;
 let last = performance.now(), shown = -1, redraw = true; // redraw: a paused picture is drawn once, not sixty times a second
 function frame(now) {
-  if (!(frameCount++ & 15)) { const [w, h] = measure(); if (w !== frameSize.w || h !== frameSize.h) { resize(); redraw = true; } } // nobody told us, and it changed all the same
+  if (frameSize.prepare(quality, under)) redraw = true;
   const began = horde ? performance.now() : 0;
   let updateMs = 0;
   const raw = (now - last) / 1000;
@@ -1223,6 +1210,7 @@ function frame(now) {
   if (state.mode === 'arena') { // down in the playroom the planet waits as it was
     if (state.paused && !redraw) return;
     if (!state.paused) { uniforms.uTime.value += dt; try { room().update(dt); } catch (err) { if (!broke.has(err.message)) { broke.add(err.message); console.error(err); } } }
+    frameSize.draw();
     room().render(); redraw = false;
     tune(raw, !state.paused, state.paused);
     return;
@@ -1280,6 +1268,7 @@ function frame(now) {
     if (horde) updateMs = performance.now() - began;
     const sample = renderProbe && state.mode === 'run' && !state.paused &&
       (!horde || enemies.pool.every(e => e.mode !== 'off' && e.away <= 6));
+    frameSize.draw();
     pipeline.render(scene, camera, sample);
     redraw = false;
   }
@@ -1372,7 +1361,6 @@ $('leaf').addEventListener('pointerdown', (e) => { e.preventDefault(); if (state
 // Reduce distant geometry before spending less than one pixel per CSS pixel.
 moonLight.shadow.autoUpdate = false; moonLight.shadow.needsUpdate = true;
 let crowded = false;
-const budgets = [[1,1], [.52,1], [0,1], [0,.9], [0,.81], [0,.72], [0,1]];
 let shadowless = false; // the fastest profile draws no shadows: the pass is left out, and what is on the map is not shown
 const tune = createPacer((level, coarse) => {
   const lean = level >= 2;
@@ -1396,9 +1384,8 @@ const tune = createPacer((level, coarse) => {
     moonLight.shadow.needsUpdate = true;
   }
   const [least, scale] = budgets[level], q = lite && TOUCH && !coarse ? .5 : least; // a phone's screen is so fine that one pixel to nine of its own is a blur
-  const old = renderer.getPixelRatio();
   quality = q; under = scale;
-  if (Math.abs(old - lerp(softest(), sharpest(), q) * scale) > .001) resize(false);
+  frameSize.request();
   redraw = true;
 }, () => {
   let n = 0;
