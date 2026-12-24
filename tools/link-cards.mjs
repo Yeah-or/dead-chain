@@ -3,7 +3,7 @@ import { artQuery, cardAlt, cardImage, home, scenes } from '../src/post-copy.js'
 // Social crawlers read the original HTML before any game code runs.
 // Absolute URLs identify the published cards. Navigation stays relative
 // so the same build works at any address and locally.
-const cards = {
+export const cards = {
   close: {
     title: 'Dead Chain · One jump from the grave',
     description: 'A pair of tiny feet against a very large order book. How far can you get?',
@@ -66,13 +66,14 @@ function metadata(kind, pageUrl) {
 
 // Match survival.js challenge targets (tenths of a second). Never copy the
 // full query, hash, session or an arbitrary destination into the game URL.
-const runScript = `
-    const targets = new URLSearchParams(location.search).getAll('survive');
-    const valid = targets.length === 1 && /^[1-9][0-9]{0,9}$/.test(targets[0]);
-    location.replace(valid ? '../../?survive=' + targets[0] : '../../');
-  `;
+const target = `(() => {
+      const targets = new URLSearchParams(location.search).getAll('survive');
+      return targets.length === 1 && /^[1-9][0-9]{0,9}$/.test(targets[0]) ? '?survive=' + targets[0] : '';
+    })()`;
+const challenge = kind => kind === 'run' || Object.hasOwn(scenes, kind) ? target : "''";
 
-function page(kind) {
+// The query and the luggage are expressions the page works out as it leaves.
+export function page(kind, { url = home + 'share/' + kind + '/', root = '../../', query = challenge(kind), luggage = "''" } = {}) {
   const { title, description } = cards[kind];
   return `<!doctype html>
 <html lang="en">
@@ -81,8 +82,8 @@ function page(kind) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>${escape(title)}</title>
     <meta name="description" content="${escape(description)}">
-    ${metadata(kind, home + 'share/' + kind + '/')}
-    <script>${kind === 'run' || Object.hasOwn(scenes, kind) ? runScript : "location.replace('../../')"}</script>
+    ${metadata(kind, url)}
+    <script>location.replace('${root}' + ${query} + ${luggage});</script>
     <style>
       body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: radial-gradient(ellipse at top, #183553, #050a18 80%); color: #f2f9ff; font: 1rem/1.5 system-ui, sans-serif }
       main { width: min(92%, 43rem); text-align: center; padding-block: 2rem }
@@ -96,10 +97,10 @@ function page(kind) {
   </head>
   <body>
     <main>
-      <noscript><img src="../../${cardImage(kind)}" width="1200" height="630" alt="${escape(cardAlt[kind])}"></noscript>
+      <noscript><img src="${root}${cardImage(kind)}" width="1200" height="630" alt="${escape(cardAlt[kind])}"></noscript>
       <h1>${escape(title)}</h1>
       <p>${escape(description)}</p>
-      <a href="../../">Play Dead Chain</a>
+      <a href="${root}">Play Dead Chain</a>
       <noscript><p>Enable JavaScript to play.</p></noscript>
     </main>
   </body>

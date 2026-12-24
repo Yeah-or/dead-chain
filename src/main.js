@@ -18,6 +18,8 @@ import { checkpoint, createLeaf, createNavigation } from './route.js';
 import { createPacer, createHordeStats, LITE } from './preview.js';
 import { MAX_ACTIVE } from './pacing.js';
 import { menuBackdrop, stackedPortrait } from './title-places.js';
+import { moveIn } from './moved.js';
+moveIn(); // before anything below reads what is saved
 const filmOnly = new URLSearchParams(location.search).get('finale') === '1';
 const standalone = filmOnly || location.protocol === 'file:' || document.documentElement.hasAttribute('data-local') || new URLSearchParams(location.search).has('offline');
 import * as THREE from 'three';

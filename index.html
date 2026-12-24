@@ -6,6 +6,10 @@
     <meta name="description" content="If it's dead, why are you running?" />
     <meta name="theme-color" content="#0a1524" />
     <title>Dead Chain</title>
+    <script>
+      // What a player saved at the old address arrives behind the #. Take it out of the link at once, src/moved.js puts it away
+      if (/^#saved=/.test(location.hash)) { window.moved = location.hash; history.replaceState(null, '', location.pathname + location.search); }
+    </script>
     <link rel="icon" type="image/svg+xml" href="./src/grave-mark.svg" />
     <!-- Put on a phone's home screen it opens with no browser round it -->
     <link rel="manifest" href="./manifest.webmanifest" />
