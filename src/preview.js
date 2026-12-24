@@ -12,6 +12,7 @@ export function createPacer(apply, actors) {
   // upward probe failed, avoid repeatedly reallocating all the render
   // targets during the same chase. Other levels remain free to recover.
   const retry = new Float32Array(6);
+  const retryLoad = new Uint8Array(retry.length);
   let probing = 0;
   // Require two measured windows before asking Auto for a faster cadence.
   // A steady 60 Hz cap (including a move to another screen) must not cause
@@ -52,10 +53,17 @@ export function createPacer(apply, actors) {
     const count = active ? actors() : 0;
     const label = Math.round(fps) + ' FPS' + (active ? '   Ⅱ' : ''); // the frame rate and the pause mark, nothing about how many are after him
     if (node.textContent !== label) node.textContent = label;
-    if (count < MAX_ACTIVE) clearProbes();
+    if (!active) clearProbes();
     else {
       probing -= seconds;
-      for (let i = 0; i < retry.length; i++) retry[i] -= seconds;
+      // Costly locations can saturate a GPU with fewer than 20 enemies.
+      // Keep cooldowns across small changes in the pack, but cancel each
+      // one early when a meaningful part of that particular chase is over.
+      for (let i = 0; i < retry.length; i++) {
+        if (retry[i] <= 0) continue;
+        const previousLoad = retryLoad[i];
+        retry[i] = previousLoad - count >= Math.max(3, previousLoad * .25) ? 0 : retry[i] - seconds;
+      }
     }
     lock -= seconds;
     n = slow = steady60 = seconds = 0;
@@ -68,7 +76,10 @@ export function createPacer(apply, actors) {
         if (late >= 3) { coarse = true; got = 0; set(LITE); }
       }
     }
-    if (policy !== 'auto' || lock > 0) return;
+    // When a just-tried higher setting drops far below the target, count
+    // bad windows immediately instead of waiting out the two-second lock.
+    const struggling = probing > 0 && fps < Math.min(48, goal * .8);
+    if (policy !== 'auto' || (lock > 0 && !struggling)) return;
     if (!active) {
       // Start a slow device at a sustainable quality before the first chase.
       // Keep a full pixel per CSS pixel on the menu.
@@ -81,12 +92,13 @@ export function createPacer(apply, actors) {
     const overloaded = level === 4 ? bad >= 2 && fps < 42 : bad >= 2 || fps < 31;
     if (probing > 0 && overloaded) {
       retry[level] = 36;
+      retryLoad[level] = count;
       probing = 0;
     }
     if (fps < 22 && level < 4) set(4);
     else if (overloaded && level < 5) set(level === 4 ? 5 : Math.min(4, level + (fps < 31 ? 2 : 1)));
     else if (good >= 16 && level > 0 && retry[level-1] <= 0) {
-      set(level-1); lock = 2; probing = count >= MAX_ACTIVE ? 10 : 0;
+      set(level-1); lock = 2; probing = 10;
     }
   };
 }

@@ -50,6 +50,32 @@ test('Auto responds to slow frames, recovers slowly and respects graphics overri
   assert.equal(levels.at(-1), 0);
 });
 
+test('Auto limits failed resolution upgrades even before the full pack arrives', t => {
+  const { document, addEventListener } = globalThis;
+  const noop = () => {};
+  globalThis.document = { addEventListener: noop, querySelectorAll: () => [], getElementById: () => ({}) };
+  globalThis.addEventListener = noop;
+  t.after(() => { globalThis.document = document; globalThis.addEventListener = addEventListener; });
+  for (const active of [0, 10, 19, 20]) {
+    let level = 0, elapsed = 0, slow = 0, attempts = 0;
+    const pace = createPacer(next => {
+      if (next < level) attempts++;
+      level = next;
+    }, () => active);
+    // Model a device that sustains 60 Hz just below the top Retina step.
+    while (elapsed < 120) {
+      const frame = level === 0 ? 1/38 : 1/60;
+      elapsed += frame;
+      if (!level) slow += frame;
+      pace(frame, true, false);
+    }
+    assert.ok(attempts >= 2 && attempts <= 3, 'recover periodically without thrashing');
+    assert.ok(slow < 6, 'return to the sustainable setting promptly');
+    for (let i = 0; i < 60 * 55; i++) pace(1/60, true, false);
+    assert.equal(level, 0, 'return to full detail once the device keeps up');
+  }
+});
+
 test('practice reports actual close-pack intervals, including hitches, excluding pauses and approaches', () => {
   const stats = createHordeStats();
   const pack = Array.from({ length: 20 }, () => ({ mode: 'run', away: 3 }));
