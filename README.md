@@ -44,7 +44,7 @@ Link moves within 3.2 seconds. Three tricks earn a burst of speed. Slide through
 
 Pausing stops all clocks. Shelter stops the survival clock while both races continue. Parkour combos still earn speed and SEED. After a loss, the results screen shows the top three survival times. After a win it shows **One life**, **12 proofs** if you retried and finished the proofs this life, or **Survival** if you already had all twelve. Your latest run and best place appear separately.
 
-Open **All rankings** for the top 25 and your place, even outside the top 25. Results and rankings refresh every five seconds while visible. If the service is unavailable, **On this device** shows up to ten best completed lives per category. Practice, offline play and the ending preview never submit scores.
+Open **All rankings** for the top 25 and your place, even outside the top 25. Results and rankings refresh every five seconds while visible. If the service is unavailable, **On this device** shows up to ten best completed lives per category. A finished run that could not be sent stays on the device and is delivered once the service answers, also after a reload. Practice, offline play and the ending preview never submit scores.
 
 ## X profiles and sharing
 
@@ -201,6 +201,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 |---|---|
 | `src/main.js` | Game loop, movement, collisions, camera, lights |
 | `src/records.js`, `src/rankings.js` | Run clocks, saved scores and live boards |
+| `src/score-outbox.js` | Delivery of finished runs to the boards, kept until they arrive |
 | `leaderboard/worker.js` | Public rankings and optional X profile linking |
 | `src/social.js`, `src/post-copy.js`, `tools/link-cards.mjs` | X profile controls, share drafts and static link previews |
 | `src/moved.js`, `tools/old-address.mjs` | Bringing players and their saved progress over from the first address |

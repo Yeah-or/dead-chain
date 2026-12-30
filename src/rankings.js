@@ -1,5 +1,6 @@
 import { categories, createRecords } from './records.js';
 import { formatTime } from './survival.js';
+import { createScoreOutbox } from './score-outbox.js';
 
 // Shared by default under a random nickname. Always respect an existing opt-out.
 const SERVICE = import.meta.env?.VITE_RANKINGS_API || '';
@@ -25,8 +26,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     if (!secret) { secret = crypto.randomUUID(); put(TOKEN, secret); }
     return secret;
   }
-  let journey, selected = categories[0], queue = Promise.resolve(), timer, pending, issue = false;
-  let sharingVersion = 0, failures = 0;
+  let selected = categories[0], timer, pending, issue = false, failures = 0;
   const run = createRecords(storage, publish);
   if (filmOnly) return Object.assign(run, { open: false, presentResult() {}, dismissResult() {} });
   const status = $('board-status'), list = $('rank-rows'), blank = $('rank-empty');
@@ -56,42 +56,25 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     failures = connected ? 0 : Math.min(3, failures + 1);
     timer = setTimeout(refreshVisible, (4500 + Math.random() * 1000) * 2 ** failures);
   }
-  function publish({ event, elapsed, score }) {
-    if (!joined || !url || !globalThis.crypto?.randomUUID) return;
-    if (event === 'start') {
-      journey = crypto.randomUUID();
-      credential();
+  const outbox = createScoreOutbox({
+    get, put,
+    post: body => request('', { ...body, credential: credential() }),
+    best: async key => (await fetchBoard(key)).mine?.value || 0,
+    sent(saved, finished) {
+      if (valid(saved?.id) && id !== saved.id) { id = saved.id; put(ID, String(id)); }
       issue = false;
-    }
-    if (!journey) return;
-    const payload = { event, elapsed, score, credential: secret, journey };
-    const consent = sharingVersion;
-    queue = queue.then(async () => {
-      if (!joined || consent !== sharingVersion) return;
-      let saved;
-      const sent = Date.now();
-      try { saved = await request('', payload); }
-      catch (error) {
-        // The next progress snapshot supersedes a missed one. For important
-        // events allow one retry with exactly the same journey and score.
-        // The server measures elapsed time from start, so never restart late.
-        if (event === 'progress' || (error.status && error.status < 500) ||
-            payload.journey !== journey || (event === 'start' && Date.now() - sent > 2000)) throw error;
-        await new Promise(resolve => setTimeout(resolve, 350 + Math.random() * 500));
-        if (!joined || payload.journey !== journey || consent !== sharingVersion) return;
-        saved = await request('', payload);
-      }
-      if (!joined || payload.journey !== journey) return;
-      if (valid(saved.id)) {
-        if (id !== saved.id) { id = saved.id; put(ID, String(id)); }
-        issue = false;
-        if (isOpen()) { describe(); refresh(); }
-      }
-    }).catch(() => {
-      if (!joined || payload.journey !== journey) return;
+      if (isOpen()) { describe(); refresh(); }
+      else if (finished) refreshResult();
+    },
+    failed() {
       issue = true;
       if (isOpen()) describe();
-    });
+    },
+  });
+  function publish(event) {
+    if (!joined || !url || !globalThis.crypto?.randomUUID) return;
+    if (event.event === 'start') issue = false;
+    outbox.add(event);
   }
 
   function describe() {
@@ -102,7 +85,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     $('share-choices').hidden = !url || !globalThis.crypto?.randomUUID;
     $('runner-name').textContent = joined ? name : 'Only on this device';
     $('rank-note').textContent = joined
-      ? (issue ? 'Sync unavailable. Personal bests stay on this device.' : 'Public scores are automatic. Turning them off keeps past records.')
+      ? (issue ? (outbox.waiting ? 'Your last result is saved here. It will be sent as soon as the leaderboard answers.' : 'Sync unavailable. Personal bests stay on this device.') : 'Public scores are automatic. Turning them off keeps past records.')
       : 'Enable public results before a new run. No X account required.';
     $('rank-join').textContent = joined ? 'Stop sharing' : 'Share scores';
   }
@@ -152,8 +135,9 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   function paintResult(rows, local, mine = null) {
     const key = result[0];
     social?.place(key, local ? null : mine);
-    $('result-source').textContent = local ? 'On this device' : 'Live · Global';
-    $('result-source').classList.toggle('live', !local);
+    const saving = outbox.waiting;
+    $('result-source').textContent = saving ? 'Saving your result…' : local ? 'On this device' : 'Live · Global';
+    $('result-source').classList.toggle('live', !local && !saving);
     const place = local ? rows.findIndex(r => r.id === run.completedLife) + 1 : mine?.rank;
     $('result-place').textContent = place ? (local ? 'This run #' : 'Your best #') + place : '';
     $('result-rows').replaceChildren(...rows.slice(0, 3).map((row, i) => entry(key, row, i, local)));
@@ -169,7 +153,8 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     try {
       // The device podium is already visible. Read the global board once,
       // after the queued final write, including the first runner's new ID.
-      if (joined) await queue;
+      // On a bad connection show it as it is, and again once the write lands.
+      if (joined) await outbox.settled(5000);
       if (version !== resultVersion || isOpen() || document.hidden) return;
       const { rows, mine } = await fetchBoard(key);
       if (version !== resultVersion) return;
@@ -268,19 +253,17 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
   }
   for (const el of document.querySelectorAll('[data-rankings]')) el.addEventListener('click', open);
   $('rank-join').onclick = () => {
-    sharingVersion++;
+    outbox.clear();
     joined = !joined;
     put(OPT, joined ? 'yes' : 'no');
-    journey = null;
     issue = false;
     describe();
   };
   $('ranks-close').onclick = () => dialog.close();
   window.addEventListener('storage', e => {
     if (e.key === OPT && url && globalThis.crypto?.randomUUID) {
-      sharingVersion++;
+      outbox.clear();
       joined = e.newValue !== 'no';
-      journey = null;
       describe();
       return;
     }
@@ -313,6 +296,7 @@ export function createRankings({filmOnly, offline, service = SERVICE, social}) {
     });
   }
   describe();
+  if (joined && secret) outbox.resume();
   run.show = open;
   run.presentResult = presentResult;
   run.dismissResult = dismissResult;
