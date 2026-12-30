@@ -202,6 +202,7 @@ Logos and names belong to their projects. Dead Chain is a fan game and is not af
 | `src/main.js` | Game loop, movement, collisions, camera, lights |
 | `src/records.js`, `src/rankings.js` | Run clocks, saved scores and live boards |
 | `src/score-outbox.js` | Delivery of finished runs to the boards, kept until they arrive |
+| `src/resting-place.js` | Where Pip is buried after a catch: plain ground, never an open grave |
 | `leaderboard/worker.js` | Public rankings and optional X profile linking |
 | `src/social.js`, `src/post-copy.js`, `tools/link-cards.mjs` | X profile controls, share drafts and static link previews |
 | `src/moved.js`, `tools/old-address.mjs` | Bringing players and their saved progress over from the first address |

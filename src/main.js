@@ -46,6 +46,7 @@ import { createSound } from './sound.js';
 import { createBurial } from './burial.js';
 import { createPool } from './pool.js';
 import { createMoves } from './moves.js';
+import { createRestingPlace } from './resting-place.js';
 import { createPerfectEscape } from './perfect-escape.js';
 import { canShareOrder } from './post-copy.js';
 import { createSnow } from './snow.js';
@@ -461,6 +462,7 @@ try { best = Number(localStorage.getItem('dead-chain:best')) || 0; } catch { /* 
 const NAMES = { benny: 'Benny', nonja: 'Nonja', ninjacat: 'Ninja Cat', ninja: 'Ninja', kira: 'Kira', xiii: 'XIII', king: 'The Anon King', santa: 'Santa' }, KIND = { anon: 'An Anon', block: 'A Premier Ninja' };
 const HOW = { slash: 'cut Pip down', pounce: 'dropped on Pip', run: 'ran Pip down' };
 let fallen = null;
+const restingPlace = createRestingPlace(world, GRIP);
 function die(order, who, from = null, how = '', by = 1) {
   if (state.mode !== 'run') return; // two of them in one frame: the first one has him
   // A delivery timeout has no attacker and no corresponding transaction.
@@ -476,16 +478,16 @@ function die(order, who, from = null, how = '', by = 1) {
   rankings.finish(false, state.distance);
   survival.finish(false);
   state.mode = 'dead'; state.dead = 0; state.speed = 0; moves.reset(); input.unlock();
-  // He is buried in the earth, never on a roof, a ledge or in the air: caught off the ground, he comes down to the nearest open earth first
-  if (!expired && (state.alt > 0.5 || state.floor > 0.5)) {
-    const earth = (d) => Math.abs(world.places.floor(d, 0.2, 0.25, GRIP)) < 0.3 && world.places.open(d, 2.4);
-    let found = earth(up) ? probe.copy(up) : null;
-    for (const r of [1.5, 2.5, 4, 6, 9, 13, 18, 26]) { if (found) break; for (let i = 0; i < 12 && !found; i++) { side.copy(heading).applyAxisAngle(up, (i / 12) * Math.PI * 2); if (earth(walk(up, side, r, probe))) found = probe; } }
-    if (found) {
-      surfacePoint(up, 0, dragged); surfacePoint(found, 0, side); dragged.sub(side); drag = 1;
-      up.copy(found); flatten(heading, up); flatten(view, up);
-      state.floor = world.places.floor(up, 0.2, 0.25, GRIP);
-    }
+  // He is buried in plain earth, never on a roof, in the air or down an open grave
+  const found = expired ? null : restingPlace(up, heading, state);
+  if (found) {
+    surfacePoint(up, 0, dragged); surfacePoint(found, 0, side); dragged.sub(side); drag = 1;
+    // A revive starts beside the grave he fell into, not back at the bottom of it
+    const pitted = !!sunk;
+    up.copy(found); flatten(heading, up); flatten(view, up);
+    state.floor = world.places.floor(up, 0.2, 0.25, GRIP);
+    if (pitted) { fallen.up.copy(up); fallen.heading.copy(heading); fallen.view.copy(view); fallen.alt = 0; }
+    sunk = null; pipDepth(false);
   }
   const run = Math.floor(state.distance), record = run > best;
   if (record) { best = run; try { localStorage.setItem('dead-chain:best', best); } catch { /* private mode */ } }
